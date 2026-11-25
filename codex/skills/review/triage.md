@@ -240,7 +240,7 @@ question_handling:
 
         [Post / Edit / Skip]
 
-    4_user_validates: "AskUserQuestion before posting"
+    4_user_validates: "AskUserQuestion before posting (skipped under --comment / --full, which post — output.md)"
     5_post:
       rule: "../_shared/tracker.md §7 — drafts, one publish, a verified count per thread; never a retry loop on a POST"
       github: "one pending review: thread replies (addPullRequestReviewThreadReply) and line comments, then submit_pending"
