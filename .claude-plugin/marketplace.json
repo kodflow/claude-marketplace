@@ -94,7 +94,7 @@
       "installByDefault": false,
       "name": "coderabbit",
       "source": {
-        "sha": "d8e182b7e7c5128e354fd7ff335286cf157cb500",
+        "sha": "47eba8f20d839665f407bb01dd36e272757e191a",
         "source": "url",
         "url": "https://github.com/coderabbitai/skills.git"
       }
