@@ -2331,12 +2331,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-shell/.claude-plugin/plugin.json",
-          "sha256": "d3de6537f9fbc626dca0dd16d2f0e53a5db1610b9cb3f2ccfd2eead63e5ad4f4"
+          "sha256": "e4ce2fbeef6d81b7e52ba1b0cd793e2223fd685994da82c5ff4e35241c5a3402"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-shell/README.md",
-          "sha256": "a8a1d75e31f2f06f7f596d22ac5aba95d439a19ae70a1f837d4392383fe565b9"
+          "sha256": "b3c453b2b4afca7aa61665c32ad28f4b9f1dee42d53860062ce99fc3c3a2d53d"
         },
         {
           "class": "support",
@@ -2361,7 +2361,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-shell/bin/super-claude",
-          "sha256": "6e3db6e052b56ae994d7582149342028a772250fb64c5722624a1b3650e1d83a"
+          "sha256": "f4693cbc3f23b3598a912a7aefeb458eb46c649fa18fe2fc58fb85f807829b6c"
         },
         {
           "class": "host-extension",
@@ -2381,12 +2381,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-shell/plugin.json",
-          "sha256": "c6c26a030cab8d35d2d019c3bdfb5eefd3bfb9fb79c416a5f87313cd079a50da"
+          "sha256": "c9220a56e93f778dc3fae5524e3930e43b26beb65796a900cd1046a93c0750cd"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-shell/shell/claude-sessions.zsh",
-          "sha256": "1b8eb969e51b8f577825c826726bf1d48267507066bfa07026e7aba64e97b58a"
+          "sha256": "d47f00fcf5cb99a1f739bb6aa4efca3f08493762a2659bbb2d8c44625310aa7e"
         },
         {
           "class": "portable",
@@ -2396,7 +2396,7 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-shell/tests/run.zsh",
-          "sha256": "2e1754844a500372f9bd98d72fe1ca5808331d608429e79b36c2d9ea7836fffd"
+          "sha256": "fc01d873d325e15fb16ea0b785133419d45338bf5937dfea36cfbba66677906a"
         }
       ],
       "dependencies": [],
