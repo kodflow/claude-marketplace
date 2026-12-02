@@ -155,10 +155,21 @@ sous-agents, plusieurs dizaines de Mo), `session-env/<id>`, `file-history/<id>`,
 | `CLAUDE_SESSIONS_ALL_MAX` | 40 | sessions proposées pour les autres dossiers |
 | `CLAUDE_SESSIONS_ACTIVE_S` | 120 | `rm` signale une session écrite depuis moins de secondes |
 | `SUPER_CLAUDE_MODEL` | `default` | modèle d'un lancement : `SUPER_CLAUDE_MODEL=opus super-claude` |
+| `SUPER_CLAUDE_ACCOUNT` | — | impose un compte le temps d'une commande : `SUPER_CLAUDE_ACCOUNT=pro super-claude` |
 | `NO_COLOR` | — | coupe les couleurs |
 
 Les titres sont mis en cache dans `~/.cache/claude-sessions/`, invalidés par la date du
 transcript : un TAB coûte ~45 ms à chaud, une frappe ~15 ms, même avec des transcripts de 10 Mo.
+
+## Compte actif
+
+`super-claude` démarre sur le compte choisi dans QuotaBar. L'app écrit le slug du compte actif
+dans `~/.claude-usage/active` ; ses identifiants vivent dans `~/.claude-usage/<slug>/`. Si le
+fichier existe, que le slug est valide (`[a-z0-9][a-z0-9._-]*`, sans `..`) et que le dossier existe,
+`super-claude` exporte `CLAUDE_SECURESTORAGE_CONFIG_DIR` vers ce dossier : seul le trousseau change,
+`CLAUDE_CONFIG_DIR` reste `~/.claude` (réglages, plugins, historique, mémoire). Une valeur déjà
+exportée de `CLAUDE_SECURESTORAGE_CONFIG_DIR` l'emporte ; `SUPER_CLAUDE_ACCOUNT=<slug>` prime sur le
+fichier. Un fichier absent n'est jamais une erreur ; invalide, il avertit sur stderr et le lancement continue.
 
 ## Tests
 
