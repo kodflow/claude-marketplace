@@ -31,7 +31,8 @@ export CLAUDE_CONFIG_DIR
 # CLAUDE_CONFIG_DIR for the keychain), so the account changes while settings,
 # plugins, history and memory stay in CLAUDE_CONFIG_DIR. A value the caller
 # already exported wins. A missing or invalid choice never blocks the launch.
-if [ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR:-}" ]; then
+# Set-but-empty counts as set: Claude Code reads an empty value as the default store.
+if [ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ]; then
     usage_dir="$HOME/.claude-usage"
     account_slug=""
     account_src=""

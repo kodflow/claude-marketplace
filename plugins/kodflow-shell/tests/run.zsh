@@ -574,6 +574,9 @@ print pro > $act
 is "variable déjà définie : elle l'emporte" \
   "$(run_acct stdout CLAUDE_SECURESTORAGE_CONFIG_DIR=/explicite)" "/explicite|$fh/.claude"
 
+is "variable exportée vide : conservée, compte actif ignoré" \
+  "$(run_acct stdout CLAUDE_SECURESTORAGE_CONFIG_DIR=)" "|$fh/.claude"
+
 is "SUPER_CLAUDE_ACCOUNT prime sur le fichier" \
   "$(run_acct stdout SUPER_CLAUDE_ACCOUNT=perso)" "$fh/.claude-usage/perso|$fh/.claude"
 rm -f $act
