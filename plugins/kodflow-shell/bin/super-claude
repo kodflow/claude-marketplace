@@ -16,10 +16,49 @@
 # Always on the account's default model: a `/model` choice persisted in
 # ~/.claude.json (fable, opus…) would otherwise stick to the project forever.
 # Override for one run with SUPER_CLAUDE_MODEL=opus super-claude …
+#
+# Account: the QuotaBar app writes the active account's slug to
+# ~/.claude-usage/active; its credentials live in ~/.claude-usage/<slug>/.
+# Settings, plugins, history and memory stay in CLAUDE_CONFIG_DIR.
+# SUPER_CLAUDE_ACCOUNT=<slug> forces one account for one run.
 set -u
 
 CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 export CLAUDE_CONFIG_DIR
+
+# Active account. Claude Code picks its keychain entry from
+# CLAUDE_SECURESTORAGE_CONFIG_DIR when that is set (and then ignores
+# CLAUDE_CONFIG_DIR for the keychain), so the account changes while settings,
+# plugins, history and memory stay in CLAUDE_CONFIG_DIR. A value the caller
+# already exported wins. A missing or invalid choice never blocks the launch.
+if [ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR:-}" ]; then
+    usage_dir="$HOME/.claude-usage"
+    account_slug=""
+    account_src=""
+    if [ -n "${SUPER_CLAUDE_ACCOUNT:-}" ]; then
+        account_slug=$SUPER_CLAUDE_ACCOUNT
+        account_src="SUPER_CLAUDE_ACCOUNT"
+    elif [ -f "$usage_dir/active" ]; then
+        account_slug=$(head -n 1 "$usage_dir/active" 2>/dev/null | tr -d '\r')
+        account_src="$usage_dir/active"
+    fi
+    if [ -n "$account_src" ]; then
+        # Valid: [a-z0-9][a-z0-9._-]*, no "/" (excluded by the class), no "..".
+        # Letters spelled out: a-z ranges follow the locale's collation and can admit capitals.
+        case "$account_slug" in
+            ''|[!abcdefghijklmnopqrstuvwxyz0123456789]*|*[!abcdefghijklmnopqrstuvwxyz0123456789._-]*|*..*)
+                echo "super-claude: compte « $account_slug » invalide ($account_src), ignoré" >&2 ;;
+            *)
+                if [ -d "$usage_dir/$account_slug" ]; then
+                    CLAUDE_SECURESTORAGE_CONFIG_DIR="$usage_dir/$account_slug"
+                    export CLAUDE_SECURESTORAGE_CONFIG_DIR
+                else
+                    echo "super-claude: compte « $account_slug » introuvable dans $usage_dir ($account_src), ignoré" >&2
+                fi ;;
+        esac
+    fi
+    unset usage_dir account_slug account_src
+fi
 
 # Some networks drop one of glibc's parallel A/AAAA DNS replies, and every
 # API call then waits out the resolver timeout. single-request-reopen sends

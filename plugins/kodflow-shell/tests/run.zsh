@@ -530,6 +530,60 @@ _cs_ids=($id1 $id2) _cs_titles=(a b) _cs_ages=(1d 1d) _cs_dirs=(d d) _cs_mtimes=
 _claude_sessions_drop aaaa
 is "complétion : un préfixe court ne retire rien" "${#_cs_ids}" "2"
 
+# --- 18. compte actif : CLAUDE_SECURESTORAGE_CONFIG_DIR -------------------
+# Un faux `claude` en tête du PATH imprime la variable : on voit ce que
+# super-claude lui transmet, sans jamais lancer le vrai.
+print -r -- "compte actif"
+box=$(new_sandbox account)
+fh=$box/home; mkdir -p $fh/.claude-usage/pro $fh/.claude-usage/perso $box/fakebin
+print '#!/bin/sh\nprintf "%s|%s" "${CLAUDE_SECURESTORAGE_CONFIG_DIR-UNSET}" "$CLAUDE_CONFIG_DIR"' > $box/fakebin/claude
+chmod +x $box/fakebin/claude
+# run_acct <stdout|stderr> [VAR=valeur…] — super-claude confiné, sans les variables du développeur.
+run_acct() {
+  local what=$1; shift
+  if [[ $what == stdout ]]; then
+    env -u CLAUDE_SECURESTORAGE_CONFIG_DIR -u SUPER_CLAUDE_ACCOUNT -u CLAUDE_CONFIG_DIR \
+      HOME=$fh PATH=$box/fakebin:$PATH "$@" $ROOT/bin/super-claude 2>/dev/null </dev/null
+  else
+    env -u CLAUDE_SECURESTORAGE_CONFIG_DIR -u SUPER_CLAUDE_ACCOUNT -u CLAUDE_CONFIG_DIR \
+      HOME=$fh PATH=$box/fakebin:$PATH "$@" $ROOT/bin/super-claude 2>&1 >/dev/null </dev/null
+  fi
+}
+act=$fh/.claude-usage/active
+
+out=$(run_acct stdout)
+is "fichier absent : variable non définie" "$out" "UNSET|$fh/.claude"
+is "fichier absent : silence sur stderr" "$(run_acct stderr)" ""
+
+print pro > $act
+is "slug valide : trousseau du compte" "$(run_acct stdout)" "$fh/.claude-usage/pro|$fh/.claude"
+print "perso\n" > $act
+is "slug valide, ligne vide en plus" "$(run_acct stdout)" "$fh/.claude-usage/perso|$fh/.claude"
+
+for bad in '../x' 'a/b' 'Pro' '-pro' '.pro' 'a..b' ''; do
+  print -r -- "$bad" > $act
+  is "slug invalide [$bad] : rien d'exporté" "$(run_acct stdout)" "UNSET|$fh/.claude"
+  has "slug invalide [$bad] : avertit" "$(run_acct stderr)" "invalide"
+done
+
+print absent > $act
+is "dossier manquant : rien d'exporté" "$(run_acct stdout)" "UNSET|$fh/.claude"
+has "dossier manquant : avertit" "$(run_acct stderr)" "introuvable"
+
+print pro > $act
+is "variable déjà définie : elle l'emporte" \
+  "$(run_acct stdout CLAUDE_SECURESTORAGE_CONFIG_DIR=/explicite)" "/explicite|$fh/.claude"
+
+is "SUPER_CLAUDE_ACCOUNT prime sur le fichier" \
+  "$(run_acct stdout SUPER_CLAUDE_ACCOUNT=perso)" "$fh/.claude-usage/perso|$fh/.claude"
+rm -f $act
+is "SUPER_CLAUDE_ACCOUNT sans fichier" \
+  "$(run_acct stdout SUPER_CLAUDE_ACCOUNT=perso)" "$fh/.claude-usage/perso|$fh/.claude"
+is "SUPER_CLAUDE_ACCOUNT invalide : rien d'exporté" \
+  "$(run_acct stdout SUPER_CLAUDE_ACCOUNT=../pro)" "UNSET|$fh/.claude"
+is "SUPER_CLAUDE_ACCOUNT : la variable explicite l'emporte encore" \
+  "$(run_acct stdout SUPER_CLAUDE_ACCOUNT=perso CLAUDE_SECURESTORAGE_CONFIG_DIR=/explicite)" "/explicite|$fh/.claude"
+
 # --- bilan ------------------------------------------------------------------
 print -r -- ""
 print -r -- "$PASS réussis, $FAIL échoués"

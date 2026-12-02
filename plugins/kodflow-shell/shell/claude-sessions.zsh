@@ -642,6 +642,12 @@ claude-sessions() {
     print -r -- "  Entrée = non. La session en cours est refusée ; une session écrite il y a"
     print -r -- "  moins de ${CLAUDE_SESSIONS_ACTIVE_S} s est signalée, et ignorée avec -y."
     print -r -- ""
+    print -r -- "  compte (super-claude) : ~/.claude-usage/active, écrit par QuotaBar, nomme le"
+    print -r -- "  compte actif ; ses identifiants sont dans ~/.claude-usage/<slug>/. Réglages,"
+    print -r -- "  plugins, historique et mémoire restent dans CLAUDE_CONFIG_DIR."
+    print -r -- "  SUPER_CLAUDE_ACCOUNT=<slug> impose un compte le temps d'une commande ;"
+    print -r -- "  CLAUDE_SECURESTORAGE_CONFIG_DIR déjà défini l'emporte sur les deux."
+    print -r -- ""
     _claude_sessions_legend
     print -r -- ""
     print -r -- "  aussi disponible en : super-claude sessions | clean <niveau> | rm <id>…"
