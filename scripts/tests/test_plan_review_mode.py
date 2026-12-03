@@ -176,7 +176,7 @@ check("canonical text adds the inspection commands in Plan review mode only, the
       canon is not None and "In Plan review mode only, if this agent has Bash:" in canon
       and "the read-only inspection commands below are in scope in addition to this file's Command scope; nothing else is added" in canon
       and "A command in scope may still be refused by the host: report it under `unverified`." in canon
-      and all(c in canon for c in ("`git ls-tree`", "`git cat-file`", "`gh pr view`")))
+      and all(c in canon for c in ("`git ls-tree`", "`git cat-file`", "`git ls-files`", "`gh pr view`")))
 check("canonical text names the one tree archive, its filters neutralised, under the brief's scratch",
       canon is not None
       and "`git archive --format=tar -o <scratch>/tree.tar <rev> [-- <paths>]`" in canon

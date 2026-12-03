@@ -69,6 +69,7 @@ silent "git --no-pager show <rev>:<path>" "git --no-pager show HEAD:f.txt"
 silent "git --no-pager grep at a revision" "git --no-pager grep -n a HEAD"
 silent "git ls-tree" "git --no-pager ls-tree -r HEAD"
 silent "git cat-file -p" "git --no-pager cat-file -p HEAD:f.txt"
+silent "git ls-files" "git --no-pager ls-files"
 NEUTRAL=$(git config --name-only --get-regexp '^filter\.' | sed -n 's/^filter\.\(.*\)\.[^.]*$/\1/p' | sort -u \
     | while IFS= read -r n; do printf ' -c filter.%s.smudge= -c filter.%s.process= -c filter.%s.required=false' "$n" "$n" "$n"; done)
 silent "git archive with every filter driver neutralised" "git$NEUTRAL archive --format=tar -o $T/tree.tar HEAD"
