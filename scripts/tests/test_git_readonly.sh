@@ -3,7 +3,8 @@
 # make git run a program of the repository's choosing.
 #
 # A reviewed repository can configure an external diff (diff.external), a
-# textconv driver, a pager (core.pager) and filter drivers (smudge, process).
+# textconv driver, a pager (core.pager), filter drivers (smudge, clean,
+# process) and an fsmonitor helper (core.fsmonitor).
 # Each points here at a witness script that records being called. Every
 # prescribed form (_shared/specialists.md, "Holds in every mode" and the tree
 # archive) must leave the witness silent; the same commands without the
@@ -69,7 +70,6 @@ silent "git --no-pager show <rev>:<path>" "git --no-pager show HEAD:f.txt"
 silent "git --no-pager grep at a revision" "git --no-pager grep -n a HEAD"
 silent "git ls-tree" "git --no-pager ls-tree -r HEAD"
 silent "git cat-file -p" "git --no-pager cat-file -p HEAD:f.txt"
-silent "git ls-files" "git --no-pager ls-files"
 NEUTRAL=$(git config --name-only --get-regexp '^filter\.' | sed -n 's/^filter\.\(.*\)\.[^.]*$/\1/p' | sort -u \
     | while IFS= read -r n; do printf ' -c filter.%s.smudge= -c filter.%s.process= -c filter.%s.required=false' "$n" "$n" "$n"; done)
 silent "git archive with every filter driver neutralised" "git$NEUTRAL archive --format=tar -o $T/tree.tar HEAD"
@@ -80,8 +80,27 @@ else
     bad "python3 -m tarfile --filter data" "needs Python 3.12 or later: $(python3 --version 2>&1)"
 fi
 
+echo "== an fsmonitor helper and a stale timestamp: index readers"
+# Loading the index runs a configured fsmonitor helper; comparing a tracked
+# file whose timestamp changed runs its clean filter.
+git config core.fsmonitor "$W"
+touch -t 200001010000 f.txt
+calls "git ls-files runs the fsmonitor helper" "git ls-files"
+calls "git grep on the working tree runs the fsmonitor helper" "git --no-pager grep -n a"
+calls "git ls-files -m runs the clean filter" "git -c core.fsmonitor=false ls-files -m"
+calls "git diff on the working tree runs the clean filter" "git -c core.fsmonitor=false --no-pager diff --no-ext-diff --no-textconv"
+silent "git -c core.fsmonitor=false ls-files" "git -c core.fsmonitor=false --no-pager ls-files"
+silent "git -c core.fsmonitor=false grep on the working tree" "git -c core.fsmonitor=false --no-pager grep -n a"
+CLEAN=$(git config --name-only --get-regexp '^filter\.' | sed -n 's/^filter\.\(.*\)\.[^.]*$/\1/p' | sort -u \
+    | while IFS= read -r n; do printf ' -c filter.%s.clean= -c filter.%s.process= -c filter.%s.required=false' "$n" "$n" "$n"; done)
+silent "git diff on the working tree, fsmonitor off and every clean filter neutralised" "git -c core.fsmonitor=false$CLEAN --no-pager diff --no-ext-diff --no-textconv"
+git config --unset core.fsmonitor
+
 echo "== the canonical text prescribes exactly these forms"
-grep -qF '`git --no-pager <command> --no-ext-diff --no-textconv`' "$SPEC" && ok "diff commands: --no-pager, --no-ext-diff, --no-textconv" || bad "prescribed diff form" "$SPEC"
+grep -qF '`git -c core.fsmonitor=false --no-pager <command> --no-ext-diff --no-textconv`' "$SPEC" && ok "diff commands: fsmonitor off, --no-pager, --no-ext-diff, --no-textconv" || bad "prescribed diff form" "$SPEC"
+grep -qF 'every git command carries `-c core.fsmonitor=false`' "$SPEC" && ok "every git command: fsmonitor off" || bad "fsmonitor rule" "$SPEC"
+grep -qF '`-c filter.N.clean= -c filter.N.process= -c filter.N.required=false`' "$SPEC" && ok "working-tree diff: clean filters neutralised" || bad "clean neutralisation" "$SPEC"
+grep -qF 'never `-m`/`--modified`' "$SPEC" && ok "ls-files: index listing only" || bad "ls-files restriction" "$SPEC"
 grep -qF '`-c filter.N.smudge= -c filter.N.process= -c filter.N.required=false`' "$SPEC" && ok "archive: filter drivers neutralised" || bad "archive neutralisation" "$SPEC"
 grep -qF "\`git config --name-only --get-regexp '^filter\\.'\`" "$SPEC" && ok "archive: drivers listed by git config" || bad "driver listing" "$SPEC"
 

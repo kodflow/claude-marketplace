@@ -170,7 +170,9 @@ check("canonical text states the rules that hold in every mode",
       canon is not None and "Holds in every mode, if this agent has Bash:" in canon
       and all(o in canon for o in ("`--output`", "`--ext-diff`", "`--textconv`", "`--filters`",
                                     "`-O`/`--open-files-in-pager`", "`--remote`", "`--exec`", "`--web`"))
-      and "`git --no-pager <command> --no-ext-diff --no-textconv`" in canon
+      and "`git -c core.fsmonitor=false --no-pager <command> --no-ext-diff --no-textconv`" in canon
+      and "`-c core.fsmonitor=false`" in canon and "never `-m`/`--modified`" in canon
+      and "`-c filter.N.clean= -c filter.N.process= -c filter.N.required=false`" in canon
       and "`--method GET` and no `-f`, `-F`, `--field`, `--raw-field` or `--input`" in canon)
 check("canonical text adds the inspection commands in Plan review mode only, the host still deciding",
       canon is not None and "In Plan review mode only, if this agent has Bash:" in canon
