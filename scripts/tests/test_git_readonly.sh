@@ -102,6 +102,8 @@ grep -qF 'against the `git ls-tree <rev> -- <path>` entry and `ls -l`' "$SPEC" &
 grep -qF 'a path whose entry on disk can legitimately differ from its blob' "$SPEC" && grep -qF 'goes under `unverified` unless a filter-free check settles it' "$SPEC" && ok "paths whose disk entry can differ: one rule, unverified unless a filter-free check settles it" || bad "unverifiable paths" "$SPEC"
 grep -qF "\`sed -n '<a>,<b>p'\` (the print-only form" "$SPEC" && grep -qF 'never the `w`, `W`, `e` or `r` commands, never `-i`' "$SPEC" && ok "sed: print-only form, no w/W/e/r/-i" || bad "sed restriction" "$SPEC"
 grep -qF 'carries `-c core.fsmonitor=false` and `--no-pager`' "$SPEC" && ok "every git command: --no-pager" || bad "pager rule" "$SPEC"
+grep -qF 'unless `core.filemode` is false' "$SPEC" && grep -qF 'GIT_NO_LAZY_FETCH=1' "$SPEC" && grep -qF "the two \`git config\` reads" "$SPEC" && ok "filemode, lazy fetch and git config reads stated" || bad "filemode/lazy fetch/config" "$SPEC"
+grep -q 'ignore-submodules' "$SPEC" && bad "delivery diffs keep dirty submodules visible" "$SPEC" || ok "no --ignore-submodules in the canonical text"
 grep -qF 'never `-m`/`--modified`' "$SPEC" && ok "ls-files: index listing only" || bad "ls-files restriction" "$SPEC"
 grep -qF '`-c filter.N.smudge= -c filter.N.process= -c filter.N.required=false`' "$SPEC" && ok "archive: filter drivers neutralised" || bad "archive neutralisation" "$SPEC"
 grep -qF "\`git config --name-only --get-regexp '^filter\\.'\`" "$SPEC" && ok "archive: drivers listed by git config" || bad "driver listing" "$SPEC"
