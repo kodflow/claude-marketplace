@@ -98,7 +98,7 @@ Why each flag earns its place:
 
 | Flag | Why |
 |------|-----|
-| `--output-schema` | the six fields the Claude reviewers answer in prose, given as JSON, so triage reads every panel member by the same fields; the objections come back as an array, and its order gives their local numbers; from round 2 the schema adds a `prior` array, one `{id, verdict, reason, evidence, remedy}` per row of Codex's triage-ID table (evidence and remedy filled on a reopen), or its verdicts on prior objections have no field to land in |
+| `--output-schema` | the six fields the Claude reviewers answer in prose, given as JSON, so triage reads every panel member by the same fields; the objections come back as an array, and its order gives their local numbers; from round 2 the schema adds a `prior` array, one `{id, verdict, reason, severity, evidence, remedy, consulted, unverified}` per row of Codex's triage-ID table (severity, evidence and remedy filled on a reopen; consulted and unverified whenever the reason claims how a technology behaves), or its verdicts on prior objections have no field to land in |
 | `-o <file>` | the verdict lands in a file rather than being scraped out of progress output |
 | `-s read-only` | a reviewer has no business writing; the sandbox makes that structural rather than a request |
 | `--ephemeral` | no session state for a one-shot review |
@@ -240,7 +240,12 @@ compare each change it proposes with the current text before objecting.
 
 Measurement: tools outside your Command scope (docker, image tools…) are
 not yours to run; name the exact command that would settle the claim under
-unverified, so the caller can run it.
+unverified, so the caller can run it. A lens has no Command scope: it runs
+read-only local commands and writes only in its scratch directory. A network
+probe, even of a public endpoint (a DNS query, a TLS handshake), and a read of
+a file or archive member that holds secrets run only when the next line lists
+them; a login never runs.
+Also allowed in this run: <the probes the caller allows, or "none">
 
 Previous round (round 2 on; omit in round 1): the plan you reviewed last round
 is <$SCRATCH>/plan-r<N-1>.md, its triage <$SCRATCH>/triage-r<N-1>.md. Judge
@@ -253,15 +258,18 @@ needs the user / unverified), and the rejection proof or the plan location where
 the fix was applied>
 
 Your objections by triage ID (round 2 on; omit in round 1):
-| triage ID | your local number | round |
+| triage ID | your local number | round | your claim, verbatim |
 <one row per triage ID that carries an objection of yours, merged ones included;
-one local objection split across two IDs is a row for each ID>
+one local objection split across two IDs is a row for each ID; the claim is the
+text you returned, not the merged one>
 Before any new objection, under a heading "Prior objections", give
 one verdict per triage ID: whether the fix is correct, or why the rejection is
 wrong, one line each as `<ID> — fixed | reopen — <reason>` (fixed: nothing is
 left to do on that ID, the fix holds or the rejection stands). A reopen adds
-two lines under it: `evidence:` (file:line, or the plan line) and `remedy:`
-(the change that closes it). A defect
+three lines under it: `severity:` (blocking / material / minor), `evidence:`
+(file:line, or the plan line) and `remedy:` (the change that closes it). Any
+verdict whose reason claims how a technology behaves adds `consulted:` and
+`unverified:`, as an objection does. A defect
 introduced BY an accepted fix is a reopen of that ID, not a new objection.
 A negative verdict reopens that
 ID; do not raise it again as a new objection. These verdicts do not count
@@ -415,7 +423,10 @@ Before the next round's briefs are built, write the plan this round reviewed to
 `$SCRATCH/plan-r$ROUND.md` and this round's triage (every ID with its claim,
 remedy, disposition and reviewers) to `$SCRATCH/triage-r$ROUND.md`: the
 "Previous round" line of the next brief names both, so no reviewer rebuilds the
-earlier state from its own history.
+earlier state from its own history. Each plan file stands alone: every step
+carries a stable label (S1, S2…, kept across rounds, a removed step's label
+never reused), and every label, abbreviation or ID it uses is defined in that
+file, so no reviewer needs an earlier revision to read it.
 
 **Do not defend the plan.** If an objection is accepted, the plan was wrong; say
 what changed. Arguing back is how three rounds produce zero improvement.

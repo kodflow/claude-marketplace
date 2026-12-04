@@ -116,6 +116,8 @@ check "a git line that passes the guards carries the advice" "$([ "$RC" = 0 ] &&
 echo "-- Plan review mode: the local text readers"
 silent "Plan review inspection: cat" "cat go.mod"
 silent "Plan review inspection: sed -n" "sed -n 1,5p go.mod"
+silent "Plan review inspection: git ls-files past -c core.fsmonitor=false" "git -c core.fsmonitor=false ls-files"
+silent "Plan review inspection: git show piped into sed -n" "git -c core.fsmonitor=false --no-pager show HEAD:go.mod | sed -n 1,5p"
 outside "Plan review inspection: sed -i stays outside" "sed -i s/a/b/ go.mod" "sed"
 
 echo "-- scopes read from the definitions"

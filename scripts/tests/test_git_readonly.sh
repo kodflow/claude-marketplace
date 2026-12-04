@@ -3,7 +3,8 @@
 # make git run a program of the repository's choosing.
 #
 # A reviewed repository can configure an external diff (diff.external), a
-# textconv driver, a pager (core.pager) and filter drivers (smudge, process).
+# textconv driver, a pager (core.pager), filter drivers (smudge, clean,
+# process) and an fsmonitor helper (core.fsmonitor).
 # Each points here at a witness script that records being called. Every
 # prescribed form (_shared/specialists.md, "Holds in every mode" and the tree
 # archive) must leave the witness silent; the same commands without the
@@ -79,8 +80,31 @@ else
     bad "python3 -m tarfile --filter data" "needs Python 3.12 or later: $(python3 --version 2>&1)"
 fi
 
+echo "== an fsmonitor helper and a stale timestamp: index readers"
+# Loading the index runs a configured fsmonitor helper; comparing a tracked
+# file whose timestamp changed runs its clean filter.
+git config core.fsmonitor "$W"
+touch -t 200001010000 f.txt
+calls "git ls-files runs the fsmonitor helper" "git ls-files"
+calls "git grep on the working tree runs the fsmonitor helper" "git --no-pager grep -n a"
+calls "git ls-files -m runs the clean filter" "git -c core.fsmonitor=false ls-files -m"
+calls "git diff on the working tree runs the clean filter" "git -c core.fsmonitor=false --no-pager diff --no-ext-diff --no-textconv"
+silent "git -c core.fsmonitor=false ls-files" "git -c core.fsmonitor=false --no-pager ls-files"
+silent "git -c core.fsmonitor=false grep on the working tree" "git -c core.fsmonitor=false --no-pager grep -n a"
+silent "git diff --cached, fsmonitor off: the index, not the working tree" "git -c core.fsmonitor=false --no-pager diff --cached --no-ext-diff --no-textconv HEAD"
+git config --unset core.fsmonitor
+
 echo "== the canonical text prescribes exactly these forms"
-grep -qF '`git --no-pager <command> --no-ext-diff --no-textconv`' "$SPEC" && ok "diff commands: --no-pager, --no-ext-diff, --no-textconv" || bad "prescribed diff form" "$SPEC"
+grep -qF '`git -c core.fsmonitor=false --no-pager <command> --no-ext-diff --no-textconv`' "$SPEC" && ok "diff commands: fsmonitor off, --no-pager, --no-ext-diff, --no-textconv" || bad "prescribed diff form" "$SPEC"
+grep -qF 'every git command carries `-c core.fsmonitor=false`' "$SPEC" && ok "every git command: fsmonitor off" || bad "fsmonitor rule" "$SPEC"
+grep -qF 'and in Plan review mode never the working tree' "$SPEC" && ok "git diff: never the working tree" || bad "working-tree diff rule" "$SPEC"
+grep -qF 'against the `git ls-tree <rev> -- <path>` entry and `ls -l`' "$SPEC" && ok "working-tree file: mode compared too" || bad "mode comparison" "$SPEC"
+grep -qF 'a path whose entry on disk can legitimately differ from its blob' "$SPEC" && grep -qF 'goes under `unverified` unless a filter-free check settles it' "$SPEC" && ok "paths whose disk entry can differ: one rule, unverified unless a filter-free check settles it" || bad "unverifiable paths" "$SPEC"
+grep -qF "\`sed -n '<a>,<b>p'\` (the print-only form" "$SPEC" && grep -qF 'never the `w`, `W`, `e` or `r` commands, never `-i`' "$SPEC" && ok "sed: print-only form, no w/W/e/r/-i" || bad "sed restriction" "$SPEC"
+grep -qF 'carries `-c core.fsmonitor=false` and `--no-pager`' "$SPEC" && ok "every git command: --no-pager" || bad "pager rule" "$SPEC"
+grep -qF 'unless `core.filemode` is false' "$SPEC" && grep -qF 'GIT_NO_LAZY_FETCH=1' "$SPEC" && grep -qF "the two \`git config\` reads" "$SPEC" && ok "filemode, lazy fetch and git config reads stated" || bad "filemode/lazy fetch/config" "$SPEC"
+grep -q 'ignore-submodules' "$SPEC" && bad "delivery diffs keep dirty submodules visible" "$SPEC" || ok "no --ignore-submodules in the canonical text"
+grep -qF 'never `-m`/`--modified`' "$SPEC" && ok "ls-files: index listing only" || bad "ls-files restriction" "$SPEC"
 grep -qF '`-c filter.N.smudge= -c filter.N.process= -c filter.N.required=false`' "$SPEC" && ok "archive: filter drivers neutralised" || bad "archive neutralisation" "$SPEC"
 grep -qF "\`git config --name-only --get-regexp '^filter\\.'\`" "$SPEC" && ok "archive: drivers listed by git config" || bad "driver listing" "$SPEC"
 

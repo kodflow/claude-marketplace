@@ -170,13 +170,15 @@ check("canonical text states the rules that hold in every mode",
       canon is not None and "Holds in every mode, if this agent has Bash:" in canon
       and all(o in canon for o in ("`--output`", "`--ext-diff`", "`--textconv`", "`--filters`",
                                     "`-O`/`--open-files-in-pager`", "`--remote`", "`--exec`", "`--web`"))
-      and "`git --no-pager <command> --no-ext-diff --no-textconv`" in canon
+      and "`git -c core.fsmonitor=false --no-pager <command> --no-ext-diff --no-textconv`" in canon
+      and "`-c core.fsmonitor=false`" in canon and "never `-m`/`--modified`" in canon
+      and "never the working tree" in canon
       and "`--method GET` and no `-f`, `-F`, `--field`, `--raw-field` or `--input`" in canon)
 check("canonical text adds the inspection commands in Plan review mode only, the host still deciding",
       canon is not None and "In Plan review mode only, if this agent has Bash:" in canon
       and "the read-only inspection commands below are in scope in addition to this file's Command scope; nothing else is added" in canon
       and "A command in scope may still be refused by the host: report it under `unverified`." in canon
-      and all(c in canon for c in ("`git ls-tree`", "`git cat-file`", "`gh pr view`")))
+      and all(c in canon for c in ("`git ls-tree`", "`git cat-file`", "`git ls-files`", "`gh pr view`")))
 check("canonical text names the one tree archive, its filters neutralised, under the brief's scratch",
       canon is not None
       and "`git archive --format=tar -o <scratch>/tree.tar <rev> [-- <paths>]`" in canon
