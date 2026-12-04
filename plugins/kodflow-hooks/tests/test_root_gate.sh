@@ -113,6 +113,23 @@ run "$(cmd 'git push origin feat/x' "$AGENT")";             expect_rc "git push 
 run "$(cmd 'gh pr create --fill' "$AGENT")";                expect_rc "gh pr create from a subagent allowed" 0
 run "$(payload mcp__github__push_files '{}' "$AGENT")";     expect_rc "a forge write from a subagent allowed" 0
 
+echo "== a subagent's push guard reads the branch of the shell's own cwd"
+# CLAUDE_PROJECT_DIR is a checkout on the default branch; the subagent's cwd is
+# a linked worktree on a feature branch (and, second, on the default branch).
+PG=$T/pg; mkdir -p "$PG"
+git -C "$PG" init -q -b main; git -C "$PG" config user.email t@example.invalid; git -C "$PG" config user.name t
+git -C "$PG" commit -q --allow-empty -m "chore: seed"
+git -C "$PG" worktree add -q -b feat/y "$T/pgwt" 2>/dev/null
+pgcmd() { jq -n -c --arg c "$1" --arg cwd "$2" --arg sp "$T/tmp/sp" \
+    '{session_id:"sess-pg",hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$cwd,scratchpad_dir:$sp,tool_use_id:"t1",agent_id:"agt_02",agent_type:"general-purpose",tool_input:{command:$c}}'; }
+run "$(pgcmd 'git push' "$T/pgwt")" CLAUDE_PROJECT_DIR="$PG";   expect_rc "bare git push from a feature worktree allowed" 0
+run "$(pgcmd 'git push' "$PG")" CLAUDE_PROJECT_DIR="$PG";       expect_rc "bare git push from the default branch still denied" 2
+run "$(pgcmd "git --git-dir=$PG/.git push" "$T/pgwt")" CLAUDE_PROJECT_DIR="$PG";   expect_rc "--git-dir=<default-branch repo> push from a feature worktree denied" 2
+run "$(pgcmd "git --git-dir $PG/.git push" "$T/pgwt")" CLAUDE_PROJECT_DIR="$PG";    expect_rc "--git-dir <default-branch repo> push denied" 2
+run "$(pgcmd "GIT_DIR=$PG/.git git push" "$T/pgwt")" CLAUDE_PROJECT_DIR="$PG";      expect_rc "GIT_DIR=<default-branch repo> push denied" 2
+run "$(pgcmd "git -C $PG push" "$T/pgwt")" CLAUDE_PROJECT_DIR="$PG";                expect_rc "-C <default-branch repo> push denied" 2
+git -C "$PG" worktree remove --force "$T/pgwt" 2>/dev/null
+
 echo "== the denial says what to do"
 run "$(file "$SRC")"
 for w in 'repository' 'subagent' 'SendMessage' 'worktree' 'PR' 'ROOT_OK=1'; do
