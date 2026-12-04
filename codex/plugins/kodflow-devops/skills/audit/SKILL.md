@@ -12,7 +12,7 @@ metadata:
   generated-from: plugins/*/skills/audit
   argument-hint: '[--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r3041b024acce`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc8babc260600`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /audit — installation health

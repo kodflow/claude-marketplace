@@ -13,7 +13,7 @@ metadata:
   generated-from: plugins/*/skills/ktn-issues
   argument-hint: '[<owner>/<repo>] [--triage-only] [--issue <N>[,<N>...]] [--resume]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r14a9697e3be5`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r0a09c6ce0c61`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /ktn-issues — every open issue judged, the lazy ones closed, the rest fixed
