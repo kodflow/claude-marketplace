@@ -6,12 +6,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-devops/.claude-plugin/plugin.json",
-          "sha256": "33ae41042cd8248822572a6afc8935d145aa5b16ac90d9d0fbd293a5f269ea24"
+          "sha256": "1a570e5a973069548fe920057751cd18fde42da68eabf73f4116dbc53d35eeb6"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/plugin.json",
-          "sha256": "cab8ebfdcd2be4a03eb4e844a310abeeb0a431950228db26f04963e442d3b05d"
+          "sha256": "6f6e1cdb386d0e609ee848607d0f05c818c8c8e34a3e6c6e12fcec9ff9093fd5"
         },
         {
           "class": "portable",
@@ -116,7 +116,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/_shared/specialists.md",
-          "sha256": "172b8d95f9f3b80caaad44405f9e7d530e2e45b9bbd5877abbcf2ba82ec901cd"
+          "sha256": "774a08d8985583d2040a4668a2269a8ad449cd197266082d37b0b6e77c75b52b"
         },
         {
           "class": "portable",
@@ -236,7 +236,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/.claude-plugin/plugin.json",
-          "sha256": "de93d37844836326fd6ef4bdd22b95dbbb7b90a8bdfb9a17abdb9a1257878c06"
+          "sha256": "42c8c8bc6982269bb5a09d4c154663c5e61a2ee15be8095f792809fd36ca289b"
         },
         {
           "class": "support",
@@ -246,72 +246,72 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/anatomy-specialist-biomechanics.md",
-          "sha256": "7cd74dfbde9efb17863d42635cf61c417433a601c782177ae6c117e6eef1787f"
+          "sha256": "b0f3426e828f4c67fbeadc006e611f35a7cac50117add5a99058508d3b3673c6"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/animation-specialist-combat.md",
-          "sha256": "c486b20b3eb12c67d19bf94c245f7fccc7339df3bd00b9b73720f53452e40ed2"
+          "sha256": "f15489fe3f0d0fa878dcaf0b37a74388f4d4a350774b241cf797a4762e24017f"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/asset-specialist-meshy.md",
-          "sha256": "f791cc0a53b760df830b082646310375a2a341211cf97f81ee1dae6374c18843"
+          "sha256": "282f52a1cacccdfc8c916197209d381de4e80dc39820ce2e13701feb6b601e78"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/engine-specialist-godot.md",
-          "sha256": "b23272c1db6ae819d35a5470963679319f71a79feb06fd8515678f1767cd5f8d"
+          "sha256": "ae6738dcc77d02cefbe764b305c26c5ddae1ea40807114b223c713e1d13e6617"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/engine-specialist-threejs.md",
-          "sha256": "225a5c77095cdf6648a06f1c1c5cee2fc624d5d59fe0929e3c373555d3b009f9"
+          "sha256": "fac15f28cb17114a13f62eb3242f70b82429c20882489387a394ac7a6cf7bb14"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/gamedev-animation-director.md",
-          "sha256": "e265e57239a84a8eb7582fc0e6ae3edd4a8309f62e72aa98e2a22c73848c1138"
+          "sha256": "5b6381d9874fef0233fb72ac1d106a1ba768fccb9ad07a2fb38b5c74f5b0ea14"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-antiquity.md",
-          "sha256": "4e1fe67bbd9f9aff12b73cdb4520824b41ed6384f8a834626ec2225e68d69806"
+          "sha256": "5c3760c49920b9e97729a81bd96d9e39cc2f11f06f644bde060b66859f5a5c94"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-east-asia.md",
-          "sha256": "97f55d61fa00cfd52d63509b71f482a740c036fe9899824d386ed42f91e68930"
+          "sha256": "bae07c39b62d57ad38db1838ae3499c87b783ce6f542c200e3b2a0cd45778dfc"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-europe.md",
-          "sha256": "f0d8fea139447aa0f472cd2232337d17a5a5e751673c40c8a55f15eb09d5c253"
+          "sha256": "dd12220c5d38613f14cb645bf66033067c58c6847f2a0c1c89b96385e0098981"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-south-asia.md",
-          "sha256": "f8ade5f56f433e2d96dcb44e06622f895580632300604d309062a15339da6512"
+          "sha256": "6c7b25fa21cf73fd84885fbd381edf9143391fb53e48d354781aee0f5432ed61"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-southeast-asia.md",
-          "sha256": "99d01c46f0c170ec68a30fc559e01af3c7d1117f0b5cf1ca339858a34eff2ce8"
+          "sha256": "4d1a993995fc6762f1bd4acaab6ae5ae86affc4b77968ab8bd53941266b4303a"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-unarmed.md",
-          "sha256": "271aca34dc0d9a15d604ebb3af307fb10ded3f69f828d9a1ec87a2fd317539b0"
+          "sha256": "94516bb595a716d00fee89fff90f1dc722d75cb0b0f802e99ad138dcf6dfe2cb"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/reference-specialist-imagery.md",
-          "sha256": "eebfd8920c16bbf6a5474d1ddf1f651aa9f25e19636d474a57f3604240f58fa5"
+          "sha256": "3d6260e0bf9a66daf2beaf9d66b7754956e93ac89e1fce30a127613ffe7c0660"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/rig-specialist-ik.md",
-          "sha256": "d2d2c87aa29b4967e37ea3baa349e23f7b7afcdab9d136c022765a1e6121510c"
+          "sha256": "fbf16dfd0c17789528816155fe7406b835bc12f67a1d5546249da6612831a0d9"
         },
         {
           "class": "support",
@@ -336,7 +336,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/anatomy-specialist-biomechanics/instructions.md",
-          "sha256": "7a0f296d21812ed8005dbf64cc4d58d6ba055acf8e9e636909137b55516cc63c"
+          "sha256": "8104d08521f63667a666c6bafd312b2fbb9ca39d79550f851d6de435d6fc27fe"
         },
         {
           "class": "support",
@@ -346,7 +346,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/animation-specialist-combat/instructions.md",
-          "sha256": "8d3340b01c94290fe4476528b6f2eed675b6ef870b97990c6c1a135df6a48122"
+          "sha256": "3e6c3b512b9e86c5beb8d7d7acba0db9da69fbbc8db3a0996084bed3933d121d"
         },
         {
           "class": "support",
@@ -356,7 +356,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/asset-specialist-meshy/instructions.md",
-          "sha256": "a461dd3c8e62a334aaa2ad5ed525c1db398cc14395d9227b8df85ad26b320480"
+          "sha256": "398e43b2bbd5f4ed5fc3d013000c6b831f6c59dbf0c7aa169aee4f06c18df1ee"
         },
         {
           "class": "support",
@@ -366,7 +366,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/engine-specialist-godot/instructions.md",
-          "sha256": "d3b0dcfe6088d6901abfc891cf33920db99c234ed2e48e0b3478083ea7145bcf"
+          "sha256": "71ca1c104601d18ba2ccbf4954c2eeac126336ee06e433abb03d98097d15722e"
         },
         {
           "class": "support",
@@ -376,7 +376,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/engine-specialist-threejs/instructions.md",
-          "sha256": "c9e9af69766649fca57be6b89c2bf9d58ff51329e8b403304388a83b7ec7d2c3"
+          "sha256": "aa432d6a807bd1c186335ca620c029b71938f19bb29446499ca1879fea1b3f9e"
         },
         {
           "class": "support",
@@ -386,7 +386,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/gamedev-animation-director/instructions.md",
-          "sha256": "eb31e95c2d389596d277ad36dde77b768d1adbd5d3b7d3c2799068866e050af5"
+          "sha256": "920eeeaf362cead32f01ee2d2e8d8835263129478890afcf10521573c32783de"
         },
         {
           "class": "support",
@@ -396,7 +396,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-antiquity/instructions.md",
-          "sha256": "7b94ac073931b3f0ef3d9cb7f366734492ca0a27dcb092a11667f7154ce58dcb"
+          "sha256": "f810c5d546804794dc3bc9b5c044ded7a6039e91370f1897e1d6b552f8075e69"
         },
         {
           "class": "support",
@@ -406,7 +406,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-east-asia/instructions.md",
-          "sha256": "6002b6b8e109d88a44c52afbae9944a690214733b93b8641812c46bbef075150"
+          "sha256": "f7e2c66a4bb812497fa42a9baa53ae9be02c2a68913148e3fa917a5f974e0062"
         },
         {
           "class": "support",
@@ -416,7 +416,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-europe/instructions.md",
-          "sha256": "411687dda3534db3ff07b92c419c662be4f253b2458205fdc87e696924a52335"
+          "sha256": "9a93f1988e4080fadb5cb7bf008ec7a5d224ee1aa409b7e6e3fbfca7a87a1036"
         },
         {
           "class": "support",
@@ -426,7 +426,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-south-asia/instructions.md",
-          "sha256": "f93b659b2c0d55fb593a366c86c09eebf285f0f6616496991950f986bb7a3075"
+          "sha256": "c63b545e1942c7b4982a5bd09268e237d70f4453c16d84040fd91c6db459fe50"
         },
         {
           "class": "support",
@@ -436,7 +436,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-southeast-asia/instructions.md",
-          "sha256": "30c05b77426fe9d216d65cdb4b9bb32addb36e5c5a0813fd8e1c3982d4ef9ea0"
+          "sha256": "bdccf9b99d92b1d94affe8087f2614745e426351fda43fd15318c197609771df"
         },
         {
           "class": "support",
@@ -446,7 +446,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-unarmed/instructions.md",
-          "sha256": "1c1bf64740eb12b5a5df37fa03d5606556dd97669e7053c7d5ff864da3e4f3a3"
+          "sha256": "cb3bd61fdd187d47c1247b10f38161945573c4bae17784f3e4712502244fc150"
         },
         {
           "class": "support",
@@ -456,7 +456,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/reference-specialist-imagery/instructions.md",
-          "sha256": "393db62915932eae8bf08c11a0099dfa480d6f5ed43c8feb29cf4a70b5246f16"
+          "sha256": "ac077d5d6584b5b92e4f953f24e054a4729ad74fae65192737c795ce587785e1"
         },
         {
           "class": "support",
@@ -466,7 +466,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/rig-specialist-ik/instructions.md",
-          "sha256": "819a4b09f827cb27b5f4f990ee755a548b76f61a5f0447f5b65e173a5757c18b"
+          "sha256": "2dc8fd01e7452d030ebb2081185c2ce70356dabf2eb64671fbdaf9066b3093ed"
         },
         {
           "class": "support",
@@ -476,7 +476,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/plugin.json",
-          "sha256": "77e83e60acfecdefe420f5bc55073873cf4208b197f78c3d8ed456b83938cf6a"
+          "sha256": "1ca4e9194431aae449a71452b3a91ac0ea92e1adffece46a4e8a3e79a037052b"
         },
         {
           "class": "support",
@@ -1976,7 +1976,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-review/.claude-plugin/plugin.json",
-          "sha256": "6203e941579bc236f3e2d5b2fe7c4a42c1724134d23a2667b873981e0fbe7359"
+          "sha256": "99637f0b4e96125000d9ecc07eebed31d29aff17d9a726e9d88f0508577d4b44"
         },
         {
           "class": "support",
@@ -2001,7 +2001,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/plugin.json",
-          "sha256": "f2b5b595b3e564cd71753a31ea5c9020ecccb36dd74a946cff4c12de72bdeb41"
+          "sha256": "1aa34074235fa4639de9d78728c4686c0547be72825a074f376acbc0413163a7"
         },
         {
           "class": "portable",
@@ -2106,7 +2106,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/_shared/specialists.md",
-          "sha256": "172b8d95f9f3b80caaad44405f9e7d530e2e45b9bbd5877abbcf2ba82ec901cd"
+          "sha256": "774a08d8985583d2040a4668a2269a8ad449cd197266082d37b0b6e77c75b52b"
         },
         {
           "class": "portable",
@@ -2411,17 +2411,17 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/.claude-plugin/plugin.json",
-          "sha256": "67d0c81961c3f4b08f3288bed0bbdb47986c058b47298938441a1c4e91f188cd"
+          "sha256": "6260aaef0f4a925556e6f2d42e344f52454ed08c28c48b9192221c0d1edde5cb"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/data-specialist-postgres.md",
-          "sha256": "8088ff6e398bc90c6913cd092610587e26e1e75361232258d707920edb1bb07e"
+          "sha256": "6fed55faf36181a8319dfe68979941549c0f9af30904edce27409a4a9510104d"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/data-specialist-valkey.md",
-          "sha256": "36fca114a9b082db97cc3f58555875e5e0fd00b32f871daf6c8cc4d4bbca6da3"
+          "sha256": "4e13e7c409fe1879a12c51111d7a6ccd178764f5941940834962f495d134e590"
         },
         {
           "class": "host-extension",
@@ -2451,12 +2451,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-executor-security.md",
-          "sha256": "5ade520a634c867bcb077c70dfbfbbd6c9046f14b0ad6050399b73f04d3a7037"
+          "sha256": "1e846239a10149b69edc538494319da5703e32462cfeb2da33fed4cd347d6b72"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-executor-shell.md",
-          "sha256": "842f857e6bf62b4472c2b687c9cda9d222f1e10871d3a787244a8b69618772e3"
+          "sha256": "388f9ea0c42b5f35b8148e8089e9b572f156e298d7f7acb27d4e7f30ed2d7245"
         },
         {
           "class": "host-extension",
@@ -2466,37 +2466,37 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-c.md",
-          "sha256": "2cb417d25a6232876d77440210ab681def7b686db3d71e98dede1782d07b5459"
+          "sha256": "2c70de596e6ade8c23ee1026b45f0558e9a7551bb46b8b26d29064bed6eb1fde"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-cpp.md",
-          "sha256": "c06689d4da86f9fd3b8abcd8726fcd7ddb206904cefa98fdfdc4c10356e82f1c"
+          "sha256": "2fc594fff093a50794821692b5a5beb8be00766bdeac109ce9fa1dc6cb904e9d"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-go.md",
-          "sha256": "7f39be84c9d8b6595a77a7db2921b82c0c5da6a438756b529907ec03e06789ee"
+          "sha256": "17c0912e960a9f059c818d882944ab4365e07f42ecb45353debb2a3e075aa24e"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-nodejs.md",
-          "sha256": "1b077f106efc0fab2c58345e3a6304771c20436cac8d2177612a7d91a0bda33b"
+          "sha256": "0d015b876ba35bf9fefbeb36fde3519d82d1c19f0e2f7c898ff7d9f0a68a99d0"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-protobuf.md",
-          "sha256": "80c7448088d19d6222bff0fc4dcf8a08c6129e45c0173f1fe0e83e7924f6b85a"
+          "sha256": "3d9b8807b732c1c4130f6be8c33ebc95dd41e3dec5742502044c42943e4e1fc1"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-python.md",
-          "sha256": "16e0896178be805b1fbb45893846c23dbce2a0f3af56699411bcca0376732a2d"
+          "sha256": "87d3dc1abea392a923d2f4914a2cc9e863913d71f9b9fb1476bcb3f4353106cb"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-react.md",
-          "sha256": "e2ae2e613257496e75ccf5c483e1cc37e94829400c164d67ca9fcaf7e87a53f2"
+          "sha256": "48ed8791d59d561f896f972cc680fd2676121308aa587ce9355fb3f878e59fa3"
         },
         {
           "class": "host-extension",
@@ -2506,17 +2506,17 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-rust.md",
-          "sha256": "c94e385022c9665bf750b942f7919c29f1133ac9bf02c451e1060b1a03774dcc"
+          "sha256": "a8ede106c8f9339f5975f0bbdcfe5bd64c6f4a0066dfa07f3bf7630046ae889c"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-zig.md",
-          "sha256": "5738422937d7c294421bf036cab8c132de0591742a66c1ddf868c2f5877e51a5"
+          "sha256": "ea3a9c447a72b0b89667d52b1177584a84f8e6d8b29168741fffdee1830bd1b2"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/devops-executor-linux.md",
-          "sha256": "25354e92d1eeedee62ab3ff2fa1de705e8e3b2073f4241ba84d03c0013c095de"
+          "sha256": "d35ca8f9492ffe10b88f352adf795f3c3c5bcac24d7372cc90cbbb376ace0675"
         },
         {
           "class": "host-extension",
@@ -2526,37 +2526,37 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/devops-specialist-docker.md",
-          "sha256": "d10839e92faa48af88ef74936390e70d042a8a80107e91de741e805be526bba3"
+          "sha256": "188f165e23903dda46e405f3c6ec077e1e6df56057e57d44704ab6bf7797e462"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/devops-specialist-hashicorp.md",
-          "sha256": "41831122b896de1b615e353be1287232cf3c42bb74e0588e405d424e93f4e62e"
+          "sha256": "44e66a9bd3009e2fd911c1dbcd77fcafdd611778e108bf1944c0098407c3ff0e"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/devops-specialist-infrastructure.md",
-          "sha256": "99fe3008bd3fdae1cde58fce3b71698ad574c13032e001d64a99ac593f85df74"
+          "sha256": "8b4050dc85cd5633035a487bd931c79e0ec3a712037be47e8e6b1795c335af05"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/devops-specialist-kubernetes.md",
-          "sha256": "1c4bfd30aa13ae4f41adc6546b794be5b4d40118e7fe407d4f6bb0b779d32ef0"
+          "sha256": "429fd0066367d02c6b6b6cf05033cb698835d18f33bab487110fbcea72cfcdef"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/devops-specialist-security.md",
-          "sha256": "b849bd794865bc6157106b8213ec582c91ee803c5f80f7a1bc311d4729cd71e9"
+          "sha256": "455c5a6066a00761011faed7b24ca9249121141d193837c4837c6b8234239265"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/domain-specialist-systemd.md",
-          "sha256": "2761cc9a66210076c2a61f9ded831ddcac59954628b5759297e75cc48588287e"
+          "sha256": "68ae73e45cab9e4edd2e6d73985a979abbd38f2534a233463a5564880d563c46"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/domain-specialist-telecom.md",
-          "sha256": "0dd4bc2be3b0a2e1560a897d153c7c4d1a54c6c97261c9b13f4902c9ee76e129"
+          "sha256": "adaa335e557c30058d46cbbc8b140f82437fc73559373ad09998cc8478815ee5"
         },
         {
           "class": "host-extension",
@@ -2576,17 +2576,17 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/tooling-specialist-ansible.md",
-          "sha256": "3124ad1ea7f21a2a806d5f36d1445ee17295378a35425b5974346a4b17f20c54"
+          "sha256": "5e0b78e5524a0f5e92feae5955ab82b49733e88d64a378ae750f0d0e1c3fce0f"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/tooling-specialist-github-actions.md",
-          "sha256": "a3cb8ed3b53f6da4859e69bff6d5081bed1a21138ee906058b33928ae12e8b47"
+          "sha256": "ff1d83259c411beb7f7f73e82f544c5ac3ffbc588a78f46f22ba1acf827335f2"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/tooling-specialist-gitlab-ci.md",
-          "sha256": "b685a0083909b9d0c2ff911ec252eec08f6fe9a850ab5ae035fbc236c9dfd363"
+          "sha256": "6f28126d8b859a9dae18b153ecb2bcb08850090fabc30815e3ba6bfc3f48940f"
         },
         {
           "class": "support",
@@ -2596,7 +2596,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/data-specialist-postgres/instructions.md",
-          "sha256": "de621e1beab181dbb5d8e66cf5ee44cbc7a9ae0d4f5a4b5068cbfbe3552cf2b9"
+          "sha256": "ba48eb44903073dd47a604b591fee792abf52e13a61c4ffcc96854de801af0f9"
         },
         {
           "class": "support",
@@ -2606,7 +2606,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/data-specialist-valkey/instructions.md",
-          "sha256": "bad9883c669091c76dba535bf6b412e5a4e88e61bb1b608dd5f17f07ad8dc01f"
+          "sha256": "3174acf116ae637a4b9e95b633a2b414a65073b5835092e87a52f1b0f33a4e03"
         },
         {
           "class": "support",
@@ -2666,7 +2666,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-executor-security/instructions.md",
-          "sha256": "f330c1130a0c95ff682c7536d6d055163b12771f38785305d7479503d234bb86"
+          "sha256": "97c8098a69017447224aeaaa591e7d52da8d203c8902e59cf5ea26710ee77074"
         },
         {
           "class": "support",
@@ -2676,7 +2676,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-executor-shell/instructions.md",
-          "sha256": "b31972bcd2f3b29c5148418f9c07cc20206cbf35149e9619571128812b6c882c"
+          "sha256": "518f62411f94ef9466875d788c37711196f710ede58202c72d0866f7e431fbef"
         },
         {
           "class": "support",
@@ -2696,7 +2696,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-c/instructions.md",
-          "sha256": "306daaed57f6d730c2e6e0850252750dc019dfc576f67a72a7e4dc7bc6fe2873"
+          "sha256": "590c1006f6acafa696d30a90a443a41412b46aec0cdd8a74b596e91e8a85b20b"
         },
         {
           "class": "support",
@@ -2706,7 +2706,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-cpp/instructions.md",
-          "sha256": "a6beed1c609d2b78c50b349a1d9db66ba55502888624c74c5ffcab034b8800f7"
+          "sha256": "d33668a438198e9583b002405312c613896a8433c10d2c5d11e41b3d97c1cc4f"
         },
         {
           "class": "support",
@@ -2716,7 +2716,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-go/instructions.md",
-          "sha256": "b82c2f5fcad1ebbe0c5fbb95ab65771433861094caac231ff7e5ab89e2556d39"
+          "sha256": "b7e48a99f1b3dfd2206e45beb2ba4dd174e228e4327b477db91dda120990b0b4"
         },
         {
           "class": "support",
@@ -2726,7 +2726,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-nodejs/instructions.md",
-          "sha256": "248e83526075c354300a10e259e24ff2671236b7074eaca1d385b602ec371c1c"
+          "sha256": "eab033042f4f019c92c8379afe3c4925a92734ec62286750a9809cc26903e46a"
         },
         {
           "class": "support",
@@ -2736,7 +2736,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-protobuf/instructions.md",
-          "sha256": "f713d9d4434f934ba367353c20829fbee247d0847d361567876c153e8578b544"
+          "sha256": "b784e9ad62c9672078c9c905cd2d77de0ff5054409e8bb8461534dc0554e5993"
         },
         {
           "class": "support",
@@ -2746,7 +2746,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-python/instructions.md",
-          "sha256": "867ddb867cc94b887891fb566f0e9dca5e69ecb9fd213c8bf0f63f73e7e8470a"
+          "sha256": "833c69ba424efe5fc9ccd4cb38ea589ec2fe379f69005d74b7d97f41e13ad38e"
         },
         {
           "class": "support",
@@ -2756,7 +2756,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-react/instructions.md",
-          "sha256": "15f4bf3dca21b5c888d42b6316accd2428a127d9fbe19ded841576fe0c24183e"
+          "sha256": "651c9dc775885d19f2e860dddc0bbb3b6da36b90e8e657d2fa4ea1f3afd2976a"
         },
         {
           "class": "support",
@@ -2776,7 +2776,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-rust/instructions.md",
-          "sha256": "e281627912e1b069eaf6d48ea0ad1bd971493c274d6105d32b519f9dce1b23b6"
+          "sha256": "8689637ff3199e374151f469a29544c17dd5629d9d947c318c9eee5fb8b553fa"
         },
         {
           "class": "support",
@@ -2786,7 +2786,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-zig/instructions.md",
-          "sha256": "ab4f04645fc3fd201a042003ccd62774280a6891f9c3a5e21247cb6eac0f172c"
+          "sha256": "ec76a20aaf0f5ce90107fa7b3d0b7222fa2c8fbb749f3323b07c760e34703a88"
         },
         {
           "class": "support",
@@ -2796,7 +2796,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/devops-executor-linux/instructions.md",
-          "sha256": "047904443b290b8d3d6edfa781372ca4d463eb276216c9ded7e583e8fc682dbd"
+          "sha256": "e252207a3c7944a26c28532de5156baea4fa45ff7e98f8ca47ca8a5a3c8fbaac"
         },
         {
           "class": "support",
@@ -2816,7 +2816,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/devops-specialist-docker/instructions.md",
-          "sha256": "4d29dc1b889581697d78513602b7d0c09243c064599286041b92293a19551084"
+          "sha256": "2c8245953ccb6fedf92c2ac7d6a2abb54c77a0ab8af44461c4754da0da287010"
         },
         {
           "class": "support",
@@ -2826,7 +2826,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/devops-specialist-hashicorp/instructions.md",
-          "sha256": "44196184e75f23f0ad7ea598079c8bfa3bceabf6e53c37e8758bb295c755276e"
+          "sha256": "612c08c26bc0835c53fe787371d8f8e58a36ae8dccdf0e3d03462e8ea20646ef"
         },
         {
           "class": "support",
@@ -2836,7 +2836,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/devops-specialist-infrastructure/instructions.md",
-          "sha256": "2168b7ba3056edf4fbc30ae90087bb02e319af2d3cc4d2ef38095d89280f290e"
+          "sha256": "21742eb71966c8379c8ad3310ed4e2fac12afb3e9011c6bdfcdc2d25c5377b38"
         },
         {
           "class": "support",
@@ -2846,7 +2846,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/devops-specialist-kubernetes/instructions.md",
-          "sha256": "35db3723e11e874019afd156084fd427c214d12b601ea6156ea7a64da859396c"
+          "sha256": "c4aad2c607ad51c52cff720cee2131195679eaccad6ab0f4259cfd862227e203"
         },
         {
           "class": "support",
@@ -2856,7 +2856,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/devops-specialist-security/instructions.md",
-          "sha256": "8bd74ad6bf2270fb56ab16c0cb0b0b1b9bd4a5fa4237eccc72d976d14515d04d"
+          "sha256": "48e321d9046d9a21fadcbd233fe4053873c423c1ba81d8fc4fbe203b84218d9f"
         },
         {
           "class": "support",
@@ -2866,7 +2866,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/domain-specialist-systemd/instructions.md",
-          "sha256": "fcf59f9b6ba33f351c9196aa6088be7c5fb18b4085bf654c99b62d46deb648b3"
+          "sha256": "d4de4e32d4c3933f45872203715bdb07d38f7186f3d193623ef36dc5bff8b035"
         },
         {
           "class": "support",
@@ -2876,7 +2876,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/domain-specialist-telecom/instructions.md",
-          "sha256": "57f386e02fe7e42a4f33b7267169ce92d3385845fa283eaa0da604f10444d5a5"
+          "sha256": "8f7c16cecca774f0c7e3f42b2e3bafc4354c77db49299ccfe2eb58e0a8255e3a"
         },
         {
           "class": "support",
@@ -2916,7 +2916,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/tooling-specialist-ansible/instructions.md",
-          "sha256": "abd35d227496aeb05ff711ff60dd4873be18612cc4181fd8052f8c14ef439ba0"
+          "sha256": "6f16b6b1bd2a85995637b274e64c04680d3919633c4f4a205e034b81e37c24eb"
         },
         {
           "class": "support",
@@ -2926,7 +2926,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/tooling-specialist-github-actions/instructions.md",
-          "sha256": "e701760f5f3a7c1f540f9aedbc10906364db0603ba2be54725fbf87d85c214a5"
+          "sha256": "9fd7a38f78c5d693b661f01c2ebbe9a885220b7680e2023bdbfc91f3209e1b2a"
         },
         {
           "class": "support",
@@ -2936,7 +2936,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/tooling-specialist-gitlab-ci/instructions.md",
-          "sha256": "e1ddd7c6fe1436d9d0f1e52bf081ec72b8547708e5a589ae7ab34bd2f58aa382"
+          "sha256": "711aedc219b3bae2bb2f28ee35b28ecff3af48bba5834e0594b8022f47e2727f"
         },
         {
           "class": "support",
@@ -2946,7 +2946,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-specialists/plugin.json",
-          "sha256": "cbfa1bfbd62cf20f115eec73100b8470e8f7b61065df923172486cd4020fc910"
+          "sha256": "0af4ee0f48e2b857f852d0c441608c0dd4e96cf9cdd85583241c7e98ebeabcd5"
         }
       ],
       "dependencies": [],
@@ -2961,7 +2961,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-workflow/.claude-plugin/plugin.json",
-          "sha256": "7a6714479b7c66de8e1b7240011b915f922ff841e1539e2036cab4e258386667"
+          "sha256": "bb07af48ec8b136748e54c197edf8bec47965a23fc2b77d08cb5219ec285c1a9"
         },
         {
           "class": "support",
@@ -3021,7 +3021,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/plugin.json",
-          "sha256": "50efc3aeee3ad170df8839821d450eb86e7f41b4adc76063fa5d2ba0b7846bf7"
+          "sha256": "2589c685b2f2af1f9293e4d96fefdd5d5edaea0a82ef90909b55c151d53e1bc5"
         },
         {
           "class": "portable",
@@ -3126,7 +3126,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/_shared/specialists.md",
-          "sha256": "172b8d95f9f3b80caaad44405f9e7d530e2e45b9bbd5877abbcf2ba82ec901cd"
+          "sha256": "774a08d8985583d2040a4668a2269a8ad449cd197266082d37b0b6e77c75b52b"
         },
         {
           "class": "portable",
