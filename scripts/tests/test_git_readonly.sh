@@ -91,15 +91,13 @@ calls "git ls-files -m runs the clean filter" "git -c core.fsmonitor=false ls-fi
 calls "git diff on the working tree runs the clean filter" "git -c core.fsmonitor=false --no-pager diff --no-ext-diff --no-textconv"
 silent "git -c core.fsmonitor=false ls-files" "git -c core.fsmonitor=false --no-pager ls-files"
 silent "git -c core.fsmonitor=false grep on the working tree" "git -c core.fsmonitor=false --no-pager grep -n a"
-CLEAN=$(git config --name-only --get-regexp '^filter\.' | sed -n 's/^filter\.\(.*\)\.[^.]*$/\1/p' | sort -u \
-    | while IFS= read -r n; do printf ' -c filter.%s.clean= -c filter.%s.process= -c filter.%s.required=false' "$n" "$n" "$n"; done)
-silent "git diff on the working tree, fsmonitor off and every clean filter neutralised" "git -c core.fsmonitor=false$CLEAN --no-pager diff --no-ext-diff --no-textconv"
+silent "git diff --cached, fsmonitor off: the index, not the working tree" "git -c core.fsmonitor=false --no-pager diff --cached --no-ext-diff --no-textconv HEAD"
 git config --unset core.fsmonitor
 
 echo "== the canonical text prescribes exactly these forms"
 grep -qF '`git -c core.fsmonitor=false --no-pager <command> --no-ext-diff --no-textconv`' "$SPEC" && ok "diff commands: fsmonitor off, --no-pager, --no-ext-diff, --no-textconv" || bad "prescribed diff form" "$SPEC"
 grep -qF 'every git command carries `-c core.fsmonitor=false`' "$SPEC" && ok "every git command: fsmonitor off" || bad "fsmonitor rule" "$SPEC"
-grep -qF '`-c filter.N.clean= -c filter.N.process= -c filter.N.required=false`' "$SPEC" && ok "working-tree diff: clean filters neutralised" || bad "clean neutralisation" "$SPEC"
+grep -qF 'or a revision with the index (`--cached`), never the working tree' "$SPEC" && ok "git diff: never the working tree" || bad "working-tree diff rule" "$SPEC"
 grep -qF 'never `-m`/`--modified`' "$SPEC" && ok "ls-files: index listing only" || bad "ls-files restriction" "$SPEC"
 grep -qF '`-c filter.N.smudge= -c filter.N.process= -c filter.N.required=false`' "$SPEC" && ok "archive: filter drivers neutralised" || bad "archive neutralisation" "$SPEC"
 grep -qF "\`git config --name-only --get-regexp '^filter\\.'\`" "$SPEC" && ok "archive: drivers listed by git config" || bad "driver listing" "$SPEC"
