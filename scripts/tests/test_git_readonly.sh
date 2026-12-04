@@ -99,6 +99,7 @@ grep -qF '`git -c core.fsmonitor=false --no-pager <command> --no-ext-diff --no-t
 grep -qF 'every git command carries `-c core.fsmonitor=false`' "$SPEC" && ok "every git command: fsmonitor off" || bad "fsmonitor rule" "$SPEC"
 grep -qF 'and in Plan review mode never the working tree' "$SPEC" && ok "git diff: never the working tree" || bad "working-tree diff rule" "$SPEC"
 grep -qF 'against the `git ls-tree <rev> -- <path>` entry and `ls -l`' "$SPEC" && ok "working-tree file: mode compared too" || bad "mode comparison" "$SPEC"
+grep -qF 'a symbolic link (`ls-tree` mode `120000`) is compared by `readlink <path>`' "$SPEC" && grep -qF 'a submodule path (`ls-tree` type `160000`' "$SPEC" && grep -qF 'a Git LFS file' "$SPEC" && ok "symlink, LFS, eol and submodule paths: readlink or unverified" || bad "unverifiable paths" "$SPEC"
 grep -qF 'never `-m`/`--modified`' "$SPEC" && ok "ls-files: index listing only" || bad "ls-files restriction" "$SPEC"
 grep -qF '`-c filter.N.smudge= -c filter.N.process= -c filter.N.required=false`' "$SPEC" && ok "archive: filter drivers neutralised" || bad "archive neutralisation" "$SPEC"
 grep -qF "\`git config --name-only --get-regexp '^filter\\.'\`" "$SPEC" && ok "archive: drivers listed by git config" || bad "driver listing" "$SPEC"
