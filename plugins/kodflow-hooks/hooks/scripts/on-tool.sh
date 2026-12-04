@@ -742,7 +742,10 @@ _guard_git() {
         esac
         y=$((y+1))
     done
-    case "$gdir" in /*|[A-Za-z]:[\\/]*) ;; "") gdir=$PROJECT_DIR ;; *) gdir=$PROJECT_DIR/$gdir ;; esac
+    # A relative or empty dir starts from the shell's own cwd (a subagent's
+    # worktree), not from the project root the session was opened on.
+    local base=${CWD:-$PROJECT_DIR}
+    case "$gdir" in /*|[A-Za-z]:[\\/]*) ;; "") gdir=$base ;; *) gdir=$base/$gdir ;; esac
     sub=${A[y]:-}; y=$((y+1))
     case "$sub" in
         commit|push|rebase|cherry-pick|merge|am|apply|revert)
@@ -1300,8 +1303,8 @@ pre_bash() {
     fi
     # The CodeRabbit capacity hint (lib/coderabbit.sh), in the one JSON document
     # of this hook: the identity notice, when there is one, rides with it.
-    local note ctx="" cwd=${GDIR:-$PROJECT_DIR}
-    [[ $cwd = /* || $cwd = [A-Za-z]:[\\/]* ]] || cwd=$PROJECT_DIR/$cwd
+    local note ctx="" cwd=${GDIR:-${CWD:-$PROJECT_DIR}}
+    [[ $cwd = /* || $cwd = [A-Za-z]:[\\/]* ]] || cwd=${CWD:-$PROJECT_DIR}/$cwd
     note=$(_ident_notice)
     if [ "$F_CRM" -gt 1 ] && [ -z "$AID" ] && [ "${KODFLOW_CODERABBIT:-}" != off ]; then
         _cr_deny "Plusieurs fusions sur une ligne ($F_CRM) : lance une fusion par commande, pour que la couverture CodeRabbit de chaque PR soit vérifiée avant sa fusion." "$note"
