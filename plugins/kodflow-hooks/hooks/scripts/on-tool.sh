@@ -721,7 +721,7 @@ _specs_from() {
 # $1 command index, A/NAME set. git: its globals, then the subcommand.
 _guard_git() {
     local y=1 na=${#A[@]} gdir=$GDIR v lc sub msg="" farg="" hay
-    local -a icfg=()
+    local -a icfg=() gx=()
     local iauthor="" ireuse="" iamend=0 ireset=0 iunsure=0
     while [ $y -lt $na ]; do
         v=${A[y]}
@@ -734,8 +734,8 @@ _guard_git() {
                 y=$((y+2)); continue ;;
             --config-env=*) lc=$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]'); case "$lc" in *=core.hookspath=*) F_HOOKS=1 ;; esac
                 icfg+=("$v") ;;
-            --git-dir|--work-tree) icfg+=("$v" "${A[y+1]:-}"); y=$((y+2)); continue ;;
-            --git-dir=*|--work-tree=*) icfg+=("$v") ;;
+            --git-dir|--work-tree) icfg+=("$v" "${A[y+1]:-}"); gx+=("$v=${A[y+1]:-}"); y=$((y+2)); continue ;;
+            --git-dir=*|--work-tree=*) icfg+=("$v"); gx+=("$v") ;;
             --namespace|--super-prefix) y=$((y+2)); continue ;;
             -*) ;;
             *) break ;;
@@ -746,6 +746,18 @@ _guard_git() {
     # worktree), not from the project root the session was opened on.
     local base=${CWD:-$PROJECT_DIR}
     case "$gdir" in /*|[A-Za-z]:[\\/]*) ;; "") gdir=$base ;; *) gdir=$base/$gdir ;; esac
+    # --git-dir / --work-tree and a GIT_DIR / GIT_WORK_TREE prefix redirect
+    # the repository git reads; keep them, absolute, for the branch decision.
+    local gw
+    for gw in ${ID_CMD_ENV[@]+"${ID_CMD_ENV[@]}"}; do
+        case "$gw" in GIT_DIR=*) gx+=("--git-dir=${gw#*=}") ;; GIT_WORK_TREE=*) gx+=("--work-tree=${gw#*=}") ;; esac
+    done
+    local -a gxa=()
+    for gw in ${gx[@]+"${gx[@]}"}; do
+        v=${gw#*=}
+        case "$v" in /*|[A-Za-z]:[\\/]*) ;; *) v=$gdir/$v ;; esac
+        gxa+=("${gw%%=*}=$v")
+    done
     sub=${A[y]:-}; y=$((y+1))
     case "$sub" in
         commit|push|rebase|cherry-pick|merge|am|apply|revert)
@@ -888,14 +900,14 @@ _guard_push() {
     _defaults "$gdir"
     if [ $all = 1 ]; then F_DEFPUSH="git push --all/--mirror includes the default branch"; return 0; fi
     if [ -z "$refs" ]; then
-        cur=$(git -C "$gdir" symbolic-ref --short HEAD 2>/dev/null)
+        cur=$(git -C "$gdir" ${gxa[@]+"${gxa[@]}"} symbolic-ref --short HEAD 2>/dev/null)
         case "$DEFAULTS" in *" $cur "*) [ -n "$cur" ] && F_DEFPUSH="git push from $cur, the default branch" ;; esac
         return 0
     fi
     while [ -n "$refs" ]; do
         r=${refs%%"$US"*}; refs=${refs#*"$US"}; r=${r#+}
         dst=${r#*:}
-        if [ "$dst" = HEAD ] || [ "$r" = HEAD ]; then dst=$(git -C "$gdir" symbolic-ref --short HEAD 2>/dev/null); fi
+        if [ "$dst" = HEAD ] || [ "$r" = HEAD ]; then dst=$(git -C "$gdir" ${gxa[@]+"${gxa[@]}"} symbolic-ref --short HEAD 2>/dev/null); fi
         dst=${dst#refs/heads/}
         case "$DEFAULTS" in *" $dst "*) [ -n "$dst" ] && F_DEFPUSH="git push to $dst, the default branch" ;; esac
     done

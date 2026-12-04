@@ -124,6 +124,10 @@ pgcmd() { jq -n -c --arg c "$1" --arg cwd "$2" --arg sp "$T/tmp/sp" \
     '{session_id:"sess-pg",hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$cwd,scratchpad_dir:$sp,tool_use_id:"t1",agent_id:"agt_02",agent_type:"general-purpose",tool_input:{command:$c}}'; }
 run "$(pgcmd 'git push' "$T/pgwt")" CLAUDE_PROJECT_DIR="$PG";   expect_rc "bare git push from a feature worktree allowed" 0
 run "$(pgcmd 'git push' "$PG")" CLAUDE_PROJECT_DIR="$PG";       expect_rc "bare git push from the default branch still denied" 2
+run "$(pgcmd "git --git-dir=$PG/.git push" "$T/pgwt")" CLAUDE_PROJECT_DIR="$PG";   expect_rc "--git-dir=<default-branch repo> push from a feature worktree denied" 2
+run "$(pgcmd "git --git-dir $PG/.git push" "$T/pgwt")" CLAUDE_PROJECT_DIR="$PG";    expect_rc "--git-dir <default-branch repo> push denied" 2
+run "$(pgcmd "GIT_DIR=$PG/.git git push" "$T/pgwt")" CLAUDE_PROJECT_DIR="$PG";      expect_rc "GIT_DIR=<default-branch repo> push denied" 2
+run "$(pgcmd "git -C $PG push" "$T/pgwt")" CLAUDE_PROJECT_DIR="$PG";                expect_rc "-C <default-branch repo> push denied" 2
 git -C "$PG" worktree remove --force "$T/pgwt" 2>/dev/null
 
 echo "== the denial says what to do"
