@@ -856,7 +856,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/.claude-plugin/plugin.json",
-          "sha256": "624d061e2fc6ae6a4dd42b0eb851f981139528c295b987d6cf734eff5bc5fc9d"
+          "sha256": "5cc5c4c14030b469f063383ef78b297028368a3175813538b4f96dbd37178f83"
         },
         {
           "class": "support",
@@ -881,7 +881,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/fingerprints.sha256",
-          "sha256": "38127d9b9d04bf78790bf7691e67886c721fbb53a4ff86405f77bb7d73b1347d"
+          "sha256": "d2ab12f58903b4e7caf49112aac87747c6d72f18e5e295e936619a66f2c3d650"
         },
         {
           "class": "host-extension",
@@ -1186,7 +1186,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/scripts/on-tool.sh",
-          "sha256": "00721329a108d32b87d2b818765c2d1f5f67e2a07fcff5709c4a46322381ae2c"
+          "sha256": "030e0c3dc760acb00e6630198d574512caa8a6db13ace76b9c040ed5eca36a69"
         },
         {
           "class": "host-extension",
@@ -1206,7 +1206,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-hooks/plugin.json",
-          "sha256": "2e27a8b93cbe6384c1a992a2121cf1c44fd3a11c3fe3cd12bf0b9c8bc2972405"
+          "sha256": "405e6c4ec5d73baa835304c757dde51f40449c524f10a1818bb7f6be580a76aa"
         },
         {
           "class": "verification",
@@ -1511,7 +1511,7 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-hooks/tests/test_root_gate.sh",
-          "sha256": "e33a97d83560420e31f9250406c0ec17e827b4f73f69dbe8d03b42f954d0d812"
+          "sha256": "355bf066451a758c94bb85e9fae316798affc200b6da79ab6fce75776777fff3"
         },
         {
           "class": "verification",
@@ -2411,7 +2411,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/.claude-plugin/plugin.json",
-          "sha256": "3f7d49f21d05757108daaf5ecc97c42a2a2afc9d69b5b59f5cfe3a972069aadb"
+          "sha256": "c98d70ae97d38f1245c906f98936b740aed9dd351e1b361c9b509c80577332f1"
         },
         {
           "class": "host-extension",
@@ -2476,12 +2476,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-go.md",
-          "sha256": "0840302ee9e5ab74d0ee1904372ff66dcfe4ffd4a8257433396634626a23bc04"
+          "sha256": "79e4d7be36cbe6725609cda8cfe1764a6b9725fd32cbfd828286753ebbea6bac"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-nodejs.md",
-          "sha256": "52c4c68a2fdb18b0c85bd3cc584d3bf311ed82c09150af5a1e3d2372de6a501d"
+          "sha256": "48510e45b2dd8709669403da5375dc3f9a155becbe2e35fe40b6dde940913408"
         },
         {
           "class": "host-extension",
@@ -2721,7 +2721,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-go/role.yaml",
-          "sha256": "c322b7fa03b5ff6138bfb8222f394b5a150daa878bd3a6ad9dccdfd4c556a2b6"
+          "sha256": "effb02431a63a87cff11e88f40145f3575dd102a0869d65434e51e1bda814f45"
         },
         {
           "class": "support",
@@ -2731,7 +2731,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-nodejs/role.yaml",
-          "sha256": "4d6eb4692beb49f670f2e929761e095ad58d5570978984b8a5936bcb4482796e"
+          "sha256": "06a67f9e45d63bff7eaee3746c97e3a5b6ea12d8b674b59b256bb9a9dded2472"
         },
         {
           "class": "support",
@@ -2946,7 +2946,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-specialists/plugin.json",
-          "sha256": "6d086d65d8205059316254fe6ef350715fbb57329be1aa7952a2f23804b63b4c"
+          "sha256": "461cc7952f13e217a93aba7006b9fe605861e6e00cb39c5efff2453816abd584"
         }
       ],
       "dependencies": [],

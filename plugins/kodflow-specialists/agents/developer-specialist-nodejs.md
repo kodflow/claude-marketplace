@@ -4,7 +4,7 @@ description: Node.js/TypeScript specialist — writes and analyses it but does n
   commit, or use gh/make; a fix-and-commit brief goes to general-purpose with [general-purpose-ok].
   Use when a change touches .ts/.js files, package.json or tsconfig.json. Escalate to opus/medium
   when it spans several packages, async concurrency, or a wire protocol.
-tools: Read, Glob, Grep, Write, Bash, WebFetch, mcp__context7__*
+tools: Read, Glob, Grep, Edit, Write, Bash, WebFetch, mcp__context7__*
 model: sonnet
 effort: medium
 color: blue

@@ -37,6 +37,9 @@ REVIEWED_INSTRUCTIONS = {
     "devops-specialist-infrastructure", "devops-specialist-security", "os-specialist-debian",
     "domain-specialist-systemd", "domain-specialist-telecom", "devops-orchestrator",
 }
+# Metadata changed on purpose after the migration (a tool added to the list).
+# Their historical metadata hash stays in the migration fixture.
+REVIEWED_METADATA = {"developer-specialist-go", "developer-specialist-nodejs"}
 
 
 def digest(data: bytes) -> str:
@@ -81,7 +84,8 @@ class RoleCompilerTests(unittest.TestCase):
                     _, header, body = data.decode("utf-8").split("---\n", 2)
                     metadata = yaml.safe_load(header)
                     canonical = json.dumps(metadata, ensure_ascii=False, sort_keys=True)
-                    self.assertEqual(digest(canonical.encode("utf-8")), expectations["metadataSha256"])
+                    if relative.stem not in REVIEWED_METADATA:
+                        self.assertEqual(digest(canonical.encode("utf-8")), expectations["metadataSha256"])
                     baseline_body = at_baseline(body)
                     if relative.stem not in REVIEWED_INSTRUCTIONS:
                         self.assertEqual(digest(baseline_body.encode("utf-8")), expectations["instructionsSha256"])

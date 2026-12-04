@@ -34,7 +34,7 @@ outputSchema:
   - string
 sideEffects: workspace
 claude:
-  tools: Read, Glob, Grep, Write, Bash, WebFetch, mcp__context7__*
+  tools: Read, Glob, Grep, Edit, Write, Bash, WebFetch, mcp__context7__*
   model: sonnet
   effort: medium
   color: blue
