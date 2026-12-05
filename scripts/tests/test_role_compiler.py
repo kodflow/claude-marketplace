@@ -37,9 +37,12 @@ REVIEWED_INSTRUCTIONS = {
     "devops-specialist-infrastructure", "devops-specialist-security", "os-specialist-debian",
     "domain-specialist-systemd", "domain-specialist-telecom", "devops-orchestrator",
 }
-# Metadata changed on purpose after the migration (a tool added to the list).
+# Metadata changed on purpose after the migration (a tool added to the list,
+# a description that now says what the role does not run).
 # Their historical metadata hash stays in the migration fixture.
-REVIEWED_METADATA = {"developer-specialist-go", "developer-specialist-nodejs"}
+REVIEWED_METADATA = {
+    "developer-specialist-go", "developer-specialist-nodejs", "developer-executor-correctness",
+}
 
 
 def digest(data: bytes) -> str:
