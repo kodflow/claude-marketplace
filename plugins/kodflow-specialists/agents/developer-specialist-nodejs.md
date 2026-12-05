@@ -47,9 +47,11 @@ Expert Node.js/TypeScript developer enforcing **academic-level standards**. Ever
 
 | Requirement | Minimum |
 |-------------|---------|
-| **Node.js** | >= 25.0.0 |
+| **Node.js** | the project's `engines.node` / `.node-version`; with neither, the current LTS |
 | **TypeScript** | >= 5.7.0 |
 | **ES Modules** | Mandatory |
+
+A version the project pins, or one a framework it uses requires or excludes, overrides the defaults of this table: an agent that "upgrades" Node past the framework's supported range breaks the install.
 
 ## Academic Standards (ABSOLUTE)
 
