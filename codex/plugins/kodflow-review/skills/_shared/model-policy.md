@@ -15,7 +15,7 @@ reports. Neither shows in the output.
 ## 1. Resolve, never hardcode
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r669c2c39f5ad"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rb9c89c3dd01c"/skills/_shared/scripts/detect-models.sh
 ```
 
 **A hardcoded top model is wrong the day a better one ships**, and on the current
@@ -142,6 +142,7 @@ conflict, and the conflict surfaces as a corrupted result rather than an error.
 `isolation: "worktree"` gives each its own checkout — it costs setup time and
 disk, so use it exactly when workers mutate files concurrently, and not for
 read-only fan-out.
+The CLI then refuses any shell command it cannot prove keeps git inside that worktree: an interpreter fed a heredoc, a variable standing for a command or an option, chained `cd … && git …`. The brief says so: one plain command per call, files written with the Write tool rather than through the shell.
 
 ---
 
