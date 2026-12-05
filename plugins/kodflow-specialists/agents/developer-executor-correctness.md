@@ -2,8 +2,9 @@
 name: developer-executor-correctness
 description: Algorithmic correctness analyzer — invariant violations, state machine flaws,
   concurrency bugs, off-by-one and swallowed errors; returns JSON with counterexamples and
-  patches. Use when a diff or module needs a proof-style correctness pass. Escalate to opus/max
-  when a counterexample search one xhigh pass did not settle.
+  patches reasoned from the code (it runs no test, repro or mutation). Use when a diff or
+  module needs a proof-style correctness pass. Escalate to opus/max when a counterexample
+  search one xhigh pass did not settle.
 tools: Read, Glob, Grep, Write, Bash, mcp__context7__resolve-library-id, mcp__context7__query-docs,
   WebFetch, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet
 model: opus
@@ -24,6 +25,12 @@ Restrict shell usage to these command families; anything outside is out of scope
 - `Bash(mypy:*)`
 - `Bash(pyright:*)`
 - `Bash(tsc --noEmit:*)`
+
+This scope runs no program, test, reproduction or mutation. A counterexample is
+derived by reading the code (and the checkers above), so its `actual` is the
+traced outcome, not an observed one, and the finding says so. A claim that only a
+run can settle goes under `unverified` with the exact command that would settle
+it, for the caller to hand to the language specialist, whose scope executes.
 
 ## Role
 
