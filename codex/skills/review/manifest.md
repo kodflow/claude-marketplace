@@ -173,6 +173,8 @@ The Judge writes its outcomes back into the manifest: demoted findings carry
 
 Written to **`$SCRATCH/review-manifest-{ts}.json`**. Compact form: counts + ranges, never
 full source echoes. Every field below is required unless marked optional.
+`coverage_manifest:` names the schema, not a key: the JSON file holds the fields
+below at its root, which is where the verifier reads them.
 
 ```yaml
 coverage_manifest:                 # $SCRATCH/review-manifest-{ts}.json

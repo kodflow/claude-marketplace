@@ -171,6 +171,18 @@ specialist is left to fill from memory.
   A probe that must queue behind a shared runner gets a budget (how long it
   may wait, or a fast path for a light probe): a specialist does not wait on
   work it did not start, it reports it pending.
+  A brief that needs a run (a reproduction, a test, a mutation) goes to an
+  agent whose Command scope executes it: an agent that only reads returns the
+  run under `unverified`, and the caller then does it twice.
+- **Ask for the report in the answer.** A subagent's host refuses it a report
+  or findings file in Markdown, so a brief that requires one sets two
+  instructions against each other. The findings come back in the final answer;
+  a file that another step must read gets a non-Markdown name (`.txt`,
+  `.json`) under the scratch directory.
+- **One scratch subfolder per parallel agent.** Agents dispatched together
+  share the session scratch directory: name a subfolder for each
+  (`<scratch>/<agent-name>/`, by its absolute path), or one overwrites the
+  other's files.
 - **Diagnose before prescribing.** Give the symptom and the evidence; a
   suspected cause or a fix named before the diagnosis gets the wrong cause
   fixed.

@@ -59,6 +59,10 @@ git -C "$PROJECT_DIR" diff --name-only "$BASE...$HEAD" > "$DET/_files.txt"
 # long build/test suites get the wider REVIEW_TEST_TIMEOUT below.
 RUN_TIMEOUT="${REVIEW_TOOL_TIMEOUT:-180}"
 TEST_TIMEOUT="${REVIEW_TEST_TIMEOUT:-600}"
+# macOS ships no timeout(1); coreutils from Homebrew installs it as gtimeout. With
+# neither, tools run unbounded and every .out says so, rather than every row failing
+# with 'command not found' (exit 127) recorded as the tool's own result.
+TIMEOUT_BIN="$(command -v timeout || command -v gtimeout || true)"
 
 # _table.tsv columns:  invocation <TAB> status(ran|absent|na) <TAB> exit <TAB> out_lines
 #   col1 is the FULL invocation ("go vet ./...") so multi-subcommand binaries (go, cargo)
@@ -77,12 +81,18 @@ _run_with() {                              # _run_with <timeout_s> <tool> [args.
   # Subshell cd: deterministic CWD ($PROJECT_DIR) for relative-path tools WITHOUT
   # leaking the chdir into the rest of the pipeline. timeout bounds every tool.
   local rc=0                                # `|| rc=$?` suspends errexit so a failing tool
-  ( cd "$PROJECT_DIR" && timeout "$to" "$@" ) > "$DET/$slug.out" 2>&1 || rc=$?
+  if [ -n "$TIMEOUT_BIN" ]; then
+    ( cd "$PROJECT_DIR" && "$TIMEOUT_BIN" "$to" "$@" ) > "$DET/$slug.out" 2>&1 || rc=$?
+  else
+    ( cd "$PROJECT_DIR" && "$@" ) > "$DET/$slug.out" 2>&1 || rc=$?
+    printf 'UNBOUNDED: no timeout or gtimeout on this host\n' >> "$DET/$slug.out"
+  fi
   #                                         # NEVER aborts the phase under `set -e`; rc captured here
   if [ "$rc" -eq 124 ]; then               # timeout's SIGTERM deadline -> loud, not silent
     printf 'TIMEOUT after %ss\n' "$to" >> "$DET/$slug.out"
   fi
-  printf '%s\tran\t%s\t%s\n' "$label" "$rc" "$(wc -l < "$DET/$slug.out")" >> "$DET/_table.tsv"
+  local lines; lines="$(wc -l < "$DET/$slug.out")"; lines="${lines// /}"   # BSD wc pads with spaces
+  printf '%s\tran\t%s\t%s\n' "$label" "$rc" "$lines" >> "$DET/_table.tsv"
   return 0                                  # NEVER abort the pipeline on a tool's nonzero exit
 }
 

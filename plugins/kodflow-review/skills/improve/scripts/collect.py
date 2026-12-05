@@ -184,8 +184,9 @@ def main():
                 if rec.get(field):
                     g[bucket].add(str(rec[field]))
             g["first"], g["last"] = min(g["first"], ts), max(g["last"], ts)
-            need = g["needs"].setdefault(k, {"key": k, "count": 0, "text": text})
+            need = g["needs"].setdefault(k, {"key": k, "count": 0, "sessions": set(), "text": text})
             need["count"] += 1
+            need["sessions"].add(rec.get("sid") or f.parent.name)
 
     if bad:
         print(f"collect.py: {bad} malformed line(s) skipped", file=sys.stderr)
@@ -195,6 +196,8 @@ def main():
             g[field] = len(g[field])
         for field in ("agent_types", "models", "efforts"):
             g[field] = sorted(g[field])
+        for need in g["needs"].values():
+            need["sessions"] = len(need["sessions"])  # "reported N times in M sessions", per need
         g["needs"] = sorted(g["needs"].values(), key=lambda n: -n["count"])
         print(json.dumps(g, ensure_ascii=False))
     return 0

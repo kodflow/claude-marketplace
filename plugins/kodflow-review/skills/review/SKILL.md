@@ -257,8 +257,8 @@ repository records (what is public, who may attack it) or "none recorded", the
 dimension each other producer owns (`dimensions.md`), so a point owned elsewhere is
 left to its owner, a
 **report-file path** in the session scratchpad
-(`REPORTS=$(mktemp -d "${TMPDIR:-/tmp}/review-reports.XXXXXX")`, one `$REPORTS/<agent>.md`
-each — never inside the worktree, where the file would land as `??` in the next
+(`REPORTS=$(mktemp -d "${TMPDIR:-/tmp}/review-reports.XXXXXX")`, one `$REPORTS/<agent>.txt`
+each, never Markdown: a subagent's host refuses it a report file in `.md` — never inside the worktree, where the file would land as `??` in the next
 `git status` and fold itself into the diff under review), and these two contracts:
 
 - **Report file.** Write `status: in-progress` into it BEFORE reading the reviewed material (the brief comes first), append each
