@@ -353,13 +353,16 @@ try {
     await g("commit", "-q", "--allow-empty", "-m", "feat: old", "-m", ai);
     await g("switch", "-q", "-c", "clean");
     await g("commit", "-q", "--allow-empty", "-m", "feat: clean");
+    // Forward slashes: the command is parsed as shell, where a Windows
+    // backslash is an escape; git takes either separator.
+    const rp = rb.replace(/\\/g, "/");
     const rows = [
-      [`git -C ${rb} rebase old`, 0],
-      [`git -C ${rb} rebase --abort`, 0],
-      [`git -C ${rb} rebase main`, 2],
-      [`git -C ${rb} cherry-pick old`, 2],
-      [`git -C ${rb} cherry-pick main`, 0],
-      [`git -C ${rb} cherry-pick main..old`, 2],
+      [`git -C ${rp} rebase old`, 0],
+      [`git -C ${rp} rebase --abort`, 0],
+      [`git -C ${rp} rebase main`, 2],
+      [`git -C ${rp} cherry-pick old`, 2],
+      [`git -C ${rp} cherry-pick main`, 0],
+      [`git -C ${rp} cherry-pick main..old`, 2],
     ] as const;
     const mini = rows
       .map(([cmd, rc]) =>
