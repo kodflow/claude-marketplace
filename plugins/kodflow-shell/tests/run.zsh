@@ -307,6 +307,70 @@ ln -sfn /bin/true $fakehome/.local/bin/superclaude
 run_setup $fakehome --uninstall >/dev/null 2>&1
 is "la désinstallation épargne un superclaude étranger" "$(readlink $fakehome/.local/bin/superclaude)" "/bin/true"
 
+# --- 13b. sans liens symboliques : un lanceur remplace le lien --------------
+# `ln` copie le fichier, comme sous Git Bash sans symlinks natifs.
+box=$(new_sandbox nolink)
+fakehome=$box/home; mkdir -p $fakehome $box/shim
+print -r -- '#!/bin/sh
+for a in "$@"; do case "$a" in -*) ;; *) if [ -z "$s" ]; then s=$a; else d=$a; fi ;; esac; done
+cp "$s" "$d"' > $box/shim/ln
+chmod +x $box/shim/ln
+shimsrc=$box/shim
+PATH=$box/shim:$PATH run_setup $fakehome --quiet >/dev/null 2>&1 || true
+l=$fakehome/.local/bin/super-claude
+[[ -f $l && ! -L $l ]] && [[ $(sed -n 2p $l) == "# kodflow-shell launcher → $fakehome/.claude/kodflow-shell/bin/super-claude" ]] \
+  && ok "écrit un lanceur quand ln copie" || ko "écrit un lanceur quand ln copie" "$(cat $l 2>&1 | head -3)"
+out=$(PATH=$box/shim:$PATH run_setup $fakehome --check 2>&1)
+[[ $out == *"ok      $l"* ]] && ok "reconnaît son lanceur" || ko "reconnaît son lanceur" "$out"
+# copie octet pour octet du miroir : remplaçable ; fichier étranger : épargné
+cp "$fakehome/.claude/kodflow-shell/bin/super-claude" "$l"
+PATH=$box/shim:$PATH run_setup $fakehome --quiet >/dev/null 2>&1 || true
+[[ $(sed -n 2p $l) == "# kodflow-shell launcher →"* ]] && ok "remplace une copie du miroir" || ko "remplace une copie du miroir" "non remplacée"
+print -r -- 'mien' > $l
+out=$(PATH=$box/shim:$PATH run_setup $fakehome 2>&1)
+[[ $(cat $l) == mien && $out == *"laissé tel quel"* ]] && ok "épargne un fichier étranger" || ko "épargne un fichier étranger" "$out"
+rm -f $l
+PATH=$box/shim:$PATH run_setup $fakehome --quiet >/dev/null 2>&1 || true
+run_setup $fakehome --uninstall >/dev/null 2>&1
+[[ ! -e $l ]] && ok "la désinstallation retire le lanceur" || ko "la désinstallation retire le lanceur" "présent"
+
+# Cible contenant un $ littéral : le lanceur doit l'exécuter tel quel.
+box=$(new_sandbox dollar)
+fakehome=$box/home; mkdir -p "$fakehome" "$box/shim"; cp "$shimsrc/ln" "$box/shim/ln"
+fakehome=$fakehome/'h$d"q'\'x; mkdir -p "$fakehome"
+PATH=$box/shim:$PATH run_setup "$fakehome" --quiet >/dev/null 2>&1 || true
+l=$fakehome/.local/bin/super-claude
+print -r -- $'#!/bin/sh\necho LANCE' > "$fakehome/.claude/kodflow-shell/bin/super-claude"
+[[ $("$l" 2>&1) == LANCE ]] && ok "lanceur : cible avec \$, \" et ' exécutée telle quelle" \
+  || ko "lanceur : cible avec \$, \" et '" "$("$l" 2>&1 | head -2)"
+[[ -z $(ls "$fakehome/.local/bin" | command grep kodflow) ]] && ok "aucun fichier temporaire laissé" \
+  || ko "aucun fichier temporaire laissé" "$(ls "$fakehome/.local/bin")"
+
+# Deux CLAUDE_CONFIG_DIR sur un même HOME : désinstaller B n'ôte pas le lanceur de A.
+box=$(new_sandbox twocfg)
+fakehome=$box/home; mkdir -p "$fakehome" "$box/shim"; cp "$shimsrc/ln" "$box/shim/ln"
+for cfg in A B; do
+  PATH=$box/shim:$PATH HOME=$fakehome CLAUDE_CONFIG_DIR=$fakehome/$cfg ZSH_CUSTOM=$fakehome/.oh-my-zsh/custom \
+    ZDOTDIR=$fakehome XDG_CACHE_HOME=$fakehome/cache $ROOT/bin/kodflow-shell-setup --quiet >/dev/null 2>&1 || true
+done
+# B a repris le nom : le lanceur pointe maintenant vers B ; on le remet sur A.
+PATH=$box/shim:$PATH HOME=$fakehome CLAUDE_CONFIG_DIR=$fakehome/A ZSH_CUSTOM=$fakehome/.oh-my-zsh/custom \
+  ZDOTDIR=$fakehome XDG_CACHE_HOME=$fakehome/cache $ROOT/bin/kodflow-shell-setup --quiet >/dev/null 2>&1 || true
+HOME=$fakehome CLAUDE_CONFIG_DIR=$fakehome/B ZSH_CUSTOM=$fakehome/.oh-my-zsh/custom \
+  ZDOTDIR=$fakehome XDG_CACHE_HOME=$fakehome/cache $ROOT/bin/kodflow-shell-setup --uninstall >/dev/null 2>&1 || true
+[[ $(sed -n 2p "$fakehome/.local/bin/super-claude") == *"$fakehome/A/kodflow-shell/bin/super-claude" ]] \
+  && ok "désinstaller B épargne le lanceur de A" || ko "désinstaller B épargne le lanceur de A" "$(ls "$fakehome/.local/bin")"
+
+# Lien ancien impossible à remplacer : pas de « lié », pas de lanceur par-dessus.
+box=$(new_sandbox rolink)
+fakehome=$box/home; mkdir -p "$fakehome/.local/bin"
+ln -s /bin/true "$fakehome/.local/bin/super-claude"
+chmod a-w "$fakehome/.local/bin"
+out=$(run_setup "$fakehome" 2>&1)
+chmod u+w "$fakehome/.local/bin"
+[[ $EUID -eq 0 ]] || { [[ $out != *"lié     $fakehome/.local/bin/super-claude"* && -L $fakehome/.local/bin/super-claude ]] \
+  && ok "dossier non inscriptible : échec signalé, lien intact" || ko "dossier non inscriptible : échec signalé" "$out"; }
+
 # --- 14. mise à jour : un fichier retiré en amont disparaît -----------------
 box=$(new_sandbox stale)
 fakehome=$box/home; mkdir -p $fakehome

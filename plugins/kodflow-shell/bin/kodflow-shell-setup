@@ -49,14 +49,44 @@ stamp_of() {
     ) | cksum | cut -d' ' -f1
 }
 
+# Where `ln -s` copies instead of linking — Git Bash and MSYS without native
+# symlinks — the command on PATH is a two-line launcher into the mirror,
+# recognised by its second line. $1 the path; with $2, the target it must name.
+LAUNCHER_TAG='# kodflow-shell launcher →'
+is_launcher() {
+    [ -f "$1" ] && [ ! -L "$1" ] || return 1
+    l2=$(sed -n 2p "$1" 2>/dev/null)
+    case "$l2" in
+        "$LAUNCHER_TAG ${2:-}"*) ;;
+        *) return 1 ;;
+    esac
+    [ $# -lt 2 ] || [ "$l2" = "$LAUNCHER_TAG $2" ]
+}
+# The target as a single-quoted shell literal: a path holding $, " or ' stays
+# one word. Line 2 keeps the raw path, which is what is_launcher compares.
+write_launcher() {
+    q=$(printf '%s' "$2" | sed "s/'/'\\\\''/g")
+    tmp=$1.kodflow.$$
+    # Complete and executable before it takes the name: a half-written launcher
+    # is never mistaken for a current one.
+    printf '#!/bin/sh\n%s %s\nexec '"'%s'"' "$@"\n' "$LAUNCHER_TAG" "$2" "$q" > "$tmp" \
+        && chmod +x "$tmp" && mv -f "$tmp" "$1" || { rm -f "$tmp"; return 1; }
+}
+
 # Only ever unlink what points into our own mirror: someone may have put
 # another tool's integration at one of these conventional paths, and removing
 # ours is no reason to remove theirs. With a second argument, a link that is
 # not ours is passed over in silence instead of reported.
 unlink_ours() {
     lnk=$1
-    [ -L "$lnk" ] || return 0
-    target=$(readlink "$lnk" 2>/dev/null || echo "")
+    if is_launcher "$lnk"; then
+        target=$(sed -n 2p "$lnk" 2>/dev/null)
+        target=${target#"$LAUNCHER_TAG "}
+    elif [ -L "$lnk" ]; then
+        target=$(readlink "$lnk" 2>/dev/null || echo "")
+    else
+        return 0
+    fi
     # A target with a `..` segment can climb out of the mirror while still
     # starting with "$DEST/": it is not ours.
     case "$target" in
@@ -127,17 +157,31 @@ fi
 for f in super-claude claude-sessions; do
     want=$DEST/bin/$f
     have=$(readlink "$BINDIR/$f" 2>/dev/null || echo "")
-    if [ "$have" = "$want" ]; then
+    if [ "$have" = "$want" ] || is_launcher "$BINDIR/$f" "$want"; then
         say "ok      $BINDIR/$f"
         continue
     fi
     [ "$CHECK" -eq 1 ] && { say "à lier  $BINDIR/$f → $want"; continue; }
-    if [ -e "$BINDIR/$f" ] && [ ! -L "$BINDIR/$f" ]; then
+    # A plain file is ours to replace only when it is our launcher, or a copy
+    # of the mirror an `ln -s` made on a system without symlinks.
+    if [ -e "$BINDIR/$f" ] && [ ! -L "$BINDIR/$f" ] && ! is_launcher "$BINDIR/$f" \
+       && ! cmp -s "$BINDIR/$f" "$want"; then
         warn "kodflow-shell: $BINDIR/$f existe et n'est pas un lien — laissé tel quel"
         continue
     fi
     mkdir -p "$BINDIR" 2>/dev/null
-    ln -sfn "$want" "$BINDIR/$f" && say "lié     $BINDIR/$f → $want"
+    [ -L "$BINDIR/$f" ] || rm -f "$BINDIR/$f"
+    lnerr=$(ln -sfn "$want" "$BINDIR/$f" 2>&1)
+    if [ "$(readlink "$BINDIR/$f" 2>/dev/null)" = "$want" ]; then
+        say "lié     $BINDIR/$f → $want"
+    elif [ -L "$BINDIR/$f" ]; then
+        # An old link that could not be replaced: never write through it.
+        warn "kodflow-shell: $BINDIR/$f non relié vers $want${lnerr:+ — $lnerr}"
+    else
+        rm -f "$BINDIR/$f"
+        write_launcher "$BINDIR/$f" "$want" && say "lanceur $BINDIR/$f → $want" \
+            || warn "kodflow-shell: $BINDIR/$f non écrit${lnerr:+ — $lnerr}"
+    fi
 done
 
 # superclaude, a dash-less second name for super-claude, was linked here by an

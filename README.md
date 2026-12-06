@@ -24,6 +24,15 @@ release profiles and their acceptance checks are documented in
 
 `--check` reports what it would do and writes nothing. Re-running is safe.
 
+**On Windows**, run it from Git Bash. The hooks need `jq` and a `python3` that
+actually runs (the `WindowsApps` one is the Microsoft Store stub, and the
+installer refuses to go on without a runnable one). A native `jq.exe` writes
+CRLF; `install.sh` and the hooks already read it with `--binary` (or cut the
+`\r` on a jq older than 1.7), so no wrapper is needed. `super-claude` needs
+`zsh`, available as the MSYS2 `zsh` package unpacked into the Git install.
+Where Git Bash makes `ln -s` copy instead of link, `kodflow-shell-setup`
+writes a two-line launcher into `~/.local/bin` that runs the mirrored script.
+
 ## What is in it
 
 | Plugin | Skills |

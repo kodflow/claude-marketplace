@@ -121,6 +121,7 @@ _claude_session_meta() {
   size=$st[1]
 
   cwd=$(head -c 65536 -- "$f" | jq -Rr 'fromjson? | .cwd // empty' 2>/dev/null | head -1)
+  cwd=${cwd%$'\r'}   # a native jq.exe under Git Bash ends its lines in CRLF
 
   if (( size > 262144 )); then
     title=$(tail -c 262144 -- "$f" | tail -n +2 |
