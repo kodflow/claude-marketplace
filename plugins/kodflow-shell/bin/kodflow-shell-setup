@@ -49,12 +49,34 @@ stamp_of() {
     ) | cksum | cut -d' ' -f1
 }
 
+# Where `ln -s` copies instead of linking — Git Bash and MSYS without native
+# symlinks — the command on PATH is a two-line launcher into the mirror,
+# recognised by its second line. $1 the path; with $2, the target it must name.
+LAUNCHER_TAG='# kodflow-shell launcher →'
+is_launcher() {
+    [ -f "$1" ] && [ ! -L "$1" ] || return 1
+    l2=$(sed -n 2p "$1" 2>/dev/null)
+    case "$l2" in
+        "$LAUNCHER_TAG ${2:-}"*) ;;
+        *) return 1 ;;
+    esac
+    [ $# -lt 2 ] || [ "$l2" = "$LAUNCHER_TAG $2" ]
+}
+write_launcher() {
+    printf '#!/bin/sh\n%s %s\nexec "%s" "$@"\n' "$LAUNCHER_TAG" "$2" "$2" > "$1" && chmod +x "$1"
+}
+
 # Only ever unlink what points into our own mirror: someone may have put
 # another tool's integration at one of these conventional paths, and removing
 # ours is no reason to remove theirs. With a second argument, a link that is
 # not ours is passed over in silence instead of reported.
 unlink_ours() {
     lnk=$1
+    if is_launcher "$lnk"; then
+        if [ "$CHECK" -eq 1 ]; then say "à délier $lnk"
+        else rm -f "$lnk" && say "délié   $lnk"; fi
+        return 0
+    fi
     [ -L "$lnk" ] || return 0
     target=$(readlink "$lnk" 2>/dev/null || echo "")
     # A target with a `..` segment can climb out of the mirror while still
@@ -127,17 +149,27 @@ fi
 for f in super-claude claude-sessions; do
     want=$DEST/bin/$f
     have=$(readlink "$BINDIR/$f" 2>/dev/null || echo "")
-    if [ "$have" = "$want" ]; then
+    if [ "$have" = "$want" ] || is_launcher "$BINDIR/$f" "$want"; then
         say "ok      $BINDIR/$f"
         continue
     fi
     [ "$CHECK" -eq 1 ] && { say "à lier  $BINDIR/$f → $want"; continue; }
-    if [ -e "$BINDIR/$f" ] && [ ! -L "$BINDIR/$f" ]; then
+    # A plain file is ours to replace only when it is our launcher, or a copy
+    # of the mirror an `ln -s` made on a system without symlinks.
+    if [ -e "$BINDIR/$f" ] && [ ! -L "$BINDIR/$f" ] && ! is_launcher "$BINDIR/$f" \
+       && ! cmp -s "$BINDIR/$f" "$want"; then
         warn "kodflow-shell: $BINDIR/$f existe et n'est pas un lien — laissé tel quel"
         continue
     fi
     mkdir -p "$BINDIR" 2>/dev/null
-    ln -sfn "$want" "$BINDIR/$f" && say "lié     $BINDIR/$f → $want"
+    [ -L "$BINDIR/$f" ] || rm -f "$BINDIR/$f"
+    ln -sfn "$want" "$BINDIR/$f" 2>/dev/null
+    if [ -L "$BINDIR/$f" ]; then
+        say "lié     $BINDIR/$f → $want"
+    else
+        rm -f "$BINDIR/$f"
+        write_launcher "$BINDIR/$f" "$want" && say "lanceur $BINDIR/$f → $want"
+    fi
 done
 
 # superclaude, a dash-less second name for super-claude, was linked here by an

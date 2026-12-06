@@ -307,6 +307,32 @@ ln -sfn /bin/true $fakehome/.local/bin/superclaude
 run_setup $fakehome --uninstall >/dev/null 2>&1
 is "la désinstallation épargne un superclaude étranger" "$(readlink $fakehome/.local/bin/superclaude)" "/bin/true"
 
+# --- 13b. sans liens symboliques : un lanceur remplace le lien --------------
+# `ln` copie le fichier, comme sous Git Bash sans symlinks natifs.
+box=$(new_sandbox nolink)
+fakehome=$box/home; mkdir -p $fakehome $box/shim
+print -r -- '#!/bin/sh
+for a in "$@"; do case "$a" in -*) ;; *) if [ -z "$s" ]; then s=$a; else d=$a; fi ;; esac; done
+cp "$s" "$d"' > $box/shim/ln
+chmod +x $box/shim/ln
+PATH=$box/shim:$PATH run_setup $fakehome --quiet >/dev/null 2>&1 || true
+l=$fakehome/.local/bin/super-claude
+[[ -f $l && ! -L $l ]] && [[ $(sed -n 2p $l) == "# kodflow-shell launcher → $fakehome/.claude/kodflow-shell/bin/super-claude" ]] \
+  && ok "écrit un lanceur quand ln copie" || ko "écrit un lanceur quand ln copie" "$(cat $l 2>&1 | head -3)"
+out=$(PATH=$box/shim:$PATH run_setup $fakehome --check 2>&1)
+[[ $out == *"ok      $l"* ]] && ok "reconnaît son lanceur" || ko "reconnaît son lanceur" "$out"
+# copie octet pour octet du miroir : remplaçable ; fichier étranger : épargné
+cp $fakehome/.claude/kodflow-shell/bin/super-claude $l
+PATH=$box/shim:$PATH run_setup $fakehome --quiet >/dev/null 2>&1 || true
+[[ $(sed -n 2p $l) == "# kodflow-shell launcher →"* ]] && ok "remplace une copie du miroir" || ko "remplace une copie du miroir" "non remplacée"
+print -r -- 'mien' > $l
+out=$(PATH=$box/shim:$PATH run_setup $fakehome 2>&1)
+[[ $(cat $l) == mien && $out == *"laissé tel quel"* ]] && ok "épargne un fichier étranger" || ko "épargne un fichier étranger" "$out"
+rm -f $l
+PATH=$box/shim:$PATH run_setup $fakehome --quiet >/dev/null 2>&1 || true
+run_setup $fakehome --uninstall >/dev/null 2>&1
+[[ ! -e $l ]] && ok "la désinstallation retire le lanceur" || ko "la désinstallation retire le lanceur" "présent"
+
 # --- 14. mise à jour : un fichier retiré en amont disparaît -----------------
 box=$(new_sandbox stale)
 fakehome=$box/home; mkdir -p $fakehome
