@@ -339,6 +339,48 @@ try {
     r.failures.slice(0, 10).join("\n       "),
   );
 
+  console.log("== rebase and cherry-pick scan what they replay, the mod's guards");
+  // test_hooks.sh's case: a clean branch over an attributed history.
+  {
+    const rb = join(lab, "rb");
+    const id = ["-c", "user.email=t@example.invalid", "-c", "user.name=t"];
+    const ai = ["Co-Authored", "-By: Cla", "ude <x@y>"].join("");
+    const g = (...a: string[]) => run("git", ["-C", rb, ...id, ...a]);
+    mkdirSync(rb);
+    await g("init", "-q", "-b", "main");
+    await g("commit", "-q", "--allow-empty", "-m", "chore: seed");
+    await g("switch", "-q", "-c", "old");
+    await g("commit", "-q", "--allow-empty", "-m", "feat: old", "-m", ai);
+    await g("switch", "-q", "-c", "clean");
+    await g("commit", "-q", "--allow-empty", "-m", "feat: clean");
+    // Forward slashes: the command is parsed as shell, where a Windows
+    // backslash is an escape; git takes either separator.
+    const rp = rb.replace(/\\/g, "/");
+    const rows = [
+      [`git -C ${rp} rebase old`, 0],
+      [`git -C ${rp} rebase --abort`, 0],
+      [`git -C ${rp} rebase main`, 2],
+      [`git -C ${rp} cherry-pick old`, 2],
+      [`git -C ${rp} cherry-pick main`, 0],
+      [`git -C ${rp} cherry-pick main..old`, 2],
+    ] as const;
+    const mini = rows
+      .map(([cmd, rc]) =>
+        JSON.stringify(
+          rc === 2
+            ? { family: "replay", cmd, rc, motif: "attribution" }
+            : { family: "replay", cmd, rc },
+        ),
+      )
+      .join("\n");
+    const m = await replay(mini, base);
+    check(
+      m.failures.length === 0 && m.rows === rows.length,
+      `${m.rows} rebase / cherry-pick rows decided on the replayed commits`,
+      m.failures.join("\n       "),
+    );
+  }
+
   console.log("== mcp.json is never committed, the mod's guards");
   // The corpus' forge rows, then what reads the index (test_hooks.sh too)
   let forgeRows = 0;

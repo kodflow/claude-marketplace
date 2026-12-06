@@ -49,6 +49,20 @@ bash_cmd "bash -c 'git commit -m \"feat: see .claude/plans/x.md\"'";   expect_rc
 bash_cmd 'env GIT_AUTHOR_NAME=x git commit -m "feat: ok"';             expect_rc "env-prefixed clean commit allowed" 0
 bash_cmd 'git log --oneline -5';                                       expect_rc "git log passes the gate" 0
 
+echo "== PreToolUse Bash · rebase and cherry-pick scan what they replay"
+# A clean branch cut from a history that carries an attribution: the commits
+# a rebase rewrites are clean, the last five of HEAD are not.
+RB=$T/rb; git init -q -b main "$RB"; git -C "$RB" config user.email t@example.invalid; git -C "$RB" config user.name t
+printf 'a\n' > "$RB/a"; git -C "$RB" add a; git -C "$RB" commit -qm "chore: seed"
+git -C "$RB" switch -q -c old; printf 'b\n' > "$RB/b"; git -C "$RB" add b; git -C "$RB" commit -qm "feat: old" -m "$AI"
+git -C "$RB" switch -q -c clean; printf 'c\n' > "$RB/c"; git -C "$RB" add c; git -C "$RB" commit -qm "feat: clean"
+bash_cmd "git -C $RB rebase old";                                       expect_rc "rebase of clean commits over an attributed history allowed" 0
+bash_cmd "git -C $RB rebase --abort";                                  expect_rc "rebase --abort replays nothing" 0
+bash_cmd "git -C $RB rebase main";                                     expect_rc "rebase replaying an attributed commit blocked" 2
+bash_cmd "git -C $RB cherry-pick old";                                 expect_rc "cherry-pick of an attributed commit blocked" 2
+bash_cmd "git -C $RB cherry-pick main";                                expect_rc "cherry-pick of a clean commit allowed" 0
+bash_cmd "git -C $RB cherry-pick main..old";                           expect_rc "cherry-pick of a range holding an attribution blocked" 2
+
 echo "== PreToolUse Bash · staged secrets"
 printf 'key = "AK""IA%s"\n' "ABCDEFGHIJKLMNOP" > "$T/repo/cfg.ini"
 # the shape is assembled on disk too: what is staged is the joined string
