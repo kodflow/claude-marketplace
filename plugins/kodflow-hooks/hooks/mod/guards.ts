@@ -474,14 +474,57 @@ async function guardGit(
   } else if (sub === "rebase" || sub === "cherry-pick") {
     for (const v of rest)
       if (isNoVerify(v)) st.f.noVerify = `--no-verify on git ${sub}`;
-    hit(
-      st,
-      st.scan("commit", (await ctx.git(gdir, ["log", "-5", "--pretty=%B"])) ?? ""),
-    );
+    hit(st, st.scan("commit", await replayedMsgs(ctx, gdir, sub, rest)));
   } else if (sub === "am" || sub === "revert" || sub === "pull") {
     for (const v of rest)
       if (isNoVerify(v)) st.f.noVerify = `--no-verify on git ${sub}`;
   } else if (sub === "push") await guardPush(ctx, st, A, y, gdir);
+}
+
+/**
+ * The messages of the commits a rebase or cherry-pick will write, and only
+ * those: the last commits of HEAD are not them (on-tool.sh _replayed_msgs).
+ */
+async function replayedMsgs(
+  ctx: GuardCtx,
+  dir: string,
+  sub: string,
+  args: string[],
+): Promise<string> {
+  const pos: string[] = [];
+  let root = false;
+  for (let i = 0; i < args.length; i++) {
+    const v = args[i]!;
+    if (v === "--continue") {
+      for (const f of ["rebase-merge/message", "rebase-apply/final-commit", "MERGE_MSG"]) {
+        const gp = (await ctx.git(dir, ["rev-parse", "--git-path", f]))?.trim();
+        if (!gp) continue;
+        const t = await ctx.read(gp.startsWith("/") ? gp : `${dir}/${gp}`);
+        if (t !== undefined) return t;
+      }
+      return "";
+    }
+    if (["--abort", "--skip", "--quit", "--edit-todo", "--show-current-patch"].includes(v))
+      return "";
+    if (v === "--root") root = true;
+    else if (
+      ["--onto", "-x", "--exec", "-s", "--strategy", "-X", "--strategy-option", "-m", "--mainline"].includes(v)
+    )
+      i++;
+    else if (!v.startsWith("-")) pos.push(v);
+  }
+  let out: string | undefined;
+  if (sub === "cherry-pick") {
+    if (pos.length === 0) return "";
+    const walk = pos.some((r) => r.includes("..")) ? [] : ["--no-walk"];
+    out = await ctx.git(dir, ["log", ...walk, "-n", "50", "--pretty=%B", ...pos, "--"]);
+  } else if (root) {
+    out = await ctx.git(dir, ["log", "-n", "50", "--pretty=%B", pos[0] ?? "HEAD", "--"]);
+  } else {
+    const range = `${pos[0] ?? "@{upstream}"}..${pos[1] ?? "HEAD"}`;
+    out = await ctx.git(dir, ["log", "-n", "50", "--pretty=%B", range, "--"]);
+  }
+  return out ?? (await ctx.git(dir, ["log", "-5", "--pretty=%B"])) ?? "";
 }
 
 async function guardGh(
