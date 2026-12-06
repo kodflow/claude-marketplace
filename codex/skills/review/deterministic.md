@@ -88,7 +88,7 @@ _run_with() {                              # _run_with <timeout_s> <tool> [args.
     printf 'UNBOUNDED: no timeout or gtimeout on this host\n' >> "$DET/$slug.out"
   fi
   #                                         # NEVER aborts the phase under `set -e`; rc captured here
-  if [ "$rc" -eq 124 ]; then               # timeout's SIGTERM deadline -> loud, not silent
+  if [ -n "$TIMEOUT_BIN" ] && [ "$rc" -eq 124 ]; then   # the deadline -> loud; an unbounded tool's own 124 is not one
     printf 'TIMEOUT after %ss\n' "$to" >> "$DET/$slug.out"
   fi
   local lines; lines="$(wc -l < "$DET/$slug.out")"; lines="${lines// /}"   # BSD wc pads with spaces
@@ -130,8 +130,10 @@ Invariants:
 - Output capped at `.out`; the table stores only `exit` + line-count. The model reads the
   `.out` to extract findings (§5), it does **not** invent counts.
 - Every tool runs **from `$PROJECT_DIR`** (subshell `cd`, never leaked) and **under
-  `timeout`** (`RUN_TIMEOUT`, or `TEST_TIMEOUT` via `run_long`). A timeout = exit 124 =
-  derived `failed` with note `timeout` — counted, never silently dropped.
+  `timeout`** or `gtimeout` (`RUN_TIMEOUT`, or `TEST_TIMEOUT` via `run_long`). A timeout =
+  exit 124 = derived `failed` with note `timeout` — counted, never silently dropped. On a
+  host with neither (stock macOS), the tool runs unbounded and its `.out` carries an
+  `UNBOUNDED` line, so the missing cap is visible instead of every row reading exit 127.
 - Multi-file invocations expand via `collect` + `"${CHANGED[@]}"` (zsh-safe array), never
   unquoted `$(changed_of …)` — zsh would pass the whole blob as a single argv.
 
@@ -357,7 +359,7 @@ to pass before `coderabbit review`) — is a separate handoff:
 | Substitute `sg` for `ast-grep` | FORBIDDEN — `/usr/bin/sg` is `newgrp` |
 | Fire a language tool when that language is not in the diff | Avoid — record `na` instead |
 | Report build/test "skipped" when the tool is absent | FORBIDDEN — report `absent` (e.g. pytest here) |
-| Run a tool without `timeout` | FORBIDDEN — every tool goes through `run`/`run_long` (bounded; 124 -> failed) |
+| Run a tool outside `run`/`run_long` | FORBIDDEN — they bound it with `timeout`/`gtimeout` (124 -> failed), or mark its `.out` `UNBOUNDED` when the host has neither |
 | Run a tool from the wrong CWD | FORBIDDEN — `run()` subshell-`cd`s to `$PROJECT_DIR`; never `cd` the parent shell |
 | Pass `$(changed_of …)` unquoted | FORBIDDEN — zsh won't word-split it; use `collect` + `"${CHANGED[@]}"` |
 | Leave a literal `<changed>` / `<Dockerfile>` placeholder in a command | FORBIDDEN — use real `collect`/`"${CHANGED[@]}"` substitution |
