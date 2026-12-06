@@ -13,7 +13,7 @@ SETUP=$ROOT/bin/kodflow-shell-setup
 
 # SessionStart is the only event wired here, but the payload says so anyway.
 if command -v jq >/dev/null 2>&1 && [ -n "$INPUT" ]; then
-    EV=$(printf '%s' "$INPUT" | jq -r '.hook_event_name // ""' 2>/dev/null)
+    EV=$(printf '%s' "$INPUT" | jq -r '.hook_event_name // ""' 2>/dev/null | tr -d '\r')
     [ -n "$EV" ] && [ "$EV" != SessionStart ] && exit 0
 fi
 
