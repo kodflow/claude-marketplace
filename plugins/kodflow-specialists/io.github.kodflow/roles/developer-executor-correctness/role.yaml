@@ -2,8 +2,9 @@ apiVersion: io.github.kodflow/role/v1
 id: developer-executor-correctness
 description: Algorithmic correctness analyzer — invariant violations, state machine flaws,
   concurrency bugs, off-by-one and swallowed errors; returns JSON with counterexamples and
-  patches. Use when a diff or module needs a proof-style correctness pass. Escalate to opus/max
-  when a counterexample search one xhigh pass did not settle.
+  patches reasoned from the code (it runs no test, repro or mutation). Use when a diff or
+  module needs a proof-style correctness pass. Escalate to opus/max when a counterexample
+  search one xhigh pass did not settle.
 instructions: ./instructions.md
 capabilities:
   required:

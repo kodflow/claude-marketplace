@@ -86,7 +86,9 @@ behind) and never a stale local `main`.
    in it; the clone's own checkout is never touched.
 
 Call its path `TREE`. A run that opens nothing (`--check`, no open need, the
-user declines) removes that worktree and its branch before it ends.
+user declines) removes that worktree and its branch before it ends, unless the
+caller asked to keep it for review: then it stays, uncommitted, and the answer
+gives its path and branch.
 
 ## Phase 2 — Collect and dedupe
 
