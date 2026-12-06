@@ -2331,7 +2331,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-shell/.claude-plugin/plugin.json",
-          "sha256": "0136981f1beb204d1a085225c0761cb4bb168226cbef54e96d8e6959d757e0ae"
+          "sha256": "6ed756b58db0ed5931066c9634520a420056fce36f096115e70a897df85e841d"
         },
         {
           "class": "support",
@@ -2351,7 +2351,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-shell/bin/kodflow-shell-setup",
-          "sha256": "ec893acfbc962e87c6c147445245d0d72e9177523bb11cc32116f46ee34a5d1e"
+          "sha256": "dd65f9aee1302681e2fa325410c3d90e28c688e483f9c1b22f93bcd732448af9"
         },
         {
           "class": "support",
@@ -2371,7 +2371,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-shell/hooks/scripts/on-session.sh",
-          "sha256": "e6a78969fd7032d3c2c58cc6efc9c40e9bb7c3eedb9a990be780e2d7db5be64b"
+          "sha256": "1ca2e69be7843d8977bc9d7961e646ee3219bdb25f2f995c9e9e337e90108e51"
         },
         {
           "class": "support",
@@ -2381,12 +2381,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-shell/plugin.json",
-          "sha256": "9a64a36a9a7020dbe8eca49b9c666f77e537f878528a71b745759d1556aa939f"
+          "sha256": "1f47a0526f9257757f0cdd3992256444bc32a3820c1bae590307d526900e3e4b"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-shell/shell/claude-sessions.zsh",
-          "sha256": "d47f00fcf5cb99a1f739bb6aa4efca3f08493762a2659bbb2d8c44625310aa7e"
+          "sha256": "a01e4538c897779b084a1721812b3775b1cba67ae0e8e1386da0368719c5580e"
         },
         {
           "class": "portable",
@@ -2396,7 +2396,7 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-shell/tests/run.zsh",
-          "sha256": "461517f47b49bb6f9c433eeaab7f07bc1b376df0e31c599f3a107beca94cb8ff"
+          "sha256": "82719fba1e418262fa4202d48a1a281e655b79b2639563b0af217d618ffc4b11"
         }
       ],
       "dependencies": [],
