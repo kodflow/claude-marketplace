@@ -686,10 +686,14 @@ _is_noverify() { case "$1" in --no-veri|--no-verif|--no-verify) return 0 ;; esac
 #   cherry-pick <commit>… → those commits; a range (a..b) → its commits;
 #     --stdin → the revisions its stdin carries (the last 5 when unknown)
 # Options that take a value differ by operation: cherry-pick -x and -s, and
-# rebase -m, stand alone. A rebase writes no merge commit unless -r. At most 50 messages. A range git cannot resolve
+# rebase -m, stand alone. A rebase writes no merge commit unless -r or
+# rebase.rebaseMerges asks for it (--no-rebase-merges overrides). At most 50 messages. A range git cannot resolve
 # falls back to the last 5.
 _replayed_msgs() {
     local dir=$1 sub=$2 k=$3 v root=0 skip=0 stdin=0 f valued nm=--no-merges; shift 3
+    case "$(git -C "$dir" config --get rebase.rebaseMerges 2>/dev/null | tr '[:upper:]' '[:lower:]')" in
+        ""|false|no|off|0) ;; *) nm= ;;   # rebase.rebaseMerges: merges rebuilt
+    esac
     local -a pos=() revs=()
     case "$sub" in
         rebase) valued=" --onto -x --exec -s --strategy -X --strategy-option --whitespace --empty -C " ;;
@@ -714,6 +718,7 @@ _replayed_msgs() {
             --abort|--skip|--quit|--edit-todo|--show-current-patch) return 0 ;;
             --root) root=1 ;;
             -r|--rebase-merges|--rebase-merges=*) nm= ;;   # merges rebuilt, else dropped
+            --no-rebase-merges) nm=--no-merges ;;
             --stdin) [ "$sub" = cherry-pick ] && stdin=1 ;;
             -*) case "$valued" in *" $v "*) skip=1 ;; esac ;;
             *) pos+=("$v") ;;

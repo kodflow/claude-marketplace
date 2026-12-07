@@ -387,6 +387,22 @@ try {
       )
       .join("\n");
     const m = await replay(mini, base);
+    await g("config", "rebase.rebaseMerges", "true");
+    const cfg = await replay(
+      [
+        { family: "replay", cmd: `git -C ${rp} rebase main mrg`, rc: 2, motif: "attribution" },
+        { family: "replay", cmd: `git -C ${rp} rebase --no-rebase-merges main mrg`, rc: 0 },
+      ]
+        .map((r) => JSON.stringify(r))
+        .join("\n"),
+      base,
+    );
+    await g("config", "--unset", "rebase.rebaseMerges");
+    check(
+      cfg.failures.length === 0 && cfg.rows === 2,
+      "rebase.rebaseMerges rewrites merges, --no-rebase-merges overrides it",
+      cfg.failures.join("\n       "),
+    );
     check(
       m.failures.length === 0 && m.rows === rows.length,
       `${m.rows} rebase / cherry-pick rows decided on the replayed commits`,

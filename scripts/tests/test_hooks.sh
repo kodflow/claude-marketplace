@@ -82,6 +82,10 @@ git -C "$RB" merge -q --no-ff -m "merge: side" -m "$AI" side; git -C "$RB" switc
 bash_cmd "git -C $RBQ rebase main mrg";                                 expect_rc "rebase drops merges: an attributed merge message is not scanned" 0
 bash_cmd "git -C $RBQ rebase -r main mrg";                              expect_rc "rebase -r rewrites merges: the attributed merge is blocked" 2
 bash_cmd "git -C $RBQ rebase -C 3 main mrg";                            expect_rc "rebase -C takes a value" 0
+git -C "$RB" config rebase.rebaseMerges true
+bash_cmd "git -C $RBQ rebase main mrg";                                 expect_rc "rebase.rebaseMerges rewrites merges: the attributed merge is blocked" 2
+bash_cmd "git -C $RBQ rebase --no-rebase-merges main mrg";              expect_rc "--no-rebase-merges overrides the configuration" 0
+git -C "$RB" config --unset rebase.rebaseMerges
 
 echo "== PreToolUse Bash · staged secrets"
 printf 'key = "AK""IA%s"\n' "ABCDEFGHIJKLMNOP" > "$T/repo/cfg.ini"

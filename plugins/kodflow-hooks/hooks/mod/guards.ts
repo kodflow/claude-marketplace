@@ -506,8 +506,9 @@ async function replayedMsgs(
   const pos: string[] = [];
   const valued = VALUED[sub] ?? [];
   let root = false;
-  // A rebase drops merge commits unless told to rebuild them.
-  let merges = false;
+  // A rebase drops merge commits unless told to rebuild them: -r, or
+  // rebase.rebaseMerges in the configuration (--no-rebase-merges overrides).
+  let merges: boolean | undefined;
   let fromStdin = false;
   const at = async (f: string): Promise<string | undefined> => {
     const gp = (await ctx.git(dir, ["rev-parse", "--git-path", f]))?.trim();
@@ -530,6 +531,7 @@ async function replayedMsgs(
       return "";
     if (v === "--root") root = true;
     else if (v === "-r" || v === "--rebase-merges" || v.startsWith("--rebase-merges=")) merges = true;
+    else if (v === "--no-rebase-merges") merges = false;
     else if (v === "--stdin" && sub === "cherry-pick") fromStdin = true;
     else if (valued.includes(v)) i++;
     else if (!v.startsWith("-")) pos.push(v);
@@ -538,6 +540,10 @@ async function replayedMsgs(
     const revs = (await stdin()).split(/\s+/).filter((r) => r && !r.startsWith("-"));
     if (revs.length === 0) return (await ctx.git(dir, ["log", "-5", "--pretty=%B"])) ?? "";
     pos.push(...revs);
+  }
+  if (sub === "rebase" && merges === undefined) {
+    const c = (await ctx.git(dir, ["config", "--get", "rebase.rebaseMerges"]))?.trim().toLowerCase();
+    merges = !!c && !["false", "no", "off", "0"].includes(c);
   }
   let out: string | undefined;
   if (sub === "cherry-pick") {
