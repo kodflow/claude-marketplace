@@ -56,12 +56,25 @@ RB=$T/rb; git init -q -b main "$RB"; git -C "$RB" config user.email t@example.in
 printf 'a\n' > "$RB/a"; git -C "$RB" add a; git -C "$RB" commit -qm "chore: seed"
 git -C "$RB" switch -q -c old; printf 'b\n' > "$RB/b"; git -C "$RB" add b; git -C "$RB" commit -qm "feat: old" -m "$AI"
 git -C "$RB" switch -q -c clean; printf 'c\n' > "$RB/c"; git -C "$RB" add c; git -C "$RB" commit -qm "feat: clean"
-bash_cmd "git -C $RB rebase old";                                       expect_rc "rebase of clean commits over an attributed history allowed" 0
-bash_cmd "git -C $RB rebase --abort";                                  expect_rc "rebase --abort replays nothing" 0
-bash_cmd "git -C $RB rebase main";                                     expect_rc "rebase replaying an attributed commit blocked" 2
-bash_cmd "git -C $RB cherry-pick old";                                 expect_rc "cherry-pick of an attributed commit blocked" 2
-bash_cmd "git -C $RB cherry-pick main";                                expect_rc "cherry-pick of a clean commit allowed" 0
-bash_cmd "git -C $RB cherry-pick main..old";                           expect_rc "cherry-pick of a range holding an attribution blocked" 2
+RBQ=$(printf %q "$RB")   # one shell word in the hooked command, whatever $T holds
+bash_cmd "git -C $RBQ rebase old";                                       expect_rc "rebase of clean commits over an attributed history allowed" 0
+bash_cmd "git -C $RBQ rebase --abort";                                  expect_rc "rebase --abort replays nothing" 0
+bash_cmd "git -C $RBQ rebase main";                                     expect_rc "rebase replaying an attributed commit blocked" 2
+bash_cmd "git -C $RBQ cherry-pick old";                                 expect_rc "cherry-pick of an attributed commit blocked" 2
+bash_cmd "git -C $RBQ cherry-pick main";                                expect_rc "cherry-pick of a clean commit allowed" 0
+bash_cmd "git -C $RBQ cherry-pick main..old";                           expect_rc "cherry-pick of a range holding an attribution blocked" 2
+bash_cmd "git -C $RBQ cherry-pick -x old";                              expect_rc "cherry-pick -x takes no value: the attributed commit is scanned" 2
+bash_cmd "git -C $RBQ rebase -m main clean";                            expect_rc "rebase -m takes no value: main..clean is scanned" 2
+bash_cmd "git -C $RBQ cherry-pick --stdin <<< old";                     expect_rc "cherry-pick --stdin scans the revisions on its stdin" 2
+# An interactive edit stop: once the commit is amended clean, the stale
+# rebase-merge/message no longer stands for what --continue writes.
+printf '#!/bin/sh\nsed "1s/^pick/edit/" "$1" > "$1.t" && mv "$1.t" "$1"\n' > "$T/seqed"; chmod +x "$T/seqed"
+git -C "$RB" switch -q -c edit old
+GIT_SEQUENCE_EDITOR="$T/seqed" git -C "$RB" rebase -q -i main >/dev/null 2>&1
+bash_cmd "git -C $RBQ rebase --continue";                               expect_rc "edit stop on an attributed commit: --continue blocked" 2
+git -C "$RB" commit -q --amend -m "feat: old, clean"
+bash_cmd "git -C $RBQ rebase --continue";                               expect_rc "edit stop amended clean: --continue allowed" 0
+git -C "$RB" rebase --continue >/dev/null 2>&1; git -C "$RB" switch -q clean
 
 echo "== PreToolUse Bash · staged secrets"
 printf 'key = "AK""IA%s"\n' "ABCDEFGHIJKLMNOP" > "$T/repo/cfg.ini"

@@ -673,40 +673,60 @@ _scan() {
 
 _is_noverify() { case "$1" in --no-veri|--no-verif|--no-verify) return 0 ;; esac; return 1; }
 
-# $1 git dir, $2 rebase|cherry-pick, then its arguments → on stdout, the
-# messages of the commits this command will write, and only those. The last
-# commits of HEAD are not them: a clean branch cut from a history that carries
-# an attribution would be refused for commits it never touches.
+# $1 git dir, $2 rebase|cherry-pick, $3 the command index, then its
+# arguments → on stdout, the messages of the commits this command will write,
+# and only those. The last commits of HEAD are not them: a clean branch cut
+# from a history that carries an attribution would be refused for commits it
+# never touches.
 #   rebase [opts] [<upstream> [<branch>]] → <upstream>..<branch> (@{upstream}
 #     when none is given); --root → every commit of <branch>
-#   rebase / cherry-pick --continue → the message waiting to be committed
+#   rebase / cherry-pick --continue → the message waiting to be committed;
+#     at an edit stop (rebase-merge/amend) the commit exists: HEAD's message
 #   --abort, --skip, --quit, --edit-todo, --show-current-patch → nothing
-#   cherry-pick <commit>… → those commits; a range (a..b) → its commits
-# At most 50 messages. A range git cannot resolve falls back to the last 5.
+#   cherry-pick <commit>… → those commits; a range (a..b) → its commits;
+#     --stdin → the revisions its stdin carries (the last 5 when unknown)
+# Options that take a value differ by operation: cherry-pick -x and -s, and
+# rebase -m, stand alone. At most 50 messages. A range git cannot resolve
+# falls back to the last 5.
 _replayed_msgs() {
-    local dir=$1 sub=$2 v root=0 skip=0 f; shift 2
-    local -a pos=()
+    local dir=$1 sub=$2 k=$3 v root=0 skip=0 stdin=0 f valued; shift 3
+    local -a pos=() revs=()
+    case "$sub" in
+        rebase) valued=" --onto -x --exec -s --strategy -X --strategy-option --whitespace --empty " ;;
+        *) valued=" -m --mainline --strategy -X --strategy-option --cleanup --empty " ;;
+    esac
+    _git_path() {   # $1 a name under the git dir → its path, if the file exists
+        local g; g=$(git -C "$dir" rev-parse --git-path "$1" 2>/dev/null) || return 1
+        case "$g" in /*|[A-Za-z]:/*|[A-Za-z]:\\*) ;; *) g=$dir/$g ;; esac
+        [ -f "$g" ] && printf '%s' "$g"
+    }
     for v in "$@"; do
         [ $skip = 1 ] && { skip=0; continue; }
         case "$v" in
             --continue)
+                if _git_path rebase-merge/amend >/dev/null; then
+                    git -C "$dir" log -1 --pretty=%B 2>/dev/null; return 0
+                fi
                 for f in rebase-merge/message rebase-apply/final-commit MERGE_MSG; do
-                    f=$(git -C "$dir" rev-parse --git-path "$f" 2>/dev/null) || continue
-                    case "$f" in /*) ;; *) f=$dir/$f ;; esac
-                    [ -f "$f" ] && { cat "$f" 2>/dev/null; return 0; }
+                    f=$(_git_path "$f") && { cat "$f" 2>/dev/null; return 0; }
                 done
                 return 0 ;;
             --abort|--skip|--quit|--edit-todo|--show-current-patch) return 0 ;;
             --root) root=1 ;;
-            --onto|-x|--exec|-s|--strategy|-X|--strategy-option|-m|--mainline) skip=1 ;;
-            -*) ;;
+            --stdin) [ "$sub" = cherry-pick ] && stdin=1 ;;
+            -*) case "$valued" in *" $v "*) skip=1 ;; esac ;;
             *) pos+=("$v") ;;
         esac
     done
+    if [ $stdin = 1 ]; then
+        read -r -d '' -a revs < <(_p_file - "$k") || true
+        for v in "${revs[@]}"; do case "$v" in -*) ;; *) pos+=("$v") ;; esac; done
+        [ ${#revs[@]} -gt 0 ] || { git -C "$dir" log -5 --pretty=%B 2>/dev/null; return 0; }
+    fi
     if [ "$sub" = cherry-pick ]; then
         [ ${#pos[@]} -gt 0 ] || return 0
-        case "${pos[*]}" in
-            *..*) git -C "$dir" log -n 50 --pretty=%B "${pos[@]}" -- 2>/dev/null ;;
+        case " ${pos[*]}" in
+            *..*|*" ^"*) git -C "$dir" log -n 50 --pretty=%B "${pos[@]}" -- 2>/dev/null ;;
             *) git -C "$dir" log --no-walk -n 50 --pretty=%B "${pos[@]}" -- 2>/dev/null ;;
         esac && return 0
     elif [ $root = 1 ]; then
@@ -915,7 +935,7 @@ _guard_git() {
             done ;;
         rebase|cherry-pick)
             for v in "${A[@]:y}"; do _is_noverify "$v" && F_NV="--no-verify on git $sub"; done
-            _scan commit "$(_replayed_msgs "$gdir" "$sub" "${A[@]:y}")" ;;
+            _scan commit "$(_replayed_msgs "$gdir" "$sub" "$1" "${A[@]:y}")" ;;
         am|revert|pull)
             for v in "${A[@]:y}"; do _is_noverify "$v" && F_NV="--no-verify on git $sub"; done ;;
         push) _guard_push "$1"; F_CR=push ;;

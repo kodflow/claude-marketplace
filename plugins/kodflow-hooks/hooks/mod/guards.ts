@@ -474,7 +474,8 @@ async function guardGit(
   } else if (sub === "rebase" || sub === "cherry-pick") {
     for (const v of rest)
       if (isNoVerify(v)) st.f.noVerify = `--no-verify on git ${sub}`;
-    hit(st, st.scan("commit", await replayedMsgs(ctx, gdir, sub, rest)));
+    const stdin = () => fileText(p, k, "-", ctx.read);
+    hit(st, st.scan("commit", await replayedMsgs(ctx, gdir, sub, rest, stdin)));
   } else if (sub === "am" || sub === "revert" || sub === "pull") {
     for (const v of rest)
       if (isNoVerify(v)) st.f.noVerify = `--no-verify on git ${sub}`;
@@ -482,24 +483,43 @@ async function guardGit(
 }
 
 /**
+ * The options of each operation that take the next argument as their value;
+ * every other option stands alone (cherry-pick -x and -s, rebase -m).
+ */
+const VALUED: Record<string, readonly string[]> = {
+  rebase: ["--onto", "-x", "--exec", "-s", "--strategy", "-X", "--strategy-option", "--whitespace", "--empty"],
+  "cherry-pick": ["-m", "--mainline", "--strategy", "-X", "--strategy-option", "--cleanup", "--empty"],
+};
+
+/**
  * The messages of the commits a rebase or cherry-pick will write, and only
  * those: the last commits of HEAD are not them (on-tool.sh _replayed_msgs).
+ * `stdin` is what the command reads on stdin, for cherry-pick --stdin.
  */
 async function replayedMsgs(
   ctx: GuardCtx,
   dir: string,
   sub: string,
   args: string[],
+  stdin: () => Promise<string>,
 ): Promise<string> {
   const pos: string[] = [];
+  const valued = VALUED[sub] ?? [];
   let root = false;
+  let fromStdin = false;
+  const at = async (f: string): Promise<string | undefined> => {
+    const gp = (await ctx.git(dir, ["rev-parse", "--git-path", f]))?.trim();
+    return gp ? ctx.read(isAbsolutePath(gp) ? gp : `${dir}/${gp}`) : undefined;
+  };
   for (let i = 0; i < args.length; i++) {
     const v = args[i]!;
     if (v === "--continue") {
+      // An edit stop: the commit is written already (rebase-merge/amend), and
+      // what --continue may amend keeps HEAD's message, not the stale file.
+      if ((await at("rebase-merge/amend")) !== undefined)
+        return (await ctx.git(dir, ["log", "-1", "--pretty=%B"])) ?? "";
       for (const f of ["rebase-merge/message", "rebase-apply/final-commit", "MERGE_MSG"]) {
-        const gp = (await ctx.git(dir, ["rev-parse", "--git-path", f]))?.trim();
-        if (!gp) continue;
-        const t = await ctx.read(gp.startsWith("/") ? gp : `${dir}/${gp}`);
+        const t = await at(f);
         if (t !== undefined) return t;
       }
       return "";
@@ -507,16 +527,19 @@ async function replayedMsgs(
     if (["--abort", "--skip", "--quit", "--edit-todo", "--show-current-patch"].includes(v))
       return "";
     if (v === "--root") root = true;
-    else if (
-      ["--onto", "-x", "--exec", "-s", "--strategy", "-X", "--strategy-option", "-m", "--mainline"].includes(v)
-    )
-      i++;
+    else if (v === "--stdin" && sub === "cherry-pick") fromStdin = true;
+    else if (valued.includes(v)) i++;
     else if (!v.startsWith("-")) pos.push(v);
+  }
+  if (fromStdin) {
+    const revs = (await stdin()).split(/\s+/).filter((r) => r && !r.startsWith("-"));
+    if (revs.length === 0) return (await ctx.git(dir, ["log", "-5", "--pretty=%B"])) ?? "";
+    pos.push(...revs);
   }
   let out: string | undefined;
   if (sub === "cherry-pick") {
     if (pos.length === 0) return "";
-    const walk = pos.some((r) => r.includes("..")) ? [] : ["--no-walk"];
+    const walk = pos.some((r) => r.includes("..") || r.startsWith("^")) ? [] : ["--no-walk"];
     out = await ctx.git(dir, ["log", ...walk, "-n", "50", "--pretty=%B", ...pos, "--"]);
   } else if (root) {
     out = await ctx.git(dir, ["log", "-n", "50", "--pretty=%B", pos[0] ?? "HEAD", "--"]);

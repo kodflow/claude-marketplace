@@ -353,9 +353,9 @@ try {
     await g("commit", "-q", "--allow-empty", "-m", "feat: old", "-m", ai);
     await g("switch", "-q", "-c", "clean");
     await g("commit", "-q", "--allow-empty", "-m", "feat: clean");
-    // Forward slashes: the command is parsed as shell, where a Windows
-    // backslash is an escape; git takes either separator.
-    const rp = rb.replace(/\\/g, "/");
+    // One shell word: forward slashes (git takes either separator), then
+    // single-quoted so a space in the lab path stays part of the -C argument.
+    const rp = `'${rb.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`;
     const rows = [
       [`git -C ${rp} rebase old`, 0],
       [`git -C ${rp} rebase --abort`, 0],
@@ -363,6 +363,9 @@ try {
       [`git -C ${rp} cherry-pick old`, 2],
       [`git -C ${rp} cherry-pick main`, 0],
       [`git -C ${rp} cherry-pick main..old`, 2],
+      [`git -C ${rp} cherry-pick -x old`, 2],
+      [`git -C ${rp} rebase -m main clean`, 2],
+      [`git -C ${rp} cherry-pick --stdin <<< old`, 2],
     ] as const;
     const mini = rows
       .map(([cmd, rc]) =>
@@ -378,6 +381,25 @@ try {
       m.failures.length === 0 && m.rows === rows.length,
       `${m.rows} rebase / cherry-pick rows decided on the replayed commits`,
       m.failures.join("\n       "),
+    );
+    // An interactive edit stop: --continue reads HEAD's message once the
+    // commit is written, not the stale rebase-merge/message.
+    const ed = join(lab, "seqed");
+    writeFileSync(ed, '#!/bin/sh\nsed "1s/^pick/edit/" "$1" > "$1.t" && mv "$1.t" "$1"\n', { mode: 0o755 });
+    await g("switch", "-q", "-c", "edit", "old");
+    await g("-c", `sequence.editor=${ed.replace(/\\/g, "/")}`, "rebase", "-q", "-i", "main").catch(() => {});
+    const cont = `git -C ${rp} rebase --continue`;
+    const stop1 = await replay(
+      JSON.stringify({ family: "replay", cmd: cont, rc: 2, motif: "attribution" }),
+      base,
+    );
+    await g("commit", "-q", "--amend", "--allow-empty", "-m", "feat: old, clean");
+    const stop2 = await replay(JSON.stringify({ family: "replay", cmd: cont, rc: 0 }), base);
+    await g("rebase", "--continue").catch(() => {});
+    check(
+      stop1.failures.length === 0 && stop2.failures.length === 0 && stop1.rows + stop2.rows === 2,
+      "an edit stop is scanned on HEAD's message: blocked attributed, allowed once amended clean",
+      [...stop1.failures, ...stop2.failures].join("\n       "),
     );
   }
 
