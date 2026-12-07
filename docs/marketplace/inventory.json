@@ -856,7 +856,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/.claude-plugin/plugin.json",
-          "sha256": "755a83ea439373c3616cb7cf982ef1801e6f7a9d5652f4ce0df88fd2e367c29a"
+          "sha256": "ecbcd121844365fc2f4bcdc832bf48ad52c7045bf82ebe36e35347678454b029"
         },
         {
           "class": "support",
@@ -881,7 +881,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/fingerprints.sha256",
-          "sha256": "c892736f120522fc8eb71f37b2dbb1ac04992ccf85d11fdd7b5de2d0d0dbfb11"
+          "sha256": "8874354e8a3c6aaad6d43705d6b00863ce0a8ac3c42a7fc27d4a6cf31fbf8f80"
         },
         {
           "class": "host-extension",
@@ -931,7 +931,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/mod/guards.ts",
-          "sha256": "e7598f349c04b357898fd28101a9a5ba35e579db337276bcd9d10e25549fa856"
+          "sha256": "9754f39f6656c65c98b4747c0c084774800274673064b289bf4e8ce39daf53c7"
         },
         {
           "class": "host-extension",
@@ -1186,7 +1186,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/scripts/on-tool.sh",
-          "sha256": "1b605dfe5a773c891db47d7f26deaa2e67aa3506deb434a1f64cf30715ca4876"
+          "sha256": "579560e72266585da807665642270ee899226b95b1447b5b5250a60cb98822ee"
         },
         {
           "class": "host-extension",
@@ -1206,7 +1206,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-hooks/plugin.json",
-          "sha256": "03af929c11e20ec3cfc447923c0458453d66d878f6aa0e357141cec22c3e1700"
+          "sha256": "a3da54a62576dea656225b882cf14edfd4ea78cdf1e69ee4c3055a85d1506cbf"
         },
         {
           "class": "verification",
@@ -1426,7 +1426,7 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-hooks/tests/mod/run-node.ts",
-          "sha256": "bbae4974aca8f192a5e19acfaf18a5b15da389d5dcd15f0fd260d128916218bf"
+          "sha256": "27719459ff6484604f66cd7ee944cdfe647b9318fd412ee39ea16238821b1db3"
         },
         {
           "class": "verification",
