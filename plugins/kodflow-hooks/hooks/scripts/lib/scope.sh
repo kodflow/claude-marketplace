@@ -85,19 +85,24 @@ kf_scope_families() {
                 f = fam(s)
                 if (f == "") continue
                 if (mode == 3 && f !~ / /) continue
+                # mode 2, the readers: a lone word counts only as a command
+                # name, never as an option value the list quotes (core.filemode)
+                if (mode == 2 && f !~ / / && f !~ /^[a-z][a-z0-9-]*$/) continue
                 print "F\t" f
             }
         }
         # The inspection bullet opens with the local text readers, single words
-        # (`cat`, `grep`) or forms (`sed -n`), then forbids forms in a
-        # parenthesis (never `sed -i`): the readers count as they are, the
-        # parenthesis counts for nothing, and what follows needs two words.
+        # (`cat`, `grep`) or forms (`sed -n`), then forbids forms in the
+        # parenthesis that follows them (the print-only form: … never the `w`
+        # … commands, never `-i` …): the readers count as they are, the
+        # parenthesis counts for nothing, whatever its first word, and what
+        # follows needs two words.
         function review_line(line,   k, rd, rest, par) {
             k = index(line, "They are the local text readers ")
             if (k == 0) { spans(line, 3); return }
             rd = substr(line, k)
             rest = rd
-            par = index(rd, "(never")
+            par = index(rd, " (")
             if (par > 0) {
                 rest = substr(rd, par)
                 rd = substr(rd, 1, par - 1)
