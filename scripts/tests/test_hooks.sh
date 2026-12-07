@@ -86,6 +86,12 @@ git -C "$RB" config rebase.rebaseMerges true
 bash_cmd "git -C $RBQ rebase main mrg";                                 expect_rc "rebase.rebaseMerges rewrites merges: the attributed merge is blocked" 2
 bash_cmd "git -C $RBQ rebase --no-rebase-merges main mrg";              expect_rc "--no-rebase-merges overrides the configuration" 0
 git -C "$RB" config --unset rebase.rebaseMerges
+bash_cmd "git -C $RBQ -c rebase.rebaseMerges=true rebase main mrg";     expect_rc "git -c rebase.rebaseMerges=true rewrites merges: blocked" 2
+bash_cmd "git -C $RBQ -c rebase.rebaseMerges rebase main mrg";          expect_rc "a bare git -c rebase.rebaseMerges means true: blocked" 2
+git -C "$RB" config rebase.rebaseMerges true
+bash_cmd "git -C $RBQ -c rebase.rebaseMerges=false rebase main mrg";    expect_rc "git -c rebase.rebaseMerges=false wins over the stored value" 0
+bash_cmd "git -C $RBQ -c rebase.rebaseMerges=false rebase -r main mrg"; expect_rc "-r wins over git -c rebase.rebaseMerges=false" 2
+git -C "$RB" config --unset rebase.rebaseMerges
 
 echo "== PreToolUse Bash · staged secrets"
 printf 'key = "AK""IA%s"\n' "ABCDEFGHIJKLMNOP" > "$T/repo/cfg.ini"

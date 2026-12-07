@@ -687,11 +687,26 @@ _is_noverify() { case "$1" in --no-veri|--no-verif|--no-verify) return 0 ;; esac
 #     --stdin → the revisions its stdin carries (the last 5 when unknown)
 # Options that take a value differ by operation: cherry-pick -x and -s, and
 # rebase -m, stand alone. A rebase writes no merge commit unless -r or
-# rebase.rebaseMerges asks for it (--no-rebase-merges overrides). At most 50 messages. A range git cannot resolve
-# falls back to the last 5.
+# rebase.rebaseMerges asks for it: from `git -c` (the caller's icfg), else the
+# stored configuration; --no-rebase-merges overrides both. At most 50
+# messages. A range git cannot resolve falls back to the last 5.
 _replayed_msgs() {
-    local dir=$1 sub=$2 k=$3 v root=0 skip=0 stdin=0 f valued nm=--no-merges; shift 3
-    case "$(git -C "$dir" config --get rebase.rebaseMerges 2>/dev/null | tr '[:upper:]' '[:lower:]')" in
+    local dir=$1 sub=$2 k=$3 v root=0 skip=0 stdin=0 f valued nm=--no-merges rm="" i; shift 3
+    # The last `-c rebase.rebaseMerges[=v]` wins (a bare key means true), else
+    # the stored value.
+    i=0
+    while [ $i -lt ${#icfg[@]} ]; do
+        if [ "${icfg[i]}" = -c ]; then
+            v=${icfg[i+1]:-}
+            case "$(printf '%s' "${v%%=*}" | tr '[:upper:]' '[:lower:]')" in
+                rebase.rebasemerges) case "$v" in *=*) rm=x${v#*=} ;; *) rm=xtrue ;; esac ;;
+            esac
+            i=$((i+2))
+        else i=$((i+1)); fi
+    done
+    if [ -n "$rm" ]; then rm=${rm#x}
+    else rm=$(git -C "$dir" config --get rebase.rebaseMerges 2>/dev/null); fi
+    case "$(printf '%s' "$rm" | tr '[:upper:]' '[:lower:]')" in
         ""|false|no|off|0) ;; *) nm= ;;   # rebase.rebaseMerges: merges rebuilt
     esac
     local -a pos=() revs=()

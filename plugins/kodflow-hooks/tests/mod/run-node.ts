@@ -392,16 +392,27 @@ try {
       [
         { family: "replay", cmd: `git -C ${rp} rebase main mrg`, rc: 2, motif: "attribution" },
         { family: "replay", cmd: `git -C ${rp} rebase --no-rebase-merges main mrg`, rc: 0 },
+        { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges=false rebase main mrg`, rc: 0 },
+        { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges=false rebase -r main mrg`, rc: 2, motif: "attribution" },
       ]
         .map((r) => JSON.stringify(r))
         .join("\n"),
       base,
     );
     await g("config", "--unset", "rebase.rebaseMerges");
+    const ovr = await replay(
+      [
+        { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges=true rebase main mrg`, rc: 2, motif: "attribution" },
+        { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges rebase main mrg`, rc: 2, motif: "attribution" },
+      ]
+        .map((r) => JSON.stringify(r))
+        .join("\n"),
+      base,
+    );
     check(
-      cfg.failures.length === 0 && cfg.rows === 2,
-      "rebase.rebaseMerges rewrites merges, --no-rebase-merges overrides it",
-      cfg.failures.join("\n       "),
+      cfg.failures.length === 0 && cfg.rows === 4 && ovr.failures.length === 0 && ovr.rows === 2,
+      "rebase.rebaseMerges (git -c first, then stored) rewrites merges; -r and --no-rebase-merges win",
+      [...cfg.failures, ...ovr.failures].join("\n       "),
     );
     check(
       m.failures.length === 0 && m.rows === rows.length,

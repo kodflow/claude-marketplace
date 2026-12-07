@@ -254,6 +254,7 @@ async function guardGit(
   let y = 1;
   let gdir = st.gdir;
   st.hooks = false;
+  const overrides: string[] = [];
   while (y < A.length) {
     const v = A[y]!;
     if (v === "-C") {
@@ -266,6 +267,7 @@ async function guardGit(
     if (v === "-c" || v === "--config-env") {
       if ((A[y + 1] ?? "").toLowerCase().startsWith("core.hookspath="))
         st.hooks = true;
+      if (v === "-c") overrides.push(A[y + 1] ?? "");
       y += 2;
       continue;
     }
@@ -475,7 +477,7 @@ async function guardGit(
     for (const v of rest)
       if (isNoVerify(v)) st.f.noVerify = `--no-verify on git ${sub}`;
     const stdin = () => fileText(p, k, "-", ctx.read);
-    hit(st, st.scan("commit", await replayedMsgs(ctx, gdir, sub, rest, stdin)));
+    hit(st, st.scan("commit", await replayedMsgs(ctx, gdir, sub, rest, stdin, overrides)));
   } else if (sub === "am" || sub === "revert" || sub === "pull") {
     for (const v of rest)
       if (isNoVerify(v)) st.f.noVerify = `--no-verify on git ${sub}`;
@@ -494,7 +496,8 @@ const VALUED: Record<string, readonly string[]> = {
 /**
  * The messages of the commits a rebase or cherry-pick will write, and only
  * those: the last commits of HEAD are not them (on-tool.sh _replayed_msgs).
- * `stdin` is what the command reads on stdin, for cherry-pick --stdin.
+ * `stdin` is what the command reads on stdin, for cherry-pick --stdin;
+ * `overrides` the `git -c key[=value]` given before the subcommand.
  */
 async function replayedMsgs(
   ctx: GuardCtx,
@@ -502,12 +505,14 @@ async function replayedMsgs(
   sub: string,
   args: string[],
   stdin: () => Promise<string>,
+  overrides: readonly string[] = [],
 ): Promise<string> {
   const pos: string[] = [];
   const valued = VALUED[sub] ?? [];
   let root = false;
   // A rebase drops merge commits unless told to rebuild them: -r, or
-  // rebase.rebaseMerges in the configuration (--no-rebase-merges overrides).
+  // rebase.rebaseMerges from `git -c`, else from the stored configuration
+  // (--no-rebase-merges overrides both).
   let merges: boolean | undefined;
   let fromStdin = false;
   const at = async (f: string): Promise<string | undefined> => {
@@ -542,7 +547,15 @@ async function replayedMsgs(
     pos.push(...revs);
   }
   if (sub === "rebase" && merges === undefined) {
-    const c = (await ctx.git(dir, ["config", "--get", "rebase.rebaseMerges"]))?.trim().toLowerCase();
+    // The last `-c rebase.rebaseMerges[=v]` wins; a bare key means true.
+    let c: string | undefined;
+    for (const o of overrides) {
+      const eq = o.indexOf("=");
+      if ((eq < 0 ? o : o.slice(0, eq)).toLowerCase() === "rebase.rebasemerges")
+        c = eq < 0 ? "true" : o.slice(eq + 1);
+    }
+    c ??= await ctx.git(dir, ["config", "--get", "rebase.rebaseMerges"]);
+    c = c?.trim().toLowerCase();
     merges = !!c && !["false", "no", "off", "0"].includes(c);
   }
   let out: string | undefined;
