@@ -856,7 +856,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/.claude-plugin/plugin.json",
-          "sha256": "8f4af7f7221a151cb398aa92df4bb5c7c85e030138a9a95b7159b726a4e55dc0"
+          "sha256": "18b0b1e1678bc8cb0fb7170fe9b71be2e0bb34da453d7503724b0826cbc91fbc"
         },
         {
           "class": "support",
@@ -881,7 +881,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/fingerprints.sha256",
-          "sha256": "3b740c0de3562c03007b7afce2ee86bfe984c02d9a81621511d3044a9321b1a7"
+          "sha256": "fb779f638bd6b2694052ff0bd995ed44c994f60fbf9b4dd673581e6af9a659d8"
         },
         {
           "class": "host-extension",
@@ -931,7 +931,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/mod/guards.ts",
-          "sha256": "6ec7d6af6a4b48198d509b2c8099fbdb45432720f5eba884e223819cca283b37"
+          "sha256": "37b75252b4f39ebcf03fc4f238c8f42c1b7d4c6b2c1abb8c6e9b7e58dc848249"
         },
         {
           "class": "host-extension",
@@ -1001,7 +1001,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/mod/veil.ts",
-          "sha256": "06528e1a12e16ae70c64eea55dbed52b3b1a60c0c8565570e3ad6af0b3a35f69"
+          "sha256": "b793017f284fa80c1db90dbea83ec467dfa18cc4fe43a58cfc21986b75a504c0"
         },
         {
           "class": "host-extension",
@@ -1161,7 +1161,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/scripts/on-agent.sh",
-          "sha256": "c0663eb61254f03729ccfad3540dcd884a923bd913804cd129e2a403f8ee40e1"
+          "sha256": "a675dc2965d553cbdfab1ac7603b45cd30183ba768173838925d5fb3c4e174c5"
         },
         {
           "class": "host-extension",
@@ -1186,7 +1186,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/scripts/on-tool.sh",
-          "sha256": "2948f736b559d7be39ad7fddc502c53fdd55977c4d3145860870a3503e36b1b6"
+          "sha256": "f14a45626c95ab0ac8469c2516615e81d8f626751588551546c5f2ad6f3b15bd"
         },
         {
           "class": "host-extension",
@@ -1206,7 +1206,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-hooks/plugin.json",
-          "sha256": "81c944bd23d20b10a0f4e6bef12ee65f67bad4f233c31dd6d001019e6f045432"
+          "sha256": "33e78cac87cb05dc8cab0658e399f1c77b6a34a602e599a0a3aaff3f11f64c0d"
         },
         {
           "class": "verification",
@@ -1416,7 +1416,7 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-hooks/tests/mod/pipeline.test.ts",
-          "sha256": "934cff24e9a42de9f3bac70c59147db626f9e1d37e0f3a25badb495fd3905740"
+          "sha256": "bc2095de69d74430c03ca80a0f641fec44d00dec9ae20c55671bd37404742d16"
         },
         {
           "class": "verification",
@@ -1426,7 +1426,7 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-hooks/tests/mod/run-node.ts",
-          "sha256": "c41437f54ee2434276ada5fed601f2ebfc58d6e01c86d3b136e16cc940b9c92c"
+          "sha256": "acb3724d09fd86be3dca139891e9a2f7df758af14d27c862bc4cc438f39d02f1"
         },
         {
           "class": "verification",

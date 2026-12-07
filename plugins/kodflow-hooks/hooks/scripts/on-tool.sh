@@ -673,6 +673,134 @@ _scan() {
 
 _is_noverify() { case "$1" in --no-veri|--no-verif|--no-verify) return 0 ;; esac; return 1; }
 
+# $1 git dir, $2 rebase|cherry-pick, $3 the command index, then its
+# arguments → on stdout, the messages of the commits this command will write,
+# and only those. The last commits of HEAD are not them: a clean branch cut
+# from a history that carries an attribution would be refused for commits it
+# never touches.
+#   rebase [opts] [<upstream> [<branch>]] → <upstream>..<branch> (@{upstream}
+#     when none is given); --root → every commit of <branch>
+#   rebase / cherry-pick --continue → the message waiting to be committed;
+#     at an edit stop (rebase-merge/amend) the commit exists: HEAD's message
+#   --abort, --skip, --quit, --edit-todo, --show-current-patch → nothing
+#   cherry-pick <commit>… → those commits; a range (a..b) → its commits;
+#     --stdin → the revisions its stdin carries (the last 5 when unknown)
+# Options that take a value differ by operation: cherry-pick -x and -s, and
+# rebase -m, stand alone. A rebase writes no merge commit unless -r or
+# rebase.rebaseMerges asks for it: from `git -c` (the caller's icfg), else the
+# stored configuration; --no-rebase-merges overrides both. At most 50
+# messages. A range git cannot resolve falls back to the last 5.
+_replayed_msgs() {
+    local dir=$1 sub=$2 k=$3 v root=0 skip=0 stdin=0 f valued nm=--no-merges rm i; shift 3
+    local -a cc=() cn=()
+    # git resolves the value: the `-c` and `--config-env` overrides in order
+    # (include.path among them), then the stored configuration. A
+    # --config-env whose variable is not set here makes git fail (status
+    # above 1): the lookup is made again without them. An empty answer is a
+    # bare key (true) or an empty value (false): --type=bool tells them apart.
+    i=0
+    while [ $i -lt ${#icfg[@]} ]; do
+        case "${icfg[i]}" in
+            -c) cc+=(-c "${icfg[i+1]:-}"); cn+=(-c "${icfg[i+1]:-}"); i=$((i+2)) ;;
+            --config-env) cc+=(--config-env "${icfg[i+1]:-}"); i=$((i+2)) ;;
+            --config-env=*) cc+=("${icfg[i]}"); i=$((i+1)) ;;
+            --git-dir|--work-tree) i=$((i+2)) ;;
+            *) i=$((i+1)) ;;
+        esac
+    done
+    rm=$(git -C "$dir" ${cc[@]+"${cc[@]}"} config --get rebase.rebaseMerges 2>/dev/null); i=$?
+    if [ $i -gt 1 ] && [ ${#cc[@]} -ne ${#cn[@]} ]; then
+        cc=(${cn[@]+"${cn[@]}"})
+        rm=$(git -C "$dir" ${cc[@]+"${cc[@]}"} config --get rebase.rebaseMerges 2>/dev/null); i=$?
+    fi
+    [ $i = 0 ] && [ -z "$rm" ] &&
+        rm=$(git -C "$dir" ${cc[@]+"${cc[@]}"} config --type=bool --get rebase.rebaseMerges 2>/dev/null)
+    case "$(printf '%s' "$rm" | tr '[:upper:]' '[:lower:]')" in
+        ""|false|no|off|0) ;; *) nm= ;;   # rebase.rebaseMerges: merges rebuilt
+    esac
+    local -a pos=() revs=()
+    case "$sub" in
+        rebase) valued=" --onto -x --exec -s --strategy -X --strategy-option --whitespace --empty -C " ;;
+        *) valued=" -m --mainline --strategy -X --strategy-option --cleanup --empty " ;;
+    esac
+    _git_path() {   # $1 a name under the git dir → its path, if the file exists
+        local g; g=$(git -C "$dir" rev-parse --git-path "$1" 2>/dev/null) || return 1
+        case "$g" in /*|[A-Za-z]:/*|[A-Za-z]:\\*) ;; *) g=$dir/$g ;; esac
+        [ -f "$g" ] && printf '%s' "$g"
+    }
+    for v in "$@"; do
+        [ $skip = 1 ] && { skip=0; continue; }
+        case "$v" in
+            --continue)
+                if _git_path rebase-merge/amend >/dev/null; then
+                    git -C "$dir" log -1 --pretty=%B 2>/dev/null; return 0
+                fi
+                for f in rebase-merge/message rebase-apply/final-commit MERGE_MSG; do
+                    f=$(_git_path "$f") && { cat "$f" 2>/dev/null; return 0; }
+                done
+                return 0 ;;
+            --skip) _todo_msgs "$dir" "$sub"; return 0 ;;
+            --abort|--quit|--edit-todo|--show-current-patch) return 0 ;;
+            --root) root=1 ;;
+            -r|--rebase-merges|--rebase-merges=*) nm= ;;   # merges rebuilt, else dropped
+            --no-rebase-merges) nm=--no-merges ;;
+            --stdin) [ "$sub" = cherry-pick ] && stdin=1 ;;
+            -*) case "$valued" in *" $v "*) skip=1 ;; esac ;;
+            *) pos+=("$v") ;;
+        esac
+    done
+    if [ $stdin = 1 ]; then
+        read -r -d '' -a revs < <(_p_file - "$k") || true
+        for v in "${revs[@]}"; do case "$v" in -*) ;; *) pos+=("$v") ;; esac; done
+        [ ${#revs[@]} -gt 0 ] || { git -C "$dir" log -5 --pretty=%B 2>/dev/null; return 0; }
+    fi
+    if [ "$sub" = cherry-pick ]; then
+        [ ${#pos[@]} -gt 0 ] || return 0
+        case " ${pos[*]}" in
+            *..*|*" ^"*) git -C "$dir" log -n 50 --pretty=%B "${pos[@]}" -- 2>/dev/null ;;
+            # -n turns --no-walk back into a walk: the commits named are capped
+            *) git -C "$dir" log --no-walk --pretty=%B "${pos[@]:0:50}" -- 2>/dev/null ;;
+        esac && return 0
+    elif [ $root = 1 ]; then
+        git -C "$dir" log $nm -n 50 --pretty=%B "${pos[0]:-HEAD}" -- 2>/dev/null && return 0
+    else
+        git -C "$dir" log $nm -n 50 --pretty=%B "${pos[0]:-@{upstream\}}..${pos[1]:-HEAD}" -- 2>/dev/null && return 0
+    fi
+    git -C "$dir" log -5 --pretty=%B 2>/dev/null
+}
+
+# $1 git dir, $2 rebase|cherry-pick → the messages of the commits a --skip goes
+# on to replay: the picks left in rebase-merge/git-rebase-todo (sequencer/todo
+# for cherry-pick, less its first entry, the commit skipped), a merge's -C/-c
+# commit included (guards.ts todoMsgs).
+_todo_msgs() {
+    local dir=$1 f g c sha n=0 j
+    local -a shas=() ws=()
+    case "$2" in rebase) f=rebase-merge/git-rebase-todo ;; *) f=sequencer/todo ;; esac
+    g=$(git -C "$dir" rev-parse --git-path "$f" 2>/dev/null) || return 0
+    case "$g" in /*|[A-Za-z]:/*|[A-Za-z]:\\*) ;; *) g=$dir/$g ;; esac
+    [ -f "$g" ] || return 0
+    while read -r -a ws; do
+        c=${ws[0]:-}
+        case "$c" in pick|p|reword|r|edit|e|squash|s|fixup|f|merge|m|revert) ;; *) continue ;; esac
+        sha=""; j=1
+        while [ $j -lt ${#ws[@]} ]; do
+            case "${ws[j]}" in
+                -C|-c) sha=${ws[j+1]:-}; break ;;
+                \#*) break ;;
+                -*) j=$((j+1)) ;;
+                *) case "$c" in merge|m) ;; *) sha=${ws[j]} ;; esac; break ;;
+            esac
+        done
+        case "$sha" in ""|*[!0-9a-fA-F]*) continue ;; esac
+        [ ${#sha} -ge 4 ] && [ $n -lt 50 ] && { shas+=("$sha"); n=$((n+1)); }
+    done < "$g"
+    # sequencer/todo still lists the commit being skipped first.
+    [ "$2" = rebase ] || shas=("${shas[@]:1}")
+    [ ${#shas[@]} -gt 0 ] || return 0
+    git -C "$dir" log --no-walk --pretty=%B "${shas[@]}" -- 2>/dev/null
+}
+
 # The default branch names for a repository directory.
 _defaults() {
     local h
@@ -871,7 +999,7 @@ _guard_git() {
             done ;;
         rebase|cherry-pick)
             for v in "${A[@]:y}"; do _is_noverify "$v" && F_NV="--no-verify on git $sub"; done
-            _scan commit "$(git -C "$gdir" log -5 --pretty=%B 2>/dev/null)" ;;
+            _scan commit "$(_replayed_msgs "$gdir" "$sub" "$1" "${A[@]:y}")" ;;
         am|revert|pull)
             for v in "${A[@]:y}"; do _is_noverify "$v" && F_NV="--no-verify on git $sub"; done ;;
         push) _guard_push "$1"; F_CR=push ;;

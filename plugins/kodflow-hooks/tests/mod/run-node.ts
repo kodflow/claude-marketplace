@@ -339,6 +339,184 @@ try {
     r.failures.slice(0, 10).join("\n       "),
   );
 
+  console.log("== rebase and cherry-pick scan what they replay, the mod's guards");
+  // test_hooks.sh's case: a clean branch over an attributed history.
+  {
+    const rb = join(lab, "rb");
+    const id = ["-c", "user.email=t@example.invalid", "-c", "user.name=t"];
+    const ai = ["Co-Authored", "-By: Cla", "ude <x@y>"].join("");
+    const g = (...a: string[]) => run("git", ["-C", rb, ...id, ...a]);
+    mkdirSync(rb);
+    await g("init", "-q", "-b", "main");
+    await g("commit", "-q", "--allow-empty", "-m", "chore: seed");
+    await g("switch", "-q", "-c", "old");
+    await g("commit", "-q", "--allow-empty", "-m", "feat: old", "-m", ai);
+    await g("switch", "-q", "-c", "clean");
+    await g("commit", "-q", "--allow-empty", "-m", "feat: clean");
+    // One shell word: forward slashes (git takes either separator), then
+    // single-quoted so a space in the lab path stays part of the -C argument.
+    const rp = `'${rb.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`;
+    // A merge commit is written by rebase -r only: the default rebase drops it.
+    await g("switch", "-q", "-c", "side", "main");
+    await g("commit", "-q", "--allow-empty", "-m", "feat: side");
+    await g("switch", "-q", "-c", "mrg", "main");
+    await g("commit", "-q", "--allow-empty", "-m", "feat: mrg");
+    await g("merge", "-q", "--no-ff", "-m", "merge: side", "-m", ai, "side");
+    await g("switch", "-q", "clean");
+    const rows = [
+      [`git -C ${rp} rebase old`, 0],
+      [`git -C ${rp} rebase --abort`, 0],
+      [`git -C ${rp} rebase main`, 2],
+      [`git -C ${rp} cherry-pick old`, 2],
+      [`git -C ${rp} cherry-pick main`, 0],
+      [`git -C ${rp} cherry-pick clean`, 0],
+      [`git -C ${rp} cherry-pick main..old`, 2],
+      [`git -C ${rp} cherry-pick -x old`, 2],
+      [`git -C ${rp} rebase -m main clean`, 2],
+      [`git -C ${rp} cherry-pick --stdin <<< old`, 2],
+      [`git -C ${rp} rebase main mrg`, 0],
+      [`git -C ${rp} rebase -r main mrg`, 2],
+      [`git -C ${rp} rebase -C 3 main mrg`, 0],
+    ] as const;
+    const mini = rows
+      .map(([cmd, rc]) =>
+        JSON.stringify(
+          rc === 2
+            ? { family: "replay", cmd, rc, motif: "attribution" }
+            : { family: "replay", cmd, rc },
+        ),
+      )
+      .join("\n");
+    const m = await replay(mini, base);
+    await g("config", "rebase.rebaseMerges", "true");
+    const cfg = await replay(
+      [
+        { family: "replay", cmd: `git -C ${rp} rebase main mrg`, rc: 2, motif: "attribution" },
+        { family: "replay", cmd: `git -C ${rp} rebase --no-rebase-merges main mrg`, rc: 0 },
+        { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges=false rebase main mrg`, rc: 0 },
+        { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges=false rebase -r main mrg`, rc: 2, motif: "attribution" },
+      ]
+        .map((r) => JSON.stringify(r))
+        .join("\n"),
+      base,
+    );
+    await g("config", "--unset", "rebase.rebaseMerges");
+    // --config-env: forwarded; a variable not set does not stop the lookup.
+    process.env.RM_ENV = "true";
+    await g("config", "rebase.rebaseMerges", "true");
+    const env = await replay(
+      [
+        { family: "replay", cmd: `git -C ${rp} --config-env=core.pager=QB_NO_SUCH_VAR rebase main mrg`, rc: 2, motif: "attribution" },
+      ]
+        .map((r) => JSON.stringify(r))
+        .join("\n"),
+      base,
+    );
+    await g("config", "--unset", "rebase.rebaseMerges");
+    const env2 = await replay(
+      JSON.stringify({ family: "replay", cmd: `git -C ${rp} --config-env=rebase.rebaseMerges=RM_ENV rebase main mrg`, rc: 2, motif: "attribution" }),
+      base,
+    );
+    delete process.env.RM_ENV;
+    check(
+      env.failures.length === 0 && env2.failures.length === 0 && env.rows + env2.rows === 2,
+      "--config-env is forwarded to git config, and a missing variable does not stop the lookup",
+      [...env.failures, ...env2.failures].join("\n       "),
+    );
+    const incf = join(lab, "rm.cfg");
+    writeFileSync(incf, "[rebase]\n\trebaseMerges = true\n");
+    const inc = `'${incf.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`;
+    const ovr = await replay(
+      [
+        { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges=true rebase main mrg`, rc: 2, motif: "attribution" },
+        { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges rebase main mrg`, rc: 2, motif: "attribution" },
+        { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges=false -c include.path=${inc} rebase main mrg`, rc: 2, motif: "attribution" },
+      ]
+        .map((r) => JSON.stringify(r))
+        .join("\n"),
+      base,
+    );
+    check(
+      cfg.failures.length === 0 && cfg.rows === 4 && ovr.failures.length === 0 && ovr.rows === 3,
+      "rebase.rebaseMerges (git -c first, then stored) rewrites merges; -r and --no-rebase-merges win",
+      [...cfg.failures, ...ovr.failures].join("\n       "),
+    );
+    check(
+      m.failures.length === 0 && m.rows === rows.length,
+      `${m.rows} rebase / cherry-pick rows decided on the replayed commits`,
+      m.failures.join("\n       "),
+    );
+    // An interactive edit stop: --continue reads HEAD's message once the
+    // commit is written, not the stale rebase-merge/message.
+    const ed = join(lab, "seqed");
+    writeFileSync(ed, '#!/bin/sh\nsed "1s/^pick/edit/" "$1" > "$1.t" && mv "$1.t" "$1"\n', { mode: 0o755 });
+    await g("switch", "-q", "-c", "edit", "old");
+    await g("-c", `sequence.editor='${ed.replace(/\\/g, "/")}'`, "rebase", "-q", "-i", "main").catch(() => {});
+    const cont = `git -C ${rp} rebase --continue`;
+    const stop1 = await replay(
+      JSON.stringify({ family: "replay", cmd: cont, rc: 2, motif: "attribution" }),
+      base,
+    );
+    await g("commit", "-q", "--amend", "--allow-empty", "-m", "feat: old, clean");
+    const stop2 = await replay(JSON.stringify({ family: "replay", cmd: cont, rc: 0 }), base);
+    await g("rebase", "--continue").catch(() => {});
+    check(
+      stop1.failures.length === 0 && stop2.failures.length === 0 && stop1.rows + stop2.rows === 2,
+      "an edit stop is scanned on HEAD's message: blocked attributed, allowed once amended clean",
+      [...stop1.failures, ...stop2.failures].join("\n       "),
+    );
+    // --skip goes on with the picks left in the todo list.
+    {
+      const sk = join(lab, "sk");
+      const k = (...a: string[]) => run("git", ["-C", sk, ...id, ...a]);
+      const put = (f: string, t: string) => writeFileSync(join(sk, f), t);
+      mkdirSync(sk);
+      await k("init", "-q", "-b", "main");
+      put("f", "a\n");
+      await k("add", "f");
+      await k("commit", "-q", "-m", "chore: seed");
+      await k("switch", "-q", "-c", "t");
+      put("f", "b\n");
+      await k("commit", "-q", "-am", "feat: c1");
+      put("g", "g\n");
+      await k("add", "g");
+      await k("commit", "-q", "-m", "feat: c2", "-m", ai);
+      await k("switch", "-q", "-c", "u", "main");
+      put("f", "b\n");
+      await k("commit", "-q", "-am", "feat: u1", "-m", ai);
+      put("h", "h\n");
+      await k("add", "h");
+      await k("commit", "-q", "-m", "feat: u2");
+      await k("switch", "-q", "main");
+      put("f", "X\n");
+      await k("commit", "-q", "-am", "feat: other");
+      const sp = `'${sk.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`;
+      const one = (cmd: string, rc: number) =>
+        replay(JSON.stringify(rc === 2 ? { family: "replay", cmd, rc, motif: "attribution" } : { family: "replay", cmd, rc }), base);
+      const res: Awaited<ReturnType<typeof replay>>[] = [];
+      await k("switch", "-q", "t");
+      await k("rebase", "-q", "main").catch(() => {});
+      res.push(await one(`git -C ${sp} rebase --skip`, 2));
+      await k("rebase", "--abort").catch(() => {});
+      await k("switch", "-q", "u");
+      await k("rebase", "-q", "main").catch(() => {});
+      res.push(await one(`git -C ${sp} rebase --skip`, 0));
+      await k("rebase", "--abort").catch(() => {});
+      await k("switch", "-q", "main");
+      await k("cherry-pick", "t~1", "t").catch(() => {});
+      res.push(await one(`git -C ${sp} cherry-pick --skip`, 2));
+      await k("cherry-pick", "--abort").catch(() => {});
+      await k("cherry-pick", "u~1", "u").catch(() => {});
+      res.push(await one(`git -C ${sp} cherry-pick --skip`, 0));
+      await k("cherry-pick", "--abort").catch(() => {});
+      check(
+        res.every((r) => r.failures.length === 0 && r.rows === 1),
+        "--skip scans the picks left in the todo, not the commit skipped",
+        res.flatMap((r) => r.failures).join("\n       "),
+      );
+    }
+  }
+
   console.log("== mcp.json is never committed, the mod's guards");
   // The corpus' forge rows, then what reads the index (test_hooks.sh too)
   let forgeRows = 0;

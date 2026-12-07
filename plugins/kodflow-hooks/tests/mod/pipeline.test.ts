@@ -302,6 +302,31 @@ test("veil: an environment credential, every shape, a high-entropy token", () =>
   expect(v.masked).toBeGreaterThan(8);
 });
 
+test("veil: a URL's host and path stay, a webhook's secret and a query token do not", () => {
+  const url =
+    "https://services.example.org/data/downloads/archive/v2/DATASET_V2.7z";
+  const avatar = "https://avatars.example.com/u/133899878?v=4";
+  expect(exempt("//services.example.org/data/v2/DATASET_V2.7z")).toBe("url");
+  const kept = veil([url, avatar].join("\n"), ctx());
+  expect(kept === undefined || kept.masked === 0).toBe(true);
+  const hook =
+    "https://hooks.slack.com/services/test/fixture/not-a-real-secret";
+  const query = "https://example.com/dl?token=fixture-not-a-real-token-value";
+  const out = String(veil([hook, query].join("\n"), ctx())!.value);
+  expect(out).not.toContain("not-a-real-secret");
+  expect(out).not.toContain("fixture-not-a-real-token-value");
+  expect(out).toContain("[masked:webhook]");
+});
+
+test("veil: a webhook host in any case and Discord's versioned route are masked", () => {
+  const upper = "https://HOOKS.SLACK.COM/services/test/fixture/not-a-real-secret-upper";
+  const discord = "https://discord.com/api/v10/webhooks/000000/not-a-real-secret-discord";
+  const out = String(veil([upper, discord].join("\n"), ctx())!.value);
+  expect(out).not.toContain("not-a-real-secret-upper");
+  expect(out).not.toContain("not-a-real-secret-discord");
+  expect(out.match(/\[masked:webhook\]/g)?.length).toBe(2);
+});
+
 test("veil: false positives stay (git hash, sha256, UUID, path, integrity, base64 of text)", () => {
   const sha1 = "8e70f9611b4c3d760d5c6c959630ac99069dd078";
   const sha256 =

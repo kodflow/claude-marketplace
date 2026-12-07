@@ -67,6 +67,13 @@ export const SHAPES: readonly Shape[] = [
   { kind: "aws", re: /\b(AK|AS)IA[0-9A-Z]{16}\b/g },
   { kind: "google", re: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { kind: "slack", re: /\bxox[abposr]-[A-Za-z0-9-]{10,}/g },
+  // Webhook URLs carry their secret in the path, which the url exemption
+  // below would otherwise let through. Host names match in any case, and
+  // Discord's versioned route (api/v10/webhooks) as well as the bare one.
+  {
+    kind: "webhook",
+    re: /\b(?:hooks\.slack\.com\/(?:services|workflows|triggers)|(?:discord(?:app)?\.com)\/api\/(?:v\d+\/)?webhooks|[\w-]+\.webhook\.office\.com\/webhookb2)\/[\w@\/-]{8,}/gi,
+  },
   { kind: "1password", re: /\bops_[A-Za-z0-9_-]{40,}/g },
   { kind: "vault", re: /\bhv[sbr]\.[A-Za-z0-9_-]{20,}/g },
   { kind: "npm", re: /\bnpm_[A-Za-z0-9]{36}\b/g },
@@ -132,6 +139,11 @@ export function exempt(tok: string): string | undefined {
     !/[+=]/.test(tok)
   )
     return "path";
+  // The host and path of a URL: TOKEN stops at the scheme's colon, so
+  // `https://host/a/b` reaches here as `//host/a/b`. A query (`?k=v`) is cut
+  // off by TOKEN, a credential in it keeps its `=` and is not exempt, and
+  // `user:pass@` is masked earlier by url-credentials.
+  if (/^\/\/[\w-]+(\.[\w-]+)+(\/[\w.@~%-]*)*$/.test(tok)) return "url";
   if (/^sha(1|256|384|512)-/.test(tok)) return "integrity";
   if (!/[A-Za-z]/.test(tok) || !/[0-9]/.test(tok)) return "not mixed";
   const bytes = decodeBase64(tok.replace(/=+$/, ""));

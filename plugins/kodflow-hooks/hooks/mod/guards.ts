@@ -254,6 +254,7 @@ async function guardGit(
   let y = 1;
   let gdir = st.gdir;
   st.hooks = false;
+  const overrides: string[] = [];
   while (y < A.length) {
     const v = A[y]!;
     if (v === "-C") {
@@ -266,11 +267,13 @@ async function guardGit(
     if (v === "-c" || v === "--config-env") {
       if ((A[y + 1] ?? "").toLowerCase().startsWith("core.hookspath="))
         st.hooks = true;
+      overrides.push(v, A[y + 1] ?? "");
       y += 2;
       continue;
     }
     if (v.startsWith("--config-env=")) {
       if (v.toLowerCase().includes("=core.hookspath=")) st.hooks = true;
+      overrides.push(v);
     } else if (
       ["--git-dir", "--work-tree", "--namespace", "--super-prefix"].includes(v)
     ) {
@@ -474,14 +477,162 @@ async function guardGit(
   } else if (sub === "rebase" || sub === "cherry-pick") {
     for (const v of rest)
       if (isNoVerify(v)) st.f.noVerify = `--no-verify on git ${sub}`;
-    hit(
-      st,
-      st.scan("commit", (await ctx.git(gdir, ["log", "-5", "--pretty=%B"])) ?? ""),
-    );
+    const stdin = () => fileText(p, k, "-", ctx.read);
+    hit(st, st.scan("commit", await replayedMsgs(ctx, gdir, sub, rest, stdin, overrides)));
   } else if (sub === "am" || sub === "revert" || sub === "pull") {
     for (const v of rest)
       if (isNoVerify(v)) st.f.noVerify = `--no-verify on git ${sub}`;
   } else if (sub === "push") await guardPush(ctx, st, A, y, gdir);
+}
+
+/**
+ * The options of each operation that take the next argument as their value;
+ * every other option stands alone (cherry-pick -x and -s, rebase -m).
+ */
+const VALUED: Record<string, readonly string[]> = {
+  rebase: ["--onto", "-x", "--exec", "-s", "--strategy", "-X", "--strategy-option", "--whitespace", "--empty", "-C"],
+  "cherry-pick": ["-m", "--mainline", "--strategy", "-X", "--strategy-option", "--cleanup", "--empty"],
+};
+
+/**
+ * The messages of the commits a rebase or cherry-pick will write, and only
+ * those: the last commits of HEAD are not them (on-tool.sh _replayed_msgs).
+ * `stdin` is what the command reads on stdin, for cherry-pick --stdin;
+ * `overrides` the `-c` and `--config-env` options given before the
+ * subcommand, in order, as git's own arguments.
+ */
+async function replayedMsgs(
+  ctx: GuardCtx,
+  dir: string,
+  sub: string,
+  args: string[],
+  stdin: () => Promise<string>,
+  overrides: readonly string[] = [],
+): Promise<string> {
+  const pos: string[] = [];
+  const valued = VALUED[sub] ?? [];
+  let root = false;
+  // A rebase drops merge commits unless told to rebuild them: -r, or
+  // rebase.rebaseMerges from `git -c`, else from the stored configuration
+  // (--no-rebase-merges overrides both).
+  let merges: boolean | undefined;
+  let fromStdin = false;
+  const at = async (f: string): Promise<string | undefined> => {
+    const gp = (await ctx.git(dir, ["rev-parse", "--git-path", f]))?.trim();
+    return gp ? ctx.read(isAbsolutePath(gp) ? gp : `${dir}/${gp}`) : undefined;
+  };
+  for (let i = 0; i < args.length; i++) {
+    const v = args[i]!;
+    if (v === "--continue") {
+      // An edit stop: the commit is written already (rebase-merge/amend), and
+      // what --continue may amend keeps HEAD's message, not the stale file.
+      if ((await at("rebase-merge/amend")) !== undefined)
+        return (await ctx.git(dir, ["log", "-1", "--pretty=%B"])) ?? "";
+      for (const f of ["rebase-merge/message", "rebase-apply/final-commit", "MERGE_MSG"]) {
+        const t = await at(f);
+        if (t !== undefined) return t;
+      }
+      return "";
+    }
+    if (v === "--skip") return await todoMsgs(ctx, dir, sub, at);
+    if (["--abort", "--quit", "--edit-todo", "--show-current-patch"].includes(v))
+      return "";
+    if (v === "--root") root = true;
+    else if (v === "-r" || v === "--rebase-merges" || v.startsWith("--rebase-merges=")) merges = true;
+    else if (v === "--no-rebase-merges") merges = false;
+    else if (v === "--stdin" && sub === "cherry-pick") fromStdin = true;
+    else if (valued.includes(v)) i++;
+    else if (!v.startsWith("-")) pos.push(v);
+  }
+  if (fromStdin) {
+    const revs = (await stdin()).split(/\s+/).filter((r) => r && !r.startsWith("-"));
+    if (revs.length === 0) return (await ctx.git(dir, ["log", "-5", "--pretty=%B"])) ?? "";
+    pos.push(...revs);
+  }
+  if (sub === "rebase" && merges === undefined) {
+    // git resolves the value: the `-c` overrides in order, include.path
+    // among them, then the stored configuration. An empty answer is a bare
+    // key (true) or an empty value (false): --type=bool tells them apart.
+    // A --config-env whose variable this process cannot see makes git fail:
+    // the lookup is then made again without the --config-env options.
+    const key = ["config", "--get", "rebase.rebaseMerges"];
+    let cfg = [...overrides];
+    let c = (await ctx.git(dir, [...cfg, ...key]))?.trim();
+    if (c === undefined && cfg.some((o) => o.startsWith("--config-env"))) {
+      cfg = withoutConfigEnv(cfg);
+      c = (await ctx.git(dir, [...cfg, ...key]))?.trim();
+    }
+    if (c === "") c = (await ctx.git(dir, [...cfg, "config", "--type=bool", "--get", "rebase.rebaseMerges"]))?.trim();
+    c = c?.toLowerCase();
+    merges = !!c && !["false", "no", "off", "0"].includes(c);
+  }
+  let out: string | undefined;
+  if (sub === "cherry-pick") {
+    if (pos.length === 0) return "";
+    // -n turns --no-walk back into a walk (git 2.56): the commits named are
+    // capped instead.
+    const walk = pos.some((r) => r.includes("..") || r.startsWith("^"));
+    out = walk
+      ? await ctx.git(dir, ["log", "-n", "50", "--pretty=%B", ...pos, "--"])
+      : await ctx.git(dir, ["log", "--no-walk", "--pretty=%B", ...pos.slice(0, 50), "--"]);
+  } else if (root) {
+    const nm = merges ? [] : ["--no-merges"];
+    out = await ctx.git(dir, ["log", ...nm, "-n", "50", "--pretty=%B", pos[0] ?? "HEAD", "--"]);
+  } else {
+    const range = `${pos[0] ?? "@{upstream}"}..${pos[1] ?? "HEAD"}`;
+    const nm = merges ? [] : ["--no-merges"];
+    out = await ctx.git(dir, ["log", ...nm, "-n", "50", "--pretty=%B", range, "--"]);
+  }
+  return out ?? (await ctx.git(dir, ["log", "-5", "--pretty=%B"])) ?? "";
+}
+
+/** The global options without any --config-env (`--config-env x` or `=x`). */
+function withoutConfigEnv(o: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < o.length; i++) {
+    if (o[i] === "--config-env") i++;
+    else if (!o[i]!.startsWith("--config-env=")) out.push(o[i]!);
+  }
+  return out;
+}
+
+/**
+ * The commits a `--skip` goes on to replay: the picks left in the todo list
+ * (rebase-merge/git-rebase-todo; sequencer/todo for cherry-pick, less its
+ * first entry, the commit skipped), a merge's `-C`/`-c` commit included.
+ * Nothing when no list is found.
+ */
+async function todoMsgs(
+  ctx: GuardCtx,
+  dir: string,
+  sub: string,
+  at: (f: string) => Promise<string | undefined>,
+): Promise<string> {
+  const files = sub === "rebase" ? ["rebase-merge/git-rebase-todo"] : ["sequencer/todo"];
+  const picks = new Set(["pick", "p", "reword", "r", "edit", "e", "squash", "s", "fixup", "f", "merge", "m", "revert"]);
+  const shas: string[] = [];
+  for (const f of files) {
+    const t = await at(f);
+    if (t === undefined) continue;
+    for (const line of t.split("\n")) {
+      const w = line.trim().split(/\s+/);
+      if (!w[0] || w[0].startsWith("#") || !picks.has(w[0])) continue;
+      let sha: string | undefined;
+      for (let i = 1; i < w.length; i++) {
+        if (w[i] === "-C" || w[i] === "-c") { sha = w[i + 1]; break; }
+        if (w[i]!.startsWith("#")) break;
+        if (!w[i]!.startsWith("-")) {
+          if (w[0] !== "merge" && w[0] !== "m") sha = w[i];
+          break;
+        }
+      }
+      if (sha && /^[0-9a-f]{4,64}$/i.test(sha)) shas.push(sha);
+    }
+  }
+  // sequencer/todo still lists the commit being skipped first.
+  if (sub !== "rebase") shas.shift();
+  if (shas.length === 0) return "";
+  return (await ctx.git(dir, ["log", "--no-walk", "--pretty=%B", ...shas.slice(0, 50), "--"])) ?? "";
 }
 
 async function guardGh(

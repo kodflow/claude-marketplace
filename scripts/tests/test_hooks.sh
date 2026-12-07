@@ -49,6 +49,79 @@ bash_cmd "bash -c 'git commit -m \"feat: see .claude/plans/x.md\"'";   expect_rc
 bash_cmd 'env GIT_AUTHOR_NAME=x git commit -m "feat: ok"';             expect_rc "env-prefixed clean commit allowed" 0
 bash_cmd 'git log --oneline -5';                                       expect_rc "git log passes the gate" 0
 
+echo "== PreToolUse Bash · rebase and cherry-pick scan what they replay"
+# A clean branch cut from a history that carries an attribution: the commits
+# a rebase rewrites are clean, the last five of HEAD are not.
+RB=$T/rb; git init -q -b main "$RB"; git -C "$RB" config user.email t@example.invalid; git -C "$RB" config user.name t
+printf 'a\n' > "$RB/a"; git -C "$RB" add a; git -C "$RB" commit -qm "chore: seed"
+git -C "$RB" switch -q -c old; printf 'b\n' > "$RB/b"; git -C "$RB" add b; git -C "$RB" commit -qm "feat: old" -m "$AI"
+git -C "$RB" switch -q -c clean; printf 'c\n' > "$RB/c"; git -C "$RB" add c; git -C "$RB" commit -qm "feat: clean"
+RBQ=$(printf %q "$RB")   # one shell word in the hooked command, whatever $T holds
+bash_cmd "git -C $RBQ rebase old";                                       expect_rc "rebase of clean commits over an attributed history allowed" 0
+bash_cmd "git -C $RBQ rebase --abort";                                  expect_rc "rebase --abort replays nothing" 0
+bash_cmd "git -C $RBQ rebase main";                                     expect_rc "rebase replaying an attributed commit blocked" 2
+bash_cmd "git -C $RBQ cherry-pick old";                                 expect_rc "cherry-pick of an attributed commit blocked" 2
+bash_cmd "git -C $RBQ cherry-pick main";                                expect_rc "cherry-pick of a clean commit allowed" 0
+bash_cmd "git -C $RBQ cherry-pick clean";                               expect_rc "cherry-pick of a clean commit over an attributed parent allowed" 0
+bash_cmd "git -C $RBQ cherry-pick main..old";                           expect_rc "cherry-pick of a range holding an attribution blocked" 2
+bash_cmd "git -C $RBQ cherry-pick -x old";                              expect_rc "cherry-pick -x takes no value: the attributed commit is scanned" 2
+bash_cmd "git -C $RBQ rebase -m main clean";                            expect_rc "rebase -m takes no value: main..clean is scanned" 2
+bash_cmd "git -C $RBQ cherry-pick --stdin <<< old";                     expect_rc "cherry-pick --stdin scans the revisions on its stdin" 2
+# An interactive edit stop: once the commit is amended clean, the stale
+# rebase-merge/message no longer stands for what --continue writes.
+printf '#!/bin/sh\nsed "1s/^pick/edit/" "$1" > "$1.t" && mv "$1.t" "$1"\n' > "$T/seqed"; chmod +x "$T/seqed"
+git -C "$RB" switch -q -c edit old
+GIT_SEQUENCE_EDITOR=$(printf %q "$T/seqed") git -C "$RB" rebase -q -i main >/dev/null 2>&1
+bash_cmd "git -C $RBQ rebase --continue";                               expect_rc "edit stop on an attributed commit: --continue blocked" 2
+git -C "$RB" commit -q --amend -m "feat: old, clean"
+bash_cmd "git -C $RBQ rebase --continue";                               expect_rc "edit stop amended clean: --continue allowed" 0
+git -C "$RB" rebase --continue >/dev/null 2>&1; git -C "$RB" switch -q clean
+# A merge commit is written by rebase -r only: the default rebase drops it.
+git -C "$RB" switch -q -c side main; printf 's\n' > "$RB/s"; git -C "$RB" add s; git -C "$RB" commit -qm "feat: side"
+git -C "$RB" switch -q -c mrg main; printf 'm\n' > "$RB/m"; git -C "$RB" add m; git -C "$RB" commit -qm "feat: mrg"
+git -C "$RB" merge -q --no-ff -m "merge: side" -m "$AI" side; git -C "$RB" switch -q clean
+bash_cmd "git -C $RBQ rebase main mrg";                                 expect_rc "rebase drops merges: an attributed merge message is not scanned" 0
+bash_cmd "git -C $RBQ rebase -r main mrg";                              expect_rc "rebase -r rewrites merges: the attributed merge is blocked" 2
+bash_cmd "git -C $RBQ rebase -C 3 main mrg";                            expect_rc "rebase -C takes a value" 0
+git -C "$RB" config rebase.rebaseMerges true
+bash_cmd "git -C $RBQ rebase main mrg";                                 expect_rc "rebase.rebaseMerges rewrites merges: the attributed merge is blocked" 2
+bash_cmd "git -C $RBQ rebase --no-rebase-merges main mrg";              expect_rc "--no-rebase-merges overrides the configuration" 0
+git -C "$RB" config --unset rebase.rebaseMerges
+bash_cmd "git -C $RBQ -c rebase.rebaseMerges=true rebase main mrg";     expect_rc "git -c rebase.rebaseMerges=true rewrites merges: blocked" 2
+bash_cmd "git -C $RBQ -c rebase.rebaseMerges rebase main mrg";          expect_rc "a bare git -c rebase.rebaseMerges means true: blocked" 2
+git -C "$RB" config rebase.rebaseMerges true
+bash_cmd "git -C $RBQ -c rebase.rebaseMerges=false rebase main mrg";    expect_rc "git -c rebase.rebaseMerges=false wins over the stored value" 0
+bash_cmd "git -C $RBQ -c rebase.rebaseMerges=false rebase -r main mrg"; expect_rc "-r wins over git -c rebase.rebaseMerges=false" 2
+printf '[rebase]\n\trebaseMerges = true\n' > "$T/rm.cfg"; RMQ=$(printf %q "$T/rm.cfg")
+bash_cmd "git -C $RBQ -c rebase.rebaseMerges=false -c include.path=$RMQ rebase main mrg"; expect_rc "a later -c include.path restores rebaseMerges: blocked" 2
+# --config-env: forwarded to git config; a variable not set here does not
+# stop the lookup (the stored value is read without it).
+RM_ENV=true bash_cmd "git -C $RBQ --config-env=rebase.rebaseMerges=RM_ENV rebase main mrg"; expect_rc "--config-env setting rebaseMerges rewrites merges: blocked" 2
+git -C "$RB" config rebase.rebaseMerges true
+unset QB_NO_SUCH_VAR
+bash_cmd "git -C $RBQ --config-env=core.pager=QB_NO_SUCH_VAR rebase main mrg"; expect_rc "a --config-env with no variable still reads the stored rebaseMerges: blocked" 2
+git -C "$RB" config --unset rebase.rebaseMerges
+# --skip goes on with the picks left in the todo list.
+SK=$T/sk; git init -q -b main "$SK"; git -C "$SK" config user.email t@example.invalid; git -C "$SK" config user.name t
+printf 'a\n' > "$SK/f"; git -C "$SK" add f; git -C "$SK" commit -qm "chore: seed"
+git -C "$SK" switch -q -c t; printf 'b\n' > "$SK/f"; git -C "$SK" commit -qam "feat: c1"
+printf 'g\n' > "$SK/g"; git -C "$SK" add g; git -C "$SK" commit -qm "feat: c2" -m "$AI"
+git -C "$SK" switch -q -c u main; printf 'b\n' > "$SK/f"; git -C "$SK" commit -qam "feat: u1" -m "$AI"
+printf 'h\n' > "$SK/h"; git -C "$SK" add h; git -C "$SK" commit -qm "feat: u2"
+git -C "$SK" switch -q main; printf 'X\n' > "$SK/f"; git -C "$SK" commit -qam "feat: other"
+SKQ=$(printf %q "$SK")
+git -C "$SK" switch -q t; git -C "$SK" rebase -q main >/dev/null 2>&1
+bash_cmd "git -C $SKQ rebase --skip";                                   expect_rc "rebase --skip with an attributed pick left in the todo: blocked" 2
+git -C "$SK" rebase --abort; git -C "$SK" switch -q u; git -C "$SK" rebase -q main >/dev/null 2>&1
+bash_cmd "git -C $SKQ rebase --skip";                                   expect_rc "rebase --skip of the attributed commit, the rest clean: allowed" 0
+git -C "$SK" rebase --abort; git -C "$SK" switch -q main
+git -C "$SK" cherry-pick t~1 t >/dev/null 2>&1
+bash_cmd "git -C $SKQ cherry-pick --skip";                              expect_rc "cherry-pick --skip with an attributed commit left: blocked" 2
+git -C "$SK" cherry-pick --abort; git -C "$SK" cherry-pick u~1 u >/dev/null 2>&1
+bash_cmd "git -C $SKQ cherry-pick --skip";                              expect_rc "cherry-pick --skip of the attributed commit, the rest clean: allowed" 0
+git -C "$SK" cherry-pick --abort
+git -C "$RB" config --unset rebase.rebaseMerges
+
 echo "== PreToolUse Bash · staged secrets"
 printf 'key = "AK""IA%s"\n' "ABCDEFGHIJKLMNOP" > "$T/repo/cfg.ini"
 # the shape is assembled on disk too: what is staged is the joined string
