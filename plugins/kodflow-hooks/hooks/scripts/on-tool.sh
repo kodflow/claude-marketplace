@@ -691,21 +691,17 @@ _is_noverify() { case "$1" in --no-veri|--no-verif|--no-verify) return 0 ;; esac
 # stored configuration; --no-rebase-merges overrides both. At most 50
 # messages. A range git cannot resolve falls back to the last 5.
 _replayed_msgs() {
-    local dir=$1 sub=$2 k=$3 v root=0 skip=0 stdin=0 f valued nm=--no-merges rm="" i; shift 3
-    # The last `-c rebase.rebaseMerges[=v]` wins (a bare key means true), else
-    # the stored value.
+    local dir=$1 sub=$2 k=$3 v root=0 skip=0 stdin=0 f valued nm=--no-merges rm i; shift 3
+    local -a cc=()
+    # git resolves the value: the `-c` overrides in order (include.path among
+    # them), then the stored configuration. An empty answer is a bare key
+    # (true) or an empty value (false): --type=bool tells them apart.
     i=0
     while [ $i -lt ${#icfg[@]} ]; do
-        if [ "${icfg[i]}" = -c ]; then
-            v=${icfg[i+1]:-}
-            case "$(printf '%s' "${v%%=*}" | tr '[:upper:]' '[:lower:]')" in
-                rebase.rebasemerges) case "$v" in *=*) rm=x${v#*=} ;; *) rm=xtrue ;; esac ;;
-            esac
-            i=$((i+2))
-        else i=$((i+1)); fi
+        if [ "${icfg[i]}" = -c ]; then cc+=(-c "${icfg[i+1]:-}"); i=$((i+2)); else i=$((i+1)); fi
     done
-    if [ -n "$rm" ]; then rm=${rm#x}
-    else rm=$(git -C "$dir" config --get rebase.rebaseMerges 2>/dev/null); fi
+    rm=$(git -C "$dir" ${cc[@]+"${cc[@]}"} config --get rebase.rebaseMerges 2>/dev/null) &&
+        [ -z "$rm" ] && rm=$(git -C "$dir" ${cc[@]+"${cc[@]}"} config --type=bool --get rebase.rebaseMerges 2>/dev/null)
     case "$(printf '%s' "$rm" | tr '[:upper:]' '[:lower:]')" in
         ""|false|no|off|0) ;; *) nm= ;;   # rebase.rebaseMerges: merges rebuilt
     esac

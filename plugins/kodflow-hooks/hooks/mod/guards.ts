@@ -547,15 +547,14 @@ async function replayedMsgs(
     pos.push(...revs);
   }
   if (sub === "rebase" && merges === undefined) {
-    // The last `-c rebase.rebaseMerges[=v]` wins; a bare key means true.
-    let c: string | undefined;
-    for (const o of overrides) {
-      const eq = o.indexOf("=");
-      if ((eq < 0 ? o : o.slice(0, eq)).toLowerCase() === "rebase.rebasemerges")
-        c = eq < 0 ? "true" : o.slice(eq + 1);
-    }
-    c ??= await ctx.git(dir, ["config", "--get", "rebase.rebaseMerges"]);
-    c = c?.trim().toLowerCase();
+    // git resolves the value: the `-c` overrides in order, include.path
+    // among them, then the stored configuration. An empty answer is a bare
+    // key (true) or an empty value (false): --type=bool tells them apart.
+    const cfg = overrides.flatMap((o) => ["-c", o]);
+    const key = ["config", "--get", "rebase.rebaseMerges"];
+    let c = (await ctx.git(dir, [...cfg, ...key]))?.trim();
+    if (c === "") c = (await ctx.git(dir, [...cfg, "config", "--type=bool", "--get", "rebase.rebaseMerges"]))?.trim();
+    c = c?.toLowerCase();
     merges = !!c && !["false", "no", "off", "0"].includes(c);
   }
   let out: string | undefined;

@@ -91,6 +91,8 @@ bash_cmd "git -C $RBQ -c rebase.rebaseMerges rebase main mrg";          expect_r
 git -C "$RB" config rebase.rebaseMerges true
 bash_cmd "git -C $RBQ -c rebase.rebaseMerges=false rebase main mrg";    expect_rc "git -c rebase.rebaseMerges=false wins over the stored value" 0
 bash_cmd "git -C $RBQ -c rebase.rebaseMerges=false rebase -r main mrg"; expect_rc "-r wins over git -c rebase.rebaseMerges=false" 2
+printf '[rebase]\n\trebaseMerges = true\n' > "$T/rm.cfg"; RMQ=$(printf %q "$T/rm.cfg")
+bash_cmd "git -C $RBQ -c rebase.rebaseMerges=false -c include.path=$RMQ rebase main mrg"; expect_rc "a later -c include.path restores rebaseMerges: blocked" 2
 git -C "$RB" config --unset rebase.rebaseMerges
 
 echo "== PreToolUse Bash · staged secrets"

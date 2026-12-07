@@ -400,17 +400,21 @@ try {
       base,
     );
     await g("config", "--unset", "rebase.rebaseMerges");
+    const incf = join(lab, "rm.cfg");
+    writeFileSync(incf, "[rebase]\n\trebaseMerges = true\n");
+    const inc = `'${incf.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`;
     const ovr = await replay(
       [
         { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges=true rebase main mrg`, rc: 2, motif: "attribution" },
         { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges rebase main mrg`, rc: 2, motif: "attribution" },
+        { family: "replay", cmd: `git -C ${rp} -c rebase.rebaseMerges=false -c include.path=${inc} rebase main mrg`, rc: 2, motif: "attribution" },
       ]
         .map((r) => JSON.stringify(r))
         .join("\n"),
       base,
     );
     check(
-      cfg.failures.length === 0 && cfg.rows === 4 && ovr.failures.length === 0 && ovr.rows === 2,
+      cfg.failures.length === 0 && cfg.rows === 4 && ovr.failures.length === 0 && ovr.rows === 3,
       "rebase.rebaseMerges (git -c first, then stored) rewrites merges; -r and --no-rebase-merges win",
       [...cfg.failures, ...ovr.failures].join("\n       "),
     );
