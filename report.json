@@ -1,0 +1,14 @@
+{
+  "contentChanged": true,
+  "from": {
+    "sha": "d8e182b7e7c5128e354fd7ff335286cf157cb500",
+    "version": "1.3.4"
+  },
+  "name": "coderabbit",
+  "status": "bumped",
+  "to": {
+    "sha": "ccdf8e7ddf54988b559377586f6591b077bf94a8",
+    "version": "1.4.0"
+  },
+  "url": "https://github.com/coderabbitai/skills.git"
+}
