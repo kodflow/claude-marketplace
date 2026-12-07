@@ -267,12 +267,13 @@ async function guardGit(
     if (v === "-c" || v === "--config-env") {
       if ((A[y + 1] ?? "").toLowerCase().startsWith("core.hookspath="))
         st.hooks = true;
-      if (v === "-c") overrides.push(A[y + 1] ?? "");
+      overrides.push(v, A[y + 1] ?? "");
       y += 2;
       continue;
     }
     if (v.startsWith("--config-env=")) {
       if (v.toLowerCase().includes("=core.hookspath=")) st.hooks = true;
+      overrides.push(v);
     } else if (
       ["--git-dir", "--work-tree", "--namespace", "--super-prefix"].includes(v)
     ) {
@@ -497,7 +498,8 @@ const VALUED: Record<string, readonly string[]> = {
  * The messages of the commits a rebase or cherry-pick will write, and only
  * those: the last commits of HEAD are not them (on-tool.sh _replayed_msgs).
  * `stdin` is what the command reads on stdin, for cherry-pick --stdin;
- * `overrides` the `git -c key[=value]` given before the subcommand.
+ * `overrides` the `-c` and `--config-env` options given before the
+ * subcommand, in order, as git's own arguments.
  */
 async function replayedMsgs(
   ctx: GuardCtx,
@@ -532,7 +534,8 @@ async function replayedMsgs(
       }
       return "";
     }
-    if (["--abort", "--skip", "--quit", "--edit-todo", "--show-current-patch"].includes(v))
+    if (v === "--skip") return await todoMsgs(ctx, dir, sub, at);
+    if (["--abort", "--quit", "--edit-todo", "--show-current-patch"].includes(v))
       return "";
     if (v === "--root") root = true;
     else if (v === "-r" || v === "--rebase-merges" || v.startsWith("--rebase-merges=")) merges = true;
@@ -550,9 +553,15 @@ async function replayedMsgs(
     // git resolves the value: the `-c` overrides in order, include.path
     // among them, then the stored configuration. An empty answer is a bare
     // key (true) or an empty value (false): --type=bool tells them apart.
-    const cfg = overrides.flatMap((o) => ["-c", o]);
+    // A --config-env whose variable this process cannot see makes git fail:
+    // the lookup is then made again without the --config-env options.
     const key = ["config", "--get", "rebase.rebaseMerges"];
+    let cfg = [...overrides];
     let c = (await ctx.git(dir, [...cfg, ...key]))?.trim();
+    if (c === undefined && cfg.some((o) => o.startsWith("--config-env"))) {
+      cfg = withoutConfigEnv(cfg);
+      c = (await ctx.git(dir, [...cfg, ...key]))?.trim();
+    }
     if (c === "") c = (await ctx.git(dir, [...cfg, "config", "--type=bool", "--get", "rebase.rebaseMerges"]))?.trim();
     c = c?.toLowerCase();
     merges = !!c && !["false", "no", "off", "0"].includes(c);
@@ -560,8 +569,12 @@ async function replayedMsgs(
   let out: string | undefined;
   if (sub === "cherry-pick") {
     if (pos.length === 0) return "";
-    const walk = pos.some((r) => r.includes("..") || r.startsWith("^")) ? [] : ["--no-walk"];
-    out = await ctx.git(dir, ["log", ...walk, "-n", "50", "--pretty=%B", ...pos, "--"]);
+    // -n turns --no-walk back into a walk (git 2.56): the commits named are
+    // capped instead.
+    const walk = pos.some((r) => r.includes("..") || r.startsWith("^"));
+    out = walk
+      ? await ctx.git(dir, ["log", "-n", "50", "--pretty=%B", ...pos, "--"])
+      : await ctx.git(dir, ["log", "--no-walk", "--pretty=%B", ...pos.slice(0, 50), "--"]);
   } else if (root) {
     const nm = merges ? [] : ["--no-merges"];
     out = await ctx.git(dir, ["log", ...nm, "-n", "50", "--pretty=%B", pos[0] ?? "HEAD", "--"]);
@@ -571,6 +584,55 @@ async function replayedMsgs(
     out = await ctx.git(dir, ["log", ...nm, "-n", "50", "--pretty=%B", range, "--"]);
   }
   return out ?? (await ctx.git(dir, ["log", "-5", "--pretty=%B"])) ?? "";
+}
+
+/** The global options without any --config-env (`--config-env x` or `=x`). */
+function withoutConfigEnv(o: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < o.length; i++) {
+    if (o[i] === "--config-env") i++;
+    else if (!o[i]!.startsWith("--config-env=")) out.push(o[i]!);
+  }
+  return out;
+}
+
+/**
+ * The commits a `--skip` goes on to replay: the picks left in the todo list
+ * (rebase-merge/git-rebase-todo; sequencer/todo for cherry-pick, less its
+ * first entry, the commit skipped), a merge's `-C`/`-c` commit included.
+ * Nothing when no list is found.
+ */
+async function todoMsgs(
+  ctx: GuardCtx,
+  dir: string,
+  sub: string,
+  at: (f: string) => Promise<string | undefined>,
+): Promise<string> {
+  const files = sub === "rebase" ? ["rebase-merge/git-rebase-todo"] : ["sequencer/todo"];
+  const picks = new Set(["pick", "p", "reword", "r", "edit", "e", "squash", "s", "fixup", "f", "merge", "m", "revert"]);
+  const shas: string[] = [];
+  for (const f of files) {
+    const t = await at(f);
+    if (t === undefined) continue;
+    for (const line of t.split("\n")) {
+      const w = line.trim().split(/\s+/);
+      if (!w[0] || w[0].startsWith("#") || !picks.has(w[0])) continue;
+      let sha: string | undefined;
+      for (let i = 1; i < w.length; i++) {
+        if (w[i] === "-C" || w[i] === "-c") { sha = w[i + 1]; break; }
+        if (w[i]!.startsWith("#")) break;
+        if (!w[i]!.startsWith("-")) {
+          if (w[0] !== "merge" && w[0] !== "m") sha = w[i];
+          break;
+        }
+      }
+      if (sha && /^[0-9a-f]{4,64}$/i.test(sha)) shas.push(sha);
+    }
+  }
+  // sequencer/todo still lists the commit being skipped first.
+  if (sub !== "rebase") shas.shift();
+  if (shas.length === 0) return "";
+  return (await ctx.git(dir, ["log", "--no-walk", "--pretty=%B", ...shas.slice(0, 50), "--"])) ?? "";
 }
 
 async function guardGh(

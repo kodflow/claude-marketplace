@@ -369,6 +369,7 @@ try {
       [`git -C ${rp} rebase main`, 2],
       [`git -C ${rp} cherry-pick old`, 2],
       [`git -C ${rp} cherry-pick main`, 0],
+      [`git -C ${rp} cherry-pick clean`, 0],
       [`git -C ${rp} cherry-pick main..old`, 2],
       [`git -C ${rp} cherry-pick -x old`, 2],
       [`git -C ${rp} rebase -m main clean`, 2],
@@ -400,6 +401,28 @@ try {
       base,
     );
     await g("config", "--unset", "rebase.rebaseMerges");
+    // --config-env: forwarded; a variable not set does not stop the lookup.
+    process.env.RM_ENV = "true";
+    await g("config", "rebase.rebaseMerges", "true");
+    const env = await replay(
+      [
+        { family: "replay", cmd: `git -C ${rp} --config-env=core.pager=QB_NO_SUCH_VAR rebase main mrg`, rc: 2, motif: "attribution" },
+      ]
+        .map((r) => JSON.stringify(r))
+        .join("\n"),
+      base,
+    );
+    await g("config", "--unset", "rebase.rebaseMerges");
+    const env2 = await replay(
+      JSON.stringify({ family: "replay", cmd: `git -C ${rp} --config-env=rebase.rebaseMerges=RM_ENV rebase main mrg`, rc: 2, motif: "attribution" }),
+      base,
+    );
+    delete process.env.RM_ENV;
+    check(
+      env.failures.length === 0 && env2.failures.length === 0 && env.rows + env2.rows === 2,
+      "--config-env is forwarded to git config, and a missing variable does not stop the lookup",
+      [...env.failures, ...env2.failures].join("\n       "),
+    );
     const incf = join(lab, "rm.cfg");
     writeFileSync(incf, "[rebase]\n\trebaseMerges = true\n");
     const inc = `'${incf.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`;
@@ -442,6 +465,56 @@ try {
       "an edit stop is scanned on HEAD's message: blocked attributed, allowed once amended clean",
       [...stop1.failures, ...stop2.failures].join("\n       "),
     );
+    // --skip goes on with the picks left in the todo list.
+    {
+      const sk = join(lab, "sk");
+      const k = (...a: string[]) => run("git", ["-C", sk, ...id, ...a]);
+      const put = (f: string, t: string) => writeFileSync(join(sk, f), t);
+      mkdirSync(sk);
+      await k("init", "-q", "-b", "main");
+      put("f", "a\n");
+      await k("add", "f");
+      await k("commit", "-q", "-m", "chore: seed");
+      await k("switch", "-q", "-c", "t");
+      put("f", "b\n");
+      await k("commit", "-q", "-am", "feat: c1");
+      put("g", "g\n");
+      await k("add", "g");
+      await k("commit", "-q", "-m", "feat: c2", "-m", ai);
+      await k("switch", "-q", "-c", "u", "main");
+      put("f", "b\n");
+      await k("commit", "-q", "-am", "feat: u1", "-m", ai);
+      put("h", "h\n");
+      await k("add", "h");
+      await k("commit", "-q", "-m", "feat: u2");
+      await k("switch", "-q", "main");
+      put("f", "X\n");
+      await k("commit", "-q", "-am", "feat: other");
+      const sp = `'${sk.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`;
+      const one = (cmd: string, rc: number) =>
+        replay(JSON.stringify(rc === 2 ? { family: "replay", cmd, rc, motif: "attribution" } : { family: "replay", cmd, rc }), base);
+      const res: Awaited<ReturnType<typeof replay>>[] = [];
+      await k("switch", "-q", "t");
+      await k("rebase", "-q", "main").catch(() => {});
+      res.push(await one(`git -C ${sp} rebase --skip`, 2));
+      await k("rebase", "--abort").catch(() => {});
+      await k("switch", "-q", "u");
+      await k("rebase", "-q", "main").catch(() => {});
+      res.push(await one(`git -C ${sp} rebase --skip`, 0));
+      await k("rebase", "--abort").catch(() => {});
+      await k("switch", "-q", "main");
+      await k("cherry-pick", "t~1", "t").catch(() => {});
+      res.push(await one(`git -C ${sp} cherry-pick --skip`, 2));
+      await k("cherry-pick", "--abort").catch(() => {});
+      await k("cherry-pick", "u~1", "u").catch(() => {});
+      res.push(await one(`git -C ${sp} cherry-pick --skip`, 0));
+      await k("cherry-pick", "--abort").catch(() => {});
+      check(
+        res.every((r) => r.failures.length === 0 && r.rows === 1),
+        "--skip scans the picks left in the todo, not the commit skipped",
+        res.flatMap((r) => r.failures).join("\n       "),
+      );
+    }
   }
 
   console.log("== mcp.json is never committed, the mod's guards");
