@@ -70,11 +70,18 @@ bash_cmd "git -C $RBQ cherry-pick --stdin <<< old";                     expect_r
 # rebase-merge/message no longer stands for what --continue writes.
 printf '#!/bin/sh\nsed "1s/^pick/edit/" "$1" > "$1.t" && mv "$1.t" "$1"\n' > "$T/seqed"; chmod +x "$T/seqed"
 git -C "$RB" switch -q -c edit old
-GIT_SEQUENCE_EDITOR="$T/seqed" git -C "$RB" rebase -q -i main >/dev/null 2>&1
+GIT_SEQUENCE_EDITOR=$(printf %q "$T/seqed") git -C "$RB" rebase -q -i main >/dev/null 2>&1
 bash_cmd "git -C $RBQ rebase --continue";                               expect_rc "edit stop on an attributed commit: --continue blocked" 2
 git -C "$RB" commit -q --amend -m "feat: old, clean"
 bash_cmd "git -C $RBQ rebase --continue";                               expect_rc "edit stop amended clean: --continue allowed" 0
 git -C "$RB" rebase --continue >/dev/null 2>&1; git -C "$RB" switch -q clean
+# A merge commit is written by rebase -r only: the default rebase drops it.
+git -C "$RB" switch -q -c side main; printf 's\n' > "$RB/s"; git -C "$RB" add s; git -C "$RB" commit -qm "feat: side"
+git -C "$RB" switch -q -c mrg main; printf 'm\n' > "$RB/m"; git -C "$RB" add m; git -C "$RB" commit -qm "feat: mrg"
+git -C "$RB" merge -q --no-ff -m "merge: side" -m "$AI" side; git -C "$RB" switch -q clean
+bash_cmd "git -C $RBQ rebase main mrg";                                 expect_rc "rebase drops merges: an attributed merge message is not scanned" 0
+bash_cmd "git -C $RBQ rebase -r main mrg";                              expect_rc "rebase -r rewrites merges: the attributed merge is blocked" 2
+bash_cmd "git -C $RBQ rebase -C 3 main mrg";                            expect_rc "rebase -C takes a value" 0
 
 echo "== PreToolUse Bash · staged secrets"
 printf 'key = "AK""IA%s"\n' "ABCDEFGHIJKLMNOP" > "$T/repo/cfg.ini"

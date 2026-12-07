@@ -356,6 +356,13 @@ try {
     // One shell word: forward slashes (git takes either separator), then
     // single-quoted so a space in the lab path stays part of the -C argument.
     const rp = `'${rb.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`;
+    // A merge commit is written by rebase -r only: the default rebase drops it.
+    await g("switch", "-q", "-c", "side", "main");
+    await g("commit", "-q", "--allow-empty", "-m", "feat: side");
+    await g("switch", "-q", "-c", "mrg", "main");
+    await g("commit", "-q", "--allow-empty", "-m", "feat: mrg");
+    await g("merge", "-q", "--no-ff", "-m", "merge: side", "-m", ai, "side");
+    await g("switch", "-q", "clean");
     const rows = [
       [`git -C ${rp} rebase old`, 0],
       [`git -C ${rp} rebase --abort`, 0],
@@ -366,6 +373,9 @@ try {
       [`git -C ${rp} cherry-pick -x old`, 2],
       [`git -C ${rp} rebase -m main clean`, 2],
       [`git -C ${rp} cherry-pick --stdin <<< old`, 2],
+      [`git -C ${rp} rebase main mrg`, 0],
+      [`git -C ${rp} rebase -r main mrg`, 2],
+      [`git -C ${rp} rebase -C 3 main mrg`, 0],
     ] as const;
     const mini = rows
       .map(([cmd, rc]) =>
@@ -387,7 +397,7 @@ try {
     const ed = join(lab, "seqed");
     writeFileSync(ed, '#!/bin/sh\nsed "1s/^pick/edit/" "$1" > "$1.t" && mv "$1.t" "$1"\n', { mode: 0o755 });
     await g("switch", "-q", "-c", "edit", "old");
-    await g("-c", `sequence.editor=${ed.replace(/\\/g, "/")}`, "rebase", "-q", "-i", "main").catch(() => {});
+    await g("-c", `sequence.editor='${ed.replace(/\\/g, "/")}'`, "rebase", "-q", "-i", "main").catch(() => {});
     const cont = `git -C ${rp} rebase --continue`;
     const stop1 = await replay(
       JSON.stringify({ family: "replay", cmd: cont, rc: 2, motif: "attribution" }),

@@ -487,7 +487,7 @@ async function guardGit(
  * every other option stands alone (cherry-pick -x and -s, rebase -m).
  */
 const VALUED: Record<string, readonly string[]> = {
-  rebase: ["--onto", "-x", "--exec", "-s", "--strategy", "-X", "--strategy-option", "--whitespace", "--empty"],
+  rebase: ["--onto", "-x", "--exec", "-s", "--strategy", "-X", "--strategy-option", "--whitespace", "--empty", "-C"],
   "cherry-pick": ["-m", "--mainline", "--strategy", "-X", "--strategy-option", "--cleanup", "--empty"],
 };
 
@@ -506,6 +506,8 @@ async function replayedMsgs(
   const pos: string[] = [];
   const valued = VALUED[sub] ?? [];
   let root = false;
+  // A rebase drops merge commits unless told to rebuild them.
+  let merges = false;
   let fromStdin = false;
   const at = async (f: string): Promise<string | undefined> => {
     const gp = (await ctx.git(dir, ["rev-parse", "--git-path", f]))?.trim();
@@ -527,6 +529,7 @@ async function replayedMsgs(
     if (["--abort", "--skip", "--quit", "--edit-todo", "--show-current-patch"].includes(v))
       return "";
     if (v === "--root") root = true;
+    else if (v === "-r" || v === "--rebase-merges" || v.startsWith("--rebase-merges=")) merges = true;
     else if (v === "--stdin" && sub === "cherry-pick") fromStdin = true;
     else if (valued.includes(v)) i++;
     else if (!v.startsWith("-")) pos.push(v);
@@ -542,10 +545,12 @@ async function replayedMsgs(
     const walk = pos.some((r) => r.includes("..") || r.startsWith("^")) ? [] : ["--no-walk"];
     out = await ctx.git(dir, ["log", ...walk, "-n", "50", "--pretty=%B", ...pos, "--"]);
   } else if (root) {
-    out = await ctx.git(dir, ["log", "-n", "50", "--pretty=%B", pos[0] ?? "HEAD", "--"]);
+    const nm = merges ? [] : ["--no-merges"];
+    out = await ctx.git(dir, ["log", ...nm, "-n", "50", "--pretty=%B", pos[0] ?? "HEAD", "--"]);
   } else {
     const range = `${pos[0] ?? "@{upstream}"}..${pos[1] ?? "HEAD"}`;
-    out = await ctx.git(dir, ["log", "-n", "50", "--pretty=%B", range, "--"]);
+    const nm = merges ? [] : ["--no-merges"];
+    out = await ctx.git(dir, ["log", ...nm, "-n", "50", "--pretty=%B", range, "--"]);
   }
   return out ?? (await ctx.git(dir, ["log", "-5", "--pretty=%B"])) ?? "";
 }

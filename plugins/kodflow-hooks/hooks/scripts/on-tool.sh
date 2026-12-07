@@ -686,13 +686,13 @@ _is_noverify() { case "$1" in --no-veri|--no-verif|--no-verify) return 0 ;; esac
 #   cherry-pick <commit>… → those commits; a range (a..b) → its commits;
 #     --stdin → the revisions its stdin carries (the last 5 when unknown)
 # Options that take a value differ by operation: cherry-pick -x and -s, and
-# rebase -m, stand alone. At most 50 messages. A range git cannot resolve
+# rebase -m, stand alone. A rebase writes no merge commit unless -r. At most 50 messages. A range git cannot resolve
 # falls back to the last 5.
 _replayed_msgs() {
-    local dir=$1 sub=$2 k=$3 v root=0 skip=0 stdin=0 f valued; shift 3
+    local dir=$1 sub=$2 k=$3 v root=0 skip=0 stdin=0 f valued nm=--no-merges; shift 3
     local -a pos=() revs=()
     case "$sub" in
-        rebase) valued=" --onto -x --exec -s --strategy -X --strategy-option --whitespace --empty " ;;
+        rebase) valued=" --onto -x --exec -s --strategy -X --strategy-option --whitespace --empty -C " ;;
         *) valued=" -m --mainline --strategy -X --strategy-option --cleanup --empty " ;;
     esac
     _git_path() {   # $1 a name under the git dir → its path, if the file exists
@@ -713,6 +713,7 @@ _replayed_msgs() {
                 return 0 ;;
             --abort|--skip|--quit|--edit-todo|--show-current-patch) return 0 ;;
             --root) root=1 ;;
+            -r|--rebase-merges|--rebase-merges=*) nm= ;;   # merges rebuilt, else dropped
             --stdin) [ "$sub" = cherry-pick ] && stdin=1 ;;
             -*) case "$valued" in *" $v "*) skip=1 ;; esac ;;
             *) pos+=("$v") ;;
@@ -730,9 +731,9 @@ _replayed_msgs() {
             *) git -C "$dir" log --no-walk -n 50 --pretty=%B "${pos[@]}" -- 2>/dev/null ;;
         esac && return 0
     elif [ $root = 1 ]; then
-        git -C "$dir" log -n 50 --pretty=%B "${pos[0]:-HEAD}" -- 2>/dev/null && return 0
+        git -C "$dir" log $nm -n 50 --pretty=%B "${pos[0]:-HEAD}" -- 2>/dev/null && return 0
     else
-        git -C "$dir" log -n 50 --pretty=%B "${pos[0]:-@{upstream\}}..${pos[1]:-HEAD}" -- 2>/dev/null && return 0
+        git -C "$dir" log $nm -n 50 --pretty=%B "${pos[0]:-@{upstream\}}..${pos[1]:-HEAD}" -- 2>/dev/null && return 0
     fi
     git -C "$dir" log -5 --pretty=%B 2>/dev/null
 }
