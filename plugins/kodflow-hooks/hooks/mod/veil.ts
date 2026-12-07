@@ -68,10 +68,11 @@ export const SHAPES: readonly Shape[] = [
   { kind: "google", re: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { kind: "slack", re: /\bxox[abposr]-[A-Za-z0-9-]{10,}/g },
   // Webhook URLs carry their secret in the path, which the url exemption
-  // below would otherwise let through.
+  // below would otherwise let through. Host names match in any case, and
+  // Discord's versioned route (api/v10/webhooks) as well as the bare one.
   {
     kind: "webhook",
-    re: /\b(?:hooks\.slack\.com\/(?:services|workflows|triggers)|(?:discord(?:app)?\.com)\/api\/webhooks|[\w-]+\.webhook\.office\.com\/webhookb2)\/[\w@\/-]{8,}/g,
+    re: /\b(?:hooks\.slack\.com\/(?:services|workflows|triggers)|(?:discord(?:app)?\.com)\/api\/(?:v\d+\/)?webhooks|[\w-]+\.webhook\.office\.com\/webhookb2)\/[\w@\/-]{8,}/gi,
   },
   { kind: "1password", re: /\bops_[A-Za-z0-9_-]{40,}/g },
   { kind: "vault", re: /\bhv[sbr]\.[A-Za-z0-9_-]{20,}/g },

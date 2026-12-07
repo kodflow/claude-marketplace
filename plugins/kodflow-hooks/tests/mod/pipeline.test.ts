@@ -318,6 +318,15 @@ test("veil: a URL's host and path stay, a webhook's secret and a query token do 
   expect(out).toContain("[masked:webhook]");
 });
 
+test("veil: a webhook host in any case and Discord's versioned route are masked", () => {
+  const upper = "https://HOOKS.SLACK.COM/services/test/fixture/not-a-real-secret-upper";
+  const discord = "https://discord.com/api/v10/webhooks/000000/not-a-real-secret-discord";
+  const out = String(veil([upper, discord].join("\n"), ctx())!.value);
+  expect(out).not.toContain("not-a-real-secret-upper");
+  expect(out).not.toContain("not-a-real-secret-discord");
+  expect(out.match(/\[masked:webhook\]/g)?.length).toBe(2);
+});
+
 test("veil: false positives stay (git hash, sha256, UUID, path, integrity, base64 of text)", () => {
   const sha1 = "8e70f9611b4c3d760d5c6c959630ac99069dd078";
   const sha256 =
