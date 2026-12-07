@@ -119,6 +119,14 @@ silent "Plan review inspection: sed -n" "sed -n 1,5p go.mod"
 silent "Plan review inspection: git ls-files past -c core.fsmonitor=false" "git -c core.fsmonitor=false ls-files"
 silent "Plan review inspection: git show piped into sed -n" "git -c core.fsmonitor=false --no-pager show HEAD:go.mod | sed -n 1,5p"
 outside "Plan review inspection: sed -i stays outside" "sed -i s/a/b/ go.mod" "sed"
+# The parenthesis after `sed -n` names the sed commands it forbids, and the
+# prose after it names option values: none of them is a command family.
+outside "Plan review inspection: a sed command it forbids (w) is not a family" "w" ": w."
+outside "Plan review inspection: a sed command it forbids (r) is not a family" "r x" ": r."
+outside "Plan review inspection: a single prose word after it (archive) is not a family" "archive x" ": archive."
+outside "Plan review inspection: an option value (core.filemode) is not a family" "core.filemode" ": core.filemode."
+silent "Plan review inspection: a two-word form after the parenthesis still counts (git ls-tree)" "git ls-tree HEAD -- go.mod"
+silent "Plan review inspection: tail, wc and readlink still count" "tail -n 3 go.mod | wc -l; readlink go.mod"
 
 echo "-- scopes read from the definitions"
 outside "executor-correctness: grep is not in its scope" "grep -rn x ." "grep" kodflow-specialists:developer-executor-correctness
