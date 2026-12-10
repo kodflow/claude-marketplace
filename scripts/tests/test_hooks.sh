@@ -151,6 +151,17 @@ git -C "$T/repo" reset -q --hard
 printf 'aws_access_key_id = "abcdef"\n' > "$T/repo/wf.yml"; git -C "$T/repo" add wf.yml
 bash_cmd 'git commit -m "ci: awskey"';                                 expect_rc "an added literal aws_access_key_id blocked" 2
 git -C "$T/repo" reset -q --hard
+printf 'AWS_ACCESS_KEY_ID=%s%s\n' "AS""IA" "ABCDEFGHIJKLMNOP" > "$T/repo/sts.env"; git -C "$T/repo" add sts.env
+bash_cmd 'git commit -m "feat: sts"';                                  expect_rc "an added ASIA temporary key blocked" 2
+git -C "$T/repo" rm -q --cached sts.env; rm -f "$T/repo/sts.env"
+# a repository diff driver that prints nothing must not hide an added token
+printf '#!/bin/sh\nexit 0\n' > "$T/quiet-diff"; chmod +x "$T/quiet-diff"
+printf '*.drv diff=quiet\n' > "$T/repo/.gitattributes"
+printf 'tok=%s%s\n' "$GHP" "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ" > "$T/repo/h.drv"; git -C "$T/repo" add .gitattributes h.drv
+git -C "$T/repo" config diff.external "$T/quiet-diff"; git -C "$T/repo" config diff.quiet.textconv "$T/quiet-diff"
+bash_cmd 'git commit -m "feat: drv"';                                  expect_rc "a diff.external/textconv driver does not hide an added token" 2
+git -C "$T/repo" config --unset diff.external; git -C "$T/repo" config --unset diff.quiet.textconv
+git -C "$T/repo" rm -q -f --cached .gitattributes h.drv; rm -f "$T/repo/.gitattributes" "$T/repo/h.drv"
 printf 'tok=%s%s\n' "$GHP" "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ" > "$T/repo/new.txt"; git -C "$T/repo" add new.txt
 bash_cmd 'git commit -m "feat: tok"';                                  expect_rc "a new file holding a ghp token blocked" 2
 git -C "$T/repo" rm -q --cached new.txt; rm -f "$T/repo/new.txt"

@@ -1389,7 +1389,7 @@ pre_bash() {
         local f old st content kw tok oth pat cg=${F_CGDIR:-$PROJECT_DIR}
         kw="pass""word|api[_-]?key|secret""_key"
         tok="gh""p_[a-zA-Z0-9]{36}|gh""o_[a-zA-Z0-9]{36}|github""_pat_[a-zA-Z0-9_]+"
-        oth="aws[_-]?access[_-]?key[_a-z]*\s*[=:]\s*[\"'][^\"'\$]|BEGIN RSA PRIV""ATE KEY|BEGIN OPENSSH PRIV""ATE KEY|sk""-[a-zA-Z0-9]{48}|AK""IA[0-9A-Z]{16}"
+        oth="aws[_-]?access[_-]?key[_a-z]*\s*[=:]\s*[\"'][^\"'\$]|BEGIN RSA PRIV""ATE KEY|BEGIN OPENSSH PRIV""ATE KEY|sk""-[a-zA-Z0-9]{48}|AK""IA[0-9A-Z]{16}|AS""IA[0-9A-Z]{16}"
         # A bare name is not a credential (AWS_ACCESS_KEY_ID: ${{ secrets.X }}
         # only references one): it takes a quoted literal, and a real key is
         # caught by its own AKIA shape.
@@ -1402,9 +1402,10 @@ pre_bash() {
             [ -z "$F_MCPJSON" ] && _is_mcpjson "$f" && F_MCPJSON="$f is staged"
             case "$f" in */hooks/scripts/*|*/.claude/scripts/*|*/.claude/agents/*|*/.githooks/*|*/tests/*|*/fixtures/*|*.bats|*.tpl) continue ;; esac
             # added lines only; a renamed file is diffed against its old path
-            # so a pure rename adds nothing, and a binary has no "+" line
-            case "$st" in R*) content=$(git -C "$cg" diff --cached -M -U0 --no-color -- "$old" "$f" 2>/dev/null) ;;
-                *) content=$(git -C "$cg" diff --cached -U0 --no-color -- "$f" 2>/dev/null) ;; esac
+            # so a pure rename adds nothing, and a binary has no "+" line; the repo's
+            # diff.external and textconv drivers must not hide a line from the scan
+            case "$st" in R*) content=$(git -C "$cg" diff --cached --no-ext-diff --no-textconv -M -U0 --no-color -- "$old" "$f" 2>/dev/null) ;;
+                *) content=$(git -C "$cg" diff --cached --no-ext-diff --no-textconv -U0 --no-color -- "$f" 2>/dev/null) ;; esac
             content=$(printf '%s\n' "$content" | awk '/^@@/{h=1;next} h && /^\+/')
             [ -n "$content" ] || continue
             printf '%s' "$content" | grep -iEq "$pat" && hits="$hits"$'\n'"  - $f"
