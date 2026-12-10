@@ -132,6 +132,33 @@ git -C "$T/repo" rm -q --cached cfg.ini; rm -f "$T/repo/cfg.ini"
 mkdir -p "$T/repo/x/hooks/scripts"; printf 'aws_key = "%s%s"\n' "AK""IA" "ABCDEFGHIJKLMNOP" > "$T/repo/x/hooks/scripts/g.sh"
 git -C "$T/repo" add x; bash_cmd 'git commit -m "feat: hook"';        expect_rc "hook sources are exempt from the secret scan" 0
 git -C "$T/repo" rm -rq --cached x; rm -rf "$T/repo/x"
+# Only the lines a commit adds are scanned. Shapes are assembled so this file
+# does not read as a credential either.
+AKI="AK""IA"; GHP="gh""p_"; PW="pass""word"
+printf 'env:\n  AWS_ACCESS_KEY_ID: ${{ secrets.X }}\n  A: 1\n' > "$T/repo/wf.yml"
+git -C "$T/repo" add wf.yml
+bash_cmd 'git commit -m "ci: wf"';                                     expect_rc "a secrets.X reference in a new file allowed" 0
+git -C "$T/repo" commit -qm "ci: wf"
+printf 'env:\n  AWS_ACCESS_KEY_ID: ${{ secrets.X }}\n  A: 2\n' > "$T/repo/wf.yml"; git -C "$T/repo" add wf.yml
+bash_cmd 'git commit -m "ci: edit"';                                   expect_rc "editing elsewhere in a file that already names a key allowed" 0
+git -C "$T/repo" commit -qm "ci: edit"
+printf 'env:\n  AWS_ACCESS_KEY_ID: ${{ secrets.X }}\n  A: 2\n  K: %s%s\n' "$AKI" "ABCDEFGHIJKLMNOP" > "$T/repo/wf.yml"; git -C "$T/repo" add wf.yml
+bash_cmd 'git commit -m "ci: key"';                                    expect_rc "an added AKIA key blocked" 2
+git -C "$T/repo" reset -q --hard
+printf 'a\n%s = "hunter2hunter2"\n' "$PW" > "$T/repo/wf.yml"; git -C "$T/repo" add wf.yml
+bash_cmd 'git commit -m "ci: pw"';                                     expect_rc "an added literal assignment blocked" 2
+git -C "$T/repo" reset -q --hard
+printf 'aws_access_key_id = "abcdef"\n' > "$T/repo/wf.yml"; git -C "$T/repo" add wf.yml
+bash_cmd 'git commit -m "ci: awskey"';                                 expect_rc "an added literal aws_access_key_id blocked" 2
+git -C "$T/repo" reset -q --hard
+printf 'tok=%s%s\n' "$GHP" "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ" > "$T/repo/new.txt"; git -C "$T/repo" add new.txt
+bash_cmd 'git commit -m "feat: tok"';                                  expect_rc "a new file holding a ghp token blocked" 2
+git -C "$T/repo" rm -q --cached new.txt; rm -f "$T/repo/new.txt"
+printf 'old = "%s%s"\nB: 1\n' "$AKI" "ABCDEFGHIJKLMNOP" > "$T/repo/leak.cfg"; git -C "$T/repo" add -f leak.cfg
+git -C "$T/repo" -c core.hooksPath=/dev/null commit -qm "chore: leaked"
+printf 'B: 1\n' > "$T/repo/leak.cfg"; git -C "$T/repo" add leak.cfg
+bash_cmd 'git commit -m "fix: remove the leak"';                       expect_rc "a removed secret line allowed" 0
+git -C "$T/repo" reset -q --hard; git -C "$T/repo" rm -q leak.cfg; git -C "$T/repo" -c core.hooksPath=/dev/null commit -qm "chore: drop"
 
 echo "== PreToolUse · mcp.json is never committed (the index)"
 # The corpus plays a fixed repository; what these read is the index. -f: a

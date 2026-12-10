@@ -1380,23 +1380,33 @@ pre_bash() {
     # tree, but for git commit -a, which stages the tracked changes first.
     # A deletion is allowed: it is how a repository is cleaned. Hook and test
     # sources are skipped by the secret scan: they carry detection patterns
-    # that match themselves. The alternation is assembled so this file does
-    # not itself read as a credential to a line scanner.
+    # that match themselves. Only the lines the commit ADDS are scanned (a new
+    # file is all additions): a variable name already in a file must not make
+    # every later edit of it a refusal. The alternation is assembled so this
+    # file does not itself read as a credential to a line scanner.
     local hits=""
     if [ "$F_COMMIT" = 1 ]; then
-        local f st content kw tok oth pat cg=${F_CGDIR:-$PROJECT_DIR}
+        local f old st content kw tok oth pat cg=${F_CGDIR:-$PROJECT_DIR}
         kw="pass""word|api[_-]?key|secret""_key"
         tok="gh""p_[a-zA-Z0-9]{36}|gh""o_[a-zA-Z0-9]{36}|github""_pat_[a-zA-Z0-9_]+"
-        oth="aws[_-]?access[_-]?key|BEGIN RSA PRIV""ATE KEY|BEGIN OPENSSH PRIV""ATE KEY|sk""-[a-zA-Z0-9]{48}|AK""IA[0-9A-Z]{16}"
+        oth="aws[_-]?access[_-]?key[_a-z]*\s*[=:]\s*[\"'][^\"'\$]|BEGIN RSA PRIV""ATE KEY|BEGIN OPENSSH PRIV""ATE KEY|sk""-[a-zA-Z0-9]{48}|AK""IA[0-9A-Z]{16}"
+        # A bare name is not a credential (AWS_ACCESS_KEY_ID: ${{ secrets.X }}
+        # only references one): it takes a quoted literal, and a real key is
+        # caught by its own AKIA shape.
         pat="(${kw})"'\s*=\s*["\047][^"\047]+'"|${tok}|${oth}"
         # status, then the path; a rename or a copy names the old path first
         while IFS= read -r -d '' st && IFS= read -r -d '' f; do
+            old=$f
             case "$st" in R*|C*) IFS= read -r -d '' f || break ;; esac
             case "$st" in D*) continue ;; esac
             [ -z "$F_MCPJSON" ] && _is_mcpjson "$f" && F_MCPJSON="$f is staged"
             case "$f" in */hooks/scripts/*|*/.claude/scripts/*|*/.claude/agents/*|*/.githooks/*|*/tests/*|*/fixtures/*|*.bats|*.tpl) continue ;; esac
-            content=$(git -C "$cg" show ":$f" 2>/dev/null) || continue
-            printf '%s' "$content" | grep -qI . || continue      # binary
+            # added lines only; a renamed file is diffed against its old path
+            # so a pure rename adds nothing, and a binary has no "+" line
+            case "$st" in R*) content=$(git -C "$cg" diff --cached -M -U0 --no-color -- "$old" "$f" 2>/dev/null) ;;
+                *) content=$(git -C "$cg" diff --cached -U0 --no-color -- "$f" 2>/dev/null) ;; esac
+            content=$(printf '%s\n' "$content" | awk '/^@@/{h=1;next} h && /^\+/')
+            [ -n "$content" ] || continue
             printf '%s' "$content" | grep -iEq "$pat" && hits="$hits"$'\n'"  - $f"
         done < <(git -C "$cg" diff --cached --name-status -z 2>/dev/null)
         if [ "$F_CALL" = 1 ] && [ -z "$F_MCPJSON" ]; then
