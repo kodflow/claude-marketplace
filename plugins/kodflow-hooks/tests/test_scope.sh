@@ -129,7 +129,8 @@ silent "Plan review inspection: a two-word form after the parenthesis still coun
 silent "Plan review inspection: tail, wc and readlink still count" "tail -n 3 go.mod | wc -l; readlink go.mod"
 
 echo "-- scopes read from the definitions"
-outside "executor-correctness: grep is not in its scope" "grep -rn x ." "grep" kodflow-specialists:developer-executor-correctness
+outside "executor-correctness: go test is not in its scope" "go test ./..." "go test" kodflow-specialists:developer-executor-correctness
+silent "executor-correctness: a read-only search is (grep -rn)" "grep -rn x ." kodflow-specialists:developer-executor-correctness
 silent "executor-correctness: go vet is" "go vet ./..." kodflow-specialists:developer-executor-correctness
 silent "systemd: a prose bullet's leading forms count (grep -n)" "grep -n Type= $T/tmp/sp/x.txt" kodflow-specialists:domain-specialist-systemd
 outside "systemd: a form the bullet forbids after its list does not (sed -i)" "sed -i s/a/b/ $T/tmp/sp/x.txt" "sed" kodflow-specialists:domain-specialist-systemd
