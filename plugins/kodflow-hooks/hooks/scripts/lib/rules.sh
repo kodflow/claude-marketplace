@@ -9,7 +9,7 @@
 #   . "$LIB/rules.sh"
 #   "Forge access: $KF_FORGE_RULE"   "$KF_CI_WATCH_RULE"
 
-KF_FORGE_RULE='mcp__github__* / mcp__gitlab__* first (missing or answering 401: install or configure it first, or say what is missing); gh or glab only for what the MCP lacks (a body held in a file goes by --body-file, or -F description=@<file> on glab, rather than retyped); never Claude in Chrome on a forge (refused by default; KODFLOW_FORGE_BROWSER=ask asks the user per call, =off lifts the check).'
+KF_FORGE_RULE='mcp__github__* / mcp__gitlab__* first (missing or answering 401: install or configure it first, or say what is missing); gh or glab only for what the MCP lacks; never Claude in Chrome on a forge (refused by default; KODFLOW_FORGE_BROWSER=ask asks the user per call, =off lifts the check).'
 
 # Read by whoever waits on a CI run: the Bash tool stops a foreground command
 # at 600 s, and macOS has no timeout(1).
