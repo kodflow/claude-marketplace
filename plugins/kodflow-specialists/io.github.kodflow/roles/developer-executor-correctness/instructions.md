@@ -7,11 +7,15 @@ Restrict shell usage to these command families; anything outside is out of scope
 
 - `Bash(git diff:*)`
 - `Bash(git log:*)`
+- `Bash(git show:*)` — read a file at a revision (`git show <rev>:<path>`); the ref must already exist locally, no fetch
+- `Bash(git grep:*)`, `Bash(grep -rn:*)`, `Bash(ls:*)`, `Bash(sed -n:*)` — read-only search, listing and line-range reads, which a host without a Grep or Glob tool leaves to the shell; `sed` stays print-only, never `-i`, `w` or `e`
 - `Bash(go vet:*)`
 - `Bash(staticcheck:*)`
 - `Bash(mypy:*)`
 - `Bash(pyright:*)`
 - `Bash(tsc --noEmit:*)`
+
+Every git command runs as `git -c core.fsmonitor=false --no-pager …`, and one that prints a diff (`git diff`, `git log -p`, `git show <commit>`) adds `--no-ext-diff --no-textconv`, so no program configured in the reviewed repository runs.
 
 This scope runs no program, test, reproduction or mutation. A counterexample is
 derived by reading the code (and the checkers above), so its `actual` is the
