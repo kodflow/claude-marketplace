@@ -129,7 +129,7 @@ tool() {
 }
 tool_copy() { if [ -L "$1" ]; then ln -sf "$(readlink "$1")" "$2"; else cp "$1" "$2"; fi; }
 mkdir -p "$T/tools"
-for t in bash sh env sed awk grep head tail cat mktemp rm cp mv mkdir find wc tr basename dirname \
+for t in bash env sed awk grep head tail cat mktemp rm cp mv mkdir find wc tr basename dirname \
          git python3 uname sort date ls cut readlink chmod printf; do
   src=$(command -v "$t" 2>/dev/null) && [ -x "$src" ] && tool "$src" "$T/tools/$t"
 done
@@ -292,8 +292,10 @@ case "$1 $2 $3" in
     if [ "${DEMO_ADD_FAIL_REF:-}" = "$ref" ]; then echo "fatal: unable to fetch $ref" >&2; exit 1; fi
     if [ -z "$root" ]; then
       rm -rf "$CS/clone-$ref"
-      git clone -q "$T_G" "$CS/clone-$ref" && git -C "$CS/clone-$ref" checkout -q "$ref" &&
-        git -C "$CS/clone-$ref" remote set-url origin https://github.com/kodflow/claude-marketplace.git &&
+      # A copy, not a clone: Git for Windows runs a local clone through sh,
+      # which the restricted PATH of these cases does not carry.
+      cp -R "$T_G" "$CS/clone-$ref" && git -C "$CS/clone-$ref" checkout -q "$ref" &&
+        git -C "$CS/clone-$ref" remote add origin https://github.com/kodflow/claude-marketplace.git &&
         echo "$CS/clone-$ref" > "$CS/root"
     fi
     echo "Added marketplace"; exit 0 ;;
