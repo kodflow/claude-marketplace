@@ -268,12 +268,28 @@ retire_flat_skills() {
 codex_mp_root() {
   codex plugin marketplace list 2>/dev/null | awk '$1 == "kodflow" { print $2 }'
 }
-# True when the registered kodflow marketplace is a clone of this repository
-# (Git origin of its root), whatever revision it is pinned to. A local path or
-# another repository is a foreign source.
+# Source type of the kodflow registration as `codex plugin marketplace list
+# --json` reports it (`git` for a pinned clone, `local` for a directory), or
+# nothing when the client cannot say.
+codex_mp_source_type() {
+  codex plugin marketplace list --json 2>/dev/null | python3 -I -c '
+import json, sys
+try:
+    for m in json.load(sys.stdin).get("marketplaces", []):
+        if m.get("name") == "kodflow":
+            print((m.get("marketplaceSource") or {}).get("sourceType") or "")
+except Exception:
+    pass'
+}
+# True when the registered kodflow marketplace is a Git registration of this
+# repository (Git origin of its root), whatever revision it is pinned to. A
+# directory registration (--checkout) is never ours to replace, even when that
+# directory is a clone of this repository; another repository is foreign too,
+# and so is a source whose type the client does not report.
 codex_mp_is_ours() {
   local root=$1 url
   [ -n "$root" ] || return 1
+  [ "$(codex_mp_source_type)" = git ] || return 1
   url=$(git -C "$root" remote get-url origin 2>/dev/null) || return 1
   url=${url%.git}; url=${url%/}
   case "$url" in

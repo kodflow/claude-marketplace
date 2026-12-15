@@ -275,7 +275,14 @@ cat > "$T/bin/codex-state" <<'EOF'
 printf '%s\n' "$*" >> "$CODEX_CALLS"
 root=$(cat "$CS/root" 2>/dev/null)
 case "$1 $2 $3" in
-  "plugin marketplace list") [ -z "$root" ] || printf 'MARKETPLACE  ROOT\nkodflow      %s\n' "$root"; exit 0 ;;
+  "plugin marketplace list")
+    if [ "${4:-}" = --json ]; then
+      [ -z "$root" ] || printf '{"marketplaces":[{"name":"kodflow","root":"%s","marketplaceSource":{"sourceType":"%s","source":"x"}}]}\n' "$root" "${DEMO_SOURCE_TYPE:-git}"
+      [ -n "$root" ] || echo '{"marketplaces":[]}'
+    else
+      [ -z "$root" ] || printf 'MARKETPLACE  ROOT\nkodflow      %s\n' "$root"
+    fi
+    exit 0 ;;
   "plugin marketplace remove") rm -f "$CS/root"; echo "Removed marketplace"; exit 0 ;;
   "plugin marketplace add")
     ref=$6
@@ -324,6 +331,10 @@ state_run foreign https://example.invalid/other.git "$SHA" X=1
 [ "$rc" -ne 0 ] && grep -q 'already added from a different source' <<<"$out" && grep -Fq 'codex plugin marketplace remove kodflow' <<<"$out" &&
   ! grep -q '^plugin marketplace remove kodflow$' "$CODEX_CALLS" && ! grep -q '^plugin add' "$CODEX_CALLS" &&
   ok "a foreign source keeps the error and is left alone" || bad "foreign source" "rc=$rc $out $(cat "$CODEX_CALLS")"
+state_run local "$OURS" "$SHA" DEMO_SOURCE_TYPE=local
+[ "$rc" -ne 0 ] && grep -q 'already added from a different source' <<<"$out" &&
+  ! grep -q '^plugin marketplace remove kodflow$' "$CODEX_CALLS" && ! grep -q '^plugin add' "$CODEX_CALLS" &&
+  ok "a directory registration is left alone, even a clone of this repository" || bad "local source" "rc=$rc $out $(cat "$CODEX_CALLS")"
 state_run fail "$OURS" "$SHA" DEMO_ADD_FAIL_REF="$SHA2"
 [ "$rc" -ne 0 ] && [ "$(cat "$CS/root")" = "$CS/clone-$SHA" ] && grep -q 'previous registration' <<<"$out" && ! grep -q '^plugin add' "$CODEX_CALLS" &&
   ok "a failed add restores the previous registration and exits non-zero" || bad "restore" "rc=$rc root=$(cat "$CS/root" 2>/dev/null) $out $(cat "$CODEX_CALLS")"
