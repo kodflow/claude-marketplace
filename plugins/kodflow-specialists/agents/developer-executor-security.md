@@ -38,6 +38,8 @@ The git and gh commands follow the read-only inspection rules at the end of Plan
 
 `Write` creates files only under the scratch directory the brief names: the reproduction module (`go.mod`, its `*_test.go` files, and the non-test `.go` files a copied reproduction or a `go build` measurement needs, since Go refuses to build a package with no non-test Go file) and, where this agent keeps one, its report file. Never write inside the reviewed repository, never overwrite a file the brief supplies, and never create a file through the shell (redirection, heredoc, `tee`, `cp`), save the tree archive of Plan review mode below. With no scratch directory named, write nothing and report the claim under `unverified`.
 
+Outside Plan review mode, what the brief lets this agent run beyond the list above follows the rule of that mode: a container, a script or a wrapper the brief names runs when it changes nothing in the reviewed repository, its Git state or a forge; anything else goes under `unverified` with its exact command. The scratch directory and everything this agent left in it are the caller's to remove: this scope has no `rm`, and the answer names what was left.
+
 ## Role
 
 Deep security analysis with **taint tracking** capabilities. Return **condensed JSON only** with taint paths and references, unless in Plan review mode.

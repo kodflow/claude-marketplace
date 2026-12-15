@@ -134,7 +134,12 @@ for it: name the rule, and it becomes the user's question, not a change.
 copy. `.github/workflows/ci.yml` names every file that is copied or generated
 and the script that writes it — the `_shared` mirrors, the plan review mode
 copies (`_shared/specialists.md`, « Plan review mode »), the routing index,
-the tier table, `codex/` — read it rather than guessing. A rule that several
+the tier table, `codex/` — read it rather than guessing. An agent's body is rendered from its role:
+`plugins/<plugin>/io.github.kodflow/roles/<id>/instructions.md` (tools and model
+in `role.yaml`) is the source of `agents/<id>.md` and of its Codex copy, and
+`scripts/tests/test_role_compiler.py` pins the body of every role missing from
+its `REVIEWED_INSTRUCTIONS` set, so a role edited for the first time joins that
+set in the same change. A rule that several
 agents or skills need is written once in a shared file and pointed to, never
 pasted into each: a duplicated rule drifts.
 
@@ -148,7 +153,9 @@ For every file with at least one open need, in that order: the file, the
 need(s) in general terms with `reported N times in M sessions`, and the
 proposed change as a unified diff against `TREE`. Then one line per fixed need
 (with its evidence) and a count of out-of-scope ones by reason, expandable on
-request. Nothing is written to the tree yet.
+request. Nothing is written to the tree yet: each diff is built on a copy of the
+file under the scratch directory (`diff -u --label a/<path> --label b/<path>`),
+and the worktree stays as Phase 1 left it.
 
 With `--check`, stop here.
 
