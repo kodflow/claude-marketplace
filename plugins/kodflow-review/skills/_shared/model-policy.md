@@ -142,6 +142,7 @@ conflict, and the conflict surfaces as a corrupted result rather than an error.
 `isolation: "worktree"` gives each its own checkout — it costs setup time and
 disk, so use it exactly when workers mutate files concurrently, and not for
 read-only fan-out.
+The CLI then refuses any shell command it cannot prove keeps git inside that worktree: an interpreter fed a heredoc, a variable standing for a command or an option, chained `cd … && git …`. The brief says so: one plain command per call, files written with the Write tool rather than through the shell.
 
 ---
 
