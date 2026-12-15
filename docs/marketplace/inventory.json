@@ -2411,7 +2411,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/.claude-plugin/plugin.json",
-          "sha256": "9f0e1980cfa82581445c8ea571b362d91c622e14c6e9cd8a59256d3c83114a37"
+          "sha256": "f2e90ba831842b70485a42278da44ef5b869334fb3f9a5dbcbc7cbb07e2ae93d"
         },
         {
           "class": "host-extension",
@@ -2476,7 +2476,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/developer-specialist-go.md",
-          "sha256": "4c7145d3d4eaf3a3a2b4b0efb29b2bb64b6fcad8bce777180525df8bae992419"
+          "sha256": "fef5565e97e28a3f3b92bafa77071d965ac7bbf564e35750a07904ed9304762e"
         },
         {
           "class": "host-extension",
@@ -2556,7 +2556,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-specialists/agents/domain-specialist-telecom.md",
-          "sha256": "405c9c4d06badb660391873a48fbc13e73604e4fb067848729417d5a9feaf40a"
+          "sha256": "8779913a5d8f533f7cdf38cbc51c408c927e8ca10c5abc89ba98af25c19c5581"
         },
         {
           "class": "host-extension",
@@ -2716,7 +2716,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/developer-specialist-go/instructions.md",
-          "sha256": "1d86f627fab2590997ca08d295e3b0e5ec3fde440843ba8c8ad72d8795853785"
+          "sha256": "71442b7ef3b2a29dfa8d79b975dc6055512b4b7aeae4c0444f6be075c429fd09"
         },
         {
           "class": "support",
@@ -2876,7 +2876,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-specialists/io.github.kodflow/roles/domain-specialist-telecom/instructions.md",
-          "sha256": "fa57bf34cb7936f65f702d458e32291249afe3c0b0c4c9b9a2e057919bcaf71d"
+          "sha256": "8a6c77008aff8bb4c8f0daf5139b14b63d76704018a6fe20e3c8c86cac207dcd"
         },
         {
           "class": "support",
@@ -2946,7 +2946,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-specialists/plugin.json",
-          "sha256": "8a2ccb2346bb6a7791850752e63084e822c0343e55423a18f0fd6c17e54e6c84"
+          "sha256": "cff7151dfb344313492c3b0861027d937569728059c8f2a5d2d42e985a8eb378"
         }
       ],
       "dependencies": [],
