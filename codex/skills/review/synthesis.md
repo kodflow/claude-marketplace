@@ -59,11 +59,11 @@ challenge_feedback:
 
 ## Phase 13.0: Output Generation (LOCAL ONLY)
 
-**Generate LOCAL report + /plan file (NO GitHub/GitLab posting):**
+**Generate LOCAL report + /plan file (PR/MR posting only under `--comment` or `--full`, see `no_github_gitlab`):**
 
 ```yaml
 output_generation:
-  mode: "LOCAL ONLY - No PR/MR comments"
+  mode: "LOCAL ONLY - report and plan; PR/MR posting only under --comment or --full (see no_github_gitlab)"
 
   inputs:
     - findings_normalized: "Phase 4.7 output"
@@ -122,13 +122,14 @@ output_generation:
             items: "Same format, max 5"
 
   no_github_gitlab:
-    rule: "NEVER post comments to PR/MR"
-    reason: "Reviews are local, fixes via /refine → /goal"
+    rule: "NEVER post comments to PR/MR, except under --comment or --full (output.md)"
+    reason: "Reviews are local, fixes via /refine → /goal; --full delivers fixes through subagents (full.md)"
 
   post_review_action:
     trigger: "NOT --loop mode AND findings with HIGH+ severity exist"
     skip_conditions:
       - "--loop mode (auto-fix cycle handles this)"
+      - "--full mode (full.md delivers fixes through subagents)"
       - "No findings (APPROVE verdict)"
       - "Only LOW/MEDIUM severity findings"
 
