@@ -147,14 +147,19 @@ python3 scripts/build-routing-index.py   # after editing the Keywords of special
 python3 scripts/build-tier-table.py      # after editing model-policy.md section 2
 uv run --project scripts python scripts/pluginctl.py roles   # after editing a role's instructions.md (or the sync above)
 git add -A
-python3 scripts/stamp-versions.py        # hashes the git index: stage first
+python3 scripts/stamp-versions.py        # file list from the index (stage new files), bytes from the working tree
 uv run --project scripts python scripts/pluginctl.py build --targets all
 uv run --project scripts --locked python scripts/build-codex.py
 python3 scripts/plugin-inventory.py --write docs/marketplace/inventory.json
 bash scripts/hooks-fingerprints.sh
 ```
 
-Stage the results, and run each one again with `--check` before pushing.
+Stage the results, then check them before pushing: `stamp-versions.py`,
+`pluginctl.py build --targets all`, `pluginctl.py roles`,
+`sync_plan_review_mode.py`, `build-routing-index.py`, `build-tier-table.py` and
+`hooks-fingerprints.sh` take `--check`, the inventory takes
+`--check docs/marketplace/inventory.json`, and `build-codex.py` has no check
+mode: run it again and expect `git diff --exit-code -- codex/` to pass.
 
 ## What a session pays to have this installed
 
