@@ -129,7 +129,7 @@ tool() {
 }
 tool_copy() { if [ -L "$1" ]; then ln -sf "$(readlink "$1")" "$2"; else cp "$1" "$2"; fi; }
 mkdir -p "$T/tools"
-for t in bash env sed awk grep head tail cat mktemp rm cp mv mkdir find wc tr basename dirname \
+for t in bash sh env sed awk grep head tail cat mktemp rm cp mv mkdir find wc tr basename dirname \
          git python3 uname sort date ls cut readlink chmod printf; do
   src=$(command -v "$t" 2>/dev/null) && [ -x "$src" ] && tool "$src" "$T/tools/$t"
 done
