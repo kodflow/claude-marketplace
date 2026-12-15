@@ -136,6 +136,23 @@ uv run --project scripts python scripts/pluginctl.py roles --check
 uv run --project scripts python scripts/pluginctl.py workflows --check
 ```
 
+## Before you push
+
+CI rejects any generated file that lags behind its source. Stage your change, then run:
+
+```bash
+python3 scripts/stamp-versions.py        # hashes the git index: stage first
+uv run --project scripts python scripts/pluginctl.py build --targets all
+uv run --project scripts --locked python scripts/build-codex.py
+python3 scripts/plugin-inventory.py --write docs/marketplace/inventory.json
+bash scripts/hooks-fingerprints.sh
+python3 scripts/sync_plan_review_mode.py # after editing Plan review mode
+python3 scripts/build-routing-index.py   # after editing the Keywords of specialists.md
+python3 scripts/build-tier-table.py      # after editing model-policy.md section 2
+```
+
+Stage the results, and run each one again with `--check` before pushing.
+
 ## What a session pays to have this installed
 
 `scripts/check-context-cost.py` reports the standing cost of the catalogue:
