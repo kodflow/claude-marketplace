@@ -59,11 +59,11 @@ challenge_feedback:
 
 ## Phase 13.0: Output Generation (LOCAL ONLY)
 
-**Generate LOCAL report + /plan file (NO GitHub/GitLab posting):**
+**Generate LOCAL report + /plan file (PR/MR posting only under `--comment` or `--full`, see `no_github_gitlab`):**
 
 ```yaml
 output_generation:
-  mode: "LOCAL ONLY - No PR/MR comments"
+  mode: "LOCAL ONLY - report and plan; PR/MR posting only under --comment or --full (see no_github_gitlab)"
 
   inputs:
     - findings_normalized: "Phase 4.7 output"
@@ -129,6 +129,7 @@ output_generation:
     trigger: "NOT --loop mode AND findings with HIGH+ severity exist"
     skip_conditions:
       - "--loop mode (auto-fix cycle handles this)"
+      - "--full mode (full.md delivers fixes through subagents)"
       - "No findings (APPROVE verdict)"
       - "Only LOW/MEDIUM severity findings"
 

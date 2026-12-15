@@ -240,7 +240,7 @@ question_handling:
 
         [Post / Edit / Skip]
 
-    4_user_validates: "AskUserQuestion before posting"
+    4_user_validates: "AskUserQuestion before posting (skipped under --comment / --full, which post — output.md)"
     5_post:
       rule: "../_shared/tracker.md §7 — drafts, one publish, a verified count per thread; never a retry loop on a POST"
       github: "one pending review: thread replies (addPullRequestReviewThreadReply) and line comments, then submit_pending"
@@ -256,7 +256,7 @@ question_handling:
 **Branch on runtime mode** (from review.md Execution Mode Detection):
 
 ```bash
-source "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r2f1e31a44143/skills/_shared/scripts/team-mode-primitives.sh"
+source "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r81d30d80d4dc/skills/_shared/scripts/team-mode-primitives.sh"
 MODE=$(detect_runtime_mode)
 ```
 

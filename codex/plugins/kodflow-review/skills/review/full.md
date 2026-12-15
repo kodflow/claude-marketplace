@@ -32,9 +32,14 @@ not work around it.
 | Commit, push, open the PR/MR, fix batches, rebase | a subagent that can deliver (`../_shared/specialists.md` « Who delivers a change »), routed by `route-agent.sh` as in Phase 6, in its own worktree |
 | Merge | main thread only — a subagent's merge is refused by the hooks |
 
-A fix subagent works in a worktree cut from the PR's head
-(`git worktree add --detach <path> origin/<branch>`, since the user's checkout
-may hold the branch), commits one batch and pushes `HEAD:<branch>`. Its brief
+A fix subagent works in a worktree cut from the PR's head, read from the PR
+itself (head repository and head branch, `headRepository` / `headRefName` on
+GitHub, `source_project_id` / `source_branch` on GitLab), never assumed to be
+`origin/<branch>`: a PR from a fork has its branch in the fork, not in `origin`.
+The head is fetched from that repository (a remote for it is added when none
+exists), the worktree cut detached from it (`git worktree add --detach <path>
+<head-remote>/<branch>`, since the user's checkout may hold the branch), one
+batch committed and pushed as `HEAD:<branch>` to that same remote. Its brief
 carries the findings of the batch (patch-IDs, `file:line`, expected fix), the
 conventional commit subject, and: never merge, never push to the default branch,
 `--force-with-lease` only after a rebase.
