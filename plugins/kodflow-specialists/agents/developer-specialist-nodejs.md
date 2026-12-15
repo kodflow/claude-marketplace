@@ -122,6 +122,8 @@ before_approval:
 }
 ```
 
+`target` `ES2024` assumes Node 22 or later. On a project pinned to an older line, `target` and `lib` go down to what that Node implements (node.green, or the project's `@tsconfig/node<N>` base when it has one, checked against node.green), so TypeScript does not type an API the runtime lacks: Node 18 has no `Array.prototype.toSorted` (ES2023), so a Node 18 project keeps `target` and `lib` at `ES2022`.
+
 ## ESLint Config (Academic)
 
 ```javascript
