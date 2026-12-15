@@ -39,7 +39,10 @@ GitHub, `source_project_id` / `source_branch` on GitLab), never assumed to be
 The head is fetched from that repository (a remote for it is added when none
 exists), the worktree cut detached from it (`git worktree add --detach <path>
 <head-remote>/<branch>`, since the user's checkout may hold the branch), one
-batch committed and pushed as `HEAD:<branch>` to that same remote. Its brief
+batch committed and pushed as `HEAD:<branch>` to that same remote. The head
+is fetched right before the worktree is cut, and before committing the worker
+compares it with the head the findings were produced on: when they differ it
+commits nothing and reports, and the main thread reviews the new head first. Its brief
 carries the findings of the batch (patch-IDs, `file:line`, expected fix), the
 conventional commit subject, and: never merge, never push to the default branch,
 `--force-with-lease` only after a rebase.
