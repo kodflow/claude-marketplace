@@ -856,12 +856,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/.claude-plugin/plugin.json",
-          "sha256": "867292b65d07ffbf5e4944578a7e112dcc4ce264bfb427009d6aaab6f526b3d0"
+          "sha256": "e039473ba99ec88026449a67c0839b4acae196b78bcda6df8bce303e819b1871"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-hooks/README.md",
-          "sha256": "f7f6aa1166013483420ce211a9820d7fe836fff4f585b87f47718b40419c78ea"
+          "sha256": "c143577ec2a92b424fd4c2f65a147aaca6c3e0c3163ce9bb73c1ec5790d5d1b0"
         },
         {
           "class": "support",
@@ -946,7 +946,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/mod/machine-guards.ts",
-          "sha256": "7fadbf901f25c580571a1600392bde9ca514ce3c981001335822ac16bcae2c85"
+          "sha256": "b3b71a1d4f788c394fe3559b7b6326c60a2461a3d0012dd46275cfb8198bf5f2"
         },
         {
           "class": "host-extension",
@@ -956,7 +956,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/mod/modwall.ts",
-          "sha256": "ea82c5da38d5550d2175842533444e680f146f97b45d46d13e6a71e7385ba466"
+          "sha256": "cf87968435aa9ffeb10b6622a31ee9aabda4677ecfcec56df5912f7539783782"
         },
         {
           "class": "host-extension",
@@ -1206,7 +1206,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-hooks/plugin.json",
-          "sha256": "1e48dd99c1f20d5ed95316b063878ff1d10aa2c7943e5845f3c4ae7189877117"
+          "sha256": "ef5e78b422784c2a5f73c4a610f92a6f1a6fe545219738feda6709dba3b7a58b"
         },
         {
           "class": "verification",
@@ -1406,7 +1406,7 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-hooks/tests/mod/machine-guards.test.ts",
-          "sha256": "ab9feed220739812279e0a75d8994cda3b40d2f9a6d15427f4077903e3ebe375"
+          "sha256": "57cea438836788116541ffc23be10fd708a6eec6ad7d080495a682a08105e034"
         },
         {
           "class": "verification",

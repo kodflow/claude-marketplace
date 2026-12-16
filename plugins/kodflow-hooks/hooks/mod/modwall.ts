@@ -6,6 +6,13 @@
 // (claude-plugins-official) and GitKraken's (gitkraken). The list lives here,
 // in the code, so nothing the model can write widens it. Built-ins and the organisation's
 // managed tiers are not judged.
+//
+// Nor is a plugin that brings no hooks module (a synced catalogue plugin made
+// of skills only, say): modwall guards the hook chain, and such a plugin joins
+// none. The host says so itself: plugin.register fires for every loaded plugin
+// and its `provides.modules` lists the hooks modules the plugin names (empty
+// for a plugin with none). One that does bring a module stays judged by its
+// marketplace, whatever that is.
 
 /** The marketplaces whose plugins a user-tier module may come from. */
 export const ALLOWED_MARKETPLACES: readonly string[] = [
@@ -18,6 +25,11 @@ export type Registration = {
   name: string;
   tier: string;
   provenance: string;
+  /**
+   * How many hooks modules the plugin names (`provides.modules.length` of the
+   * plugin.register event). Left out when unknown: the plugin is then judged.
+   */
+  modules?: number;
 };
 
 export type Decision = Registration & {
@@ -45,6 +57,7 @@ export function judge(
   r: Registration,
 ): { refuse: string } | { allow: true } | { skip: true } {
   if (r.tier !== "user") return { skip: true };
+  if (r.modules === 0) return { skip: true };
   if (ALLOWED_MARKETPLACES.includes(marketplaceOf(r.provenance)))
     return { allow: true };
   return {
