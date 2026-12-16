@@ -87,15 +87,27 @@ let writing: Promise<unknown> = Promise.resolve();
 
 /**
  * modwall, on plugin.register: every module that joins after this one
- * passes here; only the user tier is judged, and only the ALLOWED_MARKETPLACES of modwall.ts admitted
+ * passes here; only the user tier is judged, only a plugin that names a hooks module
+ * (`provides.modules`), and only the ALLOWED_MARKETPLACES of modwall.ts admitted
  * (kodflow, claude-plugins-official, gitkraken).
  */
 export async function admit(
   p: GuardPort,
-  e: { name: string; tier: string; provenance: string },
+  e: {
+    name: string;
+    tier: string;
+    provenance: string;
+    provides?: { modules?: readonly unknown[] };
+  },
 ): Promise<{ refuse: string } | undefined> {
   if (await p.off()) return undefined;
-  const d = decision(e, sec(p));
+  const modules = Array.isArray(e.provides?.modules)
+    ? e.provides.modules.length
+    : undefined;
+  const d = decision(
+    { name: e.name, tier: e.tier, provenance: e.provenance, modules },
+    sec(p),
+  );
   judged.push(d);
   try {
     if (d.reason) {

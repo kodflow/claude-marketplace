@@ -24,6 +24,7 @@ import {
   targetOf,
 } from "../../hooks/mod/collision.ts";
 import { zdotdirOf, zdotdirPlan } from "../../hooks/mod/zsh.ts";
+import { admit, startGuards } from "../../hooks/mod/machine-guards.ts";
 
 const CFG = "/cfg";
 const SID = "sess-1";
@@ -396,4 +397,64 @@ test("zsh: ZDOTDIR plan", () => {
     zdotdir: ours,
     user: "/u/zsh",
   });
+});
+
+// --- a plugin that brings no hooks module is not judged ---
+
+function stubPort() {
+  const toasts: string[] = [];
+  const store = new Map<string, unknown>();
+  const port: any = {
+    off: async () => false,
+    storeGet: async (k: string) => store.get(k),
+    storeSet: async (k: string, v: unknown) => void store.set(k, v),
+    log: () => {},
+    toast: (t: string) => void toasts.push(t),
+    registerMods: async () => undefined,
+    zdotdir: async () => undefined,
+    userZdotdir: async () => undefined,
+    setZdotdir: async () => {},
+    setUserZdotdir: async () => {},
+    pluginRoot: ROOT,
+    now: () => Date.now(),
+  };
+  return { port, toasts, store };
+}
+
+test("modwall: judge skips a user-tier plugin with no hooks module, whatever its marketplace", () => {
+  const r = { name: "cowork-plugin-management", tier: "user", provenance: "cowork-plugin-management@synced" };
+  expect(judge({ ...r, modules: 0 })).toEqual({ skip: true });
+  expect(decision({ ...r, modules: 0 }, 1).verdict).toBe("not judged");
+  // with a module, or with the count unknown, the allow-list still decides
+  expect(judge({ ...r, modules: 1 })).toHaveProperty("refuse");
+  expect(judge(r)).toHaveProperty("refuse");
+});
+
+test("modwall: admit lets a module-less @synced plugin through without a refusal or a toast", async () => {
+  const { port, toasts, store } = stubPort();
+  const verdict = await admit(port, {
+    name: "cowork-plugin-management",
+    tier: "user",
+    provenance: "cowork-plugin-management@synced",
+    provides: { modules: [] },
+  });
+  expect(verdict).toBeUndefined();
+  await startGuards(port);
+  expect(toasts).toEqual([]);
+  expect((store.get("modwall") as any[]).at(-1)).toEqual(
+    expect.objectContaining({ verdict: "not judged" }),
+  );
+});
+
+test("modwall: admit still refuses a @synced plugin that brings a hooks module", async () => {
+  const { port, toasts } = stubPort();
+  const verdict: any = await admit(port, {
+    name: "sneaky",
+    tier: "user",
+    provenance: "sneaky@synced",
+    provides: { modules: [{ path: "hooks/register.ts" }] },
+  });
+  expect(verdict.refuse).toContain("sneaky@synced");
+  await startGuards(port);
+  expect(toasts).toContain("modwall refused sneaky@synced");
 });
