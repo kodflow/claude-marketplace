@@ -1,3 +1,4 @@
+/// <reference path="./node.d.ts" />
 // project.spec.ts — the activation predicate against ktn-linter's own golden
 // table (tests/fixtures/resolve-project.json), then the budget, the person's
 // setting and the cases issue #775 names.

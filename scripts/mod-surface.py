@@ -57,8 +57,12 @@ def problems(report):
 
 
 def split_events(text):
-    # "a, b{component=Pane, requestId=x}, c": a matcher holds commas of its own
-    return re.findall(r"([\w.]+)(?:\{[^}]*\})?(?:, |$)", text.strip())
+    # "a, b{component=Pane, requestId=x}, c": a matcher holds commas of its own.
+    # Since 2.1.347 the validator may follow a hook with a remark in
+    # parentheses ("ui.render{component=Pane} (default matcher key: plugin)"):
+    # a remark, not an event; read with it, the matcher's last value passed for one.
+    text = re.sub(r"\s+\([^()]*\)", "", text.strip())
+    return re.findall(r"([\w.]+)(?:\{[^}]*\})?(?:, |$)", text)
 
 
 def surface(report):

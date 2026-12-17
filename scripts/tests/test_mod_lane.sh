@@ -117,6 +117,17 @@ validator error: unknown event ui.frobnicate'
 gap="$(python3 "$root/scripts/mod-surface.py" gap "$work/report.json" "$work/base.json" neutral | grep -c 'plugin test' || true)"
 [ "$gap" -eq 0 ] && ok "a neutral engine lane is no gap" || ko "neutral counted"
 
+# 2.1.347 and later follow a hook with a remark in parentheses: no event of its own
+cat > "$work/report2.json" <<'EOF'
+{"manifest": {"errors": [], "warnings": [], "notes": []},
+ "contents": [{"errors": [], "warnings": [],
+   "notes": ["./mod/register.ts hooks: session.start, ui.render{component=Pane, requestId=x} (default matcher key: plugin), ui.scroll{component=Pane, requestId=x}, ui.render{component=AbovePrompt} (default matcher key: plugin)",
+             "./mod/register.ts calls: $.clock.now"]}]}
+EOF
+printf '{"events": ["session.start", "ui.render", "ui.scroll"], "calls": ["$.clock.now"]}\n' > "$work/base2.json"
+gap="$(python3 "$root/scripts/mod-surface.py" gap "$work/report2.json" "$work/base2.json" pass)"
+[ -z "$gap" ] && ok "a remark in parentheses after a hook is no event" || ko "remark read as an event: $gap"
+
 # --- ci-gates-check: the repository passes, each planted refusal fails ---------
 gates() { python3 "$root/scripts/ci-gates-check.py" --root "$1" --gates "mod-check" --advisory "mod-latest.yml"; }
 if gates "$root" >/dev/null; then ok "ci-gates-check passes on the repository"; else ko "ci-gates-check on the repository"; gates "$root"; fi

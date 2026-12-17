@@ -1,3 +1,4 @@
+/// <reference path="./node.d.ts" />
 // harness.ts — a port for client.ts with a clock the test moves, a disk and
 // a daemon in memory, and a record of every request, run and drawing.
 import type { Answer, Port, Timer } from "../../hooks/mod/client.ts";

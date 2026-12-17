@@ -1,3 +1,4 @@
+/// <reference path="./node.d.ts" />
 // window.spec.ts — the windowed pane's pure part (kodflow/ktn-linter#787):
 // the offset's clamp and its re-clamp per render, the next window near an
 // edge, the snapshot's cap, a 100 000-finding tree under the engine's

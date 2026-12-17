@@ -1,3 +1,4 @@
+/// <reference path="./node.d.ts" />
 // pane.spec.ts — the pane against ktn-linter's own view-model fixtures
 // (tests/fixtures/view, copied byte for byte at a pinned commit): every
 // golden model reads back whole, the query the mod sends names the same
