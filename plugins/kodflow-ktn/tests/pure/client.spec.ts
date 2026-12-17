@@ -1,3 +1,4 @@
+/// <reference path="./node.d.ts" />
 // client.spec.ts — every failure issue kodflow/ktn-linter#776 names, injected
 // beneath the client, each ending on an assertion on the state that would be
 // DRAWN (the status line's text, the band's tree), and none of them throwing.

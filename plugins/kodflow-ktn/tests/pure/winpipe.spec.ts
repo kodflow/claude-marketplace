@@ -1,3 +1,4 @@
+/// <reference path="./node.d.ts" />
 // winpipe.spec.ts — the Windows discovery of #143, run on any platform: the
 // anchor under %LOCALAPPDATA%, the pipe name the daemon's IPC library
 // derives from a socket path, the client dialling it, and POSIX left exactly

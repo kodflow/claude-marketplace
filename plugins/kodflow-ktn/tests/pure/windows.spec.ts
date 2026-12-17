@@ -1,3 +1,4 @@
+/// <reference path="./node.d.ts" />
 // windows.spec.ts — the project walk from a Windows session root. Before,
 // the parent of C:\src\x\svc was "/", so the walk skipped every folder
 // between the start and the drive and never met the go.mod above it.
