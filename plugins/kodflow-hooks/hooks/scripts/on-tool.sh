@@ -772,14 +772,37 @@ _replayed_msgs() {
 # $1 git dir, $2 rebase|cherry-pick → the messages of the commits a --skip goes
 # on to replay: the picks left in rebase-merge/git-rebase-todo (sequencer/todo
 # for cherry-pick, less its first entry, the commit skipped), a merge's -C/-c
-# commit included (guards.ts todoMsgs).
+# commit included; with no todo list (the apply backend), the patches
+# rebase-apply/next+1..last, message part only (guards.ts todoMsgs).
 _todo_msgs() {
     local dir=$1 f g c sha n=0 j
     local -a shas=() ws=()
     case "$2" in rebase) f=rebase-merge/git-rebase-todo ;; *) f=sequencer/todo ;; esac
     g=$(git -C "$dir" rev-parse --git-path "$f" 2>/dev/null) || return 0
     case "$g" in /*|[A-Za-z]:/*|[A-Za-z]:\\*) ;; *) g=$dir/$g ;; esac
-    [ -f "$g" ] || return 0
+    if [ ! -f "$g" ]; then
+        # The apply backend has no todo list: numbered patches under
+        # rebase-apply/, `next` the one that stopped (skipped), `last` the end.
+        [ "$2" = rebase ] || return 0
+        local nx ls p
+        _ap() {   # $1 a name under the git dir → its path, absolute
+            local q; q=$(git -C "$dir" rev-parse --git-path "$1" 2>/dev/null) || return 1
+            case "$q" in /*|[A-Za-z]:/*|[A-Za-z]:\\*) ;; *) q=$dir/$q ;; esac
+            printf '%s' "$q"
+        }
+        nx=$(cat "$(_ap rebase-apply/next)" 2>/dev/null) || return 0
+        ls=$(cat "$(_ap rebase-apply/last)" 2>/dev/null) || return 0
+        case "$nx$ls" in ""|*[!0-9]*) return 0 ;; esac
+        j=$((10#$nx + 1)); n=$((10#$ls))
+        [ $n -le $((10#$nx + 50)) ] || n=$((10#$nx + 50))
+        while [ $j -le $n ]; do
+            p=$(_ap "rebase-apply/$(printf %04d "$j")")
+            # Only the message part, up to the `---` line, not the diff.
+            [ -f "$p" ] && { sed -n '/^---\([[:space:]]\|$\)/q;p' "$p"; printf '\n'; }
+            j=$((j+1))
+        done
+        return 0
+    fi
     while read -r -a ws; do
         c=${ws[0]:-}
         case "$c" in pick|p|reword|r|edit|e|squash|s|fixup|f|merge|m|revert) ;; *) continue ;; esac
@@ -793,10 +816,12 @@ _todo_msgs() {
             esac
         done
         case "$sha" in ""|*[!0-9a-fA-F]*) continue ;; esac
-        [ ${#sha} -ge 4 ] && [ $n -lt 50 ] && { shas+=("$sha"); n=$((n+1)); }
+        [ ${#sha} -ge 4 ] && shas+=("$sha")
     done < "$g"
-    # sequencer/todo still lists the commit being skipped first.
-    [ "$2" = rebase ] || shas=("${shas[@]:1}")
+    # sequencer/todo still lists the commit being skipped first: it goes
+    # before the cap of 50, or the last pending commit would go unscanned.
+    [ "$2" = rebase ] || shas=(${shas[@]+"${shas[@]:1}"})
+    shas=(${shas[@]+"${shas[@]:0:50}"})
     [ ${#shas[@]} -gt 0 ] || return 0
     git -C "$dir" log --no-walk --pretty=%B "${shas[@]}" -- 2>/dev/null
 }

@@ -599,8 +599,10 @@ function withoutConfigEnv(o: readonly string[]): string[] {
 /**
  * The commits a `--skip` goes on to replay: the picks left in the todo list
  * (rebase-merge/git-rebase-todo; sequencer/todo for cherry-pick, less its
- * first entry, the commit skipped), a merge's `-C`/`-c` commit included.
- * Nothing when no list is found.
+ * first entry, the commit skipped), a merge's `-C`/`-c` commit included; on
+ * the apply backend, the patches rebase-apply/next+1..last, message part only.
+ * The skipped entry is dropped before the cap of 50. Nothing when no list is
+ * found.
  */
 async function todoMsgs(
   ctx: GuardCtx,
@@ -609,6 +611,22 @@ async function todoMsgs(
   at: (f: string) => Promise<string | undefined>,
 ): Promise<string> {
   const files = sub === "rebase" ? ["rebase-merge/git-rebase-todo"] : ["sequencer/todo"];
+  // The apply backend keeps no todo list: its patches are numbered files
+  // under rebase-apply/, `next` being the one that stopped (the one skipped).
+  if (sub === "rebase" && (await at(files[0]!)) === undefined) {
+    const next = Number.parseInt((await at("rebase-apply/next")) ?? "", 10);
+    const last = Number.parseInt((await at("rebase-apply/last")) ?? "", 10);
+    if (!(next >= 0 && last > next)) return "";
+    let out = "";
+    for (let n = next + 1; n <= Math.min(last, next + 50); n++) {
+      const t = await at(`rebase-apply/${String(n).padStart(4, "0")}`);
+      if (t === undefined) continue;
+      // Only the message part of the mbox: up to the `---` line, not the diff.
+      const end = t.split("\n").findIndex((l) => /^---(\s|$)/.test(l));
+      out += `${(end < 0 ? t.split("\n") : t.split("\n").slice(0, end)).join("\n")}\n\n`;
+    }
+    return out;
+  }
   const picks = new Set(["pick", "p", "reword", "r", "edit", "e", "squash", "s", "fixup", "f", "merge", "m", "revert"]);
   const shas: string[] = [];
   for (const f of files) {
