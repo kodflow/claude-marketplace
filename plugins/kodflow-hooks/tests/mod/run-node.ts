@@ -509,6 +509,31 @@ try {
       await k("cherry-pick", "u~1", "u").catch(() => {});
       res.push(await one(`git -C ${sp} cherry-pick --skip`, 0));
       await k("cherry-pick", "--abort").catch(() => {});
+      // The apply backend keeps patches under rebase-apply/: --skip scans next+1..last.
+      await k("switch", "-q", "t");
+      await k("rebase", "-q", "--apply", "main").catch(() => {});
+      res.push(await one(`git -C ${sp} rebase --skip`, 2));
+      await k("rebase", "--abort").catch(() => {});
+      await k("switch", "-q", "u");
+      await k("rebase", "-q", "--apply", "main").catch(() => {});
+      res.push(await one(`git -C ${sp} rebase --skip`, 0));
+      await k("rebase", "--abort").catch(() => {});
+      // The cap of 50 comes after the skipped entry is dropped: the 51st is scanned.
+      await k("switch", "-q", "-c", "big", (await k("rev-list", "--max-parents=0", "main")).stdout.trim());
+      put("f", "b\n");
+      await k("commit", "-q", "-am", "feat: b1");
+      for (let i = 2; i <= 50; i++) {
+        put(`n${i}`, `${i}\n`);
+        await k("add", `n${i}`);
+        await k("commit", "-q", "-m", `feat: b${i}`);
+      }
+      put("n51", "z\n");
+      await k("add", "n51");
+      await k("commit", "-q", "-m", "feat: b51", "-m", ai);
+      await k("switch", "-q", "main");
+      await k("cherry-pick", "big~50^..big").catch(() => {});
+      res.push(await one(`git -C ${sp} cherry-pick --skip`, 2));
+      await k("cherry-pick", "--abort").catch(() => {});
       check(
         res.every((r) => r.failures.length === 0 && r.rows === 1),
         "--skip scans the picks left in the todo, not the commit skipped",

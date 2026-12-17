@@ -120,6 +120,21 @@ bash_cmd "git -C $SKQ cherry-pick --skip";                              expect_r
 git -C "$SK" cherry-pick --abort; git -C "$SK" cherry-pick u~1 u >/dev/null 2>&1
 bash_cmd "git -C $SKQ cherry-pick --skip";                              expect_rc "cherry-pick --skip of the attributed commit, the rest clean: allowed" 0
 git -C "$SK" cherry-pick --abort
+# The apply backend keeps patches under rebase-apply/: --skip scans next+1..last.
+git -C "$SK" switch -q t; git -C "$SK" rebase -q --apply main >/dev/null 2>&1
+bash_cmd "git -C $SKQ rebase --skip";                                   expect_rc "rebase --apply --skip with an attributed patch left: blocked" 2
+git -C "$SK" rebase --abort; git -C "$SK" switch -q u; git -C "$SK" rebase -q --apply main >/dev/null 2>&1
+bash_cmd "git -C $SKQ rebase --skip";                                   expect_rc "rebase --apply --skip of the attributed patch, the rest clean: allowed" 0
+git -C "$SK" rebase --abort; git -C "$SK" switch -q main
+# The cap of 50 comes after the skipped entry is dropped: the 51st entry is scanned.
+git -C "$SK" switch -q -c big "$(git -C "$SK" rev-list --max-parents=0 main)"
+printf 'b\n' > "$SK/f"; git -C "$SK" commit -qam "feat: b1"
+for i in $(seq 2 50); do printf '%s\n' "$i" > "$SK/n$i"; git -C "$SK" add "n$i"; git -C "$SK" commit -qm "feat: b$i"; done
+printf 'z\n' > "$SK/n51"; git -C "$SK" add n51; git -C "$SK" commit -qm "feat: b51" -m "$AI"
+git -C "$SK" switch -q main
+git -C "$SK" cherry-pick big~50^..big >/dev/null 2>&1
+bash_cmd "git -C $SKQ cherry-pick --skip";                              expect_rc "cherry-pick --skip with the attributed 51st entry: blocked" 2
+git -C "$SK" cherry-pick --abort
 git -C "$RB" config --unset rebase.rebaseMerges
 
 echo "== PreToolUse Bash · staged secrets"
