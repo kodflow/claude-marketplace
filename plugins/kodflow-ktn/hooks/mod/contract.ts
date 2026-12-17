@@ -56,11 +56,13 @@ export const WINDOWS_ANCHOR = "ktn-linter\\endpoint.json";
 
 /**
  * kodflow/ktn-linter#989: on Windows the daemon's IPC library listens on a
- * named pipe it derives from the socket path (proc/ipc `pipeName`, the
- * version ktn-linter's go.mod pins): this prefix, then the hex of the first
- * PIPE_HASH_BYTES of SHA-256 over the lower-cased clean path, `-`, the
- * path's base. winpipe.ts computes it; a change on the other side is a
- * change here.
+ * named pipe it derives from the socket path and the account it runs as
+ * (proc/ipc `pipeName(path, sid)`, internal/service/proc/ipc/pipe_windows.go
+ * of github.com/kitsunium/sdk/internal v0.30.24, the version ktn-linter's
+ * go.sum pins; the SID entered the name in kitsunium/sdk#1326): this prefix,
+ * the account's SID, `-`, the hex of the first PIPE_HASH_BYTES of SHA-256
+ * over the lower-cased clean path, `-`, the path's base. winpipe.ts computes
+ * it; a change on the other side is a change here.
  */
 export const PIPE_PREFIX = "\\\\.\\pipe\\ipc-";
 export const PIPE_HASH_BYTES = 8;

@@ -47,7 +47,14 @@ import {
   type Failure,
 } from "./daemon.ts";
 import { anchorPaths, parseEndpoint, type Endpoint } from "./endpoint.ts";
-import { driveRoot, isWindowsAbsolute, pipeNameOf, type Digest } from "./winpipe.ts";
+import {
+  driveRoot,
+  isWindowsAbsolute,
+  pipeNameOf,
+  sidFromWhoami,
+  whoamiArgv,
+  type Digest,
+} from "./winpipe.ts";
 import { clean } from "./sanitize.ts";
 
 export type Answer = { status: number; text: string };
@@ -63,6 +70,8 @@ export type Port = {
   home(): Promise<string | undefined>;
   /** `$.env.get("LOCALAPPDATA")`: the Windows anchor's base (#143); absent, none. */
   localAppData?: () => Promise<string | undefined>;
+  /** `$.env.get("SystemRoot")`: where whoami.exe is, for the account's SID (#143). */
+  systemRoot?: () => Promise<string | undefined>;
   /** SHA-256 for the Windows pipe name; the engine's WebCrypto when absent. */
   digest?: Digest;
   /** `$.http.fetch` over the socket: resolves any status, rejects on transport. */
@@ -71,7 +80,7 @@ export type Port = {
   run?: (
     argv: string[],
     init: { cwd: string; timeoutMs: number; env: Record<string, string> },
-  ) => Promise<{ exitCode: number; stderr: string }>;
+  ) => Promise<{ exitCode: number; stderr: string; stdout?: string }>;
   /** Called on every change of what is drawn. */
   emit(daemon: KtnDaemon, model: KtnModel | undefined): void;
 };
@@ -84,6 +93,9 @@ const isFailure = (x: Answer | Failure): x is Failure => "kind" in x;
 
 /** A bootstrap link to the web UI: the token rides in the fragment. */
 export type UiLink = { url: string; expiresAt: number };
+
+/** whoami's budget: a local token read, never a network round trip. */
+const WHOAMI_TIMEOUT_MS = 5_000;
 
 /** The tick's period while a pane is placed (#777). */
 export const TICK_MS = 3_000;
@@ -103,6 +115,12 @@ export class Client {
    * named pipe the daemon derives from it (#143, winpipe.ts).
    */
   dial = "";
+  /**
+   * The account's SID, the Windows pipe name's middle (#143): read once by
+   * `whoami`; `null` once that read failed, so a tick never spawns it again
+   * (a person's own refresh, `force`, tries once more).
+   */
+  sid: string | null | undefined = undefined;
   endpointText: string | undefined = undefined;
   handshaken = false;
   incompatible = false;
@@ -285,7 +303,18 @@ export class Client {
         return { ok: false, detail: parsed.reason };
       }
       const socket = parsed.endpoint.socket;
-      const dial = isWindowsAbsolute(socket) ? await pipeNameOf(socket, this.port.digest) : socket;
+      let dial: string | undefined = socket;
+      if (isWindowsAbsolute(socket)) {
+        const sid = await this.accountSid();
+        if (sid === undefined) {
+          this.endpoint = undefined;
+          return {
+            ok: false,
+            detail: "SID du compte illisible (whoami) : le tube nommé du daemon ne peut être déduit",
+          };
+        }
+        dial = await pipeNameOf(socket, sid, this.port.digest);
+      }
       if (dial === undefined) {
         this.endpoint = undefined;
         return { ok: false, detail: "socket Windows dont le tube nommé ne peut être déduit" };
@@ -297,6 +326,34 @@ export class Client {
     this.endpoint = undefined;
     this.endpointText = undefined;
     return { ok: false, detail: "endpoint.json absent : le daemon utilisateur n'a jamais démarré" };
+  }
+
+  /**
+   * This account's SID, from `whoami /user` by its absolute path; undefined
+   * where host commands do not run, or when the answer is no SID. Every
+   * failure is a value, never a throw.
+   */
+  private async accountSid(): Promise<string | undefined> {
+    if (typeof this.sid === "string") return this.sid;
+    if (this.sid === null || !this.port.run) return undefined;
+    const systemRoot = await Promise.resolve()
+      .then(() => this.port.systemRoot?.())
+      .catch(() => undefined);
+    const argv = whoamiArgv(systemRoot);
+    if (argv === undefined) return undefined;
+    let sid: string | undefined;
+    try {
+      const r = await this.port.run(argv, {
+        cwd: driveRoot(argv[0]!),
+        timeoutMs: WHOAMI_TIMEOUT_MS,
+        env: {},
+      });
+      sid = r?.exitCode === 0 ? sidFromWhoami(r.stdout) : undefined;
+    } catch {
+      sid = undefined;
+    }
+    this.sid = sid ?? null;
+    return sid;
   }
 
   private query(waitS: number): string {
@@ -329,6 +386,8 @@ export class Client {
   private async refreshOnce(waitS: number, force: boolean): Promise<void> {
     const now = await this.port.now();
     if (!force && now < this.breakerUntil) return;
+    // A person's act: a SID read that failed is tried once more
+    if (force && this.sid === null) this.sid = undefined;
     const ep = await this.readEndpoint();
     if (!ep.ok) {
       // No pointer, no request: nothing on the network is asked
