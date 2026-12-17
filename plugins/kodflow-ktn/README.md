@@ -75,20 +75,28 @@ it, which is exactly when the launch button is needed). It then asks `GET
 approval) and `GET /api/view` for the workspace, over the socket.
 
 **Windows** (#143). Since kodflow/ktn-linter#989 the daemon listens there on
-a named pipe its IPC library derives from the socket path, not on a file at
-that path. The mod then reads `endpoint.json` under `%LOCALAPPDATA%\ktn-linter\`
+a named pipe its IPC library derives from the socket path and from the
+account it runs as, not on a file at that path. The mod then reads `endpoint.json` under `%LOCALAPPDATA%\ktn-linter\`
 (after the HOME anchors, and only when `LOCALAPPDATA` is a drive path),
 accepts a drive path for the socket and the binary from that anchor only (a
 HOME anchor still refuses one, and a failed `LOCALAPPDATA` read is no anchor),
 and dials the pipe
-`\\.\pipe\ipc-<16 hex>-<base>`: SHA-256 of the lower-cased socket path, its
-first 8 bytes, then the path's last element (`hooks/mod/winpipe.ts`, the
-constants in `contract.ts`). A socket path with `.` or `..` segments, or
+`\\.\pipe\ipc-<SID>-<16 hex>-<base>`: the account's SID, SHA-256 of the
+lower-cased socket path, its first 8 bytes, then the path's last element
+(proc/ipc `pipeName(path, sid)` of the kitsunium SDK version ktn-linter pins;
+`hooks/mod/winpipe.ts`, the constants in `contract.ts`). A mod has no token
+API, so the SID is read once from `%SystemRoot%\System32\whoami.exe /user`,
+by its absolute path; where host commands do not run (a session the terminal
+does not draw), or when whoami answers no SID, the state is unreachable and
+names it, with nothing dialled. A failed read is not retried by the tick, only
+by your own refresh. A socket path with `.` or `..` segments, or
 outside ASCII, is refused as unreachable rather than cleaned differently
 from the daemon. The launch runs from the binary's drive root. POSIX is
-unchanged: the socket is dialled as it is. Tested by `tests/pure/winpipe.spec.ts`
-on POSIX only: nothing has run on Windows, neither the pipe nor the engine's
-`$.http.fetch` taking a pipe name as `socketPath`, and the activation probe
+unchanged: the socket is dialled as it is. Tested by `tests/pure/winpipe.spec.ts`,
+which CI's windows-latest lane also runs: there it reads the host's real
+whoami and serves HTTP on a pipe of the derived name that the client reaches.
+Not run anywhere: ktn-linter's own daemon on Windows and the engine's
+`$.http.fetch` taking a pipe name as `socketPath`; the activation probe
 still walks POSIX paths (`activation: always` is the net there).
 
 Every known failure ends in a drawn state, never in silence:
