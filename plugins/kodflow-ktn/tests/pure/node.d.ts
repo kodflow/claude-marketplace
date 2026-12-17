@@ -22,6 +22,19 @@ declare module "node:perf_hooks" {
 declare module "node:crypto" {
   export const createHash: any;
 }
+declare module "node:child_process" {
+  export function execFileSync(file: string, args: string[], options: { encoding: "utf8" }): string;
+}
+declare module "node:http" {
+  export type IncomingMessage = any;
+  export type ServerResponse = any;
+  export const createServer: any;
+  export const request: any;
+}
+declare module "node:process" {
+  const process: { env: Record<string, string | undefined>; platform: string; pid: number };
+  export default process;
+}
 declare function setImmediate(fn: (...args: any[]) => void): unknown;
 interface ImportMeta {
   url: string;
