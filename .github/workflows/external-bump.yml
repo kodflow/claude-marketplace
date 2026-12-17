@@ -54,10 +54,10 @@ jobs:
           pip install --quiet uv==0.13.9
           uv sync --project scripts --locked
           set +e
-          uv run --project scripts --locked python scripts/pluginctl.py bump-external "$NAME" > report.json
+          uv run --project scripts --locked python scripts/pluginctl.py bump-external "$NAME" > "$RUNNER_TEMP/report.json"
           rc=$?
           set -e
-          cat report.json
+          cat "$RUNNER_TEMP/report.json"
           case "$rc" in
             0|3) ;;
             *) echo "::error::bump-external refused (exit $rc)"; exit "$rc" ;;
@@ -65,10 +65,10 @@ jobs:
           same=false
           [ "$rc" -eq 3 ] && same=true
           {
-            echo "status=$(jq -r .status report.json)"
-            echo "from=$(jq -r .from.sha report.json)"
-            echo "to=$(jq -r .to.sha report.json)"
-            echo "url=$(jq -r .url report.json)"
+            echo "status=$(jq -r .status "$RUNNER_TEMP/report.json")"
+            echo "from=$(jq -r .from.sha "$RUNNER_TEMP/report.json")"
+            echo "to=$(jq -r .to.sha "$RUNNER_TEMP/report.json")"
+            echo "url=$(jq -r .url "$RUNNER_TEMP/report.json")"
             echo "same_version=$same"
           } >> "$GITHUB_OUTPUT"
           # Generated files ignored by git aside, the pin and its projections only.
@@ -173,7 +173,7 @@ jobs:
             echo "Weekly bump of the pinned external entry \`$NAME\` ($URL)."
             echo
             echo '```json'
-            cat report.json
+            cat "$RUNNER_TEMP/report.json"
             echo '```'
             echo
             echo "Upstream \`git diff --stat ${FROM:0:12}..${TO:0:12}\`:"
