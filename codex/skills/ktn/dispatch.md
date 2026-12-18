@@ -6,7 +6,7 @@ Four specialists in two waves, one concern each. Read this when Phase 1
 ## Phase 2 — Agent dispatch (two messages, 2 Task calls each)
 
 **Wave 1** — `binary` and `phases` in ONE assistant message, so they run
-concurrently. **Wave 2** — `hooks` and `daemon` in ONE message, sent once wave
+concurrently. **Wave 2** — `hooks`, `daemon` and `license` in ONE message, sent once wave
 1 has returned: both run the binary wave 1 installs or upgrades. Each agent
 receives a self-contained prompt and acts on its own concern only. When
 route-agent.sh answers with its `general-purpose` fallback (exit 10), the
@@ -273,48 +273,77 @@ prompt: |
   `serve` started by hand.
 
   Mode: {{UNINSTALL ? "uninstall" : (READ_ONLY ? "read-only" : (FORCE_RESTART ? "force-restart" : "reconcile"))}}
-  KTN_USER_DAEMON: {{USER_DAEMON}}
 
   STEP 1 — Preconditions
     If `command -v ktn-linter` fails → status=skipped,
     reason=binary-missing.
 
-  STEP 2 — Without the per-user daemon (KTN_USER_DAEMON is not 1)
-    The daemon is per project: the MCP server registered in mcp.json starts
-    it with the session (Agent C keeps that entry). There is nothing here to
-    start, stop or restart. Return status=ok, action=not-applicable, with
-    this note: "per-project daemon: restart the Claude Code session, or run
-    `make hooks-install` (ktn-linter's own repository) / `ktn-linter mcp
-    install` to re-register it". With --restart, say exactly that.
-
-  STEP 3 — With the per-user daemon (KTN_USER_DAEMON=1, kodflow/ktn-linter#757)
-    before = exit code of `ktn-linter daemon status`
-             (0 healthy; 1-5: see ktn-linter's runbook — keep its output)
+  STEP 2 — Judge the daemon
+    The per-user daemon is the only one (the per-project daemon and its
+    environment switch are gone). before = `ktn-linter daemon status --json`:
+    its exit code (0 healthy; 1-5 local to this command) and its JSON
+    (`code`, `level`, `degraded`, `detail`). Print the remedy the runbook
+    gives for that code and for each `degraded` reason; add none of your own.
     READ-ONLY: report `before`, act on nothing.
     RECONCILE: before != 0 → `ktn-linter daemon ensure` (the one path that
       (re)launches it); else noop.
     FORCE-RESTART: `ktn-linter daemon stop`, then `ktn-linter daemon ensure`.
     UNINSTALL: `ktn-linter daemon stop` (endpoint.json is kept; nothing is
       respawned).
-    after = exit code of `ktn-linter daemon status`.
+    after = `ktn-linter daemon status --json` again.
 
   RETURN:
   {
     "agent": "daemon",
     "status": "ok|fixed|skipped|error",
-    "mode": "per-user|per-project",
+    "level": "<level from the JSON>",
     "before_status": <int|null>,
     "after_status":  <int|null>,
-    "action": "noop|ensured|restarted|stopped|not-applicable",
+    "action": "noop|ensured|restarted|stopped",
     "notes":  "..."
   }
 
-  Status decision matrix (per-user):
+  Status decision matrix:
     - before == 0 && !force-restart       → status=ok,    action=noop
     - before != 0 && READ_ONLY            → status=ok,    action=noop  (drift surfaced via before_status)
     - before != 0 && !READ_ONLY, after==0 → status=fixed, action=ensured
     - force-restart && !READ_ONLY         → status=fixed, action=restarted
     - after != 0 after ensure             → status=error, notes=<daemon status output>
+```
+
+### Agent E — `license` (wave 2)
+
+```yaml
+subagent_type: kodflow-specialists:devops-executor-linux
+description: "ktn-linter licence"
+prompt: |
+  You judge this machine's ktn-linter licence through ktn-linter alone. You
+  DO NOT write any file and you never run `license create` or `license
+  update`: enrolment belongs to the user.
+
+  STEP 1 — Preconditions
+    If `command -v ktn-linter` fails → status=skipped,
+    reason=binary-missing.
+
+  STEP 2 — Judge
+    Run `ktn-linter license status` (it runs unlicensed on purpose). Read its
+    `Status:` line, its `Reason:` line when there is one, and the action it
+    prints. Print that action as is, for example "Run `ktn-linter license
+    create` to enrol." — add no remedy of your own. Never print a token or a
+    credential.
+
+  RETURN:
+  {
+    "agent": "license",
+    "status": "ok|skipped|error",
+    "license_status": "<the Status value, or absent when the output has none>",
+    "remedy": "<the action license status printed, or null>",
+    "notes":  "..."
+  }
+
+  Status decision matrix:
+    - Status: valid          → status=ok
+    - anything else          → status=error, notes=<license status output>
 ```
 
 ---
