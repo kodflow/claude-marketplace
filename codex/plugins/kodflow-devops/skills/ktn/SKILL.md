@@ -1,18 +1,18 @@
 ---
 name: ktn
 description: 'Health-and-heal for the ktn-linter stack: binary version, its own command hooks
-  (hook install, then hook doctor), the MCP entry, the per-user daemon when KTN_USER_DAEMON=1,
-  and the phase config. Delegates every write to ktn-linter itself; idempotent; asks for a
-  session restart only when the hooks changed. Use when a session cannot reach ktn-linter,
-  its hooks misbehave, a fresh container starts, or you want a one-command sanity check of
-  the ktn stack.'
+  (hook install, then hook doctor), the MCP entry, the per-user daemon (`daemon status --json`),
+  the licence (`license status`) and the phase config. Delegates every write to ktn-linter
+  itself; idempotent; asks for a session restart only when the hooks changed. Use when a session
+  cannot reach ktn-linter, its hooks misbehave, a fresh container starts, or you want a one-command
+  sanity check of the ktn stack.'
 metadata:
   short-description: 'Health-and-heal for the ktn-linter stack: binary version, its own command
     hooks '
   generated-from: plugins/*/skills/ktn
   argument-hint: '[--check] [--phases <spec>] [--scope <diff|full|show>] [--restart] [--uninstall]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rb3b6630545e3`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r101c575cfe97`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /ktn — ktn-linter stack, checked and healed
@@ -29,7 +29,7 @@ the arguments
 | `--check` | Read-only diagnostic — no writes, no process started or stopped |
 | `--phases <spec>` | Configure `.ktn-linter.yaml` then reconcile (spec syntax in `--help`) |
 | `--scope <diff\|full\|show>` | Set `review_scope` in `.ktn-linter.yaml` (`show` = read-only, prints resolved scope) |
-| `--restart` | Restart the per-user daemon (`KTN_USER_DAEMON=1`); otherwise says how the per-project one restarts |
+| `--restart` | Restart the per-user daemon (`daemon stop`, then `daemon ensure`) |
 | `--uninstall` | `ktn-linter hook uninstall`, the `mcp.json` entry removed, the per-user daemon stopped (binary kept) |
 | `--help` | Show this help and STOP |
 
@@ -45,7 +45,7 @@ the arguments
 ═══════════════════════════════════════════════════════════════
 
   DEFAULT (no args)
-    Wave 1: binary + phases. Wave 2: hooks/mcp + daemon.
+    Wave 1: binary + phases. Wave 2: hooks/mcp + daemon + license.
     Each agent checks ONE concern and lets ktn-linter fix it
     iff drifted. Idempotent — a second run is a no-op.
 
@@ -54,7 +54,7 @@ the arguments
     --check               Read-only — never writes
     --phases <spec>       Apply phase config then reconcile
     --scope <spec>        Set review_scope (diff|full|show) then reconcile
-    --restart             Restart the per-user daemon (KTN_USER_DAEMON=1)
+    --restart             Restart the per-user daemon (daemon stop, then ensure)
     --uninstall           hook uninstall + mcp.json entry + daemon stop (binary kept)
     --help                Show this help
 
@@ -87,8 +87,10 @@ the arguments
     1. binary       Install / upgrade ktn-linter + ktn-hook
     2. phases       Validate .ktn-linter.yaml (write if --phases/--scope)
     3. hooks        ktn-linter hook install → hook doctor --json → mcp install
-    4. daemon       KTN_USER_DAEMON=1: ktn-linter daemon ensure|status|stop
-                    otherwise: the MCP server's own daemon (nothing to start)
+    4. daemon       judged by ktn-linter daemon status --json; the remedy it
+                    gives is printed as is (daemon ensure|stop to heal)
+    5. license      judged by ktn-linter license status; its action is printed
+                    as is, never run (enrolment is the user's)
 
   EXAMPLES
     /ktn                  First-run / fresh container reconcile
@@ -131,7 +133,8 @@ agent replaces them with a `ktn-linter` install.
 | `binary` | 1 | `command -v ktn-linter`, `ktn-linter version` | the binary's directory (`ktn-linter upgrade`, or the release archive) | GitHub releases (public mirror `kodflow/ktn`) |
 | `phases` | 1 | `.ktn-linter.yaml` | `.ktn-linter.yaml` (only with `--phases` / `--scope`) | — |
 | `hooks` | 2 | `ktn-linter hook doctor --json`, `mcp.json` | user settings (`ktn-linter hook install`), `mcp.json` (`ktn-linter mcp install`) | — |
-| `daemon` | 2 | `ktn-linter daemon status` | none — `ktn-linter daemon ensure\|stop` | — |
+| `daemon` | 2 | `ktn-linter daemon status --json` | none — `ktn-linter daemon ensure\|stop` | — |
+| `license` | 2 | `ktn-linter license status` | none — enrolment (`license create`) is named, never run | — |
 
 Wave 2 waits for wave 1 because it runs the binary wave 1 installs. Inside a
 wave no two agents touch the same path. Inside `hooks` the order is fixed:
@@ -160,7 +163,7 @@ Reverses the lifecycle, still through ktn-linter:
 | Agent | Action |
 |-------|--------|
 | `hooks` | `ktn-linter hook uninstall` (every entry of ours, every form, from the user host files), then the `ktn-linter` entry (and a legacy `project-linter` one) deleted from `mcp.json` |
-| `daemon` | `KTN_USER_DAEMON=1`: `ktn-linter daemon stop`; otherwise nothing to stop — the per-project daemon is the MCP server and ends with the session |
+| `daemon` | `ktn-linter daemon stop` |
 | `binary` | Skipped — the binary is intentionally kept |
 | `phases` | Skipped — `.ktn-linter.yaml` belongs to the user |
 
@@ -190,10 +193,6 @@ PHASES_FILE="$WORKSPACE/.ktn-linter.yaml"
 
 # The binary: ktn-linter, else the old name as a detection fallback
 BIN=$(command -v ktn-linter || command -v project-linter || echo absent)
-
-# The per-user daemon is opt-in (kodflow/ktn-linter#757)
-USER_DAEMON=0
-[ "${KTN_USER_DAEMON:-}" = 1 ] && USER_DAEMON=1
 
 # OS/arch for the release archive
 case "$(uname -s)" in
@@ -238,20 +237,20 @@ UNINSTALL=0
 Surface a single banner line:
 
 ```text
-[ktn] os=<linux|darwin>/<arch> bin=<ktn-linter|project-linter|absent> user-daemon={0|1} mode={reconcile|check|uninstall} phases-spec={none|<spec>} restart={0|1}
+[ktn] os=<linux|darwin>/<arch> bin=<ktn-linter|project-linter|absent> mode={reconcile|check|uninstall} phases-spec={none|<spec>} restart={0|1}
 ```
 
 ---
 
 ## Phase 2 — Agent dispatch
 
-Two waves: `binary` and `phases` in one message, then `hooks` and `daemon` in
-one message once wave 1 has returned. Full prompts and contracts: read
+Two waves: `binary` and `phases` in one message, then `hooks`, `daemon` and
+`license` in one message once wave 1 has returned. Full prompts and contracts: read
 `dispatch.md`.
 
 ## Phase 3 — Synthesize results
 
-Collect the 4 JSON payloads. Decide the final user message in this order:
+Collect the 5 JSON payloads. Decide the final user message in this order:
 
 1. **Any `status: "error"`** → print the agent's `notes` line by line under a
    `═══ /ktn — ERRORS` banner, then list any agent that did succeed.
@@ -265,13 +264,18 @@ Collect the 4 JSON payloads. Decide the final user message in this order:
        binary    {version} ({path})
        hooks     hook doctor ok  ({hook_binary})
        mcp       registered
-       daemon    {per-user: status ok | per-project: the MCP server's own}
+       daemon    {level from daemon status --json}
+       license   {Status from license status}
        phases    {active_set}  scope={diff|full}  (source={default|yaml})
    ```
 
-   In `--check` mode, a doctor defect or an unhealthy per-user daemon is
-   reported as drift instead, with the defect codes `hook doctor --json`
-   listed and the command that heals it (`/ktn` without `--check`).
+   In `--check` mode, a doctor defect, an unhealthy per-user daemon or a
+   licence that does not verify is reported as drift instead, with the defect
+   codes `hook doctor --json` lists, the `level`, `degraded` reasons and
+   `detail` of `daemon status --json`, and the action `license status`
+   prints. The remedy shown is the one those commands give (for the daemon,
+   its runbook: `daemon ensure`, or `daemon stop` then `daemon ensure` when the
+   socket is silent); this skill adds none of its own.
 
 3. **Otherwise (any fix happened)** → consolidated report:
 
@@ -310,7 +314,8 @@ changes on the second run:
 |-------|----------------|
 | binary | local version == latest tag, `ktn-hook` beside `ktn-linter` |
 | hooks | `ktn-linter hook doctor --json` → `ok: true`; `hook install` reports `(unchanged)`; `mcp.json` holds the `ktn-linter` entry |
-| daemon | `KTN_USER_DAEMON=1`: `ktn-linter daemon status` exits 0; otherwise nothing to check |
+| daemon | `ktn-linter daemon status --json` exits 0 (`code: 0`, `level: healthy`) |
+| license | `ktn-linter license status` reports `Status:  valid` (read-only, nothing to write) |
 | phases | `.ktn-linter.yaml` parses; no spec passed |
 
 If you find yourself writing the same file twice in a row, you have a bug in
@@ -325,8 +330,7 @@ the drift detection — fix the detection, not the write logic.
   one remover, `hook doctor` the one judge.
 - **NEVER** kill a process by port or by pattern (`kill`, `pkill`) and never
   start `serve` yourself: the per-user daemon is `ktn-linter daemon
-  ensure|stop`; the per-project one is the MCP server, restarted with the
-  session or by `make hooks-install` / `ktn-linter mcp install`.
+  ensure|stop`, the only daemon there is.
 - **NEVER** overwrite `mcp.json` wholesale — `ktn-linter mcp install` merges,
   and the uninstall `jq` deletes one key, preserving every other server.
 - **NEVER** delete a user's `.ktn-linter.yaml` without `--phases default`.
@@ -338,7 +342,7 @@ the drift detection — fix the detection, not the write logic.
 - **NEVER** run scans here. That's `kodflow-review:lint`. `/ktn` owns the **lifecycle**.
 - **`--check`** mode is read-only: no `Write`, no `Edit`, no `hook install`,
   no `mcp install`, no `daemon ensure|stop`. It exits with a structured drift
-  report only (`hook doctor --json`, `daemon status`).
+  report only (`hook doctor --json`, `daemon status --json`, `license status`).
 
 ## Boundaries vs `kodflow-review:lint` and `/ktn-view`
 
