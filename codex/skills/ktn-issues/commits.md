@@ -1,17 +1,20 @@
 # /ktn-issues — commits and history
 
-One commit per issue, each with `Fixes #N`, all on one batch branch, one PR.
-The history is the review artefact: a reviewer reads one commit and sees one
+One commit per issue, each with `Fixes #N`, the commits of one train on one
+branch, each train its own PR. The history is the review artefact: a reviewer reads one commit and sees one
 issue, its red case, its fix and its control — nothing else.
 
 ---
 
 ## Branches
 
-- One batch branch for the run, cut from the fetched default branch
-  (`fix/issues-<date>`), in the run's worktree.
+- One branch per train (`fix/issues-<train>-<date>`), cut from the fetched base
+  branch of phase 0 — `origin/develop` when the target has a `develop` branch,
+  else its default branch — in the run's worktree. A train that measures over the
+  soft review ceiling is split at an issue boundary into two branches, never
+  pushed whole.
 - Parallel agents each work in a worktree and branch of their own, cut from the
-  same base. Their single commit is cherry-picked onto the batch branch in
+  same base. Their single commit is cherry-picked onto its train branch in
   issue-number order. Never let two agents commit to the same branch.
 
 ## The commit
@@ -53,7 +56,7 @@ starts:
   commit, and keep fixups away from that line: a fixup that changes a count is
   split so the count edit lands in the last commit touching the line.
 - **Trial autosquash** on a throwaway branch first; resolve or re-cut fixups
-  there, never on the batch branch mid-rebase:
+  there, never on the train branch mid-rebase:
 
 ```bash
 git switch -c trial-autosquash
@@ -61,18 +64,21 @@ GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base>   # conflicts show here
 git switch - && git branch -D trial-autosquash
 ```
 
-## Every commit compiles alone
+## Every commit checks alone
 
-After the autosquash, build each commit on its own — a bisect that lands on a
-commit that does not build is a broken history:
+After the autosquash, run the target's local check on each commit — a bisect
+that lands on a commit that does not build is a broken history:
 
 ```bash
-git rebase --exec '<wrapper> <build command>' <base>
+git rebase --exec '<wrapper> <local check command>' <base>
 ```
 
-The build command comes from preflight (for ktn-linter `make build`, which also
-catches stale `BUILD.bazel` files), the wrapper is the host's heavy-work wrapper
-when one is named. A commit that fails is fixed in place (`git commit --amend`
-during the stopped rebase), then `git rebase --continue`.
+The command is the narrow one from preflight (phase 0, row 3), scoped to the
+packages that commit touches; for ktn-linter that is `gofmt`, `go vet` and
+`GOMAXPROCS=2 go test -p 1 -count=1` on those packages, never Bazel and never the
+repository-wide pattern. The wrapper is the host's heavy-work wrapper when one is
+named. A commit that fails is fixed in place (`git commit --amend` during the
+stopped rebase), then `git rebase --continue`.
 
-Then the full test suite once on the tip.
+The whole suite is not run here: the train's PR runs it in CI, and a red it
+reports that is not in `$STATE/baseline-red.txt` is the run's to explain.

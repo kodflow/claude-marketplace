@@ -3,17 +3,18 @@ name: ktn-issues
 description: 'Clear a linter''s whole open-issue queue (default kodflow/ktn-linter): judge
   every issue lazy or legitimate against earlier lazy verdicts, close the lazy ones with a
   rewrite that lints clean, fix the rest red-test-first and narrow, one commit per issue,
-  one PR, then a review round that tries to break every new exemption. Use when the issue
-  queue of ktn-linter, or of another linter run the same way, must be cleared as a batch —
-  "triage and fix all open issues", "go through the false positives". Not for one known defect
-  (`kodflow-workflow:fix`, then `/debug`), nor for running the linter on a project (`/lint`).'
+  one pull request per train, then a review round that tries to break every new exemption.
+  Use when the issue queue of ktn-linter, or of another linter run the same way, must be cleared
+  as a batch — "triage and fix all open issues", "go through the false positives". Not for
+  one known defect (`kodflow-workflow:fix`, then `/debug`), nor for running the linter on
+  a project (`/lint`).'
 metadata:
   short-description: 'Clear a linter''s whole open-issue queue (default kodflow/ktn-linter):
     judge ever'
   generated-from: plugins/*/skills/ktn-issues
   argument-hint: '[<owner>/<repo>] [--triage-only] [--issue <N>[,<N>...]] [--resume]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r60089adc5c0e`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r2f6d07a1f54f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /ktn-issues — every open issue judged, the lazy ones closed, the rest fixed
@@ -60,7 +61,7 @@ Usage: /ktn-issues [<owner>/<repo>] [--triage-only] [--issue N,...] [--resume]
   Read     ALL open issues, no sampling · every closed `lazy` verdict
   Lazy     close not_planned + label `lazy` + a rewrite that lints clean
   Fix      red test first · narrow · negative control both directions
-  Ship     one commit per issue (Fixes #N) · one PR · never merges
+  Ship     one commit per issue (Fixes #N) · a PR per train · never merges
   Review   /code-review max · /review · exemption breaker · corpus diff
 
   Ledger   ${XDG_STATE_HOME:-~/.local/state}/ktn-issues/<owner>-<repo>/
@@ -75,15 +76,15 @@ Usage: /ktn-issues [<owner>/<repo>] [--triage-only] [--issue N,...] [--resume]
 
 | Phase | What | Module |
 |-------|------|--------|
-| 0 | Preflight: target, commands, heavy-work wrapper, agent cap, baseline | this file |
+| 0 | Preflight: target, base branch, commands, heavy-work wrapper, agent cap, baseline, trains | this file |
 | 1 | Inventory: every open issue, counted against the forge's own total | this file |
 | 2 | Precedents: every closed `lazy` verdict and its closing comment | `triage.md` |
 | 3 | Verdict per issue, with an independent challenge of each lazy one | `triage.md` |
 | 4 | Close the lazy ones | `lazy.md` |
-| 5 | Fix the legitimate ones and every non-rule issue, heavy ones done properly | `fix.md` |
-| 6 | One commit per issue on one batch branch | `commits.md` |
+| 5 | Fix the legitimate ones and every non-rule issue, heavy ones in full | `fix.md` |
+| 6 | One commit per issue, one branch per train | `commits.md` |
 | 7 | Strict review round, fixups folded into each issue's own commit | `gate.md` |
-| 8 | Push once, open one PR, report | this file |
+| 8 | Push each train, open its PR, report | this file |
 
 Phases run in order. A phase does not start while the previous one has an
 issue without a recorded outcome.
@@ -97,13 +98,14 @@ One line per issue in `$STATE/ledger.tsv`, where
 under a temporary directory a session may wipe, never in the repository.
 
 ```
-number  kind  verdict  precedent  state  commit  note
+number  kind  verdict  precedent  state  commit  train  note
 ```
 
 - `kind`: `rule` (a report against a rule's verdict) or `other` (bug, feature,
   refactor, performance, docs).
 - `verdict`: `lazy` | `legitimate` | `n/a` (for `other`) | `obsolete` (already
   fixed on the default branch — proved by re-running the reproduction).
+- `train`: the train the issue ships in (phase 0, row 9); empty for a lazy closure.
 - `state`: `open` → `judged` → `closed-lazy` | `red` → `fixed` → `reviewed` → `shipped`.
 
 The run is finished only when **every issue number from phase 1 has a final
@@ -118,13 +120,32 @@ first non-final line.
 | # | Check | Refuse when |
 |---|-------|-------------|
 | 1 | `gh auth status` and read access to the target | not authenticated |
-| 2 | A clean checkout of the target's default branch, fetched; work happens in a **worktree** of its own (`<repo parent>/.worktrees/<repo>-issues-<date>`), never on the default branch | the main checkout is dirty and no worktree can be made |
-| 3 | The project's commands, read from its `CLAUDE.md` / `Makefile`: build, full test, fixture validation, self-lint, single-file lint, corpus run if any. For ktn-linter: `make build`, `make test`, `make validate`, `make lint`, `./builds/ktn-linter run <file>` | no build or no test command can be found |
+| 2 | **Base branch.** `git ls-remote --exit-code --heads origin develop`: when the target has a `develop` branch, that is the base and every branch starts from a fetched `origin/develop` (such a repository takes its pull requests on `develop` and receives only promotions on the default branch); otherwise the base is the default branch. Work happens in a **worktree** of its own (`<repo parent>/.worktrees/<repo>-issues-<date>`), never on the base or the default branch | the main checkout is dirty and no worktree can be made |
+| 3 | **Local check command.** Read the target's `CLAUDE.md` (and its `Makefile`, `CONTRIBUTING`) for the narrow command a contributor runs before a commit, and run that and nothing wider: the whole build, the whole test tree, the self-lint and the corpus are the CI's work, not a laptop's. Where the file names none, the narrowest build and test of the packages the diff touches. The ktn-linter case is spelled out below | the target names no way to check a change locally |
 | 4 | **Heavy-work wrapper.** On a shared, memory-capped host every build, test, lint and corpus run goes through the host's wrapper. Never hard-code one: take it from the user's or the project's `CLAUDE.md` (a section on heavy work or memory caps naming a command), confirm it with `command -v`, and prefix every heavy command with it — in your own calls and in every agent brief. None named: run heavy jobs one at a time when `MemAvailable` is under 16 GiB | — |
 | 5 | **Agent cap.** The host's limit on live and compiling agents, from `CLAUDE.md`; none stated: 3 alive, 2 compiling | — |
-| 6 | **Baseline red.** Run the full test suite once on the base commit, write the names of the tests already failing to `$STATE/baseline-red.txt`. Every agent brief quotes that list **by test name**; any other red test is that agent's to explain | the build itself is red on the base |
+| 6 | **Baseline red, read from CI.** Do not run the suite to find out what is already red: read the latest completed run of the base branch (`gh run list -R <owner>/<repo> --branch <base> --status completed --limit 5`, then `gh run view <id> --log-failed`) and write the names of the failing tests to `$STATE/baseline-red.txt`, with the run id. Every agent brief quotes that list **by test name**; any other red test is that agent's to explain | the latest run of the base fails to build, or no run exists |
 | 7 | **Scratch.** `$STATE/scratch/` with one subdirectory per issue (`$STATE/scratch/<N>/`). Each agent writes only in its own; two agents sharing a scratch file overwrite each other's reproductions silently | — |
 | 8 | The `lazy` label exists on the target (`gh label list`); create it if missing | no right to create labels |
+| 9 | **Trains and review budget.** A train is the set of tickets that ship together: those sharing one train tag in the issue body or labels (a letter after the batch, such as `L2-A`); where the target has no such tag, tickets grouped by area. Read the review budget from the target's own `.github/flow-policy.json` **on the base branch**, never from a number remembered here: each reviewer under `reviewers` carries `soft` and `hard` ceilings (files, lines, patch bytes, largest patch) and an `exclude` list of paths that do not count. Take the lowest `soft` of each measure; a train stays under all of them, and `hard` is a limit the PR never approaches. Estimate each train from the issues' scope before fixing; measure it before pushing (`git diff --shortstat origin/<base>...HEAD`, generated and excluded paths left out) and split a train that is over, at an issue boundary. No policy file: split so that one commit-by-commit reading is still possible, and say so in the PR | a single issue alone exceeds the soft ceiling: stop and report it |
+
+### Target-specific: kodflow/ktn-linter
+
+The rules above are the general case; this repository adds its own, read from
+its `CLAUDE.md` and its `.github/flow-policy.json`:
+
+- Base: `origin/develop`. Pull requests target `develop`; `main` takes only
+  promotions of it.
+- Local check, on the packages the diff touches and nowhere else: `gofmt`,
+  `go vet`, then `GOMAXPROCS=2 go test -p 1 -count=1` with those package paths.
+  Never Bazel, never the Makefile's build, test, validate or lint targets, never
+  the `./...` pattern: the full suite, the self-lint and the corpus run in CI.
+- Already-red tests: the latest completed CI run on `develop`
+  (`gh run list -R kodflow/ktn-linter --branch develop`).
+- Trains: the `Train` field of the issue body (`L2-A`, `L2-B`, …), each with its own PR,
+  under the soft ceilings of that file's `reviewers` block.
+- Heavy work (a corpus replay that must run, a build a fixture needs) is
+  serialised by the host's wrapper (row 4), and one at a time.
 
 ## Phase 1 — Inventory
 
@@ -153,19 +174,22 @@ the ledger.
 
 ## Phase 8 — Push, PR, report
 
-1. The branch passed `gate.md` (every check green, autosquash done, the
-   per-commit build green). The review round runs on the **local** branch,
-   before the first push, so history is rewritten only where nobody else has it.
-2. Push the batch branch and open **one** PR (through the forge MCP,
-   else `gh pr create`). Body: a table of every issue of the run —
-   number, verdict, commit or closure link — plus every `Fixes #N`, the
-   review round's counts (exemptions challenged, too wide, narrowed) and the
-   corpus diff per rule.
+1. The train branch passed `gate.md` (every check green, autosquash done, the
+   per-commit check green). The review round runs on the **local** branch,
+   before its first push, so history is rewritten only where nobody else has it.
+2. Push each train branch and open **its own** PR, based on the run's base
+   branch (through the forge MCP, else `gh pr create`). A run with several
+   trains opens several PRs, one after the other, each rebased on the base as
+   it stands. Body: a table of the issues of **that train** — number, verdict,
+   commit or closure link — plus every `Fixes #N`, the review round's counts
+   (exemptions challenged, too wide, narrowed), the corpus diff per rule when
+   the project has one, and the measured size against the soft ceiling (row 9).
+   Lazy closures belong to no train; list them in the first PR.
 3. **Never merge.** Watch CI to its end; a red check is fixed by a new commit
    on the branch, never by a force-push over a reviewed history unless the
    project allows it.
-4. Report: issues read, lazy closed (with precedent), fixed, obsolete, PR
-   number, CI state, and every issue left without a final state — which should
+4. Report: issues read, lazy closed (with precedent), fixed, obsolete, the PR
+   number of each train, CI state of each, and every issue left without a final state — which should
    be none.
 
 ---
@@ -206,4 +230,6 @@ Parallel work is welcome, within the agent cap, one issue per agent:
 | Skipping the review round, or reviewing only after the push | FORBIDDEN |
 | Path-based exclusions (`testdata`, file names) to make a finding disappear | FORBIDDEN |
 | A heavy command outside the host's wrapper when one is named | FORBIDDEN |
+| A local command wider than the one the target's `CLAUDE.md` names (whole build, whole test tree, self-lint, corpus) | FORBIDDEN |
+| Putting several trains in a single PR, or a train over the soft review ceiling | FORBIDDEN |
 | Merging the PR, pushing to the default branch, `--no-verify` | FORBIDDEN |
