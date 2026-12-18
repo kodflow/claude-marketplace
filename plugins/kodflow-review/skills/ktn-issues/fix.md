@@ -71,17 +71,20 @@ Some issues are not one condition. Recognise them and do the real work:
 | Slowness | A benchmark before and after, committed or quoted; a real algorithmic or allocation change, not a cache over the slow path |
 | A wrong design under the bug | Fix the design; the narrow patch that works around it is the minimal patch this skill forbids |
 
-The project's own linter applies to the change: run its self-lint on the
-touched packages. A fix that adds findings is not finished.
+The project's own linter applies to the change: run it on the touched
+packages and files only, with the single-file command the target documents. A fix that adds findings is not finished.
 
 ## 6. Verify
 
 - The issue's case: green. The bad control: still flagged. Both directions
   recorded.
-- Fixture validation (for ktn-linter `make validate`) and the full test suite:
-  green apart from the baseline-red list (`$STATE/baseline-red.txt`), by test
-  name.
-- The build, through the heavy-work wrapper.
+- The target's local check (phase 0, row 3 of `SKILL.md`), scoped to the touched
+  packages: green apart from the baseline-red list (`$STATE/baseline-red.txt`),
+  by test name. For ktn-linter that is `gofmt`, `go vet` and
+  `GOMAXPROCS=2 go test -p 1 -count=1` on those packages, fixtures included;
+  the fixture-validation target, the whole suite and the self-lint over the
+  whole tree are CI's. Another target: whatever its `CLAUDE.md` names, no wider.
+- Anything heavy that check needs, through the heavy-work wrapper.
 - Docs touched by the change (rule count, README line, the package's
   `CLAUDE.md`) updated in the same commit.
 
