@@ -309,6 +309,7 @@ prompt: |
     - before != 0 && !READ_ONLY, after==0 → status=fixed, action=ensured
     - force-restart && !READ_ONLY         → status=fixed, action=restarted
     - after != 0 after ensure             → status=error, notes=<daemon status output>
+```
 
 ### Agent E — `license` (wave 2)
 
