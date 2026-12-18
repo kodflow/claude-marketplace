@@ -1,6 +1,13 @@
 """Offline tests of probe.py's `covered`, its YAML reader and the relaunch marker
 accounting. Fixtures under fixtures/ are real pull requests read with gh api on
-2026-11-08 (trimmed to the fields probe.py reads):
+2026-11-08 (trimmed to the fields probe.py reads). Two of them no longer
+reproduce the API response byte for byte: in kitsunium_sdk_1314.json and
+kodflow_forgejo-raft_8.json the third-party review bot's identity (login) is
+replaced by `other-review-bot[bot]`, the comment texts written by that bot are
+adapted, and a ref or a title that carried its name is renamed. The original
+third-party reviewer was retired on 2026-12-18; the fixtures keep only the
+shape of a third-party bot whose comments probe.py must ignore, which is what
+the tests assert.
 
   kodflow/forgejo-raft#8     older summary layout (`recent_review_start`), paused
                              after 90964109; head a6147257 not reviewed
@@ -422,7 +429,7 @@ class Covered(unittest.TestCase):
         seen = []
         def git(cwd, *args, timeout=3.0):
             seen.append(args)
-            return "git@github.com:kitsunium/sdk.git" if args[0] == "remote" else "chore/remove-qodo"
+            return "git@github.com:kitsunium/sdk.git" if args[0] == "remote" else "chore/remove-review-bot"
         real = probe.git_output
         probe.git_output = git
         try:
