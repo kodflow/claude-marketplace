@@ -1,6 +1,6 @@
 # Finding Classification (Phases 4-5, 10-11)
 
-## Phase 4.0: Auto-Describe (PR-Agent inspired)
+## Phase 4.0: Auto-Describe
 
 **Generate description if PR/MR is empty or insufficient:**
 

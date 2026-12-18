@@ -37,10 +37,10 @@
   },
   {
    "user": {
-    "login": "qodo-code-review[bot]",
+    "login": "other-review-bot[bot]",
     "type": "Bot"
    },
-   "body": "<!-- qodo:billing-blocked -->\n\n**ⓘ Qodo reviews are paused because your workspace is out of credits.** Ask your workspace admin to add credits to resume reviews. [Manage billing](https://app.qodo.ai/account/billing/manage-subscription?traffic_source=pr_comment)",
+   "body": "<!-- other-review-bot:billing-blocked -->\n\n**ⓘ Other review bot reviews are paused because your workspace is out of credits.** Ask your workspace admin to add credits to resume reviews. [Manage billing](https://app.other-review-bot.example/account/billing/manage-subscription?traffic_source=pr_comment)",
    "created_at": "2026-10-18T00:32:15Z",
    "updated_at": "2026-10-18T00:32:15Z",
    "html_url": "https://github.com/kodflow/forgejo-raft/pull/8#issuecomment-6243758179"
