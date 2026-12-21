@@ -44,8 +44,11 @@ manifest="$root/docs/manifest.json"
 
 bad_message="docs/manifest.json does not parse or has an unexpected shape"
 
+# `documents` may be absent. Present, it is an object of objects: null and false
+# are refused, so has() decides and not the `//` operator, which hides both.
 manifest_ok() { # 0 when the manifest parses to an object holding one object per document
-    jq -e 'type == "object" and ((.documents // {}) | type == "object" and all(.[]; type == "object"))' "$manifest" >/dev/null 2>&1
+    jq -e 'type == "object" and ((has("documents") | not)
+        or (.documents | type == "object" and all(.[]; type == "object")))' "$manifest" >/dev/null 2>&1
 }
 
 manifest_bad() { # 0 when the file exists, is not empty and is not readable as a manifest

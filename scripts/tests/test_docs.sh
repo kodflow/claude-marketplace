@@ -94,6 +94,17 @@ echo '{"documents":{"rgpd":"x"}}' > "$repo/docs/manifest.json"
 check "an entry that is not an object is reported" "$bad_message" "$(cd "$repo" && "$RUN" "$SRC" state | jq -r '.manifest_error')"
 docs ignore rgpd none >/dev/null 2>&1
 check "an entry that is not an object refuses a write" "6" "$?"
+for bad in '{"documents":false}' '{"documents":null}' '{"documents":[]}' '{"documents":"x"}' '{"documents":{"rgpd":null}}' '[]'; do
+    echo "$bad" > "$repo/docs/manifest.json"
+    check "wrong shape is reported: $bad" "$bad_message" "$(docs compute | jq -r '.manifest_error')"
+    docs ignore rgpd none >/dev/null 2>&1
+    check "wrong shape refuses a write: $bad" "6" "$?"
+    check "wrong shape left untouched: $bad" "$bad" "$(cat "$repo/docs/manifest.json")"
+done
+for good in '{"version":1}' '{"documents":{}}' '{"documents":{"rgpd":{}}}'; do
+    echo "$good" > "$repo/docs/manifest.json"
+    check "valid shape is accepted: $good" "null" "$(docs compute | jq -r '.manifest_error')"
+done
 echo '{not json' > "$repo/docs/manifest.json"
 check "unreadable manifest is absent" "ok" "$(state_of readme)"
 check "unreadable manifest is reported by compute" "$bad_message" "$(docs compute | jq -r '.manifest_error')"
