@@ -160,7 +160,7 @@ What to measure, in order (`kodflow-devops:usage` reads the transcripts):
    measurement shows corrections that the higher tier would have avoided.
 3. **Whether a mechanical stage really needs Sonnet.** Several will not.
 
-Take a `/usage` baseline before an allocation change lands and another a week
+Take a `/kodflow-devops:usage` baseline before an allocation change lands and another a week
 after, and record both in the project's constraint ledger, so the next plan
 inherits the finding instead of re-deriving it.
 
