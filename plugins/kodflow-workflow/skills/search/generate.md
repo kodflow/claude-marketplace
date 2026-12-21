@@ -4,11 +4,9 @@
 section is a gap it fills by guessing. Copy the template, keep every section,
 write `none` in one that has nothing to say.
 
-**Where.** The folder that `CONTEXTS:` names in step 1: `.claude/contexts/` at the
-git top level of the repository the question is about, or, without a repository,
-`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/contexts/`. When the question is about
-another repository than the current one, use that one's top level. Write with an
-absolute path, and print it.
+**Where.** The folder of step 1: the one `CONTEXTS:` names, or `.claude/contexts/` at
+the top level of the other repository the question is about. Write with an absolute
+path, and print it.
 
 **Slug.** Three to five significant keywords, lowercase, hyphens, 40 characters
 at most: "OAuth2 JWT authentication for REST API" gives `oauth2-jwt-auth`.

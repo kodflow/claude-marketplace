@@ -81,6 +81,9 @@ line "calendar: two days over 29 February, 61 from the year end" "x: a b(stale)"
 touch -t 202001010000 "$DOCS/INDEX.json"; echo x > "$DOCS/ddd/new.md"
 state "old index" "$T/plain"; first "old index" "BASE=ok docs=2 generated=g index=older-than-a-document"
 
+mv "$HOME/.claude/docs" "$T/linked docs"; ln -s "$T/linked docs" "$HOME/.claude/docs"
+state "linked base" "$T/plain"; first "linked base" "BASE=ok docs=2 generated=g index=older-than-a-document"
+
 # --- a large base: the folders and their counts ------------------------------
 python3 -c 'import json, sys
 print(json.dumps({"generated": "g", "documents": [{"path": "big/d%d.md" % i, "verified": "2026-01-01", "ttl_days": 9999} for i in range(int(sys.argv[1]))]}))' 401 > "$DOCS/INDEX.json"
