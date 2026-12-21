@@ -196,10 +196,16 @@ the ledger.
    (exemptions challenged, too wide, narrowed), the corpus diff per rule when
    the project has one, and the measured size against the soft ceiling (row 9).
    Lazy closures belong to no train; list them in the first PR.
-3. **Never merge.** Watch CI and comments to the end as section 4 of `../review/full.md`
-   describes (`PROBE` is set in its section 1), and stop before its section 5, "Merge"; a red check is fixed by a new commit
-   on the branch, never by a force-push over a reviewed history unless the
-   project allows it.
+3. **Never merge.** Watch CI and comments as section 4 of `../review/full.md`
+   describes (`PROBE` is set in its section 1), with two differences:
+   - The watch ends when its "Ready to merge" conditions all hold. Leave the PR
+     open, go to the next train, then to the report; never open its section 5.
+   - On a conflict, rebase onto the base of that PR, not onto the default
+     branch, rerun the local check and the size measurement of step 2, and push
+     only when both pass.
+
+   A red check is fixed by a new commit on the branch, never by a force-push
+   over a reviewed history unless the project allows it.
 4. Report: issues read, lazy closed (with precedent), fixed, obsolete, the PR
    number of each train, CI state of each, and every issue left without a final state — which should
    be none.
