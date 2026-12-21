@@ -210,6 +210,7 @@ tasks:
     role: developer-executor-correctness
     needs: [setup, capture-tiers, assemble-evidence, consolidate]
     access: read
+    scratchWrite: true
     timeout: 180
     instructions: >-
       Run the skill's review-verify-manifest.sh with the values of run.env:
