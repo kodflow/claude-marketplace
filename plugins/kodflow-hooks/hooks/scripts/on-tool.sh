@@ -1286,15 +1286,11 @@ _root_write_allowed() {
     return 1
 }
 
-# GATE · Write/Edit. Refused only inside a git work tree: the file's
-# directory and its parents are walked up looking for .git (a directory, or
-# the gitdir file of a worktree or submodule) — plain tests, no exec. The path
-# is normalised lexically first so /repo/x/../../tmp/f is judged as /tmp/f.
-# The main thread's memory and the Claude configuration stay writable even
-# when they live inside a repository.
 # A session note: a Markdown file under .claude/contexts, .claude/plans or
-# .claude/goals of a repository. The main thread writes these itself, in any
-# subfolder of the three (`*` crosses `/`). The judgement is made on the
+# .claude/goals, at the root of the repository that holds it: a clone or a
+# worktree kept inside one of them has its own root, and its files are no
+# notes. The main thread writes these itself, in any subfolder of the three
+# (`*` crosses `/`). The judgement is made on the
 # physical path: a symbolic link in the path, or a linked file, that leads out
 # of these folders is refused, so a note can never be a way to code.
 _root_phys() {
@@ -1307,12 +1303,20 @@ _root_phys() {
     printf '%s%s' "${p%/}" "$rest"
 }
 _root_session_note() {
-    local f=$1 phys
+    local f=$1 phys r
     case "$f" in */.claude/contexts/*.md|*/.claude/plans/*.md|*/.claude/goals/*.md) ;; *) return 1 ;; esac
     [ -L "$f" ] && return 1
     phys=$(_root_phys "${f%/*}") || return 1
     phys=$phys/${f##*/}
-    case "$phys" in */.claude/contexts/*.md|*/.claude/plans/*.md|*/.claude/goals/*.md) return 0 ;; esac
+    r=${phys%/*}
+    while [ -n "$r" ] && [ ! -e "$r/.git" ]; do r=${r%/*}; done
+    [ -n "$r" ] || return 1
+    # A repository that is itself the .claude folder keeps its notes one level up.
+    [ "${r##*/}" = .claude ] && r=${r%/*}
+    case "${phys#"$r"/}" in
+        .git/*|*/.git/*) return 1 ;;
+        .claude/contexts/*.md|.claude/plans/*.md|.claude/goals/*.md) return 0 ;;
+    esac
     return 1
 }
 # Said in the refusal when the path is close to one of the three folders, so
@@ -1324,6 +1328,12 @@ _root_note_hint() {
     esac
 }
 
+# GATE · Write/Edit. Refused only inside a git work tree: the file's
+# directory and its parents are walked up looking for .git (a directory, or
+# the gitdir file of a worktree or submodule) — plain tests, no exec. The path
+# is normalised lexically first so /repo/x/../../tmp/f is judged as /tmp/f.
+# The main thread's memory and the Claude configuration stay writable even
+# when they live inside a repository.
 _root_gate_edit() {
     [ "$ROOT_MAIN" = 1 ] || return 0
     local f=${FILE:-$NB} cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude} part d
