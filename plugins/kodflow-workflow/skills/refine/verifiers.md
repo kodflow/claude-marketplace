@@ -37,7 +37,7 @@ conversation. A verifier is worth what it prints when the work is not done.
 
 | Vague | Checkable |
 |---|---|
-| fix the race | `go test -race -count=20 -run '^TestPoolInit$' -v ./worker` shows 20 `--- PASS: TestPoolInit` and no `DATA RACE` |
+| fix the race | `go test -race -count=20 -run '^TestRun$' -v ./worker` shows 20 `--- PASS: TestRun` and no `DATA RACE` |
 | make the tests pass | `make test` exits 0, and the two tests that fail today are named as passing |
 | faster | `make bench` prints a median under 120 ms; today it prints 210 ms |
 | better error message | `./tool --bad 2>&1` prints `unknown option --bad` and exits 2 |
