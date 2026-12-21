@@ -144,7 +144,7 @@ has "plan: age and boxes" ".claude/plans/going on.md, 0 days old, 1/5 ticked"
 has "plan: three lines left" "  open: first left | second left | third left"
 hasnt "plan: not the fourth" "fourth left"
 has "a finished plan" ".claude/plans/finished.md, 0 days old, 1/1 ticked"
-check "a context without boxes" 1 "$(grep -cE '^\.claude/contexts/topic\.md, [0-9]{4} days old$' "$T/out")"
+check "an old context: one line, without its text" 1 "$(grep -cE '^1 older than 60 days, the latest \.claude/contexts/topic\.md, [0-9]{4} days old$' "$T/out")"
 check "constraints: MUST first, the ledger over the excerpt, no superseded one" \
     "C-002 MUST NOT add a dependency. (.claude/constraints.md:3)
 C-009 MUST stay in Go. (CLAUDE.md:4)
@@ -153,6 +153,93 @@ hasnt "no credential" hunter22
 has "a URL loses its credential, not its host" "git clone https://git.example.invalid/x.git"
 cp "$T/out" "$T/whole"; brief "from a subfolder" "$R/api/v1"
 check "a subfolder gives the brief of the root" "$(cat "$T/whole")" "$(cat "$T/out")"
+
+# --- makefiles the root one includes, CI lines, constraints on several lines -----
+I="$T/included"; mkdir -p "$I/mk" "$I/.github/workflows" "$I/.claude/plans" "$I/libs/a"; git init -q "$I"
+# shellcheck disable=SC2016
+printf 'format::\n\tgofmt -w .\ncheck::\nRUN::= x\ninclude Makefile.defs mk/rules.mk # both\n-include mk/*.mk $(DIR)/x.mk untracked.mk /etc/hosts\n' > "$I/Makefile"
+printf 'CC = gcc\n' > "$I/Makefile.defs"
+printf 'include mk/deep.mk\ntest: ## Run them\n\ttrue\n' > "$I/mk/rules.mk"
+printf 'include mk/deeper.mk Makefile\nlint:\n\tcppcheck .\n' > "$I/mk/deep.mk"
+printf 'run-third:\n\ttrue\n' > "$I/mk/deeper.mk"; cp "$I/mk/deeper.mk" "$I/mk/check-other.mk"
+cat > "$I/.github/workflows/ci.yml" <<'Y'
+on:
+  workflow_call:
+    inputs:
+      flags:
+        description: 'Define additional flags to run go test against'
+jobs:
+  t:
+    steps:
+      - run: make mme
+      - run: make -j4 modules
+      - run: make -j
+      - run: cmake --build out
+      - run: ./gradlew build
+      - run: |
+          cd sub && make other
+          make sure the tree is clean
+          BRANCH="toxgen/update-x"
+          Update [tox.ini](https://example.invalid)
+          if (pr.head.ref.startsWith('toxgen/')) {
+          tox
+Y
+cat > "$I/CLAUDE.md" <<'M'
+- **C-001** MUST NOT write the token
+  to a log, a trace
+  or a metric label.
+- **C-002** MUST keep these:
+  - one
+- **C-003** MUST NOT a
+
+  a paragraph of its own
+- **C-006** MUST use the old store
+  *(superseded by C-005 on 2026-01-01)*
+M
+# shellcheck disable=SC2016
+{ printf '### C-004 — Store\n- **Rule:** The store MUST be Postgres, and a handler\n  MUST NOT open its own connection, except in\n\t`cmd/`.\n- **Verify:** manual\n'
+  printf '### C-005 — Long\n- **Rule:** MUST %s and MUST NOT drop it.\n' "$(awk 'BEGIN { for (i = 0; i < 60; i++) printf "hold " }')"; } > "$I/.claude/constraints.md"
+printf -- '- [ ] %sx://%sh/\n' "$(awk 'BEGIN { for (i = 0; i < 48; i++) printf "a" }')" "$USERINFO" > "$I/.claude/plans/new.md"
+for old in 1 2 3; do printf -- '- [ ] stale\n' > "$I/.claude/plans/old$old.md"; touch -t "20200${old}010000" "$I/.claude/plans/old$old.md"; done
+git -C "$I" add -A; git -C "$I" commit -qm one; cp "$I/mk/deeper.mk" "$I/untracked.mk"
+brief "included" "$I"
+has "make: a double-colon rule" "make format (Makefile:1): gofmt -w ."
+has "make: a double-colon rule with nothing after it" "make check (Makefile:3)"
+hasnt "make: an assignment is no target" "make RUN"
+has "include: a target, with its file" "make test (mk/rules.mk:2): Run them"
+has "include: the second level" "make lint (mk/deep.mk:2): cppcheck ."
+hasnt "include: not the third, a pattern, a variable or an untracked file" "run-third"
+has "CI: any target of make" "CI: make mme ("
+has "CI: options before the target" "CI: make -j4 modules ("
+has "CI: after another command" "CI: cd sub && make other ("
+has "CI: a wrapper" "CI: ./gradlew build ("
+has "CI: a bare tool name" "CI: tox ("
+check "CI: no key, no option alone, no cmake, no sentence, no longer word" 5 "$(grep -c '^CI: ' "$T/out")"
+has "a rule of the excerpt on three lines" "C-001 MUST NOT write the token to a log, a trace or a metric label. (CLAUDE.md:1)"
+has "a rule with a list says it is not whole" "C-002 MUST keep these: ... (CLAUDE.md:4)"
+has "a blank line ends a rule" "C-003 MUST NOT a (CLAUDE.md:6)"
+# shellcheck disable=SC2016
+has "a rule of the ledger on three lines" 'C-004 The store MUST be Postgres, and a handler MUST NOT open its own connection, except in `cmd/`. (.claude/constraints.md:1)'
+check "a long rule is cut and keeps its place" 1 "$(grep -cE '^C-005 MUST hold .*\.\.\. \(\.claude/constraints\.md:6\)$' "$T/out")"
+hasnt "an excerpt superseded on its second line" "C-006"
+has "a recent plan" ".claude/plans/new.md, 0 days old, 0/1 ticked"
+check "the old plans: one line, the latest named" 1 "$(grep -cE '^3 older than 60 days, the latest \.claude/plans/old3\.md, [0-9]{4} days old$' "$T/out")"
+hasnt "the old plans: not their lines" stale
+hasnt "a credential cut in its middle" "bob:"
+
+# --- nothing at the root ----------------------------------------------------------
+N="$T/nested"; git init -q "$N"
+for i in 1 2 3 4 5 6 7 8; do mkdir -p "$N/comp/$i"; printf 'build:\n' > "$N/comp/$i/Makefile"; done
+mkdir "$N/vendor"; cp "$N/comp/1/Makefile" "$N/vendor/Makefile"; echo x > "$N/BUILDING.md"; echo x > "$N/Readme.rst"; echo x > "$N/NEWS"
+git -C "$N" add -A; git -C "$N" commit -qm one; brief "nothing at the root" "$N"
+has "the makefiles below" "makefiles below the root: comp/1/Makefile, comp/2/Makefile, comp/3/Makefile, comp/4/Makefile, comp/5/Makefile, comp/6/Makefile, +2 more"
+has "the documents that say how to build" "documents of the root to read for the build: BUILDING.md, Readme.rst"
+
+# --- a pushed branch -----------------------------------------------------------------
+P="$T/pushed"; git clone -q "$N" "$P" 2>/dev/null; def="$(git -C "$P" symbolic-ref --short HEAD)"
+git -C "$P" checkout -qb feat/y; for i in 1 2 3; do git -C "$P" commit -q --allow-empty -m "$i"; done
+git -C "$P" push -q -u origin feat/y 2>/dev/null; brief "pushed branch" "$P"
+has "the default branch first, then its own copy" "branch feat/y, default origin/$def, ahead 3, behind 0 of origin/$def, ahead 0, behind 0 of origin/feat/y"
 
 # --- without jq ---------------------------------------------------------------
 mkdir "$T/bin"; for tool in git awk sed sort cut cat grep ls date stat env; do ln -s "$(command -v $tool)" "$T/bin/$tool"; done
@@ -185,7 +272,7 @@ awk 'BEGIN { for (i = 0; i < 400; i++) printf "é"; print ":" }' >> "$B/Makefile
 printf 'lint: ## %s\n' "$(awk 'BEGIN { for (i = 0; i < 400; i++) printf "é" }')" >> "$B/Makefile"
 git -C "$B" add -A; git -C "$B" commit -qm big; brief "big" "$B"
 check "45 lines at most" yes "$([ "$(awk 'END { print NR }' "$T/out")" -le 45 ] && echo yes)"
-has "what is left out of the constraints is counted" "+32 more"
+has "what is left out of the constraints is counted" "+34 more"
 check "a long line is cut between two characters" 1 "$(iconv -f UTF-8 -t UTF-8 < "$T/out" 2>/dev/null | grep -c 'make lint.*\.\.\.$')"
 
 printf '%d passed, %d failed\n' "$pass" "$fail"
