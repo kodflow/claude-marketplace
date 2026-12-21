@@ -4,7 +4,8 @@
 Prints one line per fault, then a count. MISSING and NOT-EXECUTABLE name the
 program, or the script an interpreter is given. NOT-CHECKED names a command
 this reader does not follow (a loop, inline code, an unknown variable), or an
-event it cannot read: a person reads it, it is not counted as a fault. Runs nothing. Exits 0.
+event it cannot read: a person reads it, it is not counted as a fault.
+Runs nothing. Exits 0.
 """
 import json, os, re, shlex, shutil, sys
 
