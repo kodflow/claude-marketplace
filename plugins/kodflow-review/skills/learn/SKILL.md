@@ -22,6 +22,7 @@ allowed-tools:
 - Bash(uniq:*)
 - Bash(awk:*)
 - Bash(python3 ~/.claude/docs/reindex.py:*)
+- Bash(find ~/.claude/docs/learned:*)
 - mcp__kodflow-hooks__docs_search
 - AskUserQuestion
 ---
@@ -70,7 +71,7 @@ State the destination and why in the confirmation question. Only the last row is
    cat "${CLAUDE_PROJECT_DIR}"/.claude/logs/*/session.jsonl 2>/dev/null | jq -r --arg s "${CLAUDE_SESSION_ID}" 'select(.session_id==$s and .error) | [.tool_name, (.error|gsub("[\n\t]";" ")|.[:120])] | @tsv' | sort | uniq -c | awk '\$1>1'
    ```
 
-   It reads every branch folder, since a session can change branch. No output means nothing repeated, or no log. `git log --oneline -20` completes it.
+   It reads every branch folder, since a session can change branch. No output means nothing repeated, or no log; zsh answers `no matches found` when there is no log. `git log --oneline -20` completes it.
 3. After a compaction, say that the earlier part is seen only through its summary, and ask what was corrected instead of guessing.
 
 ### Phase 2: Identify Extractable Patterns
@@ -127,7 +128,7 @@ The title contains the words someone would search when hit by the problem. `veri
 ```yaml
 validation:
   1_check_duplicate:
-    action: "docs_search <symptom words> (or kf_docs.py search), which covers the project's documents, the base and every project's memory"
+    action: "docs_search <symptom words>, which covers the project's documents, the base and every project's memory; when that tool is not listed, Grep the symptom words in ~/.claude/docs/ and in the memory/*.md files of ~/.claude/projects/"
     if_duplicate: "Propose updating the existing pattern instead; a hit in memory means move or link, not copy"
 
   2_check_names:
@@ -147,7 +148,7 @@ validation:
   5_reindex:
     action: "python3 ~/.claude/docs/reindex.py, then jq -e --arg n \"<name>\" '.documents[] | select(.name==$n)' ~/.claude/docs/INDEX.json"
     if_absent_from_index: "say it is not indexed"
-    if_reindex_missing: "save the file and say that only docs_search will find it"
+    if_reindex_missing: "save the file and say that it is not indexed: only docs_search or Grep will find it"
 ```
 
 ### Phase 5: Report
@@ -163,7 +164,7 @@ validation:
   Trigger  : <when to apply>
 
   Saved to : ~/.claude/docs/learned/<name>.md
-  Index    : ~/.claude/docs/INDEX.json (reindexed)
+  Index    : <~/.claude/docs/INDEX.json (reindexed) | not indexed: reason>
 
 ═══════════════════════════════════════════════
 ```
@@ -174,11 +175,13 @@ validation:
 
 Read `~/.claude/docs/INDEX.json` with `jq`: the documents of category `learned`, with title, verified date and status.
 
+When `INDEX.json` is missing, or older than a lesson (`find ~/.claude/docs/learned -name '*.md' -newer ~/.claude/docs/INDEX.json` prints one), run `python3 ~/.claude/docs/reindex.py` first. Without that script, list `~/.claude/docs/learned/*.md` with the title and the `verified` date of each.
+
 ---
 
 ## --status
 
-The same documents counted by status.
+The same documents, read the same way, counted by status.
 
 ---
 
