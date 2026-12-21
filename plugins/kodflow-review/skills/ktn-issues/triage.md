@@ -41,24 +41,48 @@ narrowed, which tells you where the boundary now sits.
 
 ---
 
-## Phase 3 — Classify, then judge
+## Phase 3 — Select, then judge
+
+### What is in the queue
+
+By default the run fixes the reports about the linter's **behaviour**: false
+positive, false negative, wrong message, crash, wrong output. Everything else is
+listed, not fixed. Read the target's own labels for blocked, human-only and epic
+(`gh label list -R <owner>/<repo> --limit 1000 --json name,description`); they
+differ from one repository to the next. Give each issue the first row that matches:
+
+| Issue | Outcome |
+|-------|---------|
+| Reserved for a human | `deferred`, note `human` |
+| Epic, or parent of other issues | `deferred`, note `epic` |
+| Blocked, conditional, or tracked elsewhere | `deferred`, note `blocked:` and the blocker |
+| Report against a rule's verdict | selected, kind `rule` |
+| Defect: crash, wrong output | selected, kind `other` |
+| Feature, performance, refactor, docs, CI | `deferred`, note `planned`; selected as `other` with `--all-kinds` or when `--issue` names it |
+
+A label decides the first three rows, or a sentence of the issue that says so, quoted
+in the note; "this looks hard" does not. Print the count of each row. Above 30
+selected issues, ask with AskUserQuestion which trains to run; the issues of the
+others are `deferred`, note `planned: train not chosen`.
 
 ### Kind
 
 | Kind | Examples | Path |
 |------|----------|------|
 | `rule` | false positive, wrong message, asks for an exemption, severity complaint | verdict below |
-| `other` | crash, wrong output, feature, refactor, performance, docs, CI | straight to `fix.md`, after checking it still holds on the default branch; with no visible cause, `kodflow-review:debug` first, before `fix.md` section 3 |
+| `other` | crash, wrong output; with `--all-kinds`, feature, refactor, performance, docs, CI | straight to `fix.md`, after checking it still holds on the base branch; with no visible cause, `kodflow-review:debug` first, before `fix.md` section 3 |
 
-An `other` issue whose reproduction no longer reproduces on the default branch
-is `obsolete`: close it as completed citing the commit that fixed it (`git log
--S`, `git bisect` when needed). An unreproducible report is not obsolete — ask
-for the reproduction in a comment and keep it open; record that in the ledger.
+An issue whose reproduction no longer reproduces on the base branch is
+`obsolete`: close it as completed citing the commit that fixed it (`git log -S`,
+`git bisect` when needed), state `closed-obsolete`. An unreproducible report is not
+obsolete — ask for the reproduction in a comment and keep it open, state
+`needs-info`, the link of that comment in `note`.
 
 ### Verdict for a `rule` issue
 
 Work on a **reproduction**, not on the prose: reduce the report to the smallest
-file that shows the finding, in `$STATE/scratch/<N>/`, and lint it.
+file that shows the finding, in `$STATE/scratch/<N>/`, and lint it with the base
+binary (`LINTER_BIN`, phase 0, row 10).
 
 1. **Precedent match.** Does the shape match a line of `precedents.tsv`? Then it
    is `lazy`, precedent cited, whatever the new report argues — unless it shows
@@ -90,14 +114,37 @@ be wrong.
 
 ### Challenge every lazy verdict
 
-Before anything is closed, give each lazy verdict to an **independent** agent:
-the issue text and your reproduction, not your reasoning. Its job is to overturn
-the verdict — find the instance where the rewrite is worse, impossible, or still
-flagged by another rule. A verdict it overturns becomes `legitimate`; one it
-cannot overturn is closed, and the closing comment says it was challenged.
+Before anything is closed, an **independent** agent examines each issue judged
+lazy. It gets the issue text, the reproduction and the rewrite, never the verdict nor
+the reasoning. Its job: find the instance where the rewrite is worse, impossible, or
+still flagged by another rule. When it finds one, the verdict becomes `legitimate`;
+otherwise the issue is closed, and the closing comment says it was challenged.
+Model and effort: the Roles table of `SKILL.md`.
+
+### Judge and challenge several issues
+
+From three `rule` issues on, one call of the Workflow tool does both for each: name
+`kodflow-review:issue-verdicts`, `args` as an object. First write each issue with its
+comments: `gh issue view <N> -R <owner>/<repo> --json number,title,body,comments >
+"$STATE/scratch/<N>/issue.json"`.
+
+| Key | Value |
+|-----|-------|
+| `state`, `tree` | the absolute path of `$STATE`; the worktree of the base |
+| `rules` | the absolute path of this file |
+| `linter`, `commit` | `LINTER_BIN` and the commit it was built from |
+| `wrapper`, `atOnce` | `WRAPPER` when there is one; `CAP_ALIVE` |
+| `numbers` | the `rule` issues to judge |
+
+The result comes in a notification. `verdicts` holds one line per issue, with its
+proof and its challenge; `missing` names the issues without a verdict: call again
+with those. They are proposals: open each proof, then record the verdict yourself. A
+`lazy` line whose `closable` is false is not closed; `why_not` says what it lacks.
+Without the Workflow tool, or when the call fails, dispatch the same two agents per
+issue yourself.
 
 ### Record
 
 Each issue gets its ledger line updated: `kind`, `verdict`, `precedent` (issue
-number or `-`), state `judged`, and a one-line `note` with the shape. Group open
+number or `-`), state `judged` or the final state above, and a one-line `note` with the shape. Group open
 equivalents in the note (`same shape as #N`).

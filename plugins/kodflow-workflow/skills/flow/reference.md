@@ -443,18 +443,18 @@ Several words instead of a skill name print the table by intent.
 
 ## /ktn-issues
 
-`kodflow-review` · **Judge every open linter issue, close the lazy, fix the rest**
+`kodflow-review` · **Judge every report on the linter's behaviour, close the lazy, fix the rest**
 
-**Type** `/ktn-issues [<owner>/<repo>] [--triage-only] [--issue <N>[,<N>...]] [--resume]`
+**Type** `/ktn-issues [<owner>/<repo>] [--triage-only] [--issue <N>[,<N>...]] [--all-kinds] [--resume]`
 
 | | |
 |---|---|
 | reads | every open issue of the target (default `kodflow/ktn-linter`) · every closed issue labelled `lazy` and closed not planned, with its closing comment · the project's `CLAUDE.md` for its commands and the host's heavy-work wrapper |
-| writes | `${XDG_STATE_HOME:-~/.local/state}/ktn-issues/<owner>-<repo>/` (ledger, baseline-red list, one scratch directory per issue) · lazy closures (comment, label `lazy`, not planned) · one commit per fixed issue on a batch branch · one PR |
+| writes | `${XDG_STATE_HOME:-~/.local/state}/ktn-issues/<owner>-<repo>/` (ledger, `run.env`, baseline-red list, one scratch directory per issue) · lazy closures (comment, label `lazy`, not planned) · one commit per fixed issue · one branch and one PR per train |
 | after | nothing — this is an entry point |
-| then | `/code-review` at max · `/review` · the user merges the PR |
-| gate | precedent before verdict; every fix seen red first, with a negative control checked in both directions; a review round that tries to break each new exemption, run before the first push; never merges |
-| loop | `--resume` continues at the first ledger line without a final state |
+| then | `/code-review` at max · `/kodflow-review:review` · the user merges the PRs |
+| gate | features, epics, blocked and human-only issues are listed, not fixed (`--all-kinds` adds the features); precedent before verdict; every fix seen red first, with a negative control checked in both directions; a review round that tries to break each new exemption, run before the first push; never merges |
+| loop | `--resume` continues at the first ledger line without a final state; a hook shows the progress again after a compaction |
 
 ---
 
