@@ -20,6 +20,8 @@ allowed-tools:
 
 # /debug - Systematic Root-Cause Debugging
 
+Typed as `/kodflow-review:debug`; the bare `/debug` is a Claude Code command.
+
 $ARGUMENTS
 
 Port of the `systematic-debugging` discipline (obra/superpowers, MIT) adapted to
@@ -31,7 +33,7 @@ costs more later. This skill forces evidence before edits.
 
 - **No args**: debug the most recent failure in context (failing test, stack
   trace, error the user just pasted).
-- **Free text**: the symptom description (e.g. `/debug intermittent 500 on POST /orders`).
+- **Free text**: the symptom description (e.g. `/kodflow-review:debug intermittent 500 on POST /orders`).
 - **`--fix`**: allowed to apply the fix once the root cause is proven (default:
   propose the fix, let the user approve).
 - **`--no-checkpoint`**: skip the architecture checkpoint (not recommended).
@@ -51,6 +53,7 @@ costs more later. This skill forces evidence before edits.
 
 ### Phase 1 — Reproduce
 
+- Read the `.claude/issues/*.md` whose `branch:` is the current branch: its scope is the scope.
 - Establish the smallest reliable reproduction (a failing test, a curl, a script).
 - Record the exact observed behaviour vs the expected behaviour. In a normed
   domain the expected behaviour is the clause at the version in force, quoted
@@ -118,7 +121,8 @@ conclusion is a design decision) before resuming.
 - The minimal fix (applied with `--fix`, else proposed as a diff).
 - The regression test added.
 - Verification result (reproduction passes, adjacent tests green).
-- If an architecture checkpoint fired: the design finding + suggested `/plan` or `/adr`.
+- If an architecture checkpoint fired: the design finding + suggested `/kodflow-workflow:plan` or `/adr`.
+- If the symptom comes from a tracked defect, hand the chain back to `kodflow-workflow:fix`, which records it.
 
 ## Notes
 
