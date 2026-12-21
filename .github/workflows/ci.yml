@@ -430,6 +430,11 @@ jobs:
       - name: The documents state and manifest are what /docs relies on
         run: bash scripts/tests/test_docs.sh
 
+      # The gate of the /goal contract refuses what makes one unusable and
+      # nothing else: each rule and each false refusal has its case.
+      - name: The /goal contract gate accepts correct commands
+        run: bash scripts/tests/test_goal_validator.sh
+
       # /project creates every new checkout under the CODE_HOME this prints.
       # A wrong pick scatters code into a folder macOS may lock the shell out
       # of, so the ranking is asserted against fake homes on both platforms.
@@ -505,6 +510,8 @@ jobs:
         run: ARTIFACTS_BASH=/bin/bash /bin/bash scripts/tests/test_artifacts.sh
       - name: Documents state under /bin/bash 3.2
         run: DOCS_BASH=/bin/bash /bin/bash scripts/tests/test_docs.sh
+      - name: Goal contract gate under /bin/bash 3.2
+        run: TEST_BASH=/bin/bash /bin/bash scripts/tests/test_goal_validator.sh
       - name: CLAUDE.md measures under /bin/bash 3.2
         run: TEST_BASH=/bin/bash /bin/bash scripts/tests/test_warmup_update.sh
       # kodflow-gamedev's SubagentStart hook (rules-digest.sh) and the rest of
