@@ -124,18 +124,23 @@ UserPromptSubmit)
         [ "$AGE" -lt 0 ] && AGE=0
         [ -n "$_all" ] || [ "$AGE" -le 30 ]
     }
+    _ticked() { # $1 file → TICKED, empty when it has no checkbox
+        local d t
+        t=$(grep -c '^[[:space:]]*[-*] \[[ xX]\]' "$1" 2>/dev/null); d=$(grep -c '^[[:space:]]*[-*] \[[xX]\]' "$1" 2>/dev/null)
+        TICKED=""; [ "${t:-0}" -eq 0 ] || TICKED=$(kf_msg user.ticked done="${d:-0}" total="$t")
+    }
     if [ -d "$PROJECT_DIR/.claude/plans" ]; then
         newest=$(ls -t "$PROJECT_DIR/.claude/plans"/*.md 2>/dev/null | head -1)
         if [ -n "$newest" ] && _age "$newest"; then
-            _t=$(grep -c '^[[:space:]]*[-*] \[[ xX]\]' "$newest" 2>/dev/null); _d=$(grep -c '^[[:space:]]*[-*] \[[xX]\]' "$newest" 2>/dev/null)
-            ctx="${ctx:+$ctx$NL}$(kf_msg user.plan file="${newest##*/}" age="$AGE" done="${_d:-0}" total="${_t:-0}")"
+            _ticked "$newest"
+            ctx="${ctx:+$ctx$NL}$(kf_msg user.plan file="${newest##*/}" age="$AGE" ticked="$TICKED")"
         fi
     fi
     if [ -d "$PROJECT_DIR/.claude/goals" ]; then
         newest=$(ls -t "$PROJECT_DIR/.claude/goals"/*.md 2>/dev/null | head -1)
         if [ -n "$newest" ] && _age "$newest"; then
-            _t=$(grep -c '^[[:space:]]*[-*] \[[ xX]\]' "$newest" 2>/dev/null); _d=$(grep -c '^[[:space:]]*[-*] \[[xX]\]' "$newest" 2>/dev/null)
-            ctx="${ctx:+$ctx$NL}$(kf_msg user.goal file="${newest##*/}" age="$AGE" done="${_d:-0}" total="${_t:-0}")"
+            _ticked "$newest"
+            ctx="${ctx:+$ctx$NL}$(kf_msg user.goal file="${newest##*/}" age="$AGE" ticked="$TICKED")"
         fi
     fi
 

@@ -66,12 +66,17 @@ mkdir -p "$R/.claude/plans" "$R/.claude/goals"
 printf '# p\n- [x] a\n- [ ] b\n- [X] c\n' > "$R/.claude/plans/cur.md"
 printf '# g\n' > "$R/.claude/goals/old.md"; touch -t 202001010000 "$R/.claude/goals/old.md"
 prompt() { hook '{"hook_event_name":"UserPromptSubmit","prompt":"go"}' on-user.sh; CTX=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null); }
+KODFLOW_LANG=fr prompt
+printf '%s' "$CTX" | grep -q 'Dernier plan : .claude/plans/cur.md (0 j, 2/3 cochées ; ' && ok "the same line in French" || bad "plan line, French" "$CTX"
+printf '# p\n' > "$R/.claude/plans/cur.md"; KODFLOW_LANG=fr prompt
+printf '%s' "$CTX" | grep -q 'Dernier plan : .claude/plans/cur.md (0 j ; ' && ok "no count for a plan without boxes" || bad "plan without boxes" "$CTX"
+printf '# p\n- [x] a\n- [ ] b\n- [X] c\n' > "$R/.claude/plans/cur.md"
 KODFLOW_LANG=en prompt
 printf '%s' "$CTX" | grep -q 'Latest plan: .claude/plans/cur.md (0 d, 2/3 ticked' && ok "the plan line has its age and ticked boxes" || bad "plan line" "$CTX"
 printf '%s' "$CTX" | grep -q 'Latest goal' && bad "an old goal is left out" "$CTX" || ok "a goal older than 30 days is left out"
 : > "$T/tmp/sp/compacted"
 KODFLOW_LANG=en prompt
-printf '%s' "$CTX" | grep -q 'Latest goal: .claude/goals/old.md (' && ok "the first prompt after a compaction shows it" || bad "after compaction" "$CTX"
+printf '%s' "$CTX" | grep -Eq 'Latest goal: \.claude/goals/old\.md \([0-9]+ d\)$' && ok "the first prompt after a compaction shows it, without a count of boxes it has not" || bad "after compaction" "$CTX"
 [ ! -e "$T/tmp/sp/compacted" ] && ok "the marker is consumed" || bad "marker" "left"
 KODFLOW_LANG=en prompt
 printf '%s' "$CTX" | grep -q 'Latest goal' && bad "the next prompt leaves it out again" "$CTX" || ok "the next prompt leaves it out again"
