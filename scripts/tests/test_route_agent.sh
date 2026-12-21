@@ -59,13 +59,15 @@ field() { local got; got=$(printf '%s' "$OUT" | jq -r "$1" 2>/dev/null); [ "$got
 table() { printf '%s\n' "$@" > "$T/table.jsonl"; export CLAUDE_ROUTING_TABLE=$T/table.jsonl; }
 
 echo "exit 0 — dispatch"
-run /refine lens-1-correctness; rc 0 "a rule resolves"
+table '{"id":"t","skill":"/x","phase":"p","agent":"developer-executor-correctness"}'
+run /x p; rc 0 "a rule resolves"
 field '.[0].subagent_type' kodflow-specialists:developer-executor-correctness "the installed plugin's agent is namespaced"
 field '.[0].resolved_model' opus "the model is the frontmatter's"
 field '.[0].effort' xhigh "the effort is the frontmatter's"
 field '.[0].model_source' agent_frontmatter "the source says so"
-run /refine lens-3-edge-cases; field '.[0].effort' xhigh "two lenses on one agent get one effort"
-run /refine lens-9-scope; field '.[0].resolved_model' inherit "inherit is a model the validator accepts"
+table '{"id":"t","skill":"/x","phase":"p","agent":"developer-orchestrator"}'
+run /x p; field '.[0].resolved_model' inherit "inherit is a model the validator accepts"
+unset CLAUDE_ROUTING_TABLE
 
 run /review review; rc 0 "a language fan-out"
 field 'map(.subagent_type) | sort | join(",")' kodflow-specialists:developer-specialist-go,kodflow-specialists:developer-specialist-rust "one specialist per language"
@@ -122,7 +124,7 @@ OUT=$(CLAUDE_TIER_TABLE=$T/absent.tsv bash "$R" --skill /nope --phase nope --pro
 rc 32 "no tier table is refused"
 run /nope nope
 [ -s "$T/telemetry.jsonl" ] && ok "the fallback is logged" || bad "the fallback is logged" "no telemetry"
-export CLAUDE_ROUTING_TABLE=$T/absent.jsonl; run /refine lens-1-correctness; rc 10 "no table at all"
+export CLAUDE_ROUTING_TABLE=$T/absent.jsonl; run /review review; rc 10 "no table at all"
 table '{"id":"t","skill":"/x","phase":"p","agent":"developer-executor-security","guard":".nope == 1"}'
 run /x p; rc 10 "a guard that is false"
 profile '{"languages":["java"]}'
@@ -131,8 +133,8 @@ run /x p; rc 10 "templates with no installed agent"
 unset CLAUDE_ROUTING_TABLE
 
 echo "exit 2, 20-23 — bad input"
-run /refine lens-1-correctness "$T/missing.json"; rc 20 "no profile file"
-printf 'not json' > "$T/bad.json"; run /refine lens-1-correctness "$T/bad.json"; rc 20 "profile that is not JSON"
+run /review review "$T/missing.json"; rc 20 "no profile file"
+printf 'not json' > "$T/bad.json"; run /review review "$T/bad.json"; rc 20 "profile that is not JSON"
 bash "$R" --skill /x >/dev/null 2>&1; RC=$?; rc 2 "missing flags"
 bash "$R" --bogus >/dev/null 2>&1; RC=$?; rc 2 "unknown flag"
 profile '{}'
@@ -185,27 +187,15 @@ jq -e 'has("model") or has("effort")' "$TBL" >/dev/null 2>&1 && bad "no shipped 
 # Every shipped rule is valid to the router and its ids are unique
 dups=$(jq -r '.id' "$TBL" | sort | uniq -d)
 [ -z "$dups" ] && ok "rule ids are unique" || bad "rule ids are unique" "$dups"
-# The static fallback names the same agent as the table, lens by lens
-. "$T/_shared/scripts/refine-static-fallback.sh"
-drift=""
-while IFS=$'\t' read -r phase agent; do
-    case "$phase" in lens-*) got=$(refine_static_lens "$phase" fields) ;; *) got=$(refine_static_pipeline_phase "$phase" fields) ;; esac
-    [ "${got%% *}" = "$agent" ] || drift="$drift $phase($agent vs ${got%% *})"
-done < <(jq -r 'select(.skill == "/refine") | [.phase, .agent] | @tsv' "$TBL")
-[ -z "$drift" ] && ok "refine-static-fallback.sh matches the table" || bad "refine-static-fallback.sh matches the table" "$drift"
 # With the real agents installed from this checkout, every concrete rule resolves
 rm -rf "$IP/agents"; cp -R "$AG" "$IP/agents"
 profile '{"languages":["go","rust","python","typescript","c_cpp","zig"],"tools":{"react":true,"psql":true},"k8s":true}'
 fails=""
-for sp in "/refine lens-1-correctness" "/refine lens-10-goal-detect" "/refine refine-density-pass" "/review review" "/infra apply"; do
+for sp in "/review review" "/infra apply"; do
     set -- $sp; run "$1" "$2"
     [ "$RC" -eq 0 ] || fails="$fails $sp(rc=$RC: $ERR)"
 done
 [ -z "$fails" ] && ok "the shipped table resolves against the shipped agents" || bad "the shipped table resolves against the shipped agents" "$fails"
-for ph in lens-1-correctness lens-2-security lens-3-edge-cases lens-4-rollback lens-5-testability lens-6-dependency lens-7-performance lens-8-observability lens-9-scope lens-10-goal-detect; do
-    run /refine "$ph"; [ "$RC" -eq 0 ] || fails="$fails $ph"
-done
-[ -z "$fails" ] && ok "all ten lenses resolve" || bad "all ten lenses resolve" "$fails"
 # Every agent of the specialists.md table resolves through the router from
 # the shipped agents, and the systemd split holds: the review-tier systemd
 # specialist on opus/high, the Linux router left on its own tier.
