@@ -22,8 +22,15 @@ Print both counts: every closed `lazy` issue, then the precedents. If the comman
 precedent". If the second count is 0, confirm it against the number of closed issues
 the `lazy` label holds before judging anything.
 
-For every precedent, fetch the **closing comment** (`gh issue view <N>
---comments`, the last comment by the maintainer before the close). That comment
+For every precedent, fetch the **closing comment**, the last one by the maintainer
+before the close:
+
+```bash
+gh issue view <N> -R <owner>/<repo> --json comments \
+  --jq '.comments[] | {author: .author.login, authorAssociation, createdAt, body}'
+```
+
+A command that fails is a stop, not a precedent without a reason. That comment
 is the precedent: the shape that was ruled on, the rewrite that satisfied the
 rule, and why the exemption was refused. The title alone is not enough — two
 reports with the same rule ID can be about different shapes.
@@ -58,7 +65,9 @@ differ from one repository to the next. Give each issue the first row that match
 | Blocked, conditional, or tracked elsewhere | `deferred`, note `blocked:` and the blocker |
 | Report against a rule's verdict | selected, kind `rule` |
 | Defect: crash, wrong output | selected, kind `other` |
-| Feature, performance, refactor, docs, CI | `deferred`, note `planned`; selected as `other` with `--all-kinds` or when `--issue` names it |
+| Duplicate of an open issue | `deferred`, note `duplicate of #N`. A repeated report or defect took a row above: it is judged with its open equivalents |
+| Question, support request, discussion | `deferred`, note `question` |
+| Anything else: feature, performance, refactor, docs, CI | `deferred`, note `planned`; selected as `other` with `--all-kinds` or when `--issue` names it |
 
 A label decides the first three rows, or a sentence of the issue that says so, quoted
 in the note; "this looks hard" does not. Print the count of each row. Above 30
@@ -69,7 +78,7 @@ others are `deferred`, note `planned: train not chosen`.
 
 | Kind | Examples | Path |
 |------|----------|------|
-| `rule` | false positive, wrong message, asks for an exemption, severity complaint | verdict below |
+| `rule` | false positive, false negative, wrong message, asks for an exemption, severity complaint | verdict below |
 | `other` | crash, wrong output; with `--all-kinds`, feature, refactor, performance, docs, CI | straight to `fix.md`, after checking it still holds on the base branch; with no visible cause, `kodflow-review:debug` first, before `fix.md` section 3 |
 
 An issue whose reproduction no longer reproduces on the base branch is
@@ -81,7 +90,7 @@ obsolete — ask for the reproduction in a comment and keep it open, state
 ### Verdict for a `rule` issue
 
 Work on a **reproduction**, not on the prose: reduce the report to the smallest
-file that shows the finding, in `$STATE/scratch/<N>/`, and lint it with the base
+file that shows the reported behaviour, in `$STATE/scratch/<N>/`, and lint it with the base
 binary (`LINTER_BIN`, phase 0, row 10).
 
 1. **Precedent match.** Does the shape match a line of `precedents.tsv`? Then it
@@ -106,6 +115,8 @@ binary (`LINTER_BIN`, phase 0, row 10).
 | The flagged code is correct and every satisfying rewrite is worse | `legitimate` |
 | The rewrite is impossible for a reason outside the code's control | `legitimate` |
 | The finding is factually wrong (wrong line, wrong type, misread AST) | `legitimate` |
+| The rule misses code that its documented intent covers | `legitimate` |
+| It asks the rule to catch code outside its documented intent | `feature`: ledger verdict `n/a`, `deferred`, note `planned` |
 | The rule is right but the message misleads | `legitimate` — fix the message, not the verdict |
 
 "The reporting project has many of these" is never an argument: a rule that
@@ -122,7 +133,8 @@ clean, that is, two rules contradict each other; when one does, the verdict stay
 `lazy` and the closing comment gives that rewrite. When it finds such an instance, the
 verdict becomes `legitimate`; otherwise the issue is closed, and the closing comment
 says it was challenged. A defect of another rule seen on the way (`other_defect`) is
-listed in the report as a new issue to open against that rule.
+written at once in `$STATE/other-defects.md` (the rule, the instance, the output, the
+issue it came from): the report lists it as a new issue to open against that rule.
 Model and effort: the Roles table of `SKILL.md`.
 
 ### Judge and challenge several issues
@@ -143,8 +155,14 @@ comments: `gh issue view <N> -R <owner>/<repo> --json number,title,body,comments
 The result comes in a notification. `verdicts` holds one line per issue, with its
 proof and its challenge; `missing` names the issues without a verdict, each with its
 `reason`: repair the setup when the reason says it failed, then call again with those
-numbers. Never ask the reporter for what the setup prevented. They are proposals: open each proof, then record the verdict yourself. A
-`lazy` line whose `closable` is false is not closed; `why_not` says what it lacks.
+numbers. Never ask the reporter for what the setup prevented. They are proposals: open each proof, then record the verdict yourself.
+
+- `unproven: true`: the reproduction or its output is missing. Nothing is closed nor
+  fixed on it; judge that number again.
+- `lazy` with `closable` false: not closed yet, `why_not` says what it lacks. Produce it,
+  yourself or by a new call with that number, then close. When it cannot be produced, the
+  verdict is `legitimate`.
+
 Without the Workflow tool, or when the call fails, dispatch the same two agents per
 issue yourself.
 

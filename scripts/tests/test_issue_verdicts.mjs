@@ -33,7 +33,8 @@ async function run(args, answers = {}) {
 }
 const judged = (verdict, more = {}) => ({
   verdict, rule: "RULE-X", shape: "s", precedent: "-", reason: "SECRET-REASON", reproduction: "/s/scratch/1/repro.go",
-  finding: "f", rewrite: "/s/scratch/1/rewrite.go", rewrite_lint: "0 findings", also_silenced: "wrong code", ...more,
+  finding: "f", rewrite: "/s/scratch/1/rewrite.go", rewrite_lint: "0 findings", rewrite_clean: true,
+  also_silenced: "wrong code", ...more,
 });
 const none = { found: false, kind: "none", instance: "", proof: "", tried: "two shapes", clean_rewrite: "", other_defect: "" };
 const base = { state: "/s", tree: "/r", rules: "/p/triage.md", linter: "/s/bin/base", commit: "abc1234", numbers: [1, 2] };
@@ -67,7 +68,30 @@ test("a proven case turns the verdict, an unproven one only holds the closure", 
   assert.deepEqual([turned.verdict, turned.overturned, turned.closable], ["legitimate", true, undefined]);
   const held = await one(judged("lazy"), { ...c, proof: " " });
   assert.deepEqual([held.verdict, held.closable], ["lazy", false]);
-  assert.equal((await one(judged("lazy"), { ...none, found: true })).closable, false);
+  for (const unproven of [{ ...none, found: true }, { ...c, instance: "" }, { ...c, kind: "none" }]) {
+    const line = await one(judged("lazy"), unproven);
+    assert.deepEqual([line.verdict, line.closable], ["lazy", false]);
+  }
+});
+
+test("a verdict without its reproduction or its output is marked", async () => {
+  for (const verdict of ["legitimate", "obsolete"]) {
+    assert.equal((await one(judged(verdict))).unproven, undefined);
+    assert.equal((await one(judged(verdict, { reproduction: "" }))).unproven, true);
+    assert.equal((await one(judged(verdict, { finding: " " }))).unproven, true);
+  }
+  assert.equal((await one(judged("needs-info", { reproduction: "", finding: "" }))).unproven, undefined);
+  assert.equal((await one(judged("feature", { finding: "" }))).unproven, undefined);
+});
+
+test("a missed finding is a report like another", async () => {
+  const { calls } = await run({ ...base, numbers: [1] });
+  const prompt = calls[0].prompt.replace(/\s+/g, " ");
+  assert.match(prompt, /"obsolete" when what the issue reports no longer happens/);
+  assert.match(prompt, /now printed for a false negative/);
+  assert.match(prompt, /smallest file that shows the reported behaviour/);
+  assert.match(triage, /^\| `rule` \|.*false negative/m);
+  assert.match(triage, /^\| The rule misses code .*\| `legitimate` \|$/m);
 });
 
 test("flagged overturns only when no rewrite of the instance lints clean", async () => {
@@ -87,6 +111,7 @@ test("nothing closes without a challenge, a linted rewrite and the wrong code", 
   assert.equal((await one(judged("lazy"), null)).why_not, "no challenge");
   assert.equal((await one(judged("lazy"), new Error("dead"))).why_not, "no challenge");
   assert.equal((await one(judged("lazy", { rewrite_lint: "" }), none)).why_not, "no linted rewrite");
+  assert.equal((await one(judged("lazy", { rewrite_lint: "3 findings", rewrite_clean: false }), none)).why_not, "the rewrite does not lint clean");
   assert.match((await one(judged("lazy", { also_silenced: "" }), none)).why_not, /^no wrong code/);
 });
 

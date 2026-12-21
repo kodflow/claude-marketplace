@@ -59,6 +59,10 @@ A control that stays flagged when the boundary is widened tests nothing: it sits
 too far from the edge. Move it closer and check again. Record both runs in
 `$STATE/scratch/<N>/controls.txt`.
 
+A **false negative** is the mirror case: the red case is code that must be flagged,
+and the control is correct code just outside the new condition, which must stay
+silent, checked in the same two directions.
+
 ## 5. Heavy issues, done properly
 
 Some issues are not one condition. Recognise them and do the real work:

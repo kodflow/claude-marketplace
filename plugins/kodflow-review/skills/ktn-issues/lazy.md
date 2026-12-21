@@ -10,7 +10,9 @@ asked for would cost everyone else real findings.
 ## Before closing
 
 1. Write the rewrite in `$STATE/scratch/<N>/` next to the reproduction: the
-   reporter's shape, changed the way the rule asks.
+   reporter's shape, changed the way the rule asks. When the rule's own
+   configuration already answers the report, write that configuration there: the
+   reproduction linted with it counts as the rewrite in step 2.
 2. Lint it with the **whole** rule set — the project's normal run on that file
    with the base binary (phase 0, row 10; for ktn-linter `<LINTER_BIN> run <file>`),
    never a run restricted to the reported rule. Zero findings, or it is not the

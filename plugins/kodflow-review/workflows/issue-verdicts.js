@@ -20,9 +20,10 @@ for (const [key, value] of Object.entries({ state, tree, rules, linter }))
 const TEXT = { type: 'string' }
 const object = properties => ({ type: 'object', required: Object.keys(properties), properties })
 const JUDGEMENT = object({
-  verdict: { enum: ['lazy', 'legitimate', 'obsolete', 'needs-info', 'not-judged'] },
+  verdict: { enum: ['lazy', 'legitimate', 'obsolete', 'feature', 'needs-info', 'not-judged'] },
   rule: TEXT, shape: TEXT, precedent: TEXT, reason: TEXT,
-  reproduction: TEXT, finding: TEXT, rewrite: TEXT, rewrite_lint: TEXT, also_silenced: TEXT,
+  reproduction: TEXT, finding: TEXT, rewrite: TEXT, rewrite_lint: TEXT,
+  rewrite_clean: { type: 'boolean' }, also_silenced: TEXT,
 })
 const EXAMINATION = object({
   found: { type: 'boolean' },
@@ -46,22 +47,27 @@ ${state}/precedents.tsv, and ${state}/precedents.json for their full text.
 ${ground(n, folder(n))}
 
 Answer:
-- verdict: "lazy" or "legitimate" by that method; "obsolete" when the reproduction shows no finding with this linter;
+- verdict: "lazy" or "legitimate" by that method; "obsolete" when what the issue reports no longer happens with this
+  linter: the finding is gone for a false positive, the missing finding is now printed for a false negative;
+  "feature" when it asks the rule to catch code outside its documented intent;
   "needs-info" when the report cannot be reproduced for lack of details; "not-judged" when the setup prevents it (the
   linter does not start, a file cannot be read), and reason says what failed.
 - rule, and shape: the reported shape in one sentence.
 - precedent: the number of the earlier issue that decides, or "-".
 - reason: why, with the file:line or the output it rests on.
-- reproduction: the absolute path of the smallest file that shows the finding. finding: what the linter printed on it.
+- reproduction: the absolute path of the smallest file that shows the reported behaviour. finding: what the
+  linter printed on it, "0 findings" when it printed none.
 - rewrite: the absolute path of a file with the same shape changed the way the rule asks. rewrite_lint: what the linter
-  printed on it with every rule. also_silenced: genuinely wrong code that the requested exemption would also silence.
+  printed on it with every rule. rewrite_clean: true only when that output holds no finding at all.
+  When the rule's own configuration already answers the report, rewrite is that configuration file, and rewrite_lint
+  the output on the reproduction with it. also_silenced: genuinely wrong code that the requested exemption would also silence.
 A field that does not apply is an empty string. Your reasoning goes in this answer, never in a file.`
 
 const challengeBrief = (n, j) => `A linter's rule${j.rule ? ` (${j.rule})` : ''} asks for a rewrite of the code reported in issue #${n}. Look for the case where
 that rewrite is the wrong thing to ask.
 
 The reproduction: ${j.reproduction || 'write your own from the issue'}
-A rewrite: ${j.rewrite || 'write your own'}
+A rewrite, or a configuration of the rule that answers the report: ${j.rewrite || 'write your own'}
 
 ${ground(n, `${folder(n)}/challenge`)}
 Read nothing else under ${state}: the notes of others would tell you what they think.
@@ -71,6 +77,7 @@ Find one real instance of the reported shape where the rewrite
 - is impossible: a signature imposed by an interface the code does not own, a third-party or generated type, the language;
 - or is still flagged, by this rule or another one, and NO rewrite of that instance lints clean: two rules contradict
   each other.
+Given a configuration, the case to find is an instance of the reported shape that it leaves flagged.
 Write the instance, run the linter on it with every rule, and check that it compiles.
 
 found: true only with such an instance. instance: its absolute path. proof: the output or the lines that show it.
@@ -103,14 +110,19 @@ await parallel(Array.from({ length: Math.min(atOnce, numbers.length) }, () => as
 
 // Still flagged, yet a rewrite of it lints clean: no contradiction between rules.
 const rewritable = c => c.kind === 'flagged' && !!c.clean_rewrite.trim()
+// A case counts with its instance and its proof only.
+const proven = c => c.found && c.kind !== 'none' && !rewritable(c) && !!c.instance.trim() && !!c.proof.trim()
 const lacks = v => !v.challenge ? 'no challenge'
   : !rewritable(v.challenge) && (v.challenge.found || v.challenge.kind !== 'none') ? 'the challenge names a case without proving it'
   : !v.rewrite.trim() || !v.rewrite_lint.trim() ? 'no linted rewrite'
+  : !v.rewrite_clean ? 'the rewrite does not lint clean'
   : !v.also_silenced.trim() ? 'no wrong code that the exemption would silence' : ''
 const verdicts = numbers.filter(n => results.has(n)).map(n => {
   const v = results.get(n)
+  if (v.verdict === 'legitimate' || v.verdict === 'obsolete')
+    return v.reproduction.trim() && v.finding.trim() ? v : { ...v, unproven: true }
   if (v.verdict !== 'lazy') return v
-  if (v.challenge && v.challenge.found && !rewritable(v.challenge) && v.challenge.proof.trim()) return { ...v, verdict: 'legitimate', overturned: true }
+  if (v.challenge && proven(v.challenge)) return { ...v, verdict: 'legitimate', overturned: true }
   const why_not = lacks(v)
   return { ...v, closable: !why_not, ...(why_not && { why_not }) }
 })
