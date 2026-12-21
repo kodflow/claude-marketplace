@@ -120,7 +120,7 @@ Then resolve the targets:
 - **An id that is `ok`**: ask (AskUserQuestion) *Compléter l'existant
   (recommandé)* · *Laisser tel quel*. Never rewrite a document wholesale.
 - **An id that is `ignored`**: ask *Le garder ignoré (recommandé)* · *Le
-  rédiger quand même*. Rédiger runs `docs.sh unignore <id>` first.
+  rédiger quand même*. Rédiger: note the call `docs.sh unignore <id>` for § Deliver.
 
 Read `CLAUDE.md` and the constraint ledger once: they hold decisions every
 document must agree with.
@@ -198,8 +198,8 @@ before drafting:
 *Ignorer : <raison en une ligne> (recommandé)* · *Le rédiger quand même* ·
 *Plus tard*
 
-Ignorer: `docs.sh ignore <id> "<raison>"`, nothing else is written. Plus
-tard: skipped this run, state unchanged. Never ignore without that answer,
+Ignorer: note the call `docs.sh ignore <id> "<raison>"` for § Deliver; no
+document is written. Plus tard: skipped this run, state unchanged. Never ignore without that answer,
 never propose it without evidence.
 
 ---
@@ -226,27 +226,31 @@ never propose it without evidence.
    (when kodflow-review is installed, hand each decision to
    `/kodflow-review:adr` instead; the template is for when it is not); `ops`
    writes `docs/ops/README.md` (the index) and one runbook per procedure found.
-5. A path outside the default (the user named another place): `docs.sh path
-   <id> <path>` before writing.
+5. A path outside the default (the user named another place): note the call
+   `docs.sh path <id> <path>` for § Deliver.
 
-`docs.sh init` first when the manifest is missing and the run will ignore or
-move a document; a run that only writes at default paths leaves no manifest.
+When the manifest is missing and the run ignores or moves a document, note
+`docs.sh init` before the other calls; a run that only writes at default paths
+leaves no manifest.
 
 ### Deliver
 
 If the main thread may not write in this repository (kodflow-hooks refuses
 with [motif:root], or the session context says that code in a repository goes
 to a subagent, in whatever language), do not retry: the delivery is delegated.
-Otherwise it is direct.
+Otherwise it is direct. A run that only ignores or moves a document is delivered
+the same way.
 
-**Direct**: write each document at its `path` and commit nothing; the user
-commits on a branch.
+**Direct**: write each document at its `path`, then run the noted calls. Commit
+nothing; the user commits on a branch.
 
-**Delegated**: write each approved draft to the session scratch directory,
+**Delegated**: run none of `init`, `ignore`, `unignore`, `path` in this
+checkout: each one writes `docs/manifest.json` there, and the user's next pull
+is refused once the pull request is merged. Write each approved draft to the session scratch directory,
 outside the repository, under its final relative path. Dispatch ONE subagent (code worker,
 well specified, sonnet, medium effort, its own worktree) with: those paths to
-copy unchanged, the absolute path of `docs.sh` and the exact `ignore`,
-`unignore` and `path` calls to run, then the order: write the files byte for
+copy unchanged, the absolute path of `docs.sh` and the noted
+calls to run in its worktree, then the order: write the files byte for
 byte, run `docs.sh compute` and `docs.sh verify <id>` there, commit
 `docs: add <ids>`, push, open one pull request, return the output of both. With
 no remote or no forge, it commits on its branch, stops and says so.
@@ -267,7 +271,7 @@ written target:
 bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh verify <id>
 ```
 
-Exit 7 means a link points at no tracked file, a line number is past the end
+Exit 7 means a link points at no file or at one git ignores, a line number is past the end
 of its file, or the header's `À confirmer` count differs from the lines: fix the
 citation from the source and run it again. It also exits 7, with the reason
 `no source`, on a document with no link, no `(déduit)` and no `À confirmer` line:

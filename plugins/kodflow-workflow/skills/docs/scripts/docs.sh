@@ -205,17 +205,19 @@ verify() { # id -> JSON on the Sources links and the À confirmer count of the d
 "
         fi
         targets="$(awk '/^## Sources[[:space:]]*$/ { s = 1; next } /^## / { s = 0 } s' "$root/$f" \
-            | grep -oE '\]\([^)]+\)' | sed -E 's/^\]\((.*)\)$/\1/')"
+            | grep -oE '\]\((<[^>]+>|[^)]+)\)' | sed -E -e 's/^\]\((.*)\)$/\1/' \
+                -e 's/%20/ /g' -e 's/%28/(/g' -e 's/%29/)/g' -e 's/%5[Bb]/[/g' -e 's/%5[Dd]/]/g')"
         while IFS= read -r t; do
             [ -n "$t" ] || continue
             case "$t" in '<'*'>') t="${t#?}"; t="${t%?}" ;; esac
-            t="${t//\%20/ }"
             case "$t" in *://*|mailto:*|\#*) continue ;; esac
             links=$((links + 1))
             file="${t%%#*}"
             frag=""; case "$t" in *'#'*) frag="${t#*#}" ;; esac
-            if ! (cd "$dir" && git ls-files --error-unmatch -- "$file" >/dev/null 2>&1); then
-                broken="$broken$f: $t (not a tracked file, read from the document's folder)
+            # Tracked or new: a document may cite one written in the same run.
+            if [ ! -e "$dir/$file" ] || [ -z "$(cd "$dir" && git --literal-pathspecs ls-files \
+                    --cached --others --exclude-standard -- "$file" 2>/dev/null | head -1)" ]; then
+                broken="$broken$f: $t (no file, or a file git ignores, read from the document's folder)
 "
                 continue
             fi

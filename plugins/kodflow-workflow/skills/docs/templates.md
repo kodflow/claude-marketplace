@@ -13,7 +13,8 @@ common header once, then the templates asked for. Each one gives:
 Every document opens with the same header and closes with **Sources**. A link
 path is read from the document's own folder, not from the root of the
 repository (`../../src/a.go#L12` from `docs/product/`); `docs.sh verify`
-resolves it the same way:
+resolves it the same way. A path that holds a space or a parenthesis goes
+between `<` and `>` (`](<../../app/(shop)/page.tsx#L4>)`):
 
 ~~~markdown
 # <Nom du document> — <projet>
