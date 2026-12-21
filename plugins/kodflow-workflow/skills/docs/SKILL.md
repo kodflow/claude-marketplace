@@ -7,7 +7,7 @@ description: Write the project documents that are missing — requirements, flow
 when_to_use: Use when the documents panel shows missing documents, after /kodflow-workflow:project adopts or
   creates a project, or before /kodflow-workflow:plan on a project whose product, data or security has never
   been written down. Not for an ADR on a single decision, which is /kodflow-review:adr.
-argument-hint: '[<id>[,<id>…]] [--mode ask|context|both] [--help]'
+argument-hint: '[<id>[,<id>…]] [--mode ask|context|both] [--refresh [<id>…]] [--help]'
 model: inherit
 effort: medium
 allowed-tools:
@@ -55,6 +55,7 @@ uncertain. A plausible paragraph nobody can trace is worse than a gap: the next
 | `--mode both` | *(default)* the repository first, then questions on what is missing or doubtful |
 | `--mode context` | the repository only; the draft is shown, nothing is asked but the go |
 | `--mode ask` | questions only, the repository is not read for content |
+| `--refresh [<id>…]` | rewrite documents the code has overtaken, see § Refresh |
 | `--help` | this table, then stop |
 
 An unknown id stops the run with the list of valid ids. A mode outside the
@@ -93,19 +94,24 @@ ignored.
 
 ## Phase 0 — State
 
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh state "${CLAUDE_SESSION_ID}"
+```!
+bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh open <<'KF_ARGS_END'
+$ARGUMENTS
+KF_ARGS_END
+true
 ```
 
-kodflow-hooks' `docs.json` when it exists for this repository, otherwise the
-same shape computed from the catalogue and the manifest: `docs[]` with `id`,
-`name`, `path`, `state` (`ok` · `missing` · `ignored`), `reason`, `why`.
+One line per document: `id state path`, then `state` is `ok`, `missing` or
+`ignored` (its reason in parentheses). When the request names up to four ids
+first, their templates follow. For another document run
+`bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh template <id>[,<id>…]`,
+all targets in one call. Never Read `templates.md` whole.
 
-| Exit | Meaning | Do |
-|------|---------|----|
-| 3 | `jq` missing | say so, stop |
-| 4 | not in a git work tree | say so and point at `/kodflow-workflow:project`, stop |
-| 6, or `manifest_error` in the answer | manifest unreadable | run `jq empty docs/manifest.json`, show its error (none: the shape is wrong, `documents` must hold one object per id), ask the user to repair the file, stop; never rewrite it |
+| First line | Meaning | Do |
+|------------|---------|----|
+| `ERROR jq not found` | `jq` missing | say so, stop |
+| `ERROR not in a git work tree` | no repository | say so and point at `/kodflow-workflow:project`, stop |
+| `ERROR docs/manifest.json …` | manifest unreadable | run `jq empty docs/manifest.json`, show its error (none: the shape is wrong, `documents` is absent or holds one object per id), ask the user to repair the file, stop; never rewrite it |
 
 Then resolve the targets:
 
@@ -200,26 +206,50 @@ never propose it without evidence.
 
 ## Phase 4 — Draft, show, write
 
-1. Fill the template of the document (`templates.md`), in the language of the
-   project's existing documents (French when there are none). Sections the
-   template marks *optional* are dropped when empty; mandatory ones stay,
-   with an `À confirmer :` line when nothing fills them.
+1. Fill the template of the document (printed above by Phase 0, or by
+   `docs.sh template`), in the language of the project's existing documents
+   (French when there are none). Sections the template marks *optional* are
+   dropped when empty; mandatory ones stay, with an `À confirmer :` line when
+   nothing fills them.
 2. Show the draft in the conversation, marks included, then ask:
-   *Écrire (recommandé)* · *Corriger d'abord* · *Ignorer ce document*.
+   *Écrire (recommandé)* · *Corriger d'abord* · *Ignorer ce document*. When
+   the delivery is delegated (§ Deliver), the first option reads *Écrire (PR)
+   (recommandé)*: the yes covers the pull request, and the question says so.
    Corriger: take the corrections, show the changed sections, ask again.
-3. Write it to the state's `path`. Inside a document, the marks become:
-   `[fichier:ligne]` kept as a link in a closing **Sources** section, the
-   `(déduit)` kept inline, `(à confirmer)` turned into `À confirmer :` lines
-   at the end of their section.
+3. Collect every approved draft, then deliver them (§ Deliver below). Inside a
+   document, the marks become: `[fichier:ligne]` kept as a link in a closing
+   **Sources** section, the link path relative to the document's own folder
+   (`../../src/a.go#L12` from `docs/product/`), the `(déduit)` kept inline,
+   `(à confirmer)` turned into `À confirmer :` lines at the end of their
+   section, and the header's `À confirmer : <n>` counts them.
 4. Directories: adr writes `docs/adr/NNNN-<slug>.md` per decision found
-   (suggest `/kodflow-review:adr` instead when kodflow-review is installed, one per
-   decision); `ops` writes `docs/ops/README.md` (the index) and one runbook
-   per procedure found.
+   (when kodflow-review is installed, hand each decision to
+   `/kodflow-review:adr` instead; the template is for when it is not); `ops`
+   writes `docs/ops/README.md` (the index) and one runbook per procedure found.
 5. A path outside the default (the user named another place): `docs.sh path
    <id> <path>` before writing.
 
 `docs.sh init` first when the manifest is missing and the run will ignore or
 move a document; a run that only writes at default paths leaves no manifest.
+
+### Deliver
+
+If the main thread may not write in this repository (kodflow-hooks refuses
+with [motif:root], or the session context says that code in a repository goes
+to a subagent, in whatever language), do not retry: the delivery is delegated.
+Otherwise it is direct.
+
+**Direct**: write each document at its `path` and commit nothing; the user
+commits on a branch.
+
+**Delegated**: write each approved draft to the session scratch directory,
+outside the repository, under its final relative path. Dispatch ONE subagent (code worker,
+well specified, sonnet, medium effort, its own worktree) with: those paths to
+copy unchanged, the absolute path of `docs.sh` and the exact `ignore`,
+`unignore` and `path` calls to run, then the order: write the files byte for
+byte, run `docs.sh compute` and `docs.sh verify <id>` there, commit
+`docs: add <ids>`, push, open one pull request, return the output of both. With
+no remote or no forge, it commits on its branch, stops and says so.
 
 ---
 
@@ -229,9 +259,22 @@ move a document; a run that only writes at default paths leaves no manifest.
 bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh compute
 ```
 
-Each written target must read `ok`, each ignored one `ignored`. Then print
-one line per target: id, path, `écrit` · `ignoré (<raison>)` · `reporté`, the
-count of `À confirmer` left.
+Each written target must read `ok`, each ignored one `ignored`. In delegated
+mode, use the output the subagent returned. Then check the citations of each
+written target:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh verify <id>
+```
+
+Exit 7 means a link points at no tracked file, a line number is past the end
+of its file, or the header's `À confirmer` count differs from the lines: fix the
+citation from the source and run it again. A citation that cannot be repaired
+becomes `À confirmer`. This proves each citation exists, not that it supports
+the sentence beside it.
+
+Then print one line per target: id, path, `écrit` · `ignoré (<raison>)` ·
+`reporté`, the count of `À confirmer` left.
 
 **`impl` written**: propose turning its tasks into the epic's tasks:
 *Créer les tâches dans l'épopée active (recommandé)* · *Dans une nouvelle
@@ -241,7 +284,23 @@ the plan's title), then one `task_create` per task in dependency order, each
 characters, the task's `Fait quand` in `description`. Never create them
 without the answer.
 
-Nothing is committed: the documents are left in the work tree, uncommitted, for you to commit on a branch.
+In direct mode nothing is committed: the documents are left in the work tree,
+uncommitted, for the user to commit on a branch.
+
+---
+
+## Refresh
+
+`--refresh [<id>…]` is for documents the code has overtaken. Without ids it
+runs `docs.sh drift`, which lists, among `data`, `threat`, `rgpd` and `ops`,
+those written months ago that have commits since on the files they describe.
+With ids it checks those documents, whatever they are:
+`docs.sh drift <id>…`. The output is `{id, path, since, commits, files}`; a
+commit count is a reason to re-read, not proof that the document is wrong.
+
+For each listed document, read only its listed files and the document. Propose
+the edits section by section, each with its new citation, and never touch a
+section no listed file concerns. Deliver as in Phase 4: show, ask, then write.
 
 ---
 
@@ -258,7 +317,8 @@ Nothing is committed: the documents are left in the work tree, uncommitted, for 
 | Editing `docs/manifest.json` by hand instead of `docs.sh` | FORBIDDEN |
 | Reading files git ignores, or copying a secret into a document | FORBIDDEN |
 | Creating tasks from `impl` without the user's answer | FORBIDDEN |
-| Committing, pushing or opening a PR | FORBIDDEN |
+| Committing, pushing or opening a PR outside the delegated delivery | FORBIDDEN |
+| Reading `templates.md` whole instead of `docs.sh template <id>` | FORBIDDEN |
 
 ---
 

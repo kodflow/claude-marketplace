@@ -146,5 +146,83 @@ check "state ignores another root" "15" \
 check "literal session id" "15" \
     "$(cd "$repo" && CLAUDE_CONFIG_DIR="$cfg" "$RUN" "$SRC" state '${CLAUDE_SESSION_ID}' | jq '.docs | length')"
 
+# template: the common header once, then each section asked for; unknown id refuses.
+tpl() { docs template "$@"; }
+check "template: one header" "1" "$(tpl prd,trd | grep -c '^# <Nom du document>')"
+check "template: sections in order" "prd trd" "$(tpl prd,trd | grep -oE '^## (prd|trd) — ' | sed -E 's/^## ([a-z]+) — /\1/' | tr '\n' ' ' | sed 's/ $//')"
+check "template: stops at the next section" "0" "$(tpl prd | grep -c '^## trd')"
+check "template: the last section is complete" "1" "$(tpl readme | grep -c '^## readme — ')"
+tpl nope >/dev/null 2>&1
+check "template: unknown id" "5" "$?"
+tpl >/dev/null 2>&1
+check "template: usage" "2" "$?"
+
+# open: a line per document, then the templates of the ids named first (four at most).
+open_out() { printf '%s\n' "$1" | docs open; }
+check "open: one line per document" "15" "$(open_out "prd" | grep -cE '^[a-z]+ (ok|missing|ignored) ')"
+check "open: the template of the id named" "1" "$(open_out "prd --mode both" | grep -c '^## prd — ')"
+check "open: no id, no template" "0" "$(open_out "tout ce qu'il manque" | grep -c '^## ')"
+check "open: an apostrophe and a quote stay text" "0" "$(open_out "prd's \"x\" \$(touch $tmp/pwned) \`touch $tmp/pwned\`" | grep -c '^## ')"
+check "open: nothing executed" "no" "$([ -e "$tmp/pwned" ] && echo yes || echo no)"
+check "open: more than four ids prints the state only" "0" "$(open_out "prd,trd,flow,design,data" | grep -c '^## ')"
+check "open: outside git answers ERROR, exit 0" "ERROR not in a git work tree" "$(cd "$tmp" && echo prd | "$RUN" "$SRC" open)"
+
+# verify and drift on a repository that has history.
+vrepo="$tmp/vrepo"
+git init -q "$vrepo"
+git -C "$vrepo" config user.email t@example.com
+git -C "$vrepo" config user.name t
+mkdir -p "$vrepo/src" "$vrepo/docs/product" "$vrepo/docs/tech" "$vrepo/migrations"
+printf 'a\nb\nc\n' > "$vrepo/src/a.go"
+cat > "$vrepo/docs/product/glossary.md" <<'MD'
+# Glossaire — p
+
+> Rédigé le 2026-12-21 par /docs (mode both). À confirmer : 1.
+
+## Termes
+- A : voir le code.
+
+## Sources
+
+- [src/a.go:2](../../src/a.go#L2) — lu
+- [src/a.go:3](../../src/a.go#L3) — lu
+
+À confirmer : le sens de B.
+MD
+git -C "$vrepo" add -A && git -C "$vrepo" commit -qm init
+vdocs() { (cd "$vrepo" && "$RUN" "$SRC" "$@"); }
+vdocs verify glossary >/dev/null; check "verify: links from the document's folder pass" "0" "$?"
+check "verify: counts" "2 1 1" "$(vdocs verify glossary | jq -r '"\(.links) \(.confirm) \(.header_confirm)"')"
+sed -i 's|(../../src/a.go#L3)|(../../src/a.go#L9)|' "$vrepo/docs/product/glossary.md"
+vdocs verify glossary >/dev/null; check "verify: a line past the end" "7" "$?"
+sed -i 's|(../../src/a.go#L9)|(src/a.go#L3)|' "$vrepo/docs/product/glossary.md"
+check "verify: a path from the root is broken" "1" "$(vdocs verify glossary | jq '.broken | length')"
+sed -i 's|(src/a.go#L3)|(../../src/a.go#L3)|; s|À confirmer : 1\.|À confirmer : 3.|' "$vrepo/docs/product/glossary.md"
+vdocs verify glossary >/dev/null; check "verify: header count differs" "7" "$?"
+vdocs verify prd >/dev/null; check "verify: not written" "8" "$?"
+vdocs verify nope >/dev/null 2>&1; check "verify: unknown id" "5" "$?"
+
+# The ADR skeleton /docs offers passes the project's own header lint.
+LINT="$ROOT/plugins/kodflow-hooks/hooks/scripts/lib/adr_lint.py"
+mkdir -p "$tmp/adr"
+vdocs template adr | awk '/^## adr — /{a=1} a&&/^~~~markdown$/{f=1;next} f&&/^~~~$/{exit} f' \
+    | sed -e 's/^# NNNN\./# 0001./' -e 's/<[^>]*décision[^>]*>/Choisir X/' -e 's/^- Date: .*/- Date: 2026-12-21/' \
+          -e 's/^- Area: .*/- Area: core/' -e 's/^- Need: .*/- Need: decision/' -e '/^- Supersedes:/d' \
+          -e 's/^- Related: .*/- Related: #1/' > "$tmp/adr/0001-choisir-x.md"
+check "adr skeleton: header lines" "5" "$(grep -cE '^- (Status|Date|Area|Need|Related):' "$tmp/adr/0001-choisir-x.md")"
+python3 -I "$LINT" --check "$tmp/adr" --strict; check "adr skeleton passes adr_lint --strict" "0" "$?"
+
+# drift: a written document whose subject changed since its last commit.
+mkdir -p "$vrepo/docs/security"
+printf '# Menaces\n' > "$vrepo/docs/tech/data.md"
+git -C "$vrepo" add -A && git -C "$vrepo" commit -qm "docs: data"
+check "drift: nothing yet" "[]" "$(vdocs drift data | jq -c .)"
+echo 'create table t;' > "$vrepo/migrations/001.sql"
+git -C "$vrepo" add -A && git -C "$vrepo" commit -qm "feat: migration"
+check "drift: one commit since" "data 1 migrations/001.sql" "$(vdocs drift data 2>/dev/null | jq -r '.[0] | "\(.id) \(.commits) \(.files[0])"')"
+check "drift: without ids only the four named documents" "data" "$(vdocs drift 2>/dev/null | jq -r '.[].id')"
+check "drift: an uncommitted document is left out" "[]" "$(printf '# x\n' > "$vrepo/docs/tech/quality.md"; vdocs drift quality | jq -c .)"
+vdocs drift nope >/dev/null 2>&1; check "drift: unknown id" "5" "$?"
+
 printf '%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
