@@ -19,8 +19,9 @@
 - It keeps a `devcontainer.json` that differs from the template and prints the
   difference. Show it; the user decides what to take over.
 
-A run that ends with `Update incomplete` exits non-zero: relay the failed downloads
-and the components that could not be written, and never report it as a success.
+A run that ends with `Update incomplete` exits non-zero: relay the failed downloads,
+the components that could not be written and the plugins that could not be
+refreshed, and never report it as a success.
 
 ---
 
@@ -327,11 +328,16 @@ rebuild_docs_index() {
     fi
     copy=$(mktemp -d) || return 0
     if cp -RLp "$docs/." "$copy/" \
+        && chmod -R u+w "$copy" \
         && python3 "$docs/reindex.py" "$copy" >/dev/null 2>&1 \
         && jq --arg root "$docs" '.root = $root' "$copy/INDEX.json" > "$copy/INDEX.json.new" \
-        && cp -f "$copy/INDEX.json.new" "$docs/INDEX.json" \
-        && cp -f "$copy/INDEX.md" "$docs/INDEX.md"; then
-        echo "  ✓ docs index rebuilt"
+        && [ -f "$copy/INDEX.md" ]; then
+        if cp -f "$copy/INDEX.json.new" "$docs/INDEX.json" \
+            && cp -f "$copy/INDEX.md" "$docs/INDEX.md"; then
+            echo "  ✓ docs index rebuilt"
+        else
+            component_failed "docs index"
+        fi
     else
         echo "  ⚠ docs: index not rebuilt — run: python3 $(printf '%q %q' "$docs/reindex.py" "$docs")"
     fi
@@ -387,6 +393,9 @@ sync_docs() {
 }
 
 # ═══ Plugins: refresh the enabled ones, install nothing ═══
+# A refresh that fails makes the run incomplete. The version files do not depend
+# on it: they stamp the template, not the plugins.
+FAILED_PLUGINS=""
 refresh_plugins() {
     # Skills, agents and lifecycle hooks come from the kodflow marketplace, not
     # from the tarball. A copy under ~/.claude would run beside its plugin twin.
@@ -400,6 +409,7 @@ refresh_plugins() {
        || ! ids=$(printf '%s' "$list" | jq -r \
             '.[] | select(.enabled == true and (.id | endswith("@kodflow"))) | .id' 2>/dev/null); then
         echo "  ⚠ plugins: \`claude plugin list --json\` could not be read — nothing refreshed"
+        FAILED_PLUGINS=" (the list could not be read)"
         return 0
     fi
     if [ -z "$ids" ]; then
@@ -421,7 +431,8 @@ refresh_plugins() {
     if [ -z "$failed" ]; then
         echo "  ✓ plugins ($count refreshed)"
     else
-        echo "  ⚠ plugins: refresh failed for:$failed (offline?) — run: claude plugin update <name>@kodflow"
+        echo "  ✗ plugins: refresh failed for:$failed (offline?) — run: claude plugin update <name>@kodflow"
+        FAILED_PLUGINS="$failed"
     fi
 }
 
@@ -921,7 +932,7 @@ list_retired
 
 echo ""
 echo "═══════════════════════════════════════════════"
-if [ -z "$FAILED_SOURCES$FAILED_COMPONENTS" ]; then
+if [ -z "$FAILED_SOURCES$FAILED_COMPONENTS$FAILED_PLUGINS" ]; then
     echo "  ✓ Update complete"
 fi
 if [ -n "$FAILED_SOURCES" ]; then
@@ -929,6 +940,9 @@ if [ -n "$FAILED_SOURCES" ]; then
 fi
 if [ -n "$FAILED_COMPONENTS" ]; then
     echo "  ✗ Update incomplete — not written: $FAILED_COMPONENTS"
+fi
+if [ -n "$FAILED_PLUGINS" ]; then
+    echo "  ✗ Update incomplete — plugins not refreshed:$FAILED_PLUGINS"
 fi
 echo "  Profile: $PROFILE"
 echo "  Method: git tarball"
@@ -939,7 +953,7 @@ else
 fi
 echo "  Version: ${DC_COMMIT:-unchanged}"
 echo "═══════════════════════════════════════════════"
-[ -z "$FAILED_SOURCES$FAILED_COMPONENTS" ]
+[ -z "$FAILED_SOURCES$FAILED_COMPONENTS$FAILED_PLUGINS" ]
 ```
 
 ---

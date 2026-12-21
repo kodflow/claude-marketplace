@@ -97,6 +97,7 @@ cat > "$bin/claude" <<'SH'
 #!/bin/bash
 echo "$*" >> "$FAKE_LOG"
 [ "$1 $2" = "plugin list" ] && printf '%s' "${FAKE_PLUGINS-[]}"
+[ -n "${FAKE_FAIL:-}" ] && case "$*" in *"$FAKE_FAIL"*) exit 1 ;; esac
 exit 0
 SH
 cat > "$bin/yq" <<'SH'
@@ -196,6 +197,19 @@ if [ "$(id -u)" -ne 0 ]; then
     chmod 755 "$h/.claude/docs"
     check "(c) docs: exit" "1" "$rc"
     has "(c) docs: named" "not written: docs ("
+    for f in INDEX.json INDEX.md; do
+        box
+        # Every document is there already: only the index is left to write.
+        cp -R "$img/docs/." "$h/.claude/docs/"
+        echo old > "$h/.claude/docs/INDEX.json"; echo old > "$h/.claude/docs/INDEX.md"
+        chmod 444 "$h/.claude/docs/$f"; chmod 555 "$h/.claude/docs"
+        run
+        chmod 755 "$h/.claude/docs"
+        check "(c) $f: exit" "1" "$rc"
+        has "(c) $f: named" "Update incomplete — not written: docs index"
+        hasnt "(c) $f: no success" "✓ Update complete"
+        check "(c) $f: version not stamped" "no" "$([ -e "$h/.claude/.template-version" ] && echo yes || echo no)"
+    done
 else
     echo "skip (c): root ignores file modes"
 fi
@@ -204,12 +218,45 @@ fi
 box
 run FAKE_PLUGINS=
 has "(d) empty answer is unreadable" "could not be read"
+check "(d) empty answer: exit" "1" "$rc"
+has "(d) empty answer: final line" "Update incomplete — plugins not refreshed: (the list could not be read)"
+hasnt "(d) empty answer: no success" "✓ Update complete"
+check "(d) empty answer: version still stamped" "abcdef1" "$(jq -r .commit "$h/.claude/.template-version")"
 hasnt "(d) empty answer is not 'none enabled'" "none enabled"
 run FAKE_PLUGINS='[]'
 has "(d) no plugin" "none enabled"
+check "(d) no plugin: exit" "0" "$rc"
 run FAKE_PLUGINS='[{"id":"a@kodflow","enabled":true},{"id":"b@kodflow","enabled":false},{"id":"c@other","enabled":true}]'
 has "(d) one refreshed" "✓ plugins (1 refreshed)"
+two='[{"id":"a@kodflow","enabled":true},{"id":"b@kodflow","enabled":true}]'
+run FAKE_PLUGINS="$two" FAKE_FAIL="plugin update b@kodflow"
+check "(d) one plugin fails: exit" "1" "$rc"
+has "(d) one plugin fails: final line" "Update incomplete — plugins not refreshed: b@kodflow"
+hasnt "(d) one plugin fails: no success" "✓ Update complete"
+check "(d) one plugin fails: version still stamped" "abcdef1" "$(jq -r .commit "$h/.claude/.template-version")"
+run FAKE_PLUGINS="$two" FAKE_FAIL="marketplace update"
+check "(d) marketplace fails: exit" "1" "$rc"
+has "(d) marketplace fails: final line" "Update incomplete — plugins not refreshed: marketplace"
+run FAKE_PLUGINS="$two" FAKE_FAIL="plugin list"
+check "(d) list fails: exit" "1" "$rc"
 check "(d) nothing installed" "0" "$(grep -c 'plugin install' "$h/claude.log")"
+# A PATH without claude, and one without python3: warnings only.
+mkdir -p "$tmp/few"
+for d in $(printf '%s' "$PATH" | tr ':' ' '); do
+    for f in "$d"/*; do
+        b="${f##*/}"
+        case "$b" in claude|python3|curl|git|yq) continue ;; esac
+        [ -x "$f" ] && [ ! -e "$tmp/few/$b" ] && ln -s "$f" "$tmp/few/$b"
+    done
+done
+for f in curl git yq; do ln -s "$bin/$f" "$tmp/few/$f"; done
+box
+out="$(cd "$p" && env -u DEVCONTAINER -u CLAUDE_CONFIG_DIR HOME="$h" PATH="$tmp/few" \
+    FAKE_TARBALL="$tmp/good.tar.gz" FAKE_LOG="$h/claude.log" "$(command -v "$RUN")" "$script" 2>&1)"; rc=$?
+check "(d) no claude, no python3: exit" "0" "$rc"
+has "(d) no claude: a warning" "claude CLI absent"
+has "(d) no python3: a warning" "python3 absent, index not rebuilt"
+has "(d) no claude, no python3: complete" "✓ Update complete"
 
 # --- (e) a container: the project's own files --------------------------------
 box
