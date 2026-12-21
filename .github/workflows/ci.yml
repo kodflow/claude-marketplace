@@ -419,6 +419,11 @@ jobs:
       - name: The code-home locator picks the right folder
         run: bash scripts/tests/test_locate_code_home.sh
 
+      # /warmup update proposes and refreshes the CLAUDE.md files these scripts
+      # list: gitignored ones, folders without one, files older than their code.
+      - name: The CLAUDE.md files are listed and dated as /warmup update needs
+        run: bash scripts/tests/test_warmup_update.sh
+
       # The tracker detector is mirrored in three plugins and prints the
       # remote: it must strip a token and report it, in every copy.
       - name: The tracker detector never prints a credential
@@ -479,6 +484,8 @@ jobs:
         run: BRIEF_BASH=/bin/bash /bin/bash scripts/tests/test_warmup_brief.sh
       - name: Documents state under /bin/bash 3.2
         run: DOCS_BASH=/bin/bash /bin/bash scripts/tests/test_docs.sh
+      - name: CLAUDE.md measures under /bin/bash 3.2
+        run: TEST_BASH=/bin/bash /bin/bash scripts/tests/test_warmup_update.sh
       # kodflow-gamedev's SubagentStart hook (rules-digest.sh) and the rest of
       # its suite, under the shell macOS runs hooks with.
       - name: kodflow-gamedev's suite under /bin/bash 3.2
