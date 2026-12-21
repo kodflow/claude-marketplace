@@ -2,7 +2,7 @@
 
 > **Single source of truth** for Agent Teams behavior across all skills.
 > Skills name this file and read it only when `detect_runtime_mode` answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, instead of duplicating the detection logic.
-> Implementation: `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2387817b5744"/skills/_shared/scripts/team-mode-primitives.sh`
+> Implementation: `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8098245a35bb"/skills/_shared/scripts/team-mode-primitives.sh`
 > Reference: <https://code.claude.com/docs/en/agent-teams>
 
 ---
@@ -31,7 +31,7 @@ Source of truth — overrides the cache on divergence.
 | `TEAMS_INPROCESS` | Live probe PASS: teams usable but tmux absent or terminal incompatible/unknown |
 | `SUBAGENTS` | Live probe FAIL on any team prerequisite — legacy `Task`-tool dispatching |
 
-### Terminal classification (heuristic)
+### Terminal classification (heuristic, maintained by tests)
 
 | Class | Signals | Action |
 |---|---|---|
@@ -39,7 +39,7 @@ Source of truth — overrides the cache on divergence.
 | `known-incompatible` | `$VSCODE_PID` set; `$TERM_PROGRAM=vscode`; `$WT_SESSION` set | downgrade to IN_PROCESS |
 | `unknown` | none of the above | downgrade to IN_PROCESS (conservative) |
 
-These lists are heuristics, NOT platform invariants.
+These lists are heuristics updated by regression tests in `.devcontainer/tests/unit/`, NOT platform invariants.
 
 ---
 
@@ -60,12 +60,16 @@ Notice: persistent `TMUX` capability can downgrade to `TEAMS_INPROCESS` runtime 
 
 ## 3. Runtime detection (canonical block)
 
-The `SKILL.md` of each skill that needs the mode holds the command that prints it (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2387817b5744` is replaced in a `SKILL.md` only, so this file and the files beside it cannot run it). The script prints one of three answers:
+Source `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8098245a35bb"/skills/_shared/scripts/team-mode-primitives.sh` and call `detect_runtime_mode`. Every team-aware skill starts with:
 
-- `TEAMS_TMUX` or `TEAMS_INPROCESS`: Agent Teams are available; go to the TEAMS execution.
-- `SUBAGENTS`: go to the SUBAGENTS fallback.
-
-Sourced, the script only defines `detect_runtime_mode` and the other primitives.
+```bash
+source "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8098245a35bb/skills/_shared/scripts/team-mode-primitives.sh"
+MODE=$(detect_runtime_mode)
+case "$MODE" in
+    TEAMS_TMUX|TEAMS_INPROCESS) : ;;   # go to TEAMS execution
+    SUBAGENTS)                  : ;;   # go to SUBAGENTS fallback
+esac
+```
 
 `detect_runtime_mode` does NOT trust `.team-capability` alone. It performs a live probe:
 1. Read capability file (hint)
@@ -209,8 +213,9 @@ Predictable names so users can reference them and `/audit` can track them.
 | Skill | Teammate names |
 |---|---|
 | `/review` | `reviewer-correctness`, `reviewer-security`, `reviewer-design`, `reviewer-quality`, `reviewer-shell` |
+| `/plan` | `explorer-backend`, `explorer-frontend`, `explorer-test`, `explorer-patterns` |
 | `/docs` | `docs-architect`, `docs-agents`, `docs-commands`, `docs-hooks`, `docs-config`, `docs-structure`, `docs-mcp`, `docs-patterns`, `docs-languages` |
-| `/goal` | `impl-<language>` (one per step that the plan's `Depends on` lets run in parallel) |
+| `/goal` | `impl-<language>` (picked from plan parallelization table) |
 | `/infra` | `cloud-aws`, `cloud-gcp`, `cloud-azure`, `cloud-hashicorp` |
 | `/test` | `test-e2e`, `test-unit`, `test-integration` |
 
@@ -239,7 +244,28 @@ Token ceilings are per-skill, not global. `/review` uses 2.5x as a pilot budget.
 
 ---
 
-## 10. Guardrails (ABSOLUTE)
+## 10. Contracts & invariants
+
+These are documented behaviors as of Claude Code 2.1.32+, verified by regression tests in `.devcontainer/tests/`. Treat them as TESTED, not as platform guarantees.
+
+| Invariant | Verification |
+|---|---|
+| Hook stdin payload fields (session_id, task_id, task_subject, task_description, teammate_name, team_name) | `tests/unit/test-hook-payload.sh` |
+| Runtime mode detection maps correctly for all 6 matrix rows | `tests/unit/test-capability-mapping.sh` |
+| `extract_task_contract` handles valid, malformed, missing, version-mismatch cases | `tests/unit/test-parse-contract.sh` |
+| Registry lifecycle transitions: active → completed / abandoned / failed | `tests/unit/test-registry-lifecycle.sh` |
+| Registry GC moves old non-active entries to archive | `tests/unit/test-registry-gc.sh` |
+| Terminal classification returns expected class for all known inputs | `tests/unit/test-terminal-classify.sh` |
+| `super-claude` never nests tmux | `tests/unit/test-super-claude-wrap.sh` |
+| `list-team-agents.sh` extracts deterministically from migrated skills | `tests/unit/test-list-team-agents.sh` |
+| `version_at_least` handles prereleases correctly | `tests/unit/test-version-compare.sh` |
+| Tools allowlist behavior (SendMessage/Task* available to teammates) | `tests/test-agent-teams.sh` scenario 8 (canary) |
+
+The last one (tools allowlist) is the canary: if Claude Code changes the behavior in a future version, this test catches it before it reaches production skills.
+
+---
+
+## 11. Guardrails (ABSOLUTE)
 
 - NEVER spawn more than 5 teammates without explicit user request
 - NEVER spawn teammates before creating their tasks
@@ -253,7 +279,7 @@ Token ceilings are per-skill, not global. `/review` uses 2.5x as a pilot budget.
 
 ---
 
-## 11. Bypass & debug flags
+## 12. Bypass & debug flags
 
 Flags users can set to alter behavior without editing files:
 
@@ -276,7 +302,7 @@ Debug log example:
 
 ---
 
-## 12. Known platform limitations
+## 13. Known platform limitations
 
 Documented at <https://code.claude.com/docs/en/agent-teams#limitations>:
 
@@ -296,9 +322,9 @@ Mitigations in this template:
 
 ---
 
-## 13. Reference implementation
+## 14. Reference implementation
 
-The pilot `/review` skill is the reference implementation. When migrating a new skill, read `skills/review/dispatch.md` of the kodflow-review plugin first.
+The pilot `/review` skill is the reference implementation. When migrating a new skill, read `~/.codex/skills/review/dispatch.md` first.
 
 Implementation phases (V3.1):
 

@@ -7,11 +7,11 @@ description: 'Open a defect as a tracked issue: observed, expected, steps and sc
   to find the cause use kodflow-review:debug.'
 metadata:
   short-description: 'Open a defect as a tracked issue: observed, expected, steps and scope,
-    plus a'
+    plus a br'
   generated-from: plugins/*/skills/fix
   argument-hint: <what is broken> [--no-branch] [--local] [--status]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2387817b5744`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8098245a35bb`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /fix — open a defect, keep the trail
@@ -68,7 +68,7 @@ Chain:  /fix → /debug → the fix, or /plan
 ### 0 — Locate
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2387817b5744"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8098245a35bb"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Destination per `../_shared/tracker.md` §1; existing-subject check per §3.
@@ -217,8 +217,7 @@ teaches nobody.
 ### 5 — Branch
 
 Per `../_shared/tracker.md` §4: `fix/<iid>-<slug>`. A report filed as "not yet
-reproduced" gets no branch until a later run adds the steps. Refuse over a dirty tree (the notes under `.claude/contexts`, `.claude/plans` and
-`.claude/goals` do not make it dirty) —
+reproduced" gets no branch until a later run adds the steps. Refuse over a dirty tree —
 especially here, where the uncommitted work may be the very thing that broke it.
 
 ### 6 — Hand off
@@ -256,4 +255,4 @@ Everything in `../_shared/tracker.md` §5, plus:
 | Publish without consulting the specialists the technology matched | **FORBIDDEN** |
 | Open a defect against behaviour a specialist showed is documented | **FORBIDDEN** — offer /feature |
 | Accept a technology claim with an empty `consulted` list | **FORBIDDEN** |
-| Branch over a dirty tree (the notes under `.claude/contexts`, `.claude/plans`, `.claude/goals` excepted) | **FORBIDDEN** |
+| Branch over a dirty tree | **FORBIDDEN** |

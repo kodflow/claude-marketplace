@@ -1,130 +1,148 @@
 #!/usr/bin/env bash
 # update-feature-scan.sh
 #
-# Scan the current project for devcontainer feature references and detect
-# staleness — i.e., features whose upstream install.sh hash diverges from the
-# one embedded in the currently-published GHCR digest.
+# Compare the kodflow devcontainer features with what the registry serves.
+# Called by /update (scripts/update.sh), from the project root.
 #
 # Usage:
-#   update-feature-scan.sh [--template-root <path>]
+#   update-feature-scan.sh --template-root <path> [--mode downstream|template]
 #
-# Required env (template-root mode):
-#   TEMPLATE_ROOT — path to an extracted copy of kodflow/devcontainer-template
-#                   (usually populated by /update detect.md via git tarball).
+# downstream  every kodflow feature named in devcontainer.json and
+#             devcontainer.local.json; stale: the template's version is higher
+#             than the highest one published.
+# template    every feature of <path>; stale: its content (Markdown aside)
+#             changed in a commit after its last version bump, and that version
+#             is already published. The devcontainer CLI never republishes an
+#             existing version, so such a change does not reach anyone.
 #
-# Output: one line per referenced feature, pipe-delimited:
-#   <feature_ref>|<local_version>|<ghcr_digest>|<upstream_install_sha>|<state>
-# where state ∈ {fresh, stale, missing, unknown}.
+# Output: one line per feature
+#   <ref without tag>|<pinned tag>|<published version>|<template version>|<state>
+# where state is fresh, stale, missing (not in the template) or unknown (the
+# registry did not answer, or a version cannot be read).
 #
-# Exit codes:
-#   0 — scan completed (zero or more stale entries)
-#   1 — prerequisite missing (jq, curl) — caller should surface cleanly
-#   2 — no devcontainer.json found (nothing to scan)
+# Exit codes: 0 scan completed, 1 prerequisite missing or file unreadable,
+# 2 nothing to scan (no devcontainer.json).
 
 set -euo pipefail
 
+PREFIX="ghcr.io/kodflow/devcontainer-features"
 TEMPLATE_ROOT=""
+MODE="downstream"
 while [ $# -gt 0 ]; do
     case "$1" in
-        --template-root) TEMPLATE_ROOT="$2"; shift 2 ;;
-        *) shift ;;
+        --template-root) TEMPLATE_ROOT="${2:-}"; shift 2 || shift ;;
+        --mode) MODE="${2:-}"; shift 2 || shift ;;
+        *) echo "unknown option: $1" >&2; exit 1 ;;
     esac
 done
-: "${TEMPLATE_ROOT:=${UPDATE_TEMPLATE_ROOT:-}}"
-
+[ -d "$TEMPLATE_ROOT/.devcontainer" ] || { echo "--template-root must name an extracted template" >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq required" >&2; exit 1; }
 command -v curl >/dev/null || { echo "curl required" >&2; exit 1; }
 
-declare -a dc_files=()
-for candidate in .devcontainer/devcontainer.json .devcontainer/devcontainer.local.json; do
-    [ -f "$candidate" ] && dc_files+=("$candidate")
-done
-if [ "${#dc_files[@]}" -eq 0 ]; then
-    echo "No devcontainer.json found in .devcontainer/" >&2
-    exit 2
-fi
+# devcontainer.json holds comments and trailing commas; jq reads neither.
+strip_jsonc() {
+    awk '{ src = src $0 "\n" }
+    END {
+        n = length(src); i = 1; instr = 0; out = ""
+        while (i <= n) {
+            c = substr(src, i, 1); two = substr(src, i, 2)
+            if (instr) {
+                if (c == "\\") { out = out two; i += 2; continue }
+                if (c == "\"") instr = 0
+            } else if (two == "//") {
+                while (i <= n && substr(src, i, 1) != "\n") i++
+                continue
+            } else if (two == "/*") {
+                i += 2
+                while (i <= n && substr(src, i, 2) != "*/") i++
+                i += 2
+                continue
+            } else if (c == "\"") {
+                instr = 1
+            } else if (c == "]" || c == "}") {
+                sub(/,[ \t\r\n]*$/, "", out)
+            }
+            out = out c; i++
+        }
+        print out
+    }' "$1"
+}
 
-# Collect every feature key that targets the kodflow namespace on GHCR.
-declare -a refs=()
-for dc in "${dc_files[@]}"; do
-    while IFS= read -r r; do
-        [ -n "$r" ] && refs+=("$r")
-    done < <(jq -r '(.features // {}) | keys[]?' "$dc" 2>/dev/null \
-             | grep '^ghcr\.io/kodflow/devcontainer-features/' || true)
-done
+is_version() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
+highest() { sort -t. -k1,1n -k2,2n -k3,3n | tail -1; }
+higher() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | highest)" = "$1" ]; }
 
-if [ "${#refs[@]}" -eq 0 ]; then
+# Folder of a feature in the template, from its short name.
+feature_dir() {
+    local dir
+    for dir in ".devcontainer/features/languages/$1" ".devcontainer/features/$1"; do
+        if [ -f "$TEMPLATE_ROOT/$dir/devcontainer-feature.json" ]; then echo "$dir"; return 0; fi
+    done
+}
+
+# Highest x.y.z the registry serves. The anonymous token is required even for a
+# public package.
+published_version() {
+    local repo="kodflow/devcontainer-features/$1" token
+    token=$(curl -fsSL "https://ghcr.io/token?scope=repository:${repo}:pull" 2>/dev/null \
+            | jq -r '.token // empty' 2>/dev/null) || return 0
+    [ -n "$token" ] || return 0
+    curl -fsSL -H "Authorization: Bearer ${token}" "https://ghcr.io/v2/${repo}/tags/list?n=1000" 2>/dev/null \
+        | jq -r '.tags[]?' 2>/dev/null | tr -d '\r' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | highest || true
+}
+
+# Did a commit after the last version bump change the feature?
+changed_since_bump() {
+    local bump
+    bump=$(git -C "$TEMPLATE_ROOT" log -1 --format=%H -G'"version":[[:space:]]*"[0-9]' \
+           -- "$1/devcontainer-feature.json" 2>/dev/null || true)
+    [ -n "$bump" ] || return 1
+    git -C "$TEMPLATE_ROOT" diff --name-only "$bump" HEAD -- "$1" 2>/dev/null | grep -qv '\.md$'
+}
+
+scan_one() { # NAME PINNED
+    local dir version="" published="" state="unknown"
+    dir=$(feature_dir "$1")
+    if [ -z "$dir" ]; then
+        printf '%s|%s|||missing\n' "$PREFIX/$1" "$2"
+        return 0
+    fi
+    version=$(jq -r '.version // empty' "$TEMPLATE_ROOT/$dir/devcontainer-feature.json" 2>/dev/null | tr -d '\r' || true)
+    if [ "$MODE" = template ] && ! changed_since_bump "$dir"; then
+        printf '%s|%s||%s|fresh\n' "$PREFIX/$1" "$2" "$version"
+        return 0
+    fi
+    published=$(published_version "$1")
+    if is_version "$version" && is_version "$published"; then
+        state="fresh"
+        if [ "$MODE" = template ]; then
+            if ! higher "$version" "$published"; then state="stale"; fi
+        elif higher "$version" "$published"; then
+            state="stale"
+        fi
+    fi
+    printf '%s|%s|%s|%s|%s\n' "$PREFIX/$1" "$2" "$published" "$version" "$state"
+}
+
+if [ "$MODE" = template ]; then
+    find "$TEMPLATE_ROOT/.devcontainer/features" -name devcontainer-feature.json -type f \
+        | sed 's|/devcontainer-feature.json$||; s|.*/||' | sort -u \
+        | while IFS= read -r name; do scan_one "$name" ""; done
     exit 0
 fi
 
-# Compute sha256 of install.sh for a feature name under TEMPLATE_ROOT.
-upstream_install_sha() {
-    local name="$1"
-    local candidates=(
-        "${TEMPLATE_ROOT}/.devcontainer/features/languages/${name}/install.sh"
-        "${TEMPLATE_ROOT}/.devcontainer/features/${name}/install.sh"
-    )
-    for p in "${candidates[@]}"; do
-        if [ -f "$p" ]; then
-            sha256sum "$p" | awk '{print $1}'
-            return 0
-        fi
-    done
-    echo "MISSING"
-}
+refs="" found=0
+for file in .devcontainer/devcontainer.json .devcontainer/devcontainer.local.json; do
+    [ -f "$file" ] || continue
+    found=1
+    keys=$(strip_jsonc "$file" | jq -r '(.features // {}) | keys[]' | tr -d '\r') \
+        || { echo "$file cannot be read" >&2; exit 1; }
+    refs="$refs$keys"$'\n'
+done
+[ "$found" = 1 ] || { echo "no devcontainer.json in .devcontainer/" >&2; exit 2; }
 
-# Query GHCR manifest for a ref and return its digest. Works anonymously for
-# public packages; curl returns empty on error.
-ghcr_digest() {
-    local ref="$1"                            # ghcr.io/kodflow/devcontainer-features/go:1
-    local path="${ref#ghcr.io/}"              # kodflow/devcontainer-features/go:1
-    local repo="${path%:*}"
-    local tag="${path##*:}"
-    local token
-    token=$(curl -fsSL "https://ghcr.io/token?scope=repository:${repo}:pull" 2>/dev/null \
-            | jq -r '.token // empty' || true)
-    [ -z "$token" ] && { echo "UNKNOWN"; return 0; }
-    local manifest
-    manifest=$(curl -fsSL -H "Authorization: Bearer ${token}" \
-               -H "Accept: application/vnd.oci.image.manifest.v1+json" \
-               -H "Accept: application/vnd.oci.image.index.v1+json" \
-               "https://ghcr.io/v2/${repo}/manifests/${tag}" 2>/dev/null || true)
-    [ -z "$manifest" ] && { echo "UNKNOWN"; return 0; }
-    echo "$manifest" | jq -r '.config.digest // .layers[0].digest // empty' | head -1
-}
-
-for ref in "${refs[@]}"; do
-    name=$(echo "$ref" | sed -E 's|.*devcontainer-features/||; s|:.*||')
-    local_ver=$(echo "$ref" | awk -F: '{print $2}')
-    digest=$(ghcr_digest "$ref")
-    if [ -n "$TEMPLATE_ROOT" ]; then
-        up_sha=$(upstream_install_sha "$name")
-    else
-        up_sha="UNKNOWN"
-    fi
-
-    if [ "$up_sha" = "MISSING" ]; then
-        state="missing"
-    elif [ "$up_sha" = "UNKNOWN" ] || [ "$digest" = "UNKNOWN" ]; then
-        state="unknown"
-    else
-        # Heuristic: embed the install.sh SHA into the local install.sh footer
-        # at publish time (future improvement). Until then, the scan reports
-        # "unknown" state when it can't compare confidently, and /update falls
-        # back to comparing the version string in devcontainer-feature.json.
-        up_ver=$(jq -r '.version' "${TEMPLATE_ROOT}/.devcontainer/features/languages/${name}/devcontainer-feature.json" 2>/dev/null \
-                 || jq -r '.version' "${TEMPLATE_ROOT}/.devcontainer/features/${name}/devcontainer-feature.json" 2>/dev/null \
-                 || echo "?")
-        if [ "$local_ver" = "1" ] || [ "$local_ver" = "latest" ]; then
-            # Floating tag — compare upstream version to what GHCR serves by
-            # resolving the :1 / :latest tag and checking if a newer tag exists.
-            state="unknown"
-        elif [ "$up_ver" != "?" ] && [ "$up_ver" != "$local_ver" ]; then
-            state="stale"
-        else
-            state="fresh"
-        fi
-    fi
-
-    printf '%s|%s|%s|%s|%s\n' "$ref" "${local_ver:-?}" "${digest:-UNKNOWN}" "$up_sha" "$state"
+printf '%s' "$refs" | { grep "^$PREFIX/" || true; } | sort -u | while IFS= read -r ref; do
+    rest="${ref#"$PREFIX"/}"
+    case "$rest" in *:*) tag="${rest#*:}" ;; *) tag="latest" ;; esac
+    scan_one "${rest%%:*}" "$tag"
 done

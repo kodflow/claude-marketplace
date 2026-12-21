@@ -289,16 +289,16 @@ out before you are ever asked.
 
 ## /audit
 
-`kodflow-devops` · sonnet · **Health-check this installation**
+`kodflow-devops` · inherit · **Health-check this installation**
 
 **Type** `/audit [--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]`
 
 | | |
 |---|---|
 | reads | every skill, agent, hook, script and MCP server, plus knowledge-base freshness |
-| writes | a dashboard in the transcript. `--fix` also repairs the mechanically unambiguous faults: a missing directory, a stale index, a non-executable hook. |
+| writes | a dashboard in the transcript. `--fix` makes a hook executable, rebuilds a stale index, creates the missing `docs/learned` folder; nothing under `~/.claude/plugins/`. |
 | after | — |
-| then | `/search --refresh` — the remediation it prints for expired documents |
+| then | the command that the table "What to type" gives for each fault |
 | gate | a dimension it could not check is reported as skipped, not as passing |
 
 Seven dimensions, each scored, each naming the specific files at fault.
@@ -307,45 +307,43 @@ Seven dimensions, each scored, each naming the specific files at fault.
 
 ## /update
 
-`kodflow-devops` · sonnet · **Sync the devcontainer from the template**
+`kodflow-devops` · inherit · **Sync the devcontainer from the template**
 
-**Type** `/update [--check] [--component plugins|hooks|lifecycle|docs|...]`
+**Type** `/update [--check] [--component plugins|hooks|lifecycle|docs|...] [--target project|home|all]`
 
 | | |
 |---|---|
-| reads | the upstream template, as one tarball rather than a file at a time |
-| writes | the resolved target — the harness on a host, the workspace in a container |
+| reads | the template, as one archive |
+| writes | the project's `.devcontainer`; `~/.claude` (documents, templates, quality scripts) only with `--target home` or `all`; the record `.template-files` |
 | after | — |
 | then | itself, when validation reports a missing component |
-| gate | two axes are auto-detected before anything is written, and the context gates roughly half the apply steps |
+| gate | a file changed in the project is kept and named unless its component is given to `--replace`; a failed download changes nothing |
 
 ---
 
 ## /ktn
 
-`kodflow-devops` · opus · **Heal the ktn-linter stack**
+`kodflow-devops` · inherit · **Heal the ktn-linter stack**
 
 **Type** `/ktn [--check] [--phases <spec>] [--scope <diff|full|show>] [--restart] [--uninstall]`
 
 | | |
 |---|---|
-| reads | the binary version, `ktn-linter hook doctor --json`, the MCP entry, `ktn-linter daemon status` (KTN_USER_DAEMON=1), the phase config |
-| writes | the binary, the phase config; the hooks, the MCP entry and the daemon only through `ktn-linter hook install`, `mcp install`, `daemon ensure` |
+| reads | `ktn-check.sh`, one read-only JSON object |
+| writes | the binary, the phase config; the hooks, the daemon through `ktn-linter`; the MCP entry through `claude mcp add`, after a yes |
 | after | — |
-| then | itself, on a schedule or when hook doctor reports a defect |
+| then | `/ktn` again when hook doctor reports a defect; no schedule |
 | gate | idempotent: it does nothing when the stack is already healthy, and asks for a restart only when `hook install` actually wrote the settings |
 
-Four agents in two waves — binary and phases, then hooks and daemon, which
-run the binary the first wave installs. No agent writes a hook entry or
-signals a process itself.
+No agent: one script reads the state, then ktn-linter heals itself.
 
 ---
 
 ## /infra
 
-`kodflow-devops` · opus · **Terraform, OpenTofu and Terragrunt work**
+`kodflow-devops` · inherit · **Terraform, OpenTofu and Terragrunt work**
 
-**Type** `/infra --init | --plan | --apply | --validate | --docs [--module <path>]`
+**Type** `/infra --init | --plan | --apply | --destroy | --validate | --docs [--module <path>] [--all] [--environment <name>]`
 
 | | |
 |---|---|
@@ -353,7 +351,7 @@ signals a process itself.
 | writes | `tfplan` · the state, on apply · module `README.md` on `--docs` |
 | after | `/plan` |
 | then | `--plan` hands to `--apply` through `tfplan` |
-| gate | **`--apply` refuses without the `tfplan` that `--plan` wrote.** That file is the only bridge between the two arms. |
+| gate | **`--apply` takes only the saved plan that was shown;** a destroy is always asked for, whatever `--auto-approve` says. |
 
 ---
 

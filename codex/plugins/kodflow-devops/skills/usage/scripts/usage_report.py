@@ -32,12 +32,11 @@ from typing import Iterator, NamedTuple
 # published multipliers applied to `input`, spelled out rather than computed, so
 # that a model breaking the pattern is a row and not a branch in the code:
 #
-#   cache read   0.10x input      (Fable 5.1 reads at 0.025x and Opus/Sonnet 5.5 at
-#                                  0.05x, hence their own rows)
+#   cache read   0.10x input      (Fable 5.1 and 5.2 read at 0.025x and Opus/Sonnet 5.5
+#                                  at 0.05x, hence their own rows)
 #   cache write  1.25x input on the 5-minute TTL, 2.00x on the 1-hour TTL
 #
-# Rows dated 2026-09-15 were verified against the claude-api skill's model
-# table, the 5.5 rows on 2026-11-10 against
+# Every row was verified on its date against
 # https://platform.claude.com/docs/en/about-claude/pricing (Anthropic
 # first-party API rates). Bedrock and Vertex are partner-priced and are NOT
 # covered here; a transcript produced against those endpoints is priced wrong.
@@ -56,25 +55,27 @@ class Price(NamedTuple):
 
 PRICES: dict[str, Price] = {
     #                      input  cache_rd  write5m  write1h  output   verified
-    "claude-fable-5-1":  Price(10.00,  0.25,   12.50,   20.00,  50.00, "2026-09-15"),
-    "claude-fable-5":    Price(10.00,  1.00,   12.50,   20.00,  50.00, "2026-09-15"),
-    "claude-opus-5":     Price( 5.00,  0.50,    6.25,   10.00,  25.00, "2026-09-15"),
-    "claude-opus-4-8":   Price( 5.00,  0.50,    6.25,   10.00,  25.00, "2026-09-15"),
-    "claude-opus-4-7":   Price( 5.00,  0.50,    6.25,   10.00,  25.00, "2026-09-15"),
-    "claude-opus-4-6":   Price( 5.00,  0.50,    6.25,   10.00,  25.00, "2026-09-15"),
-    "claude-sonnet-5":   Price( 2.00,  0.20,    2.50,    4.00,  10.00, "2026-09-15"),
-    "claude-sonnet-4-6": Price( 3.00,  0.30,    3.75,    6.00,  15.00, "2026-09-15"),
-    "claude-haiku-4-5":  Price( 1.00,  0.10,    1.25,    2.00,   5.00, "2026-09-15"),
-    "claude-opus-5-5":   Price( 4.00,  0.20,    5.00,    8.00,  20.00, "2026-11-10"),
-    "claude-sonnet-5-5": Price( 2.00,  0.10,    2.50,    4.00,  10.00, "2026-11-10"),
-    "claude-haiku-5-5":  Price( 0.10,  0.01,    0.125,   0.20,   0.50, "2026-11-10"),
+    "claude-fable-5-2":  Price( 8.00,  0.20,   10.00,   16.00,  40.00, "2026-12-21"),
+    "claude-fable-5-1":  Price(10.00,  0.25,   12.50,   20.00,  50.00, "2026-12-21"),
+    "claude-fable-5":    Price(10.00,  1.00,   12.50,   20.00,  50.00, "2026-12-21"),
+    "claude-opus-5":     Price( 5.00,  0.50,    6.25,   10.00,  25.00, "2026-12-21"),
+    "claude-opus-4-5":   Price( 5.00,  0.50,    6.25,   10.00,  25.00, "2026-12-21"),
+    "claude-opus-4-8":   Price( 5.00,  0.50,    6.25,   10.00,  25.00, "2026-12-21"),
+    "claude-opus-4-7":   Price( 5.00,  0.50,    6.25,   10.00,  25.00, "2026-12-21"),
+    "claude-opus-4-6":   Price( 5.00,  0.50,    6.25,   10.00,  25.00, "2026-12-21"),
+    "claude-sonnet-5":   Price( 2.00,  0.20,    2.50,    4.00,  10.00, "2026-12-21"),
+    "claude-sonnet-4-6": Price( 3.00,  0.30,    3.75,    6.00,  15.00, "2026-12-21"),
+    "claude-haiku-4-5":  Price( 1.00,  0.10,    1.25,    2.00,   5.00, "2026-12-21"),
+    "claude-opus-5-5":   Price( 4.00,  0.20,    5.00,    8.00,  20.00, "2026-12-21"),
+    "claude-sonnet-5-5": Price( 2.00,  0.10,    2.50,    4.00,  10.00, "2026-12-21"),
+    "claude-haiku-5-5":  Price( 0.10,  0.01,    0.125,   0.20,   0.50, "2026-12-21"),
 }
 
 # A model whose whole request is billed at a higher rate once its prompt
 # (input + cache reads + cache writes, i.e. Event.context) exceeds a threshold.
 # The tier replaces the base row for that request; it is not a marginal rate.
 LONG_PROMPT_TIERS: dict[str, tuple[int, Price]] = {
-    "claude-haiku-5-5": (100_000, Price(0.50, 0.05, 0.625, 1.00, 2.50, "2026-11-10")),
+    "claude-haiku-5-5": (100_000, Price(0.50, 0.05, 0.625, 1.00, 2.50, "2026-12-21")),
 }
 
 # Bands for the main-thread context histogram, in tokens.
@@ -587,6 +588,7 @@ def build_report(events: list[Event], stats: dict, trace: dict | None = None,
             "main": {"cost": ZERO, "requests": 0},
             "agents": defaultdict(lambda: {"cost": ZERO, "requests": 0}),
             "pairs": defaultdict(lambda: {"cost": ZERO, "requests": 0}),
+            "main_pairs": defaultdict(lambda: {"cost": ZERO, "requests": 0}),
             "subagent_pairs": defaultdict(lambda: {"cost": ZERO, "requests": 0}),
             "agent_models": defaultdict(lambda: {"cost": ZERO, "requests": 0}),
             "bands": {k: {"cost": ZERO, "requests": 0}
@@ -618,6 +620,9 @@ def build_report(events: list[Event], stats: dict, trace: dict | None = None,
         if event.agent is None:
             week["main"]["cost"] = add(week["main"]["cost"], cost)
             week["main"]["requests"] += 1
+            main_pair = week["main_pairs"][(event.model, event.effort)]
+            main_pair["cost"] = add(main_pair["cost"], cost)
+            main_pair["requests"] += 1
             band = ("<150k" if event.context < BAND_SMALL
                     else "150k-400k" if event.context <= BAND_LARGE else ">400k")
             week["bands"][band]["cost"] = add(week["bands"][band]["cost"], cost)
@@ -654,6 +659,7 @@ def build_report(events: list[Event], stats: dict, trace: dict | None = None,
         "workflows": analyse_workflows(events, trace),
         "repeats": find_repeats(trace),
         "weeks": weeks,
+        "models_used": sorted({event.model for event in events}),
         "unknown_models": unknown,
         "windows": [
             {
@@ -681,6 +687,71 @@ def tokens(value: int) -> str:
     if value >= 1_000:
         return f"{value / 1_000:.0f}k"
     return str(value)
+
+
+DRIFT_SHARE = 0.10
+TIER_TABLE = Path(__file__).resolve().parents[2] / "_shared" / "tier-table.tsv"
+TIER_FAMILIES = ("fable", "opus", "sonnet", "haiku")
+
+
+def tier_pairs(path: Path = TIER_TABLE) -> tuple[set, dict]:
+    """(family, effort) pairs of the `role` rows, and the pairs of each `exempt` agent."""
+    roles: set = set()
+    exempt: dict = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        cols = line.split("\t")
+        if line.startswith("#") or len(cols) < 4:
+            continue
+        if cols[0] == "role" and cols[2] != "-":
+            roles.add((cols[2], cols[3]))
+        elif cols[0] == "exempt":
+            exempt[cols[1]] = (cols[2], cols[3])
+    return roles, exempt
+
+
+def family_of(model: str) -> str:
+    return next((f for f in TIER_FAMILIES if f in model), model)
+
+
+def drift_lines(week: dict, table: Path = TIER_TABLE) -> list[str]:
+    """Warnings worth reading: a second main-thread pair that carries real cost, and
+    subagent pairs the tier table does not hold. Several pairs across subagents is the
+    policy working and is not reported."""
+    lines = []
+    main_cost = week["main"]["cost"].total
+    if main_cost > 0:
+        ranked = sorted(week["main_pairs"].items(), key=lambda kv: kv[1]["cost"].total,
+                        reverse=True)
+        heavy = [(k, s) for k, s in ranked if s["cost"].total >= DRIFT_SHARE * main_cost]
+        if len(heavy) > 1:
+            named = ", ".join(f"{m} / {e} {money(s['cost'].total)}" for (m, e), s in heavy)
+            lines.append(f"main thread splits its cost over {len(heavy)} (model, effort) "
+                         f"pairs: {named}")
+    try:
+        roles, exempt = tier_pairs(table)
+    except OSError:
+        return lines
+    for (agent, model, effort), slot in sorted(
+            week["agent_models"].items(), key=lambda kv: kv[1]["cost"].total, reverse=True):
+        pair = (family_of(model), effort)
+        short = agent.rsplit(":", 1)[-1]
+        if pair in roles or effort == "n/a" or exempt.get(short, (None,))[0] == pair[0]:
+            continue
+        lines.append(f"outside the tier table: {agent} {model}/{effort} "
+                     f"{money(slot['cost'].total)}")
+    return lines
+
+
+def price_age_note(models: set, today: datetime | None = None) -> str | None:
+    """A reminder when the oldest verification date among the models used is over 60 days."""
+    dates = [PRICES[m].verified for m in models if m in PRICES]
+    if not dates:
+        return None
+    oldest = min(dates)
+    age = ((today or datetime.now(timezone.utc)).date()
+           - datetime.strptime(oldest, "%Y-%m-%d").date()).days
+    note = f"prices last verified {oldest}"
+    return note + ("; older than 60 days: re-check" if age > 60 else "")
 
 
 def print_text(report: dict, projects: Path, since: str | None, until: str | None) -> None:
@@ -738,9 +809,8 @@ def print_text(report: dict, projects: Path, since: str | None, until: str | Non
             label = f"{model} / {effort}"
             print(f"     {label:<30} {money(slot['cost'].total):>10}  "
                   f"{slot['requests']:>4} requests{mark}")
-        if len(pairs) > 1:
-            print(f"   ! {len(pairs)} (model, effort) pairs in one week — drift, and drift is "
-                  f"what makes a week cost more than the week before for no visible reason")
+        for line in drift_lines(week):
+            print(f"   ! {line}")
 
         print("   main-thread context size:")
         for band in ("<150k", "150k-400k", ">400k"):
@@ -882,6 +952,9 @@ def jsonable(report: dict) -> dict:
                 "pairs": [{"model": m, "effort": e, "cost": cost(s["cost"]),
                            "requests": s["requests"]}
                           for (m, e), s in week["pairs"].items()],
+                "main_pairs": [{"model": m, "effort": e, "cost": cost(s["cost"]),
+                                "requests": s["requests"]}
+                               for (m, e), s in week["main_pairs"].items()],
                 "subagent_pairs": [{"model": m, "effort": e, "cost": cost(s["cost"]),
                                     "requests": s["requests"]}
                                    for (m, e), s in week["subagent_pairs"].items()],

@@ -1,111 +1,30 @@
-# Specialist Agent Dispatch
+# Specialist dispatch
 
-## Phase 1.5: Agent Dispatch (Parallel)
+After detection, read the providers: `grep -rEh 'provider\s+"[a-z0-9_-]+"' --include=*.tf .`. Dispatch in one message, one Agent call per row that applies, read-only. The main thread runs plan and apply itself.
 
-**After detection, dispatch to specialized agents in parallel:**
+| Role | When | Agent |
+|---|---|---|
+| Infrastructure | always | `kodflow-specialists:devops-specialist-infrastructure` |
+| Security | always | `kodflow-specialists:devops-specialist-security` |
+| HashiCorp | a `vault`, `consul` or `nomad` provider | `kodflow-specialists:devops-specialist-hashicorp` |
+| Kubernetes | a `kubernetes`, `helm` or `kubectl` provider | `kodflow-specialists:devops-specialist-kubernetes` |
+| Operating system | a provisioner or `user_data` | `kodflow-specialists:devops-executor-linux` |
+| Cloud provider or cost | `aws`, `google`, `azurerm`, `oci`, `alicloud`, or `--plan` and `--apply` for cost | inline, no agent |
 
-```yaml
-agent_dispatch:
-  trigger: "After Phase 1.0 detection completes"
+Each call passes the model and effort its agent definition pins: sonnet and medium for the specialists, haiku and low for `devops-executor-linux`. Each prompt names the directory and the question; the result comes back as a condensed list per agent, merged into one report.
 
-  1_detect_providers:
-    action: "Grep for provider blocks in *.tf files"
-    pattern: 'provider\s+"(aws|google|azurerm|oci|alicloud)"'
-    output: [detected_providers]
+A cloud provider or a cost question has no specialist: this marketplace ships none. Analyse it inline: read the IaC, fetch the provider's own documentation (context7 or WebFetch), cite it, and write "no specialist backed this" in the output.
 
-  2_parallel_dispatch:
-    mode: "single message, N Task calls"
-    agents:
-      infrastructure:
-        always: true
-        agent: "devops-specialist-infrastructure"
-        focus: "IaC validation, module analysis, state management"
-
-      security:
-        always: true
-        agent: "devops-specialist-security"
-        focus: "tfsec findings, secret exposure, compliance"
-
-      finops:
-        condition: "--plan OR --apply"
-        focus: "Cost estimation, waste detection, right-sizing"
-
-      cloud_specialist:
-        condition: "provider detected"
-        routing:
-        focus: "Provider-specific best practices, service limits"
-
-      os_specialist:
-        condition: "provisioner or user_data detected"
-        routing:
-          detect: "Parse target OS from AMI, image, or user_data"
-          dispatch: "devops-executor-linux → os-specialist-{distro}"
-        focus: "OS-level provisioning commands validation"
-
-  3_collect_results:
-    action: "Merge agent results into consolidated report"
-    format: "condensed JSON per agent → unified summary"
-```
-
-A cloud provider with no installed specialist is analysed inline, never by a
-bare `general-purpose` dispatch; if one is wanted, the call passes `model` and
+A dispatch to `general-purpose` is never the default. If one is wanted, the call passes `model` and
 `effort` from the tier table (model-policy §2, sonnet/medium for a defect in
 existing code) and its prompt carries
 `[general-purpose-ok]` (the kodflow-hooks routing gate otherwise sends a description naming
 Terraform or Vault to the specialist).
 
-**Example dispatch (AWS + security + cost):**
+## Related skills
 
-```
-# Single message with 3 parallel Task calls:
-Task(subagent_type="devops-specialist-infrastructure", prompt="Validate Terraform modules in /workspace/terraform/")
-# No cloud specialist installed — analyse the provider block inline and
-# cite the provider docs you fetched.
-Task(subagent_type="devops-specialist-security", prompt="Run security analysis on Terraform code")
-```
-
----
-
-## Integration with Other Skills
-
-| Skill | Integration |
-|-------|-------------|
-| `/plan` | Use before `/infra --plan` for complex changes |
-| `/review` | Review infrastructure code changes |
+| Skill | Use |
+|-------|-----|
+| `/plan` | Before `/infra --plan`, for a complex change |
+| `/review` | Review the infrastructure code |
 | `/search` | Research Terraform patterns |
-
----
-
-## Examples
-
-### Initialize and Plan
-
-```
-/infra --init --module terraform/k8s_driver
-/infra --plan --module terraform/k8s_driver
-```
-
-### Validate All Modules
-
-```
-/infra --validate --all
-```
-
-### Apply with Terragrunt
-
-```
-/infra --apply --all
-```
-
-### Generate Documentation
-
-```
-/infra --docs
-```
-
-## Cloud providers
-
-No cloud-provider specialist agent is installed on this host (no cloud
-account is configured). When a provider block is detected, handle it
-directly: read the IaC, consult the provider's own documentation with
-WebFetch, and state in the output that no specialist backed the analysis.

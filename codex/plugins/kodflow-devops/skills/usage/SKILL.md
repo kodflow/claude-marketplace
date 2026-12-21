@@ -7,11 +7,11 @@ description: 'Price this machine''s past Claude Code sessions from their transcr
   that keep reloading an expired cache. Local workstation only — never in CI.'
 metadata:
   short-description: 'Price this machine''s past Claude Code sessions from their transcripts:
-    per week'
+    per week,'
   generated-from: plugins/*/skills/usage
   argument-hint: '[--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project FRAGMENT] [--json]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-ra3f9921f53a0`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc240e0f8ae9c`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /usage — what the sessions cost
@@ -26,8 +26,10 @@ arithmetic over local files: no API key, no request, no upload, no account
 needed — and nothing it prints came from anywhere but this disk.
 
 ```bash
-python3 "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-ra3f9921f53a0"/skills/usage/scripts/usage_report.py --since 2026-09-01
+python3 "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc240e0f8ae9c"/skills/usage/scripts/usage_report.py
 ```
+
+Pass `--since <Monday four weeks ago>` when the question is about recent weeks.
 
 Options: `--since YYYY-MM-DD`, `--until YYYY-MM-DD` (inclusive), `--project
 FRAGMENT` (substring of the project directory name), `--json`, and `--projects
@@ -63,14 +65,17 @@ endpoint (Bedrock, Vertex) or a free tier all make the real number different.
 the discount working. Cache *write* growing faster than cache read is the
 signal to look at — something is invalidating the prefix.
 
-**Model and effort drift.** Several `(model, effort)` pairs inside one week is
-flagged. It is rarely deliberate: a model pinned in one skill, an effort raised
-for one task and left there. It is also the single cheapest thing to fix.
+**Model and effort drift.** Flagged when a second `(model, effort)` pair carries
+at least 10% of the main thread's cost in a week, or when a subagent pair is
+outside `_shared/tier-table.tsv`. Several pairs across subagents is the policy
+working. A main-thread drift is rarely deliberate: a model pinned in one skill,
+an effort raised for one task and left there.
 
 **Re-primes.** A main-thread request that rewrites more than half its own
 context after more than an hour of silence in the same session. That is a
 session resumed once its cache had expired: the entire context is billed as a
-write, at 1.25x or 2x input, to buy back what a read would have cost at 0.1x.
+write, at 1.25x or 2x input, to buy back what a read would have cost: 0.1x input on
+older models, 0.05x on Opus 5.5 and Sonnet 5.5, 0.025x on Fable 5.1 and 5.2.
 A handful per week is normal. A column of them means sessions are being left
 open and returned to, and starting fresh would have been cheaper.
 
@@ -83,6 +88,17 @@ session, so that sessions running at the same time land in the same bucket —
 which is what makes the parallel-session count mean anything. The ten most
 expensive windows, with how many sessions were active in each.
 
+**Dispatches.** Agent calls per week, and where model and effort came from: the
+call, the agent definition, or unresolved. Unresolved is the figure to reduce.
+
+**Tier judge.** What the hooks' policy would have refused. `would_refuse`
+rising means briefs ignore the tier table.
+
+**Workflow runs.** The ten costliest, with model and effort per phase.
+
+**Sequential repetitions.** The same agent type and description started again
+after the first one ended: a prompt to look, not proof of rework.
+
 **Re-primes total and rtk.** After the windows, one line sums the re-prime cost over
 the whole range, and one reports the tokens rtk saved (`rtk gain --all --format json`,
 filtered to `--since/--until` by day). If rtk is absent or fails, that line says so and
@@ -94,6 +110,17 @@ Lead with the week total and the split. Name the one thing that would change
 it — usually drift, re-primes, or a subagent type nobody expected to be
 expensive — and say what it would save. Do not narrate every line; the table is
 already on their screen.
+
+## From figure to action
+
+- Re-primes are a visible share of the week: finish the session or `/clear` before a break; start fresh rather than resume a large one.
+- The `>400k` band carries most of the main-thread cost: compact earlier, move reading to subagents.
+- One agent type leads the subagent cost: read its runs; lower its tier in the tier table only after a week kept as a baseline.
+- Cache write grows faster than cache read: something changes the prefix, such as a model or effort switch, or tools or plugins changed mid-session.
+- Unresolved model on dispatches: pass model and effort on the call.
+- Large skill or instruction cost: `/skill-doctor`.
+
+Give the saving as the report's own figure, never an estimate.
 
 If the report prints `UNKNOWN MODEL IDS`, say so first: those requests are
 counted in tokens and priced at zero, so every total under it is an

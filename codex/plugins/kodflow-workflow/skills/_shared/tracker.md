@@ -1,6 +1,6 @@
 # Work tracking — destination, ledger, and the comment protocol
 
-Shared by `/feature` and `/fix`, and by `/hunt` through §6. It answers three questions once, so
+Shared by `/feature`, `/fix` and `/search`, and by `/hunt` through §6. It answers three questions once, so
 the three skills cannot disagree about where a piece of work lives. §7 is read
 by every skill or agent that publishes on a forge — `/review` answering review
 threads included.
@@ -12,7 +12,7 @@ threads included.
 Run the detector first. It is the only source of truth for paths and forge:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2387817b5744"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8098245a35bb"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Then resolve the destination in this order. **Stop at the first that answers.**
@@ -167,7 +167,7 @@ Preconditions, checked before switching:
 
 | Condition | Action |
 |-----------|--------|
-| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. Three things do not count: the notes under `.claude/contexts`, `.claude/plans` and `.claude/goals` (a tree whose only changes are there has `DIRTY=0`), the ledger this run has just written, and one that §2 keeps uncommitted. `git switch` carries them along. When git refuses the switch, report its message and stop. |
+| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. Two ledgers do not count: the one this run has just written, and one that §2 keeps uncommitted. `git switch` carries a new, untracked ledger along. When git refuses the switch, report its message and stop. |
 | Branch already exists | Switch to it before writing the ledger section, say so. Do not recreate. |
 | `CURRENT_BRANCH=DETACHED` | Stop and report. |
 | No issue number (local draft destination) | Use `<kind>/<slug>` with no number, and say the branch is not linked to any tracker. |
@@ -184,7 +184,7 @@ Preconditions, checked before switching:
 | Rewrite or delete an earlier ledger section | **FORBIDDEN** — append |
 | Print, echo or log a token | **FORBIDDEN** |
 | Build a GitLab project path with a greedy regex | **FORBIDDEN** — subgroups vanish |
-| Create a branch over a dirty tree (session notes excepted, see above) | **FORBIDDEN** |
+| Create a branch over a dirty tree | **FORBIDDEN** |
 | Open an issue without showing the user the title and body first | **FORBIDDEN** |
 | Post a comment without showing it and its target first | **FORBIDDEN** |
 | Publish a secret, personal data, an internal host name or a customer name | **FORBIDDEN** — redact first |
@@ -216,7 +216,7 @@ preview is replaced — not removed — by **one approval at launch**:
   No preview shows the replacements of private details, so they are made before
   the call that posts.
 
-§5 itself is unchanged: for `/feature` and `/fix`, an issue is never
+§5 itself is unchanged: for `/feature`, `/fix` and `/search`, an issue is never
 opened without showing its title and body first.
 
 `/hunt` reaches the forge only through its `hunt-forge` script. For GitLab and

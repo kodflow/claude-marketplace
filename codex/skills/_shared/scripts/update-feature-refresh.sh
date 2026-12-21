@@ -7,9 +7,12 @@
 # /tmp/claude-rebuild-request.json so a companion VS Code task / human can
 # react.
 #
+# Called by /update (scripts/update.sh --fix-features), after the
+# user agreed: the prune empties the build cache of every project of the machine.
+#
 # Input: feature refs on stdin, one per line (e.g. ghcr.io/kodflow/.../go:1).
 #
-# Requires a reachable Docker daemon (skipped with a warning otherwise).
+# Requires a reachable Docker daemon.
 #
 # Exit codes:
 #   0 — refresh attempted (errors per-ref are tolerated)

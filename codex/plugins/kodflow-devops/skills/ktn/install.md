@@ -1,0 +1,54 @@
+# /ktn — installing the binary
+
+Read this only when `binary.path` is null or `ktn-linter upgrade` failed. The
+release recipe also lives in `lint.ts` of kodflow-hooks (`/lint-setup`); that one
+always installs into `~/.local/bin`. A change to one is a reason to look at the
+other.
+
+`ktn-linter` and `ktn-hook` (the client its command hooks run) ship in the same
+archive and must sit side by side. `kodflow/ktn` is the public mirror of the
+releases; the source repository is private. A dev build is never replaced.
+
+```bash
+case "$(uname -s)" in Linux) GOOS=linux ;; Darwin) GOOS=darwin ;; *) echo "unsupported OS"; exit 1 ;; esac
+case "$(uname -m)" in x86_64|amd64) GOARCH=amd64 ;; aarch64|arm64) GOARCH=arm64 ;; *) echo "unsupported arch"; exit 1 ;; esac
+
+# The directory of an existing ktn-linter (symlinks followed), else the first
+# writable one of ~/.local/bin and ~/bin that is on PATH.
+target=""
+if p=$(command -v ktn-linter 2>/dev/null); then
+    while [ -L "$p" ]; do
+        t=$(readlink "$p")
+        case "$t" in /*) p=$t ;; *) p=$(dirname "$p")/$t ;; esac
+    done
+    target=$(dirname "$p")
+fi
+if [ -z "$target" ]; then
+    for d in "$HOME/.local/bin" "$HOME/bin"; do
+        mkdir -p "$d" 2>/dev/null && [ -w "$d" ] && { target=$d; break; }
+    done
+fi
+[ -n "$target" ] || { echo "no writable install directory"; exit 1; }
+
+tag=$(curl -fsSL https://api.github.com/repos/kodflow/ktn/releases/latest | jq -r .tag_name)
+asset="ktn-linter_${GOOS}_${GOARCH}.tar.gz"
+base="https://github.com/kodflow/ktn/releases/download/$tag"
+work=$(mktemp -d)
+curl -fsSL "$base/$asset" -o "$work/$asset"
+curl -fsSL "$base/checksums.txt" -o "$work/checksums.txt"
+
+# Refuse an archive whose sha256 is not the one checksums.txt gives for it
+want=$(awk -v a="$asset" '$2 == a {print $1}' "$work/checksums.txt")
+if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$work/$asset" | awk '{print $1}')
+else got=$(shasum -a 256 "$work/$asset" | awk '{print $1}'); fi
+[ -n "$want" ] && [ "$want" = "$got" ] || { echo "checksum mismatch: refused"; exit 1; }
+
+tar -xzf "$work/$asset" -C "$work" ktn-linter ktn-hook
+for f in ktn-linter ktn-hook; do
+    cp "$work/$f" "$target/.$f.new" && chmod 755 "$target/.$f.new" && mv "$target/.$f.new" "$target/$f"
+done
+"$target/ktn-linter" version
+```
+
+Then run `ktn-check.sh` again: `hooks.client_build` reports a client of another
+build. When only `project-linter` was found, it is left in place and reported.

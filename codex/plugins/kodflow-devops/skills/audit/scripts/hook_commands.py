@@ -162,7 +162,7 @@ def fault(words, moved):
     return None
 
 
-def judge(commands, unread=False):
+def judge_line(commands, unread=False):
     """The faults of a line, and whether a part of it was not followed."""
     faults, moved = [], False
     for words in commands:
@@ -202,31 +202,49 @@ def entries_of(event, groups, malformed):
                 malformed[f"NOT-CHECKED {event}: a hook is malformed"] = None
 
 
-def main(settings):
-    os.environ.setdefault("CLAUDE_PROJECT_DIR", os.getcwd())
-    try:
-        with open(settings, encoding="utf-8") as f:
-            hooks = json.load(f).get("hooks")
-        events = ({} if hooks is None else hooks).items()
-    except (OSError, ValueError, AttributeError) as err:
-        print(f"NOT-CHECKED {settings}: {err}")
-        return 0
+def entries_in(hooks):
+    """(entries, malformed): the command hooks of a `hooks` object, and a note for what has another shape."""
+    malformed = {}
+    events = {} if hooks is None else hooks
+    entries = [entry for event, groups in events.items() for entry in entries_of(event, groups, malformed)]
+    return entries, list(malformed)
+
+
+def hook_entries(settings):
+    """(entries, malformed) of a settings.json or hooks.json. Raises OSError or ValueError."""
+    with open(settings, encoding="utf-8") as f:
+        return entries_in(json.load(f).get("hooks"))
+
+
+def judge(entries):
+    """(faults, unread): what is wrong with each command, and the commands this reader does not follow."""
     faults, unread = {}, {}
-    entries = [entry for event, groups in events for entry in entries_of(event, groups, unread)]
     for entry in entries:
         command = entry["command"]
         # With `args`, the command is a program and no shell reads it
         if "args" in entry:
             line = [command, *entry["args"]]
-            found, partly = judge([line])
+            found, partly = judge_line([line])
             command = shlex.join(line)
         else:
-            found, partly = judge(*simple_commands(command))
+            found, partly = judge_line(*simple_commands(command))
         faults.update(dict.fromkeys(filter(None, found)))
         if partly:
-            unread[f"NOT-CHECKED {command}"] = None
-    print("\n".join([*faults, *unread, f"{len(entries)} hook command(s), {len(faults)} fault(s), "
-                                       f"{len(unread)} not checked"]))
+            unread[command] = None
+    return list(faults), list(unread)
+
+
+def main(settings):
+    os.environ.setdefault("CLAUDE_PROJECT_DIR", os.getcwd())
+    try:
+        entries, malformed = hook_entries(settings)
+    except (OSError, ValueError, AttributeError) as err:
+        print(f"NOT-CHECKED {settings}: {err}")
+        return 0
+    faults, unread = judge(entries)
+    print("\n".join([*faults, *malformed, *(f"NOT-CHECKED {c}" for c in unread),
+                     f"{len(entries)} hook command(s), {len(faults)} fault(s), "
+                     f"{len(malformed) + len(unread)} not checked"]))
     return 0
 
 

@@ -44,47 +44,42 @@ The whole thing. Default view.
   │ the conversation becomes         .claude/{contexts,plans,goals}/
   │ numbered, checkable rules
   ▼
-  /warmup [update]                  — reads only —                   /search
-  │ state, commands, open plans,     update proposes the
-  │ constraints: one script          CLAUDE.md files to change
+  /warmup [--update]                — reads only —                   /search
+  │ the CLAUDE.md funnel, root       --update rewrites every
+  │ to leaf, plus the ledger         CLAUDE.md it touched
   ▼
   /search <topic>                   .claude/contexts/<slug>.md       /plan
   │ the local base first; the web    ~/.claude/docs/ + INDEX.json
   │ for anything a version moved     restamped, so it stops rotting
   ▼
   /plan <what> [--goal]             .claude/plans/<slug>.md          /challenge
-  │ explore → decompose → design    the only file /plan writes       or /refine
-  ◆ ends at your approval. Nothing is built yet.
+  │ explore → decompose → design                                     or /refine
+  ◆ ends at ExitPlanMode. You approve. Nothing is built yet.
   │
   ├──────────────────────────┬─────────────────────────────────────────────────────
   ▼                          ▼
-  /challenge [slug]          /refine [slug | "sentence"]
-  │ three contradictory      │ compiles a plan, or describes a
-  │ lenses, plus every       │ sentence, into a contract whose
-  │ specialist the plan      │ criteria are binary and paired
-  │ actually touches         │ 1:1 with a verifier · no agents
-  │ ≤ 3 rounds               │
-  ( rewrites the plan        │  both write:  .claude/goals/<slug>.md
-  ( between rounds ─▶ /plan  │               ≤ 4000 chars · gitignored
-                             │  both print:  the /goal line to type
+  /challenge [slug]          /refine [slug]
+  │ three contradictory      │ plan + context → a contract
+  │ lenses, plus every       │ whose criteria are binary and
+  │ specialist the plan      │ paired 1:1 with a verifier
+  │ actually touches         │
+  │ ≤ 3 rounds               │  both write:  .claude/goals/<slug>.md
+  ( rewrites the plan        │               ≤ 4000 chars · gitignored
+  ( between rounds ─▶ /plan  │
   └────────────┬─────────────┘
                ▼
        ╭────────────────────────────────────────────────────╮
-       │  /goal    not a skill. It reads only the condition │
-       │           you type after it, 4000 characters at    │
-       │           most. The line printed above has Claude  │
-       │           read the contract file and show proof.   │
+       │  /goal    not a skill — the executor.              │
+       │           4000 characters, a hard runtime ceiling. │
        ╰────────────────────────────────────────────────────╯
                │
                ▼
-  /review [PR | MR | branch | path]
-  │ targeted (default)   scanners, 2-4 reviewers, a short table
-  │ full (--deep --loop --full, or a sensitive change)
-  │                      every file and hunk, $SCRATCH/manifest.json,
-  │                      .claude/plans/review-fixes-<ts>.md
-  │                      ──▶ /refine ──▶ /goal   (the cycle)
-  ◆ no approval unless a script finds the manifest true to git
-  └──▶ /warmup update · /adr   once the change is committed
+  /review [PR | MR | --local]       .claude/plans/review-fixes-<ts>.md
+  │ macro on every file, micro      $SCRATCH/review-manifest-<ts>.json
+  │ on every changed hunk           ──▶ /refine ──▶ /goal   (the cycle)
+  ◆ an external, non-LLM verifier recomputes the manifest from git
+  ◆ and VOIDS the whole run on a mismatch. That is the anti-fake-pass.
+  └──▶ /warmup --update · /adr   once the change is committed
 
 
   OPENING WORK — either of these starts the trail and cuts the branch
@@ -103,10 +98,10 @@ The whole thing. Default view.
 
   WHEN SOMETHING IS WRONG
   ──────────────────────────────────────────────────────────────────────────────
-  /debug <symptom>   ◀── /fix        ──▶ /fix  /plan  /adr
+  /debug <symptom>   ◀── /fix        ──▶ /plan  /adr
   ◆ no fix is permitted until cause → mechanism → symptom is cited at file:line
   ( the proof gate returns the run to isolation rather than waving it through
-  /review --loop N   one pass a call: review, fix plan, /goal line; N counts them
+  /review --loop     converges on correctness, not on tone
   /lint              `make lint` if the Makefile has it, else the toolchain, to zero
   /hunt "<topic>"    matrix ──▶ verified issues ──▶ fixes ──▶ frozen pass ──▶ MR
   ◆ one scope approval; nothing is pushed before a frozen pass finds nothing
@@ -135,9 +130,9 @@ The whole thing. Default view.
 
   THE MACHINE ITSELF
   ──────────────────────────────────────────────────────────────────────────────
-  /audit    seven dimensions scored, every file at fault named  ──▶ /search --refresh
+  /audit    seven dimensions scored, every file at fault named, one fix to type each
   /update   re-sync the devcontainer from the upstream template
-  /ktn      four agents in two waves, heal the ktn-linter stack
+  /ktn      one read-only script, then ktn-linter heals itself
   /infra    --plan ──tfplan──▶ --apply
   ◆ --apply refuses to run without the tfplan that --plan wrote
 ```
@@ -157,48 +152,42 @@ The whole thing. Default view.
   | the conversation becomes        .claude/{contexts,plans,goals}/
   | numbered, checkable rules
   v
-  /warmup [update]                 -- reads only --                /search
-  | state, commands, open plans,    update proposes the
-  | constraints: one script         CLAUDE.md files to change
+  /warmup [--update]               -- reads only --                /search
+  | the CLAUDE.md funnel, root      --update rewrites every
+  | to leaf, plus the ledger        CLAUDE.md it touched
   v
   /search <topic>                  .claude/contexts/<slug>.md      /plan
   | the local base first; the web   ~/.claude/docs/ + INDEX.json
   | for anything a version moved    restamped, so it stops rotting
   v
   /plan <what> [--goal]            .claude/plans/<slug>.md         /challenge
-  | explore -> decompose -> design   the only file /plan writes     or /refine
-  <> ends at your approval. Nothing is built yet.
+  | explore -> decompose -> design                                  or /refine
+  <> ends at ExitPlanMode. You approve. Nothing is built yet.
   |
   +-------------------------+---------------------------------------------------
   v                         v
-  /challenge [slug]         /refine [slug | "sentence"]
-  | three contradictory     | compiles a plan, or describes a
-  | lenses, plus every      | sentence, into a contract whose
-  | specialist the plan     | criteria are binary and paired
-  | actually touches        | 1:1 with a verifier . no agents
-  | <= 3 rounds             |
-  ( rewrites the plan       |  both write: .claude/goals/<slug>.md
-  ( between rounds -> /plan |              <= 4000 chars . gitignored
-                            |  both print: the /goal line to type
+  /challenge [slug]         /refine [slug]
+  | three contradictory     | plan + context -> a contract
+  | lenses, plus every      | whose criteria are binary and
+  | specialist the plan     | paired 1:1 with a verifier
+  | actually touches        |
+  | <= 3 rounds             |  both write: .claude/goals/<slug>.md
+  ( rewrites the plan       |              <= 4000 chars . gitignored
+  ( between rounds -> /plan |
   +-----------+-------------+
               v
       +--------------------------------------------------+
-      |  /goal   not a skill. It reads only the          |
-      |          condition you type after it, 4000       |
-      |          characters at most. The printed line    |
-      |          has Claude read the contract file and   |
-      |          show its proof.                         |
+      |  /goal   not a skill -- the executor.            |
+      |          4000 characters, a hard runtime ceiling.|
       +--------------------------------------------------+
               |
               v
-  /review [PR | MR | branch | path]
-  | targeted (default)   scanners, 2-4 reviewers, a short table
-  | full (--deep --loop --full, or a sensitive change)
-  |                      every file and hunk, $SCRATCH/manifest.json,
-  |                      .claude/plans/review-fixes-<ts>.md
-  |                      --> /refine --> /goal   (the cycle)
-  <> no approval unless a script finds the manifest true to git
-  +--> /warmup update . /adr   once the change is committed
+  /review [PR | MR | --local]      .claude/plans/review-fixes-<ts>.md
+  | macro on every file, micro     $SCRATCH/review-manifest-<ts>.json
+  | on every changed hunk          --> /refine --> /goal   (the cycle)
+  <> an external, non-LLM verifier recomputes the manifest from git
+  <> and VOIDS the whole run on a mismatch. That is the anti-fake-pass.
+  +--> /warmup --update . /adr   once the change is committed
 
 
   OPENING WORK -- either of these starts the trail and cuts the branch
@@ -217,10 +206,10 @@ The whole thing. Default view.
 
   WHEN SOMETHING IS WRONG
   ------------------------------------------------------------------------------
-  /debug <symptom>  <-- /fix        --> /fix  /plan  /adr
+  /debug <symptom>  <-- /fix        --> /plan  /adr
   <> no fix is permitted until cause -> mechanism -> symptom is cited file:line
   ( the proof gate returns the run to isolation rather than waving it through
-  /review --loop N  one pass a call: review, fix plan, /goal line; N counts them
+  /review --loop    converges on correctness, not on tone
   /lint             `make lint` if the Makefile has it, else the toolchain
   /hunt "<topic>"   matrix --> verified issues --> fixes --> frozen pass --> MR
   <> one scope approval; nothing is pushed before a frozen pass finds nothing
@@ -250,9 +239,9 @@ The whole thing. Default view.
   THE MACHINE ITSELF
   ------------------------------------------------------------------------------
   /audit   seven dimensions scored, every file at fault named
-           --> /search --refresh
+           --> the command that fixes each fault
   /update  re-sync the devcontainer from the upstream template
-  /ktn     four agents in two waves, heal the ktn-linter stack
+  /ktn     one read-only script, then ktn-linter heals itself
   /infra   --plan --tfplan--> --apply
   <> --apply refuses to run without the tfplan that --plan wrote
 ```
@@ -288,10 +277,10 @@ The nominal route, nothing else. For someone who wants the order and no detail.
 
   shorter routes that are still the workflow
   ─────────────────────────────────────────────────────────────────────────────
-     /plan --goal          plan ──▶ /review gate ──▶ /refine ──▶ the /goal line
+     /plan --goal          plan ──▶ /review gate ──▶ /refine ──▶ suggests /goal
      /plan --goal --fast   plan ──▶ /refine     (skips the gate; trivial plans)
-     /refine "<blurb>"     no plan at all — DESCRIBE mode structures the sentence
-     /challenge <slug>     argue the plan first, then print the /goal line
+     /refine "<blurb>"     no plan at all — BARE mode structures the sentence
+     /challenge <slug>     argue the plan first, then straight to /goal
 ```
 
 ### PATH [7bit]
@@ -319,10 +308,10 @@ The nominal route, nothing else. For someone who wants the order and no detail.
 
   shorter routes that are still the workflow
   -----------------------------------------------------------------------------
-     /plan --goal         plan -> /review gate -> /refine -> the /goal line
+     /plan --goal         plan -> /review gate -> /refine -> suggests /goal
      /plan --goal --fast  plan -> /refine     (skips the gate; trivial plans)
-     /refine "<blurb>"    no plan at all -- DESCRIBE mode structures the sentence
-     /challenge <slug>    argue the plan first, then print the /goal line
+     /refine "<blurb>"    no plan at all -- BARE mode structures the sentence
+     /challenge <slug>    argue the plan first, then straight to /goal
 ```
 
 ---
@@ -339,28 +328,28 @@ skills barely call each other, they hand each other files.
   ──────────────── ───────────────────────────────────── ────────────────────────────
 
   /project         CLAUDE.md  ## Constraints             /warmup  /plan  /refine
-  /warmup update     C-NNN — a rule + its verifier       /challenge  /review
+  /warmup --update   C-NNN — a rule + its verifier       /challenge  /review
                      append-only: a changed rule         — a finding cites the ID
                      gets a new ID, the old one
                      is marked superseded
 
   /search          .claude/contexts/<slug>.md            /plan
-                     ~/.claude/docs/ + INDEX.json        /refine  (via the plan)
+                     ~/.claude/docs/ + INDEX.json        /refine  (FULL mode)
                      verified: date + category TTL       every specialist
                      fresh:   citable
                      stale:   confirm first
                      expired: not evidence
 
   /plan            .claude/plans/<slug>.md               /challenge  /refine
-                     one file: findings sit in it           /review
+                     .claude/contexts/<slug>.md            /review  /goal
 
   /review          .claude/plans/review-fixes-<ts>.md    /refine ──▶ /goal
-                     $SCRATCH/manifest.json (full level)  a script, which can
-                     edits the plan in place, keeping     refuse the approval
+                     $SCRATCH/review-manifest-<ts>.json  an external non-LLM
+                     edits the plan in place, keeping    verifier — it can VOID it
                      a backup under .history/
 
-  /refine          .claude/goals/<slug>.md               you, with the /goal
-  /challenge         <= 4000 chars, gitignored           line they print
+  /refine          .claude/goals/<slug>.md               /goal
+  /challenge         <= 4000 chars, gitignored
                      frontmatter joins the slug,
                      the plan and the context
 
@@ -386,28 +375,28 @@ skills barely call each other, they hand each other files.
   ---------------- ------------------------------------ ------------------------
 
   /project         CLAUDE.md  ## Constraints            /warmup  /plan  /refine
-  /warmup update     C-NNN - a rule + its verifier      /challenge  /review
+  /warmup --update   C-NNN - a rule + its verifier      /challenge  /review
                      append-only: a changed rule        - a finding cites the ID
                      gets a new ID, the old one
                      is marked superseded
 
   /search          .claude/contexts/<slug>.md           /plan
-                     ~/.claude/docs/ + INDEX.json       /refine  (via the plan)
+                     ~/.claude/docs/ + INDEX.json       /refine  (FULL mode)
                      verified: date + category TTL      every specialist
                      fresh:   citable
                      stale:   confirm first
                      expired: not evidence
 
   /plan            .claude/plans/<slug>.md              /challenge  /refine
-                     one file: findings sit in it          /review
+                     .claude/contexts/<slug>.md           /review  /goal
 
   /review          .claude/plans/review-fixes-<ts>.md   /refine -> /goal
-                     $SCRATCH/manifest.json (full level) a script, which can
-                     edits the plan in place, keeping    refuse the approval
+                     $SCRATCH/review-manifest-<ts>.json an external non-LLM
+                     edits the plan in place, keeping   verifier can VOID it
                      a backup under .history/
 
-  /refine          .claude/goals/<slug>.md              you, with the /goal
-  /challenge         <= 4000 chars, gitignored          line they print
+  /refine          .claude/goals/<slug>.md              /goal
+  /challenge         <= 4000 chars, gitignored
                      frontmatter joins the slug,
                      the plan and the context
 
@@ -552,13 +541,12 @@ dispatched in one message.
 ```text
   WHICH SKILL SENDS WORK DOWN HERE
   ─────────────────────────────────────────────────────────────────────────────
-  /review      two to four reviewers; every owner the diff needs at full level
-  /refine      no agent: it compiles, and reports a gap instead of filling it
+  /review      the five executors, always · a language specialist per extension
+  /refine      ten lenses, mapped onto executors and orchestrators
   /challenge   three fixed lenses + every specialist the plan's evidence matches
   /feature  /fix   every specialist the technology matches — mandatory
-  /plan        one explorer per open question, four at most
-  /infra       devops-orchestrator ──▶ infrastructure + security, always
-  /ktn         devops-executor-linux ×5, in ONE wave
+  /plan        developer-orchestrator as lead, four explorers
+  /infra       infra/agents.md: infrastructure + security always, the rest by need
 
   DEVELOPER
   ─────────────────────────────────────────────────────────────────────────────
@@ -607,13 +595,12 @@ dispatched in one message.
 ```text
   WHICH SKILL SENDS WORK DOWN HERE
   ------------------------------------------------------------------------------
-  /review     two to four reviewers; every owner the diff needs at full level
-  /refine     no agent: it compiles, and reports a gap instead of filling it
+  /review     the five executors, always . a language specialist per extension
+  /refine     ten lenses, mapped onto executors and orchestrators
   /challenge  three fixed lenses + every specialist the plan's evidence matches
   /feature /fix   every specialist the technology matches -- mandatory
-  /plan       one explorer per open question, four at most
-  /infra      devops-orchestrator --> infrastructure + security, always
-  /ktn        devops-executor-linux x5, in ONE wave
+  /plan       developer-orchestrator as lead, four explorers
+  /infra      infra/agents.md: infrastructure + security always, the rest by need
 
   DEVELOPER
   ------------------------------------------------------------------------------

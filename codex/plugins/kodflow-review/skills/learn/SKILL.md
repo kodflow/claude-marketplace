@@ -5,11 +5,11 @@ description: Extract reusable patterns from the current session and save them to
   worth keeping, a pitfall worth remembering, a convention the project settled on.
 metadata:
   short-description: Extract reusable patterns from the current session and save them to the
-    local
+    local kn
   generated-from: plugins/*/skills/learn
   argument-hint: '[<description>] | --list | --status'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rec6db93828d4`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r65214a37ce14`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /learn — Extract Reusable Patterns
