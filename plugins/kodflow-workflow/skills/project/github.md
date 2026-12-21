@@ -128,28 +128,32 @@ default is `master` or `develop` must be checked out on *its* default — forcin
 
 ### CREATE
 
+Run Phases 4 and 5 first, up to the confirmed entries (`C-001` onwards): the CREATE
+question of `SKILL.md`, § Who writes, shows them, and the initial commit below
+holds them. Nothing else commits them.
+
 `--private`, unless the user passed `--public` (Phase 1b). The `symbolic-ref` line
 is only for a repository that is still empty.
 
 ```bash
-gh repo create "<owner>/<name>" --<private|public> --description "<one line>" &&
+ROOT_OK=1 gh repo create "<owner>/<name>" --<private|public> --description "<one line>" &&
 gh repo clone "<owner>/<name>" "<CODE_HOME>/<name>" &&
-ROOT_OK=1 git -C "<CODE_HOME>/<name>" symbolic-ref HEAD refs/heads/main
+git -C "<CODE_HOME>/<name>" symbolic-ref HEAD refs/heads/main
 ```
 
 Do not pass `--clone` to `gh repo create`: it clones into the folder the session
 started from, not into `CODE_HOME`. Do not change the user's global git
 configuration.
 
-Then Phase 3 (the main thread, after the CREATE question of `SKILL.md`, § Who
-writes): every file written through the Bash tool by its absolute path,
+Then Phase 3, by the main thread: every file written through the Bash tool by its absolute path,
 `docs.sh` run as `(cd "<CODE_HOME>/<name>" && bash ...)`, since the commit below
-needs `docs/manifest.json`. Every `git` command of this case starts with
-`ROOT_OK=1`, each one, also after `&&`. Then a single initial commit, in one call, that stops
+needs `docs/manifest.json`. Every Bash call that holds a `git` command of this
+case starts with `ROOT_OK=1`, as its very first word; after `&&` it has no
+effect. Then a single initial commit, in one call, that stops
 unless every push address of `origin` is this repository. Never `git add -A` here.
 
 ```bash
-urls="$(ROOT_OK=1 git -C "<CODE_HOME>/<name>" remote get-url --push --all origin)" &&
+ROOT_OK=1 urls="$(git -C "<CODE_HOME>/<name>" remote get-url --push --all origin)" &&
 if printf '%s\n' "$urls" | grep -qvixF \
     -e "https://github.com/<owner>/<name>" \
     -e "https://github.com/<owner>/<name>.git" \
@@ -161,16 +165,17 @@ then
   printf '%s\n' "$urls" | sed -E -e 's#://[^/]*@#://#' -e 's#^[^:/@]+(:[^/@]*)?@([^/:@]+:)#\2#' >&2
   false
 fi &&
-ROOT_OK=1 git -C "<CODE_HOME>/<name>" add CLAUDE.md .gitignore docs/manifest.json &&
-ROOT_OK=1 git -C "<CODE_HOME>/<name>" commit -m "chore: initialise project workspace" &&
-ROOT_OK=1 git -C "<CODE_HOME>/<name>" push -u origin main
+git -C "<CODE_HOME>/<name>" add CLAUDE.md .gitignore docs/manifest.json &&
+git -C "<CODE_HOME>/<name>" commit -m "chore: initialise project workspace" &&
+git -C "<CODE_HOME>/<name>" push -u origin main
 ```
 
 An SSH alias or an Enterprise host of the user's own configuration stops here too,
 and so does a GitHub address that carries a user part. Show the addresses as the
 block prints them, without their user part, and ask whether they are the right
 repository. When every printed address looks right, say that a hidden user part is
-the only difference. Only on a yes, run the last three commands.
+the only difference. Only on a yes, run the last three
+commands in one call that starts with `ROOT_OK=1`.
 
 Commit messages follow Conventional Commits and carry no AI attribution.
 
@@ -212,7 +217,8 @@ left exactly as it is. Who writes: `SKILL.md`, § Who writes.
 ```
 
 `CLAUDE.md` is created with the ledger skeleton from `constraints.md` — header,
-an empty **Constraints** section, and nothing else. It is filled in Phase 4.
+an empty **Constraints** section, and nothing else. It is filled in Phase 4; on
+CREATE the entries are already confirmed, so write them with the file.
 
 On ADOPT, an existing `CLAUDE.md` is **kept**. Phase 4 appends to it; it is never
 regenerated, because it may hold constraints from sessions you cannot see.

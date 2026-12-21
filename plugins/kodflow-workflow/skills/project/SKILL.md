@@ -17,6 +17,7 @@ allowed-tools:
   - "Bash(gh:*)"
   - "Bash(glab:*)"
   - "Bash(ROOT_OK=1 git -C:*)"
+  - "Bash(ROOT_OK=1 gh repo create:*)"
   - "Bash(bash:*)"
   - "Bash(uname:*)"
   - "Bash(ls:*)"
@@ -152,8 +153,8 @@ and `.claude/goals`, nowhere else in a repository.
 
 | Case | Who writes the skeleton, the ledger, the manifest |
 |------|-----------------------------------------------------|
-| **CREATE** | The main thread, after one `AskUserQuestion` that shows the repository, the files and the first push (*Créer et pousser (recommandé)* · *Autrement*). After the yes it writes the files through the Bash tool (a redirection, not Write) and starts every `git` command with `ROOT_OK=1`, each one, also after `&&`. That prefix is the user's exception: never use it without that yes. The repository is empty, so the first push cannot wait for a subagent. |
-| **ADOPT**, **CLONE**, `--constraint`, `--sync` | ONE subagent (code worker, well specified, sonnet, medium effort) in its own worktree. It delivers the confirmed entries, `.gitignore` and `docs/manifest.json` in one pull request, running `docs.sh init` in that worktree and not in the main checkout, which it would leave dirty. The main thread reports its link. |
+| **CREATE** | The main thread, after one `AskUserQuestion` that shows the repository, the files, the constraints and the first push (*Créer et pousser (recommandé)* · *Autrement*). Phases 4 and 5 run before that question, so that the initial commit holds the confirmed ledger. After the yes it writes the files through the Bash tool (a redirection, not Write). Every Bash call that holds a `git` command of this case starts with `ROOT_OK=1`, as its very first word; after `&&` it has no effect. That prefix is the user's exception: never use it without that yes. The repository is empty, so the first push cannot wait for a subagent. |
+| **ADOPT**, **CLONE**, `--constraint`, `--sync` | ONE subagent (code worker, well specified, sonnet, medium effort) in its own worktree. It delivers the confirmed entries, `.gitignore` and `docs/manifest.json` in one pull request, running `docs.sh init` in that worktree and not in the main checkout, which it would leave dirty. The main thread reports its link. With no remote or no forge, it commits on its branch, stops and says so; the main thread gives the branch name instead of a link. |
 | hooks not installed | Write directly, on a branch. |
 
 Say in the report that a constraint binds only once its pull request is merged.
