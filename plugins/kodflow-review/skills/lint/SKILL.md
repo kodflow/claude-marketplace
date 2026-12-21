@@ -55,9 +55,11 @@ Use `mcp__context7__resolve-library-id` and `mcp__context7__query-docs` to:
 
 ## Phase 0: Language Detection
 
-The JSON above holds `languages[]` (each with its `marker` path), `build_system.targets[]`, `tools{}` and `project_type`. Use it for ALL routing decisions below. DO NOT re-check markers individually.
+The JSON above holds `languages[]` (each with its `marker` path and all its `markers[]`), `build_system.targets[]`, `tools{}` and `project_type`. Use it for ALL routing decisions below. DO NOT re-check markers individually.
 
-When the marker is nested (`services/api/go.mod`), run the linter in the marker's folder: at the root of such a repository golangci-lint has no module.
+The JSON covers the whole project. When `/lint` got a path, run the script again with that path as its argument and use that result.
+
+When the markers are nested (`services/api/go.mod`), run the linter in the folder of each one, and name in the report any folder left out: at the root of such a repository golangci-lint has no module. A marker at the root covers the ones below only when it declares them (npm or Cargo workspace) or when its tool walks the subfolders.
 
 When the block above is empty or holds an error, run the script again by hand; if it still fails, read the section "Detection without the script" of `generic.md`.
 
@@ -71,6 +73,8 @@ When the block above is empty or holds an error, run the script again by hand; i
 
 ```text
 IF Makefile exists with "lint" target:
+  → Read the workflow file: when CI lints with another command than `make lint`,
+    run that one instead in the steps below
   → Build and run the tests once (Contract, item 1)
   → Run: make lint
   → Fix under the Contract, re-run until only contested findings are left
