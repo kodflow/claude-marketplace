@@ -1,9 +1,6 @@
 ---
 name: usage
-description: What this machine's Claude Code sessions cost, priced from the transcripts they
-  already wrote. Per ISO week, cost split into input, cache read, cache write and output; main
-  thread versus subagents by agent type; models and effort observed; context-size bands;
-  expired-cache re-primes; the priciest five-hour windows. Reads files; the only command it runs is a read-only `rtk gain`, when rtk is installed.
+description: "Price this machine's past Claude Code sessions from their transcripts: per week, main thread versus subagents, model and effort, expired caches, costliest windows. Local only."
 when_to_use: Use when a week felt expensive and nobody can say why, before or after changing
   the default model or effort, to size what subagents actually cost, or to find the sessions
   that keep reloading an expired cache. Local workstation only — never in CI.
@@ -15,7 +12,11 @@ allowed-tools:
 - Read(**/*)
 ---
 
-# /usage — what the sessions cost
+# /kodflow-devops:usage — what the sessions cost
+
+Typed as `/kodflow-devops:usage`; the bare `/usage` is a Claude Code command.
+
+Claude Code's own /usage shows plan limits and this session; this one prices past weeks from the transcripts.
 
 $ARGUMENTS
 
