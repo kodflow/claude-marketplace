@@ -134,7 +134,7 @@ has "make: the first recipe line" "make unit-test (Makefile:4): go test ./..."
 has "make: two targets on one line" "make fmt (Makefile:12): gofmt -w ."
 has "make: the targets of another kind" "other make targets: vet, trap, release"
 check "exact names come first" "build lint fmt test " \
-    "$(sed -n 's/^\(make\|npm run\) \([a-z]*\) .*/\2/p' "$T/out" | head -4 | tr '\n' ' ')"
+    "$(sed -n -E 's/^(make|npm run) ([a-z]*) .*/\2/p' "$T/out" | head -4 | tr '\n' ' ')"
 has "npm: a script" "npm run test (package.json): vitest"
 has "npm: a script with a suffix" "npm run dev:web (package.json): vite"
 hasnt "npm: an unrelated script" "postinstall"
