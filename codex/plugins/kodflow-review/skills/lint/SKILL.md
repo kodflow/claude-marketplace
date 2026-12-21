@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/lint
   argument-hint: '[path] [--fix] [--strict]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfb469da3835f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /lint - Multi-Language Intelligent Linting (RLM Architecture)
@@ -27,7 +27,7 @@ Use the library-documentation tool and `query-docs` to:
 
 ## Contract
 
-1. Build and run the tests with the project's own command: before the first change (formatting included), on the touched packages after each fix round, in full before the final lint. Build fails before any change: stop, no linter result can be trusted. Tests fail before any change: list them as already failing and go on; a fix is judged only by the checks that passed before it. A check that passed fails after a fix: revert that fix, report its finding under "Contested"; if it still fails, stop and say which. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
+1. Build and run the tests with the project's own command: before the first change (formatting included), on the touched packages after each fix round, in full before the final lint. Build fails before any change: stop, no linter result can be trusted. Tests fail before any change: list them as already failing and go on; a fix is judged only by the checks that passed before it. A check that passed before a fix round and fails after it is a new failure, whatever it did at the start: revert that fix, report its finding under "Contested"; if it still fails, stop and say which. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
 2. Never reach zero by suppression: no `//nolint`, `# noqa`, `eslint-disable`, `#[allow]`, rule disabled in config or excluded path, unless the user asks for that one.
 3. Safe autofixes only: `rubocop -a`, `ruff check --fix` without `--unsafe-fixes`. Review the diff after any autofix.
 4. Fix every other finding. One you can show to be wrong is not "fixed": see False positives.
@@ -44,7 +44,7 @@ Use the library-documentation tool and `query-docs` to:
 **Run `detect-project.sh` to get languages, tools, and build system in ONE call:**
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580"/skills/_shared/scripts/detect-project.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfb469da3835f"/skills/_shared/scripts/detect-project.sh
 ```
 
 This returns JSON with `languages[]`, `build_system.targets[]`, `tools{}`, `project_type`.

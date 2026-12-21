@@ -4,7 +4,7 @@
 
 Once the plan is fully synthesized, `/plan` invokes `ExitPlanMode(plan=<full md>)`
 instead of rendering the legacy ASCII banner. This hands control back to the
-user for approval; `/goal` (the canonical executor) drives the plan thereafter.
+user for approval; the "Next skill" table of `SKILL.md` says what follows.
 
 **Schema validation (PR1 fix #18)**: before calling `ExitPlanMode`, read
 `.claude/state/primitives.json` (emitted by PR0's `probe-primitives.sh`)
@@ -20,12 +20,9 @@ If the check fails:
 
 1. Fall back to writing the plan to `${WORKSPACE_ROOT}/.claude/plans/<slug>.md` directly.
 2. Print a `[plan] ExitPlanMode unavailable — wrote plan to <path>` notice.
-3. Suggest `/goal "Read <path>, execute its CONTRACT, stop when all gates pass"` as the manual hand-off.
+3. Show the plan and ask the user to approve it. Once approved, the "Next skill" table of `SKILL.md` applies: `/challenge <slug>` or `/refine <slug>` writes the directive for `/goal`.
 
-After the call, if `--goal` flag was present, chain `Skill(skill="review", args="--plan <slug>")`
-(the plan gate, DD1) then `Skill(skill="refine", args="<slug>")` (PR5a). `--goal --fast`
-skips the review gate. If `/refine` is absent, the plan is usable directly via
-`/goal` with an explicit condition (`/goal "Read the plan, execute its CONTRACT…"`).
+Once the plan is approved, follow the "Next skill" table of `SKILL.md`: `--goal` chains `Skill(skill="kodflow-review:review", args="--plan <slug>")`, a second reading of the corrected plan, then, only when the verdict is `READY`, `Skill(skill="kodflow-workflow:refine", args="<slug>")` (any other verdict: stop and put the open findings to the user); `--goal --fast` runs only the last call.
 
 
 
@@ -93,7 +90,7 @@ synthesize_workflow:
     action: "Write plan to .claude/plans/{slug}.md"
     slug_rule: "Same as /search: lowercase, hyphens, max 40 chars from description"
     collision: "If file exists, append timestamp suffix (-YYYYMMDD-HHMM)"
-    purpose: "Survives context compaction; /goal can detect from disk"
+    purpose: "Survives context compaction; /challenge and /refine read it from disk"
     note: "This is IN ADDITION to ExitPlanMode (which shows plan to user)"
 
   5_persist_context:
@@ -306,7 +303,9 @@ risk_review:
 
   Actions:
     → Review the plan above
-    → Run /goal to execute (auto-detects plan)
+    → Then ONE of: /challenge <slug> (approach arguable or risk high)
+                   /refine <slug>    (approach settled)
+    → Paste the directive it prints into /goal
     → Or modify the plan manually
 
 ═══════════════════════════════════════════════════════════════
@@ -318,8 +317,8 @@ risk_review:
 
 | Before /plan | After /plan |
 |-------------|-------------|
-| `/search <topic>` | `/goal` |
-| Generates `.claude/contexts/{slug}.md` | Executes the plan (auto-detected from conversation or `.claude/plans/`) |
+| `/search <topic>` | `/challenge <slug>` or `/refine <slug>`, then `/goal` |
+| Generates `.claude/contexts/{slug}.md` | Turns the plan into `.claude/goals/{slug}.md`, whose directive `/goal` executes |
 
 **Full workflow:**
 
@@ -328,17 +327,19 @@ risk_review:
     ↓
 .claude/contexts/jwt-auth-best-practices.md generated
     ↓
-/plan "Add JWT auth to API" --context
+/kodflow-workflow:plan --context=jwt-auth-best-practices "Add JWT auth to API"
     ↓
 Plan created, displayed, AND persisted to .claude/plans/add-jwt-auth-api.md
     ↓
 User: "OK, go ahead"
     ↓
-/goal                          # Detects plan from conversation OR .claude/plans/
+/refine add-jwt-auth-api       # or /challenge add-jwt-auth-api when the approach is arguable
+    ↓
+.claude/goals/add-jwt-auth-api.md written, directive printed
+    ↓
+/goal <the printed directive>
     ↓
 Implementation executed
 ```
 
-**Note**: `/goal` automatically detects the approved plan from conversation context
-or from `.claude/plans/*.md` on disk (conversation takes priority).
-Plans persist across context compaction.
+**Note**: plans persist across context compaction.

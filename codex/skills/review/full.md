@@ -17,7 +17,7 @@ and is not restated here.
 | Review | the full evidence-bound review, external manifest verifier included, at entry; then an incremental review of each fix commit's delta, patch-ID aware |
 | CodeRabbit | reads its coverage of the current head (`probe.py covered`) instead of guessing, honours the capacity hint when opening, and merges through the hooks' merge gate, which relaunches it and waits |
 | Conflicts | rebased onto the default branch and pushed with `--force-with-lease`, without asking, on the PR's own branch |
-| Trace | a branch named after a `kodflow-workflow:feature` / `kodflow-workflow:fix` issue links the PR to that issue |
+| Trace | a branch named after a `feature` / `fix` issue links the PR to that issue |
 | Merge | asked each time, or done on `--merge` / an explicit instruction — head pinned, through the gate |
 
 ## Who does what
@@ -57,7 +57,7 @@ conventional commit subject, and: never merge, never push to the default branch,
   cut a conventional branch first — `<kind>/<slug>`, `<kind>` the conventional
   type of the change — and never commit there.
 - **Issue trace.** A branch shaped `<kind>/<iid>-<slug>` (`../_shared/tracker.md`
-  §4, what `kodflow-workflow:feature` and `kodflow-workflow:fix` cut) is linked:
+  §4, what `feature` and `fix` cut) is linked:
   `Closes #<iid>` in the PR/MR body when the change completes the issue,
   `Refs #<iid>` otherwise.
 - **Forge.** GitHub PRs and GitLab MRs both. the GitHub tool / the GitLab tool

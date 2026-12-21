@@ -1,8 +1,8 @@
 # Shared: Agent Teams Execution Protocol
 
 > **Single source of truth** for Agent Teams behavior across all skills.
-> Every team-aware skill `@`-references this file instead of duplicating the detection logic.
-> Implementation: `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9e6968496b0d"/skills/_shared/scripts/team-mode-primitives.sh`
+> Skills name this file and read it only when `detect_runtime_mode` answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, instead of duplicating the detection logic.
+> Implementation: `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r716a1a5dc28d"/skills/_shared/scripts/team-mode-primitives.sh`
 > Reference: <https://code.claude.com/docs/en/agent-teams>
 
 ---
@@ -60,10 +60,10 @@ Notice: persistent `TMUX` capability can downgrade to `TEAMS_INPROCESS` runtime 
 
 ## 3. Runtime detection (canonical block)
 
-Source `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9e6968496b0d"/skills/_shared/scripts/team-mode-primitives.sh` and call `detect_runtime_mode`. Every team-aware skill starts with:
+Source `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r716a1a5dc28d"/skills/_shared/scripts/team-mode-primitives.sh` and call `detect_runtime_mode`. Every team-aware skill starts with:
 
 ```bash
-source "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9e6968496b0d/skills/_shared/scripts/team-mode-primitives.sh"
+source "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r716a1a5dc28d/skills/_shared/scripts/team-mode-primitives.sh"
 MODE=$(detect_runtime_mode)
 case "$MODE" in
     TEAMS_TMUX|TEAMS_INPROCESS) : ;;   # go to TEAMS execution

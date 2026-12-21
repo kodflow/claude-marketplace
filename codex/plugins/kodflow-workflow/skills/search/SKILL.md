@@ -1,21 +1,17 @@
 ---
 name: search
-description: 'Research a technology, API or practice and write a plan-grade context file to
-  .claude/contexts/<slug>.md. Consults the local knowledge base first — but treats it as dated
-  evidence, not scripture: every document carries a `verified` date, and a stale one is a
-  hypothesis to confirm against the web rather than a source to cite. Fans out over official
-  documentation, cross-validates, resolves conflicts, and writes the confirmed answer back
-  into the local base so it stops rotting. The output is shaped for /plan to consume directly.
-  Use when before designing anything you do not already know cold — a new library, an unfamiliar
-  API, a protocol, a migration, a security mechanism — and any time correctness depends on
-  a current version rather than on memory.'
+description: 'Research a technology, API or practice and write `.claude/contexts/<slug>.md`
+  for a plan: dated facts with their sources, open decisions, pitfalls, unknowns. Starts from
+  the local knowledge base, confirms on the web what is old or tied to a version, then updates
+  that base. Use when before designing with something not known cold (library, API, protocol,
+  migration, security mechanism), or when the answer depends on a current version. Not to
+  read this repository''s own code.'
 metadata:
-  short-description: 'Research a technology, API or practice and write a plan-grade context
-    file to '
+  short-description: Research a technology, API or practice and write `
   generated-from: plugins/*/skills/search
   argument-hint: <query> | --refresh <topic> | --append | --status | --list | --clear [--all]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /search — research that produces a plannable answer
@@ -83,7 +79,9 @@ Local base: ~/.claude/docs/ — 152 docs, INDEX.json carries verified dates.
             fresh → citable · stale → confirm first · expired → ignore
 
 Workflow:
-  /project → /warmup → /search <topic> → /plan → /refine → /goal
+  /project → /warmup → /search <topic>
+  → /plan --context=<slug> <the request in one sentence>
+  → /challenge (arguable) or /refine (settled) → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
@@ -267,9 +265,12 @@ finding.
 ## Chain
 
 ```
-/project → /warmup → /search <topic> → /plan --context <slug> → /refine → /goal
+/project → /warmup → /search <topic>
+  → /plan --context=<slug> <the request in one sentence>
+  → /challenge (approach arguable or risk high) or /refine (approach settled) → /goal
 ```
 
 When the query carries clear implementation intent (`generate.md` Phase 9.5),
-offer the chain — `the /plan skill` — rather than
-starting to implement.
+offer the chain rather than starting to implement:
+`the /plan skill with the arguments "--context=<slug> <the request in one sentence>"`.
+Keep the `=`: without it the plan takes the most recent context file.

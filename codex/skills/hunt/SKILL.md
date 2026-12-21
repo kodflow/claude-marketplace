@@ -6,7 +6,7 @@ description: 'Hunt every defect of one topic across one or several repositories 
   a whole topic needs its defects found and fixed over several sessions. Use when a whole
   topic needs its defects found and fixed, not a single bug — "fix every defect in the consensus
   layer", "harden the payments state machine" — and the work will outlast one session. For
-  one known defect use /fix then /debug. Not for a topic you cannot express as a matrix of
+  one known defect use /fix, then /debug. Not for a topic you cannot express as a matrix of
   cells with a runnable witness each.'
 metadata:
   short-description: Hunt every defect of one topic across one or several repositories until
@@ -265,4 +265,4 @@ language of each repository. Root reads the module before entering its phase.
 - `../_shared/tracker.md` — the `/hunt` exception to the per-issue preview
 - `../_shared/model-policy.md` — the tier and effort of every role
 - `../_shared/specialists.md` — who the hunter consults on the technology
-- `../fix/SKILL.md`, then `kodflow-review:debug` — for one defect, not a topic
+- `../fix/SKILL.md`, then `debug` — for one defect, not a topic

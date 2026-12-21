@@ -83,7 +83,8 @@ rubocop -a
 
 ```text
 Build and run the tests of the touched packages.
-Compare with Step 0 and apply the Contract, item 1, to any new failure.
+Compare with the checks that passed before this round and apply the Contract,
+item 1, to any new failure.
 Re-run the linter.
 IF 0 issues, or only contested ones:
   → Continue to Step 5

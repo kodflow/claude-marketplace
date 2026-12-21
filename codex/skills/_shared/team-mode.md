@@ -1,7 +1,7 @@
 # Shared: Agent Teams Execution Protocol
 
 > **Single source of truth** for Agent Teams behavior across all skills.
-> Every team-aware skill `@`-references this file instead of duplicating the detection logic.
+> Skills name this file and read it only when `detect_runtime_mode` answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, instead of duplicating the detection logic.
 > Implementation: `"${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/team-mode-primitives.sh`
 > Reference: <https://code.claude.com/docs/en/agent-teams>
 

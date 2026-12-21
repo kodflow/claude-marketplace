@@ -177,7 +177,7 @@ clear_workflow:
 ## Phase 9.5: Plan chain (PR1 — Skills Architecture v1.3)
 
 If the query exposed implementation-intent (keywords: *implement*, *build*,
-*add*, *migrate*, *refactor*, *plan how to*), chain into `/plan` so the
+*add*, *migrate*, *refactor*, *plan how to*), offer to chain into `/plan` so the
 context just generated immediately becomes the input for a structured plan.
 
 ```yaml
@@ -186,8 +186,9 @@ plan_chain:
     keywords: ["implement", "build", "add", "migrate", "refactor", "plan how to"]
     OR explicit_flag: "--then-plan"
   primitive: |
-    the /plan skill
-  fallback_when_skill_absent: "/plan --context {slug}"
+    the /plan skill with the arguments "--context={slug} <the request in one sentence>"
+  printed_for_the_user: "/plan --context={slug} <the request in one sentence>"
 ```
 
-The 5th chain (`/plan → /refine`) is wired in PR5a once `/refine` lands.
+`{slug}` is the slug of the context file just written. Keep the `=`: without it
+the plan takes the most recent context file.

@@ -23,10 +23,19 @@ const UNC_FWD = /^\/\/[^/\\]+[/\\][^/\\]/;
 const windowsy = (p: string): boolean =>
   DRIVE.test(p) || UNC.test(p) || UNC_FWD.test(p);
 
-/** Absolute on any host: `/a`, `C:\a`, `C:/a` or `\\server\share`. */
-export const isAbsolutePath = (p: unknown): p is string =>
-  typeof p === "string" &&
-  (p.startsWith("/") || DRIVE.test(p) || UNC.test(p));
+/**
+ * Absolute on any host: `/a`, `C:\a`, `C:/a` or `\\server\share`. A string
+ * gets a plain boolean: as a type guard, "not absolute" would read as "not a
+ * string" and leave a relative path typed `never`.
+ */
+export function isAbsolutePath(p: string): boolean;
+export function isAbsolutePath(p: unknown): p is string;
+export function isAbsolutePath(p: unknown): boolean {
+  return (
+    typeof p === "string" &&
+    (p.startsWith("/") || DRIVE.test(p) || UNC.test(p))
+  );
+}
 
 /**
  * A Windows path in forward slashes (`C:\a\b` to `C:/a/b`, `\\s\x` to

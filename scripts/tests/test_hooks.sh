@@ -1063,6 +1063,11 @@ printf '%s' "$OUT" | jq -e '.hookSpecificOutput.additionalContext | test("refuse
     && ok "post-compaction text: forced push refused, no rtk rewrite claimed" || bad "compact text" "$OUT"
 printf '%s' "$OUT" | jq -e '.hookSpecificOutput.additionalContext | test("mcp__github__\\* / mcp__gitlab__\\* first") and test("never Claude in Chrome on a forge")' >/dev/null 2>&1 \
     && ok "post-compaction rules carry the forge rule (#127)" || bad "compact forge rule" "$OUT"
+CTX=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null)
+printf '%s' "$CTX" | grep -q '^5\. Workflow: .*/kodflow-workflow:plan, then ONE of /challenge .* or /refine ' && ok "post-compaction workflow: a plan, then one of challenge or refine" || bad "compact workflow order" "$CTX"
+[ -n "$CTX" ] && ! printf '%s\n' "$CTX" | grep -qE '(^|[^A-Za-z0-9_:/.-])/(project|plan|recap|usage|update|review|debug)([^A-Za-z0-9_/.-]|$)' \
+    && ok "post-compaction rules name no skill by a name Claude Code owns" || bad "compact bare skill name" "$CTX"
+printf '%s' "$CTX" | grep -q '^7\. .*\.claude/issues/\*\.md' && ok "post-compaction recovery lists the issue files" || bad "compact issue files" "$CTX"
 run SessionStart "" '{"source":"startup"}' on-session.sh
 expect_rc "startup exits 0" 0
 printf '%s' "$OUT" | jq -e '.hookSpecificOutput.additionalContext | test("forge access") and test("never Claude in Chrome on a forge")' >/dev/null 2>&1 \

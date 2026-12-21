@@ -13,7 +13,7 @@ metadata:
   generated-from: plugins/*/skills/flow
   argument-hint: '[<skill>] [--path|--artifacts|--hooks|--agents|--all] [--ascii] [--check]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /flow — The Workflow, Drawn
@@ -69,7 +69,7 @@ Rules that hold in both:
   misaligned box tree is harder to read than no diagram.
 - In `--ascii`, wrap the output in a fenced code block so Markdown preserves it.
 - Never colourise. The diagram is copied more often than it is admired.
-- Print nothing after the diagram except the legend lines for the mode you used.
+- Print nothing after the diagram except the legend: the two lines of the mode you used, then the `names` lines.
 
 ---
 
@@ -93,7 +93,7 @@ route:
 
   3_emit:
     action:  "reproduce the stored block byte for byte"
-    then:    "the legend, then stop"
+    then:    "the legend (the two lines of the mode, then the names lines), then stop"
     forbid:  "commentary, restatement, a summary of what the diagram shows"
 ```
 
@@ -115,7 +115,7 @@ Hand-laid-out means they can fall behind the plugins. This is the other half of
 that bargain.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/flow/scripts/flow-inventory.sh --names-only
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/flow/scripts/flow-inventory.sh --names-only
 ```
 
 Compare that list against the skill names appearing in `reference.md`:
@@ -155,7 +155,7 @@ carries the same three expanded:
 
 | Field | Meaning |
 |-------|---------|
-| **command** | exactly what to type, flags included |
+| **command** | what to type; the legend gives the full name when Claude Code owns the short one |
 | **writes** | the artifact it leaves behind, by path |
 | **next** | what the artifact unblocks |
 

@@ -6,15 +6,15 @@ description: 'Clear a linter''s whole open-issue queue (default kodflow/ktn-lint
   one pull request per train, then a review round that tries to break every new exemption.
   Use when the issue queue of ktn-linter, or of another linter run the same way, must be cleared
   as a batch — "triage and fix all open issues", "go through the false positives". Not for
-  one known defect (`kodflow-workflow:fix`, then `/debug`), nor for running the linter on
-  a project (`/lint`).'
+  one known defect (`kodflow-workflow:fix`, then `kodflow-review:debug`), nor for running
+  the linter on a project (`/lint`).'
 metadata:
   short-description: 'Clear a linter''s whole open-issue queue (default kodflow/ktn-linter):
     judge ever'
   generated-from: plugins/*/skills/ktn-issues
   argument-hint: '[<owner>/<repo>] [--triage-only] [--issue <N>[,<N>...]] [--resume]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfb469da3835f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /ktn-issues — every open issue judged, the lazy ones closed, the rest fixed
@@ -187,9 +187,17 @@ the ledger.
    (exemptions challenged, too wide, narrowed), the corpus diff per rule when
    the project has one, and the measured size against the soft ceiling (row 9).
    Lazy closures belong to no train; list them in the first PR.
-3. **Never merge.** Watch CI to its end; a red check is fixed by a new commit
-   on the branch, never by a force-push over a reviewed history unless the
-   project allows it.
+3. **Never merge.** Watch CI and comments as section 4 of `../review/full.md`
+   describes (`PROBE` is set in its section 1), with two differences:
+   - The watch ends when its "Ready to merge" conditions all hold, or when
+     somebody merged or closed the PR. Then go to the next train, and to the
+     report after the last one. Leave an open PR open; never open its section 5.
+   - On a conflict, rebase onto the base of that PR, not onto the default
+     branch, rerun the local check and the size measurement of step 2, and push
+     only when both pass.
+
+   A red check is fixed by a new commit on the branch, never by a force-push
+   over a reviewed history unless the project allows it.
 4. Report: issues read, lazy closed (with precedent), fixed, obsolete, the PR
    number of each train, CI state of each, and every issue left without a final state — which should
    be none.

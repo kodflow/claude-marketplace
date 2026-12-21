@@ -19,7 +19,7 @@ Then resolve the destination in this order. **Stop at the first that answers.**
 
 | # | Destination | How you know it is available |
 |---|-------------|------------------------------|
-| 1 | **Note store (the note store)** | A note/knowledge MCP is present in *your own tool list* — look for `mcp__<note-store>__*`, or any MCP server exposing note create/append/search. The detector cannot see MCP servers and reports `NOTE_STORE=UNKNOWN`; resolving it is your job. |
+| 1 | **Note store (an MCP server that can create and search notes)** | A note/knowledge MCP is present in *your own tool list* — look for `mcp__<note-store>__*`, or any MCP server exposing note create/append/search. The detector cannot see MCP servers and reports `NOTE_STORE=UNKNOWN`; resolving it is your job. |
 | 2 | **GitLab issue** | `FORGE=gitlab` |
 | 3 | **GitHub issue** | `FORGE=github` |
 | 4 | **Local draft** | `FORGE=none/unknown` — no remote, or a forge nobody here can reach |

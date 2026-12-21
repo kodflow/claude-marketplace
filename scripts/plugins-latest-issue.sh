@@ -3,7 +3,8 @@
 # rolling issue, deduplicated by its label (calqued on mod-latest-issue.sh).
 #
 # The gap file holds one line per difference the lane saw with the latest
-# Claude Code and Codex: the smoke's verdict, the precedence probe's. Its
+# Claude Code and Codex: the smoke's verdict, the precedence probe's, the
+# strict validation's findings outside the plugins' tests. Its
 # signature is the sha256 of those lines, written into the issue's body. Then:
 #   - a gap and no open issue under the label: one is opened;
 #   - a gap and an open issue with the same signature: nothing is written;
@@ -20,7 +21,7 @@ gap_file="${1:?usage: plugins-latest-issue.sh <gap file> <versions>}"
 versions="${2:?usage: plugins-latest-issue.sh <gap file> <versions>}"
 gh="${GH_BIN:-gh}"
 label="plugins-latest"
-title="marketplace: the latest Claude Code or Codex installs the plugins differently"
+title="marketplace: the latest Claude Code or Codex installs or validates the plugins differently"
 
 signature=""
 if [ -s "$gap_file" ]; then
@@ -42,7 +43,7 @@ fi
 body_file="$(mktemp "${TMPDIR:-/tmp}/plugins-latest-body.XXXXXX")"
 trap 'rm -f "$body_file"' EXIT
 {
-  echo "The scheduled lane \`plugins-latest\` ran the plugin smoke (\`scripts/tests/smoke-plugins.sh\`) and the manifest precedence probe on **${versions}** and saw:"
+  echo "The scheduled lane \`plugins-latest\` ran the plugin smoke (\`scripts/tests/smoke-plugins.sh\`), the strict validation (\`scripts/validate-latest.py\`) and the manifest precedence probe on **${versions}** and saw:"
   echo
   echo '```'
   cat "$gap_file"
@@ -54,7 +55,7 @@ trap 'rm -f "$body_file"' EXIT
 } > "$body_file"
 
 if [ -z "$open" ]; then
-  "$gh" label create "$label" --description "the marketplace installed differently by the latest Claude Code or Codex" --color BFD4F2 --force >/dev/null
+  "$gh" label create "$label" --description "the marketplace installed or validated differently by the latest Claude Code or Codex" --color BFD4F2 --force >/dev/null
   "$gh" issue create --title "$title" --label "$label" --body-file "$body_file"
   echo "opened"
   exit 0

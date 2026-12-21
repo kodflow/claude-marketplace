@@ -113,7 +113,7 @@ Exit `0` valid · `1` invalid, with a `FAIL` line per problem · `2` usage.
 On exit 1: fix exactly what the FAIL lines name, re-run, repeat. **Maximum 3
 repair passes.** Still failing after three means the debate did not produce
 enough to write a directive from — report the remaining FAIL lines and send it
-back to `/plan`. Do not weaken the directive to satisfy the validator: deleting
+back to `/kodflow-workflow:plan`. Do not weaken the directive to satisfy the validator: deleting
 a verifier to pass the verifier check is the worst possible outcome.
 
 Show the user the final validator output verbatim. It is the evidence, and a

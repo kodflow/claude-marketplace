@@ -70,9 +70,9 @@ Task(subagent_type="devops-specialist-security", prompt="Run security analysis o
 
 | Skill | Integration |
 |-------|-------------|
-| `/plan` | Use before `/infra --plan` for complex changes |
-| `/review` | Review infrastructure code changes |
-| `/search` | Research Terraform patterns |
+| `/kodflow-workflow:plan` | Use before `/infra --plan` for complex changes |
+| `/kodflow-review:review` | Review infrastructure code changes |
+| `/kodflow-workflow:search` | Research Terraform patterns |
 
 ---
 

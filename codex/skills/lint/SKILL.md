@@ -25,14 +25,14 @@ Use the library-documentation tool and `query-docs` to:
 
 ## Contract
 
-1. Build and run the tests with the project's own command: before the first change (formatting included), on the touched packages after each fix round, in full before the final lint. Build fails before any change: stop, no linter result can be trusted. Tests fail before any change: list them as already failing and go on; a fix is judged only by the checks that passed before it. A check that passed fails after a fix: revert that fix, report its finding under "Contested"; if it still fails, stop and say which. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
+1. Build and run the tests with the project's own command: before the first change (formatting included), on the touched packages after each fix round, in full before the final lint. Build fails before any change: stop, no linter result can be trusted. Tests fail before any change: list them as already failing and go on; a fix is judged only by the checks that passed before it. A check that passed before a fix round and fails after it is a new failure, whatever it did at the start: revert that fix, report its finding under "Contested"; if it still fails, stop and say which. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
 2. Never reach zero by suppression: no `//nolint`, `# noqa`, `eslint-disable`, `#[allow]`, rule disabled in config or excluded path, unless the user asks for that one.
 3. Safe autofixes only: `rubocop -a`, `ruff check --fix` without `--unsafe-fixes`. Review the diff after any autofix.
 4. Fix every other finding. One you can show to be wrong is not "fixed": see False positives.
 
 ## False positives
 
-- **ktn-linter** (the executable resolved by `go.md` step 2: `./builds/ktn-linter` when it exists): look for an open issue on `kodflow/ktn-linter` for the same rule and case. Only when there is none, open a complete one (rule ID, minimal reproduction without private code, file:line, expected and actual result, version). Then report the finding under "Contested", with the link to the issue, and continue. For an assisted finding, `ktn-linter verdict <file>.go:<decl>` prints an ADR skeleton that a human must sign: propose it, never sign it. A queue of such issues is cleared with `kodflow-review:ktn-issues`.
+- **ktn-linter** (the executable resolved by `go.md` step 2: `./builds/ktn-linter` when it exists): look for an open issue on `kodflow/ktn-linter` for the same rule and case. Only when there is none, open a complete one (rule ID, minimal reproduction without private code, file:line, expected and actual result, version). Then report the finding under "Contested", with the link to the issue, and continue. For an assisted finding, `ktn-linter verdict <file>.go:<decl>` prints an ADR skeleton that a human must sign: propose it, never sign it. A queue of such issues is cleared with `ktn-issues`.
 - **Other linters:** report the finding under "Contested", with the reason.
 
 ---

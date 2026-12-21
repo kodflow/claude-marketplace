@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from pluginlib.roles import build_role_artifacts, compile_roles, load_roles, perplexity_role_skills
-from pluginlib.codex_text import render_agent
+from pluginlib.codex_text import flat_names, neutralise, neutralise_entry, render_agent, render_skill
 from pluginlib.workflows import load_workflow
 from sync_plan_review_mode import section, with_section
 
@@ -39,10 +39,11 @@ REVIEWED_INSTRUCTIONS = {
     "domain-specialist-systemd", "domain-specialist-telecom", "devops-orchestrator",
 }
 # Metadata changed on purpose after the migration (a tool added to the list,
-# a description that now says what the role does not run).
+# a description that now says what the role does not run, or cut to the budget).
 # Their historical metadata hash stays in the migration fixture.
 REVIEWED_METADATA = {
     "developer-specialist-go", "developer-specialist-nodejs", "developer-executor-correctness",
+    "developer-specialist-python",
 }
 
 
@@ -96,7 +97,8 @@ class RoleCompilerTests(unittest.TestCase):
                     historical_roles.add(relative.stem)
                     if "codexSha256" in expectations:
                         original_codex_count += 1
-                        if relative.stem not in REVIEWED_INSTRUCTIONS:
+                        # The Codex file holds the description beside the body
+                        if relative.stem not in REVIEWED_INSTRUCTIONS | REVIEWED_METADATA:
                             rendered = render_agent(metadata, baseline_body, relative.name)
                             self.assertEqual(digest(rendered.encode("utf-8")), expectations["codexSha256"])
         self.assertEqual(len(historical_roles), 49)
@@ -282,6 +284,47 @@ class RoleCompilerTests(unittest.TestCase):
         document = render_agent({"name": "demo"}, original, "demo.md")
         self.assertEqual(original + "\n", tomllib.loads(document)["developer_instructions"])
 
+    def test_codex_text_names_skills_as_codex_installs_them(self):
+        for text, expected in (
+            ('Then `Skill(skill="kodflow-workflow:refine", args="<slug>")`.', "Then `the /refine skill with the arguments \"<slug>\"`."),
+            ('Skill(skill="kodflow-review:review", args="--plan <slug>")',
+             'the /review skill with the arguments "--plan <slug>"'),
+            ('Skill(\n  skill = "kodflow-review:debug",\n  args = "x (y) \\"z\\"",\n), then',
+             'the /debug skill with the arguments "x (y) \\"z\\"", then'),
+            ('Skill(\n  skill="kodflow-workflow:warmup"\n)', "the /warmup skill"),
+            ("Skill(skill=\"kodflow-review:review\", args='--plan x')",
+             "the /review skill with the arguments '--plan x'"),
+            ('Skill(skill="kodflow-review:review", args=slug), then (x)', "the /review skill, then (x)"),
+            ('Skill(skill="kodflow-review:review", args="x (y)", model="opus")', "the /review skill"),
+            ('Then `Skill(skill="adr")`.', "Then `the /adr skill`."),
+            ("Usage: /kodflow-workflow:plan <x>, then `/kodflow-review:review`", "Usage: /plan <x>, then `/review`"),
+            ("the agent kodflow-specialists:devops-executor-linux", "the agent kodflow-specialists:devops-executor-linux"),
+            ("a file at x/kodflow-review:debug", "a file at x/kodflow-review:debug"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(neutralise(text), expected)
+
+    def test_flat_layout_drops_the_plugin_of_a_known_skill_only(self):
+        known = {"kodflow-review:review", "kodflow-review:debug"}
+        for text, expected in (
+            ("run `kodflow-review:review`, then use kodflow-review:debug.", "run `review`, then use /debug."),
+            ("`kodflow-specialists:devops-executor-linux`", "`kodflow-specialists:devops-executor-linux`"),
+            ("a file at x/kodflow-review:debug", "a file at x/kodflow-review:debug"),
+            ("`kodflow-review:nothing`, `kodflow-workflow:review`, `kodflow-review:review-x`",
+             "`kodflow-review:nothing`, `kodflow-workflow:review`, `kodflow-review:review-x`"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(flat_names(text, known), expected)
+
+    def test_codex_skill_body_drops_what_only_claude_code_needs(self):
+        body = ("# /plan\n\nTyped as `/kodflow-workflow:plan`; the bare `/plan` is a Claude Code command.\n\n"
+                "Text.\nawk '{print \\$1, \\$NF}'\n")
+        self.assertEqual(neutralise_entry(body), "# /plan\n\nText.\nawk '{print $1, \\$NF}'\n")
+        listed = render_skill({"description": "Short.", "when_to_use": "Use before /kodflow-workflow:plan."}, "", "x")
+        self.assertIn("description: Short. Use when before /plan.\n", listed)
+        # A supporting file or a script is not substituted: its escapes are its own
+        self.assertEqual(neutralise('echo "\\$1"'), 'echo "\\$1"')
+
     def test_flat_generator_loads_portable_roles_and_stages_workflows(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
@@ -291,10 +334,12 @@ class RoleCompilerTests(unittest.TestCase):
             entry = package / "skills/review/SKILL.md"
             entry.parent.mkdir(parents=True)
             entry.write_text(
-                "---\nname: review\ndescription: Review a local change\n---\n\n"
+                "---\nname: review\ndescription: Review a local change, not example:review-x\n"
+                "when_to_use: Not for a plan, use example:review.\n---\n\nSee `example:review`, `example:gone`.\n"
                 "[Workflow](../../io.github.kodflow/projections/workflows/review-openai.md)\n",
                 encoding="utf-8",
             )
+            (entry.parent / "more.md").write_text("`example:review`, `example:gone`\n", encoding="utf-8")
             projection = package / "io.github.kodflow/projections/workflows/review-openai.md"
             projection.parent.mkdir(parents=True)
             projection.write_text("# Review workflow\n", encoding="utf-8")
@@ -304,7 +349,11 @@ class RoleCompilerTests(unittest.TestCase):
             (expected,) = load_roles(package, SCHEMAS)
             self.assertEqual(expected.render_codex(), agent.read_bytes())
             skill = root / "codex/skills/review"
-            self.assertIn("[Workflow](workflow-openai.md)", (skill / "SKILL.md").read_text(encoding="utf-8"))
+            text = (skill / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("[Workflow](workflow-openai.md)", text)
+            self.assertIn("See `review`, `example:gone`.", text)
+            self.assertIn("Not for a plan, use /review.", " ".join(text.split()))
+            self.assertEqual("`review`, `example:gone`\n", (skill / "more.md").read_text(encoding="utf-8"))
             self.assertEqual(projection.read_bytes(), (skill / "workflow-openai.md").read_bytes())
 
             descriptor = role / "role.yaml"

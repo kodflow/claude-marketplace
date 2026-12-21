@@ -207,24 +207,28 @@ jobs:
           shellcheck scripts/check-epic-predicates.sh
           bash scripts/check-epic-predicates.sh --check
 
-      # Context cost, not correctness: pinned model/effort, description and
-      # SKILL.md budgets, copied memory blocks, bare cross-plugin references.
-      # Every finding is a warning until a check is named in COST_CHECKS_STRICT
-      # — a gate that starts red is a gate people learn to skip. model_effort
-      # is strict since every agent pins model and effort and every skill pins
-      # effort and inherits the model: that check now keeps the catalogue
-      # clean. Tested before trusted, like the secret scanner: a budget nobody
-      # measured measures nothing.
+      # What the catalogue costs (pinned model/effort, description and SKILL.md
+      # budgets, copied memory blocks, bare cross-plugin references) and how its
+      # skills hand over to each other (Skill() calls, names the user types,
+      # chains, files that exist). Every finding is a warning until a check is
+      # named in COST_CHECKS_STRICT — a gate that starts red is a gate people
+      # learn to skip. The ones named below are at zero and stay there;
+      # skill_size, missing_file and plugin_prefix are not there yet. Tested
+      # before trusted, like the secret scanner: a budget nobody measured
+      # measures nothing.
       - name: The cost guardrails hold
         run: python3 scripts/tests/test_context_cost.py
 
       - name: What the catalogue costs every session
         env:
-          COST_CHECKS_STRICT: model_effort
+          COST_CHECKS_STRICT: model_effort,description_budget,skill_call,typed_name,placeholder,chain_order,dead_include
         run: python3 scripts/check-context-cost.py .
 
       - name: The review triage maps CodeRabbit NDJSON as documented
         run: python3 scripts/tests/test_coderabbit_ndjson.py
+
+      - name: The audit names the hooks that are missing, and only those
+        run: python3 scripts/tests/test_audit_hooks.py
 
       - name: The usage report prices and counts what the transcripts say
         run: python3 scripts/tests/test_usage_report.py
@@ -291,12 +295,15 @@ jobs:
 
       # _shared is copied into every plugin that references it, because a
       # plugin is installed alone and a link into a sibling plugin is broken
-      # for every consumer. The copies must be identical.
+      # for every consumer. The copies must be identical: `make sync-shared`
+      # writes them, tested on a throwaway tree first.
       - name: Shared modules are identical across plugins
         run: |
           set -e
+          bash scripts/tests/test_sync_shared.sh
           for p in plugins/kodflow-review plugins/kodflow-devops; do
-            diff -r plugins/kodflow-workflow/skills/_shared "$p/skills/_shared"
+            diff -r plugins/kodflow-workflow/skills/_shared "$p/skills/_shared" \
+              || { echo "::error::$p/skills/_shared differs from plugins/kodflow-workflow/skills/_shared — edit that one, then run: make sync-shared"; exit 1; }
           done
           echo "_shared mirrors in sync"
 

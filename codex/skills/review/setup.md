@@ -4,6 +4,8 @@ Runs first and **binds the review-wide variables every later phase depends on**:
 `$REPO`, `$BASE`, `$HEAD`, `$CHANGED_FILES`, `$SCRATCH`, and the routing profile.
 Nothing downstream is valid until these are set here, once.
 
+Read the `.claude/issues/*.md` whose `branch:` is the current branch: its scope is the scope.
+
 `$HEAD` is the `WORKTREE` sentinel for a dirty-tree review and a real sha for a
 PR or branch — Phases 3.5, 3.7 and 8 all read it, so it must be bound exactly
 once, here.

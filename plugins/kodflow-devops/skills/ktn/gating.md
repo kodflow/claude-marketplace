@@ -15,53 +15,67 @@ cost, so this gate gets the first word and can stop the skill outright.
 ### Step 0.1 — Scan
 
 Run the cheapest possible probe (no recursion into `vendor/`, `node_modules/`,
-`.git/`). Use **`rtk grep`** so the output is token-compressed automatically;
-the agent never sees the raw listing — just a count.
+`.git/`). Each Bash call starts with empty variables: the block resolves the
+project itself and prints `go_signals` and `root`.
 
 ```bash
-# Detect Go signals. Stop at first hit; 50ms typical on a clean repo.
+# The project: the git root. When git does not answer (no repository, or one
+# owned by another user), the nearest folder that holds a .git, else this one.
+if ! WORKSPACE=$(git rev-parse --show-toplevel 2>/dev/null); then
+    WORKSPACE=$(pwd -P)
+    while [ ! -e "$WORKSPACE/.git" ] && [ "$WORKSPACE" != "/" ]; do WORKSPACE=$(dirname "$WORKSPACE"); done
+    [ -e "$WORKSPACE/.git" ] || WORKSPACE=$(pwd -P)
+fi
 go_signals=0
 
-# 1. go.mod / go.work at root or one level deep (very fast Glob).
-if ls "$WORKSPACE"/go.mod "$WORKSPACE"/go.work \
-        "$WORKSPACE"/*/go.mod 2>/dev/null | head -1 | grep -q .; then
-    go_signals=1
-fi
-
-# 2. Otherwise widen to *.go anywhere outside the usual junk dirs.
-#    Limit to 1 hit — we only care "any Go file exists?".
-if [ "$go_signals" -eq 0 ]; then
-    if rtk grep -r -l --include='*.go' \
-            --exclude-dir=vendor \
-            --exclude-dir=node_modules \
-            --exclude-dir=.git \
-            --exclude-dir=dist \
-            --exclude-dir=build \
-            -m 1 . "$WORKSPACE" 2>/dev/null | head -1 | grep -q .; then
-        go_signals=1
+# 1. go.mod / go.work at or above the current folder, up to the project.
+d=$(pwd -P)
+while :; do
+    if [ -f "$d/go.mod" ] || [ -f "$d/go.work" ]; then
+        go_signals=1; break
     fi
+    { [ "$d" = "$WORKSPACE" ] || [ -e "$d/.git" ] || [ "$d" = "/" ]; } && break
+    d=$(dirname "$d")
+done
+
+# 2. Otherwise go.mod, go.work or *.go below the project. Git answers at any
+#    depth: the tracked files still on disk, then those not added yet. When it
+#    names none, find looks four levels down: outside a repository, or in the
+#    submodules, nested clones and ignored folders that git does not list.
+go_files() {
+    git -C "$WORKSPACE" ls-files -z "$@" -- go.mod '*/go.mod' go.work '*/go.work' '*.go' \
+        ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/node_modules/**' 2>/dev/null |
+        while IFS= read -r -d '' f; do
+            if [ -f "$WORKSPACE/$f" ]; then echo "$f"; break; fi
+        done
+}
+if [ "$go_signals" -eq 0 ]; then
+    hit=$(go_files)
+    [ -n "$hit" ] || hit=$(go_files --others --exclude-standard)
+    [ -n "$hit" ] || hit=$(find "$WORKSPACE" -mindepth 1 -maxdepth 4 \
+            \( -name vendor -o -name node_modules -o -name .git -o -name dist -o -name build \) -prune -o \
+            -type f \( -name go.mod -o -name go.work -o -name '*.go' \) -print 2>/dev/null | head -1)
+    [ -n "$hit" ] && go_signals=1
 fi
 
 # 3. Last-ditch: ancillary Go markers (legacy or Bazel-only repos).
 if [ "$go_signals" -eq 0 ]; then
     for marker in Gopkg.toml .golangci.yml .golangci.yaml BUILD.bazel WORKSPACE.bazel; do
-        if [ -e "$WORKSPACE/$marker" ]; then
-            # BUILD.bazel exists in many non-Go repos — confirm Go rules in it.
-            if [ "$marker" = "BUILD.bazel" ] || [ "$marker" = "WORKSPACE.bazel" ]; then
-                if rtk grep -l -E 'go_(library|binary|test|module)' \
-                        "$WORKSPACE/$marker" 2>/dev/null | head -1 | grep -q .; then
-                    go_signals=1; break
-                fi
-                continue
-            fi
-            go_signals=1; break
-        fi
+        [ -e "$WORKSPACE/$marker" ] || continue
+        case "$marker" in
+            BUILD.bazel|WORKSPACE.bazel)
+                # These exist in many non-Go repos: confirm Go rules in them.
+                grep -qE 'go_(library|binary|test|module)' "$WORKSPACE/$marker" 2>/dev/null || continue ;;
+        esac
+        go_signals=1; break
     done
 fi
+
+echo "go_signals=$go_signals root=$WORKSPACE"
 ```
 
-The `Glob` and `Grep` tools are equivalent fast paths if shell is awkward in
-the host context — same semantics, same gate.
+The `Glob` and `Grep` tools are an equivalent path. Phase 1 of `SKILL.md` says
+where the phase file lives.
 
 ### Step 0.2 — Branch
 
@@ -121,23 +135,18 @@ Abort banner:
   /ktn — cancelled
 ═══════════════════════════════════════════════════════════════
 
-  Reason : no Go signals in $WORKSPACE
+  Reason : no Go signals in <root>
   Probes : go.mod  go.work  **/*.go  Gopkg.toml
            .golangci.yml  BUILD.bazel(with go_*)
 
   No files were written. No daemon was started.
-  Re-run /ktn from a directory that contains Go code, or pass
-  --check to inspect the current ktn-linter state without
-  any writes.
+  Re-run /ktn from a directory that contains Go code.
 ═══════════════════════════════════════════════════════════════
 ```
 
-### Step 0.5 — Read-only short-circuit
+### Step 0.5 — `--check` without Go
 
-`--check` still requires a Go project gate — but the question becomes
-informational rather than blocking: print the abort banner and **STOP**
-without prompting (a read-only audit of a stack you don't use is noise).
-Honoring `--check` with a forced prompt would defeat its automation use case
-(CI, scripted audits).
-
----
+`--check` never asks. With `go_signals=0` it skips the question and the abort
+banner, runs the machine-level checks (binary, hooks, daemon, licence) and
+reports `phases` and `mcp` as "not applicable": a read-only audit must stay
+usable anywhere (CI, scripted audits).

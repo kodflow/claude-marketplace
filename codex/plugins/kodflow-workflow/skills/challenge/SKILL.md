@@ -1,23 +1,17 @@
 ---
 name: challenge
-description: 'Put a plan through an adversarial debate before anyone builds it. The panel
-  is never generic: three contradictory lenses — architecture, scepticism, operations — plus
-  every installed specialist whose technology the plan actually touches, and Codex from outside
-  the Claude family when its CLI answers. Specialists must cite the documentation they checked;
-  an objection resting on an unverified version claim is marked, not taken as fact. At most
-  three rounds, the plan rewritten between them rather than defended, and every difficulty
-  put to you immediately as a three-option question with a recommendation. Output: a /goal
-  directive of at most 4000 characters with an unticked task list and a runnable verifier
-  per acceptance criterion, mechanically validated. Use when once a plan exists and before
-  it is executed — after /plan, /feature or /fix, when the approach is still arguable, or
-  when a previous attempt went wrong and the plan is suspect. Not for a task whose steps are
-  already obvious.'
+description: 'Adversarial debate of an existing plan: three opposed lenses, every installed
+  specialist its technology matches, and Codex when present. Rewrites the plan between rounds,
+  asks what only you can settle, and ends with a validated /goal contract in .claude/goals/<slug>.md.
+  Use when a plan exists and its approach is still arguable, or when an earlier attempt failed.
+  Not without a plan (kodflow-workflow:plan), nor when the steps are settled (kodflow-workflow:refine).'
 metadata:
-  short-description: Put a plan through an adversarial debate before anyone builds it
+  short-description: 'Adversarial debate of an existing plan: three opposed lenses, every
+    installed sp'
   generated-from: plugins/*/skills/challenge
   argument-hint: <plan slug|file|description> [--concurrency N] [--no-codex] [--dry-run]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /challenge — debate the plan, lock the directive
@@ -110,7 +104,7 @@ Resolve the argument to a plan. Read the project's constraint ledger too
 (`CLAUDE.md` and `.claude/constraints.md`) — a plan that violates a recorded
 `MUST` is wrong before any reviewer opens it, and that check costs nothing.
 Same for the project's documents (the `ok` entries of
-`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/docs/scripts/docs.sh compute`)
+`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/docs/scripts/docs.sh compute`)
 and the ADRs that concern the plan, each checked for a later ADR that amends or
 supersedes it. A superseded ADR is replaced by the one in force; a partly
 amended one is handed with its amendment, naming what of the earlier text still

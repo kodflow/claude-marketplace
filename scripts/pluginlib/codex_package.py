@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 import re
 
-from .codex_text import neutralise, render_skill, split_frontmatter
+from .codex_text import neutralise, neutralise_entry, render_skill, split_frontmatter
 from .model import Catalog, PluginPackage
 from .sources import source_files, trust_executable_mode
 
@@ -104,7 +104,7 @@ def render_package(root: Path, marketplace: str, package: PluginPackage) -> dict
                     # Codex drops allowed-tools with the rest of the Claude
                     # frontmatter, so only the body needs its paths rewritten.
                     fm, body = split_frontmatter(text)
-                    body = neutralise(rewrite_roots(body, expression, skill))
+                    body = neutralise_entry(rewrite_roots(body, expression, skill))
                     text = render_skill(fm, _note(expression) + body, skill)
                 else:
                     text = neutralise(rewrite_roots(text, expression, skill))

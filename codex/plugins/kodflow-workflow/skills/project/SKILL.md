@@ -1,26 +1,24 @@
 ---
 name: project
-description: Open or create the workspace for a coding project, then turn the conversation
-  into enforceable constraints. Detects whether the current directory is already a git work
-  tree; if not, finds where this user keeps their code (~/Projects, localized Documents off
-  macOS, %USERPROFILE%\Documents, ...) and adopts, clones, or creates the GitHub repository.
-  Every decision, preference and idea exchanged afterwards is recorded as a numbered, verifiable
-  constraint in the project's CLAUDE.md so later sessions inherit them instead of re-deriving
-  them. Use when at the very start of work on a project — "let's work on X", "start a new
-  project", "clone X and set it up" — and again whenever a discussion settles a rule the project
-  must follow from now on.
+description: 'Open or create the workspace of a project: adopt the current repository, or
+  find where the user keeps code, then clone or create it on GitHub. Then record each decision
+  as a numbered, checkable constraint in the project''s CLAUDE.md. Use when at the very start
+  of work on a project — "let''s work on X", "start a new project", "clone X and set it up"
+  — and again whenever a discussion settles a rule the project must follow from now on.'
 metadata:
-  short-description: Open or create the workspace for a coding project, then turn the conversation
-    in
+  short-description: 'Open or create the workspace of a project: adopt the current repository,
+    or find'
   generated-from: plugins/*/skills/project
   argument-hint: '[name] | --constraint "<rule>" | --sync | --status | --owner <org>'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /project — workspace resolution + constraint ledger
 
+<request>
 the arguments
+</request>
 
 Two jobs, always in this order:
 
@@ -77,11 +75,13 @@ Constraints live in  CLAUDE.md  (spilling to .claude/constraints.md
 past 250 lines, the /project spill point).
 
 Workflow:
-  /project → /warmup → /search → /plan → /refine → /goal
+  /project → /warmup → /search → /plan
+  → /challenge (arguable) or /refine (settled) → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
-**If `the arguments` contains `--help`:** print the block and STOP.
+**If `--help` is one of the options (not inside the quoted text of
+`--constraint`):** print the block and STOP.
 
 ---
 
@@ -107,7 +107,7 @@ Run the locator once and keep its output; it answers both questions in one shot
 and is the only source of truth for paths.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/project/scripts/locate-code-home.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/project/scripts/locate-code-home.sh
 ```
 
 - `IN_REPO=1` and `REPO_CWD_IS_ROOT=1` → the workspace is `REPO_ROOT`. Go to
@@ -135,8 +135,9 @@ projects should live, and create that directory.
 
 Needed when `IN_REPO=0`, or when the Phase 0 decision was *create*.
 
-- Name: `$1` if given, else **ask with a multiple-choice question to the user** (one question, header
-  `Project`, offering the derived candidates plus free text). Never guess a
+- Name: the first word of the request that is neither a flag nor the value of
+  `--owner` or `--constraint`. None: **ask with a multiple-choice question to the user** (one question,
+  header `Project`, offering the derived candidates plus free text). Never guess a
   project name from the conversation without confirming it.
 - Owner and visibility: `github.md`.
 
@@ -163,15 +164,15 @@ Create only what is missing; never overwrite a file that already exists.
 └── .claude/
     ├── contexts/          # /search output
     ├── plans/             # /plan output
-    └── goals/             # /refine output   (gitignored)
+    └── goals/             # /challenge or /refine output   (gitignored)
 ```
 
 Then, on every case including ADOPT, the documents manifest (`docs/manifest.json`,
 the list of the project's documents, which ones live elsewhere or are ignored):
 
 ```bash
-(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/docs/scripts/docs.sh init)
-(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/docs/scripts/docs.sh compute)
+(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/docs/scripts/docs.sh init)
+(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/docs/scripts/docs.sh compute)
 ```
 
 Every file of this phase is written by its absolute path in the workspace.
@@ -209,7 +210,8 @@ the project chose, instead of re-litigating it every session.
 Print the resolved workspace, the case taken, and the constraint count, then:
 
 ```
-/project → /warmup → /search <topic> → /plan → /refine → /goal
+/project → /warmup → /search <topic> → /plan
+  → /challenge (approach arguable or risk high) or /refine (approach settled) → /goal
 ```
 
 Invoke `the /warmup skill` when the workspace was ADOPTed or CLONEd (there
@@ -217,7 +219,7 @@ is existing context to load). Skip it on CREATE — an empty repository has
 nothing to warm up.
 
 When Phase 3 found missing documents, name them and propose
-`/kodflow-workflow:docs <id>,… --mode both` with a multiple-choice question to the user:
+`/docs <id>,… --mode both` with a multiple-choice question to the user:
 *Les rédiger maintenant (recommandé)* · *Plus tard*. On CREATE, `--mode ask`
 instead: there is nothing in the repository to read yet.
 

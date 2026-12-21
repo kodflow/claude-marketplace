@@ -113,10 +113,10 @@ Safety:
 
 ## Execution Mode Detection (Agent Teams)
 
-@../_shared/team-mode.md
-
-Before Phase 1.5 (agent dispatch), branch on `detect_runtime_mode` (from
-`"${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/team-mode-primitives.sh`):
+Before Phase 1.5 (agent dispatch), run `detect_runtime_mode` (made available by
+`source "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/team-mode-primitives.sh`).
+Only when it answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, read `../_shared/team-mode.md`.
+Then branch:
 
 - `TEAMS_TMUX` / `TEAMS_INPROCESS` → **TEAMS cloud dispatch** (below)
 - `SUBAGENTS` → legacy specialist dispatch in `agents.md` (unchanged)

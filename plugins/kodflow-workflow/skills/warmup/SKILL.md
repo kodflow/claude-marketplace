@@ -3,7 +3,7 @@ name: warmup
 description: >-
   Pre-load a project's context before working on it. Maps the CLAUDE.md
   hierarchy without re-reading what Claude Code already loaded, loads the
-  constraint ledger written by /project, explores only what the docs leave
+  project's constraint ledger, explores only what the docs leave
   open, and emits one bounded briefing. `--update` refreshes, creates and
   splits the CLAUDE.md files, enforcing the size thresholds.
 when_to_use: >-
@@ -138,7 +138,8 @@ Exclusions: .gitignore is authoritative, plus testdata/, vendor/, node_modules/,
 .git/, bin/, dist/, build/, target/, zig-out/, zig-cache/.
 
 Workflow:
-  /project → /warmup → /search → /plan → /refine → /goal
+  /kodflow-workflow:project → /warmup → /search → /kodflow-workflow:plan
+  → /challenge (arguable) or /refine (settled) → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
@@ -208,7 +209,7 @@ located, by `offset`/`limit`, never the whole file twice.
 Per entry, extract: id, category, rule, verifier, and the `~/.claude/docs/`
 pattern it cites when it has one. This is done here, directly — no subagent.
 
-When there is no ledger, say so in one line and suggest `/project` — do not
+When there is no ledger, say so in one line and suggest `/kodflow-workflow:project` — do not
 reconstruct a ledger by guessing from the code. Inferred rules that look
 authoritative are worse than none.
 
@@ -288,23 +289,25 @@ acceptable only when it says why.
 ## Chain
 
 ```
-/project        establish the workspace and the ledger
+/kodflow-workflow:project   establish the workspace and the ledger
     ↓
-/warmup         load it                          ← you are here
+/warmup                     load it              ← you are here
     ↓
-/search <topic> research what the ledger does not answer
+/search <topic>             research what the ledger does not answer
     ↓
-/plan           design within the constraints
+/kodflow-workflow:plan      design within the constraints
     ↓
-/refine → /goal contract, then execution
+/challenge or /refine       the contract: approach arguable, or settled
     ↓
-/warmup --update  fold what changed back into the docs
+/goal                       execution
+    ↓
+/warmup --update            fold what changed back into the docs
 ```
 
 | Before `/warmup` | After `/warmup` |
 |------------------|-----------------|
-| session or container start | `/plan`, `/kodflow-review:review`, `/goal` |
-| `/project` | any non-trivial task |
+| session or container start | `/kodflow-workflow:plan`, `/kodflow-review:review`, `/goal` |
+| `/kodflow-workflow:project` | any non-trivial task |
 
 ---
 

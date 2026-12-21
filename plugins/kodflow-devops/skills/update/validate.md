@@ -89,7 +89,7 @@ validate_hook_scripts() {
     if [ $missing_count -gt 0 ]; then
         echo ""
         echo "  ⚠ $missing_count missing script(s) detected!"
-        echo "  → Run: /update --component hooks"
+        echo "  → Run: /kodflow-devops:update --component hooks"
         return 1
     fi
 

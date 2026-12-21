@@ -3,7 +3,8 @@ name: hunt
 description: 'Hunt every defect of one topic across one or several repositories until a full pass on a frozen commit finds none: verified issues, one fix commit and one Codex review per issue, nothing pushed before convergence, all resumable from a JSONL ledger. Use when a whole topic needs its defects found and fixed over several sessions.'
 when_to_use: Use when a whole topic needs its defects found and fixed, not a single bug — "fix
   every defect in the consensus layer", "harden the payments state machine" — and the work will
-  outlast one session. For one known defect use /fix then /debug. Not for a topic you cannot
+  outlast one session. For one known defect use kodflow-workflow:fix, then
+  kodflow-review:debug. Not for a topic you cannot
   express as a matrix of cells with a runnable witness each.
 argument-hint: '"<topic>" | --resume <slug> | --status <slug> | --teardown <slug> [--force]'
 model: inherit

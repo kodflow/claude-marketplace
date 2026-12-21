@@ -107,6 +107,158 @@ def fixture():
     return root
 
 
+def lines_fixture():
+    """The hand-off checks: every line under test in its own file, so a finding
+    names the case. Values: (check, relative path, text, whether it fires)."""
+    skill = "---\nname: s\ndescription: Short.\neffort: low\n---\n\n"
+    declared = skill.replace("effort: low", "effort: low\narguments:\n- name")
+    session = "plugins/kodflow-hooks/hooks/scripts/on-session.sh"
+    md = "plugins/kodflow-alpha/skills/s%d/SKILL.md"
+    cases = []
+
+    def add(check, fires, text, path=None, head=skill):
+        path = path or md % len(cases)
+        cases.append((check, path, head + text + "\n" if path.endswith("SKILL.md") else text + "\n", fires))
+
+    sc, tn, ph, co, di = "skill_call", "typed_name", "placeholder", "chain_order", "dead_include"
+    add(sc, True, 'Then `Skill(skill="plan", args="--context x")`.')
+    add(sc, True, 'Then Skill(\n  skill = "debug"\n).')
+    add(sc, True, "echo \"run Skill(skill=\\\"review\\\")\"", "plugins/kodflow-alpha/hooks/a.sh")
+    add(sc, True, "const t = 'Skill(skill=\"review\")';", "plugins/kodflow-alpha/hooks/a.ts")
+    add(sc, False, 'Then `Skill(skill="kodflow-workflow:plan", args="x")`.')
+    for call in ('Skill("plan")', "Skill('plan', 'x')", 'Skill(skill: "plan")', '{skill: "plan"}', '{"skill": "plan"}',
+                 "Skill(skill=plan)", 'Skill(args="see plan (v2)", skill="plan")', 'Skill(skill="s0")'):
+        add(sc, True, f"Then `{call if call.startswith('Skill') else f'Skill({call})'}`.")
+    add(sc, True, "echo \"run Skill(args=\\\"a (b)\\\", skill=\\\"review\\\")\"", "plugins/kodflow-alpha/hooks/b.sh")
+    add(sc, False, 'Then `Skill("kodflow-workflow:plan")` or `Skill({skill: "kodflow-workflow:plan"})`.')
+    add(sc, False, 'Then `Skill(skill=kodflow-workflow:plan)`, `Skill(args="skill: plan", skill="kodflow-review:adr")`.')
+    add(sc, False, 'Then `Skill(skill="code-review", args="max main...HEAD")`, the host\'s own skill.')
+    add(sc, False, "`Skill(plan)` allows a skill; `Skill(*)`, `Skill(...)`, `Skill(skill=…)` and "
+                   "`Skill(skill=\"<name>\")` are not calls.")
+    add(sc, False, "const t = 'Skill(skill=\"review\")';", "plugins/kodflow-alpha/tests/a.ts")
+
+    add(tn, True, "Usage: /plan <description> [options]")
+    add(tn, True, "Chain:  /fix → /debug")
+    add(tn, True, "Workflow:\n  /search <topic> → /plan <feature>")
+    add(tn, True, "  Next: run `/review` on the branch")
+    add(tn, True, "Suggested next step: /recap")
+    add(tn, True, "Suggested next step:\n  /update --check")
+    add(tn, True, "5. Workflow: /project → x", session)
+    add(tn, True, "**Usage**: /plan <x>")
+    add(tn, True, "**Next step**: `/plan <x>`")
+    add(tn, True, "Next step: **/plan**")
+    add(tn, True, "**Workflow**: /search → /plan")
+    add(tn, True, "Chain: /search ->/plan")
+    add(tn, True, "Usage: /feature x\n       /plan y")
+    add(tn, True, "Usage:\n```\n/plan <x>\n```")
+    add(tn, True, "Usage:\n\n```bash\n/feature x\n\n/plan <x>\n```")
+    add(tn, True, "Next steps:\n\n- read it\n- `/plan <x>`")
+    add(tn, True, "Next steps:\n\n- read it\n\n- `/plan <x>`")
+    add(tn, True, "Next steps:\n1. read it\n\n\n2. `/plan <x>`")
+    add(tn, True, "Next steps:\n\n- read it\n\n  then `/plan <x>`\n")
+    add(tn, True, "Next steps:\n\n  - read it\n\n  - `/plan <x>`")
+    add(tn, True, "Next steps:\n\n- run:\n\n  ```\n  /plan x\n  ```\n\n- read it")
+    add(tn, True, "Next steps:\n- run:\n  ```\n  x\n  ```\n- `/plan`")
+    add(tn, False, "Next steps:\n\n- run:\n\n  ```\n  x\n  ```\n\nThen `/plan` reads it.")
+    add(tn, False, "Next steps:\n\n- run it\n\n```\n/plan x\n```\n\n- `/plan`")
+    add(tn, True, 'echo "  → Run: /update --component hooks"')
+    add(tn, True, 'Print: `/debug "x"`')
+    add(tn, True, "absent: \"Report 'no ledger' and suggest /project.\"")
+    add(tn, True, "Text.", head=skill.replace("description: Short.", "description: Short. Not /plan."))
+    add(tn, True, "Text.", head=skill.replace("effort: low", "when_to_use: For one defect\n  use /debug.\neffort: low"))
+    add(tn, False, "Text.", head=skill.replace("description: Short.", "description: Short, unlike kodflow-workflow:plan."))
+    add(tn, False, "Next: open ~/project and read it")
+    add(tn, False, "Usage: /project-x <owner>/project")
+    add(tn, False, "Next: open .claude/<slug>/review")
+    add(tn, False, "Run: grep -r x */plan")
+    add(tn, False, "Usage: /feature x\n`/plan` reads it.")
+    add(tn, False, "```\nUsage:\n```\n\n- `/plan` reads it.")
+    add(tn, False, "Next steps:\n\nThe `/plan` skill reads it.")
+    add(tn, False, "Next steps:\n\n- read it\n\nThe `/plan` skill reads it.")
+    add(tn, False, "Next steps:\n\n- read it\n\nThe skill reads it.\n\n- `/plan` too.")
+    add(tn, False, "Usage: /kodflow-workflow:plan <description>")
+    add(tn, False, "Usage: /feature <what>, writes docs/plan and /plan-b and /plan/x and /plan.md")
+    add(tn, False, "`/plan` reads the context, and the next `/review` too.")
+    add(tn, False, "Workflow:\n  /search <topic>\n\nThen `/plan` reads it.")
+    add(tn, False, "| `Next` | `/plan` |\nNext, the `/plan` label in prose.")
+    add(tn, False, "# rule 5 of /plan\necho kodflow-workflow:plan", session)
+
+    add(ph, True, "Name: `$1` if given.")
+    add(ph, True, "awk '{print \\\\$2}'")
+    add(ph, False, "awk '{print \\$1}' and $ARGUMENTS and ${1}")
+    add(ph, True, "Owner: $0.")
+    add(ph, True, "awk '{print $0}' f; awk '{print $1}' f")
+    add(ph, True, "awk 'length($0) > 5' f")
+    add(ph, False, "Owner: $0.", head=declared)
+    add(ph, False, "Name: $1.", head=declared)
+    add(ph, False, "`$1` is literal in a supporting file.", "plugins/kodflow-alpha/skills/s0/more.md")
+
+    add(co, True, "/feature → /search → /challenge → /goal")
+    add(co, True, "/fix -> /kodflow-review:debug --> /refine")
+    add(co, True, "/kodflow-workflow:plan → /refine → /challenge → /goal")
+    add(co, True, "/fix → /debug   prove the cause\n     → /challenge   debate it")
+    add(co, True, "`warmup` → `refine`")
+    add(co, True, "/search ──▶ /refine")
+    add(co, True, "/plan ──▶ /refine ──▶ /challenge ──▶ /goal")
+    add(co, True, "/plan → /refine, then /challenge → /goal")
+    add(co, True, "/plan → /challenge and /refine → /goal")
+    add(co, True, "/plan → /challenge + /refine → /goal")
+    add(co, True, "/refine, then /challenge → /goal")
+    add(co, True, "/feature → /search → challenge or refine → /goal")
+    add(co, True, "/feature → /search →\n  /challenge → /goal")
+    add(co, True, "| `/search` → `/refine` | x |")
+    add(co, False, "| `/search` → facts | `/refine` → contract |")
+    add(co, False, "/plan →\n  /challenge (arguable) or /refine (settled) → /goal")
+    add(co, False, "/plan → /challenge <slug>, /refine <slug> → /goal")
+    add(co, False, "/challenge and /refine → /goal")
+    add(co, False, "/search →\n\n/refine takes a sentence too.")
+    add(co, False, "/search → plan or design → /refine")
+    add(co, False, "/project → /warmup → /search <topic> → /kodflow-workflow:plan → /refine → /goal")
+    add(co, False, "/search → /plan → /challenge or /refine → /goal")
+    add(co, False, "/plan → /challenge | /refine → /goal")
+    add(co, False, "/refine -> /goal, and /challenge → /goal")
+    add(co, False, "/plan → /review → /refine → /goal")
+    add(co, False, "/fix → /debug → the fix, or a plan when it is arguable → /challenge")
+    add(co, False, "CLAUDE.md of /project\n  --> read back by /plan  /challenge  /refine")
+    add(co, False, "/warmup.\n\nfan-out → merge → challenge")
+
+    add(di, True, "@../_shared/team-mode.md")
+    add(di, True, "  @../_shared/team-mode.md", "plugins/kodflow-alpha/skills/s0/inc.md")
+    add(di, True, "- @../_shared/x.md")
+    add(di, True, "> @../_shared/x.md")
+    add(di, True, "1. @../_shared/x.md")
+    add(di, True, "@./x.md")
+    add(di, False, "- @someone reads it, `@/x` too.")
+    add(di, False, "Read `@../_shared/team-mode.md` when it applies.")
+
+    mf = "missing_file"
+    add(mf, True, "Run `scripts/ghost.sh --check`.")
+    add(mf, True, "It reads `ghost.json`.")
+    add(mf, True, "The suite is `ghost.bats`.")
+    add(mf, False, "Run `scripts/real.sh`, see `real.sh`.")
+    add(mf, False, "`~/x/ghost.sh`, `$DIR/ghost.sh`, `<name>.sh`, `.devcontainer/ghost.sh`, `*.sh`, ghost.sh")
+    add(mf, False, "It writes `.claude/settings.json`.")
+
+    root = pathlib.Path(tempfile.mkdtemp())
+    write(root / "plugins/kodflow-alpha/skills/s0/scripts/real.sh", "true\n")
+    # The owners of the names the calls use
+    for owned in ("kodflow-workflow/skills/plan", "kodflow-review/skills/review", "kodflow-review/skills/debug"):
+        write(root / "plugins" / owned / "SKILL.md", skill)
+    for _, path, text, _ in cases:
+        if path != session:
+            write(root / path, text)
+    # A skill that names its files, by path and by pattern, and one it forgets
+    write(root / "plugins/kodflow-beta/skills/named/SKILL.md",
+          skill + "Read `one.md`, then `adapters/<lang>.md`, `x/two.md`,"
+          " `plan-gate.md`, `_gate.md`, `a.gate.md`.\n")
+    for extra in ("one.md", "two.md", "gate.md", "adapters/go.md", "adapters/deep/go.md", "forgotten.md"):
+        write(root / "plugins/kodflow-beta/skills/named" / extra, "Text.\n")
+    # A copy of _shared is held equal to its source: one finding, in the source
+    for plugin in ("kodflow-workflow", "kodflow-review"):
+        write(root / "plugins" / plugin / "skills/_shared/team.md", "@../x.md\n")
+    return root, cases, session
+
+
 def run(root, allowlist=None):
     """Findings as {(check, path)} and in full, with the allowlist swapped in.
 
@@ -192,12 +344,41 @@ def main():
     case("an allowlist entry for a missing file is flagged",
          any("the file is gone" in m for _, _, m in gone))
 
+    # The size is the body's: a long front matter is not what a compaction cuts.
+    sized = pathlib.Path(tempfile.mkdtemp())
+    for name, size in (("at", 0), ("over", 1)):
+        write(sized / "plugins/kodflow-alpha/skills" / name / "SKILL.md",
+              f"---\nname: {name}\ndescription: {'d' * 300}\neffort: low\n---\n"
+              + "x" * (cost.SKILL_SIZE_BUDGET + size))
+    big, sized_found = run(sized, {})
+    case("a body at the budget is clean, front matter left out", ("skill_size", SK + "at/SKILL.md") not in big)
+    case("a body one character over is flagged",                 ("skill_size", SK + "over/SKILL.md") in big)
+    case("the size message says what to do", any("move them up first" in m for _, _, m in sized_found))
+
+    lines_root, line_cases, session = lines_fixture()
+    lines_hits, lines_found = run(lines_root, {})
+    for check, path, text, fires in line_cases:
+        if path == session:                 # one path, several texts: one run each
+            write(lines_root / path, text)
+            hit = (check, path) in run(lines_root, {})[0]
+        else:
+            hit = (check, path) in lines_hits
+        case(f"{check} {'fires' if fires else 'is silent'} on {text.split('---')[-1].strip()!r}", hit == fires)
+    unnamed = {m for c, p, m in lines_found if c == "missing_file" and p.startswith("plugins/kodflow-beta/")}
+    case("only the files a SKILL.md never names are flagged",
+         sorted(m.split()[4].strip(",") for m in unnamed) == ["adapters/deep/go.md", "forgotten.md", "gate.md"])
+    case("a copy of _shared is not reported beside its source",
+         {p for c, p, _ in lines_found if c == "dead_include" and "_shared" in p}
+         == {"plugins/kodflow-workflow/skills/_shared/team.md"})
+
     # Warning-by-default is the shape of this gate, not a detail of it: the
     # exit code must stay 0 until somebody opts a check in by name.
     lenient = subprocess.run([sys.executable, str(SCRIPT), str(root)], capture_output=True, text=True)
     case("findings alone do not fail the build", lenient.returncode == 0)
     strict = subprocess.run([sys.executable, str(SCRIPT), str(root)], capture_output=True, text=True,
                             env={**os.environ, "COST_CHECKS_STRICT": "model_effort"})
+    case("the run prints what the descriptions weigh",
+         any(l.startswith("descriptions: ") and " in skills" in l for l in lenient.stdout.splitlines()))
     case("an opted-in check fails the build", strict.returncode == 1)
     case("a check nobody opted into stays a warning", "[warn] skill_size" in strict.stdout)
     typo = subprocess.run([sys.executable, str(SCRIPT), str(root)], capture_output=True, text=True,

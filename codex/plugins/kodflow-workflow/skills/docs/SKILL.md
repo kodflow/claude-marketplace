@@ -6,14 +6,14 @@ description: Write the project documents that are missing — requirements, flow
   written, and a document that does not apply is ignored only on your word. Use when the documents
   panel shows missing documents, after /project adopts or creates a project, or before /plan
   on a project whose product, data or security has never been written down. Not for an ADR
-  on a single decision, which is /kodflow-review:adr.
+  on a single decision, which is /adr.
 metadata:
   short-description: Write the project documents that are missing — requirements, flows, data
     schema,
   generated-from: plugins/*/skills/docs
   argument-hint: '[<id>[,<id>…]] [--mode ask|context|both] [--help]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /docs — the project's missing documents
@@ -24,7 +24,7 @@ the arguments
 
 A project carries up to fifteen documents (the catalogue below). kodflow-hooks
 computes which exist and shows the missing ones in a panel; its « Créer »
-button drafts `/kodflow-workflow:docs <id>,… --mode both` in the prompt. This
+button drafts `/docs <id>,… --mode both` in the prompt. This
 skill writes them.
 
 **Principle**: a document says what is true of this project, and says how it
@@ -83,7 +83,7 @@ ignored.
 ## Phase 0 — State
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/docs/scripts/docs.sh state "${CLAUDE_SESSION_ID}"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/docs/scripts/docs.sh state "${CLAUDE_SESSION_ID}"
 ```
 
 kodflow-hooks' `docs.json` when it exists for this repository, otherwise the
@@ -201,7 +201,7 @@ never propose it without evidence.
    `(déduit)` kept inline, `(à confirmer)` turned into `À confirmer :` lines
    at the end of their section.
 4. Directories: adr writes `docs/adr/NNNN-<slug>.md` per decision found
-   (suggest `/kodflow-review:adr` instead when kodflow-review is installed, one per
+   (suggest `/adr` instead when kodflow-review is installed, one per
    decision); `ops` writes `docs/ops/README.md` (the index) and one runbook
    per procedure found.
 5. A path outside the default (the user named another place): `docs.sh path
@@ -215,7 +215,7 @@ move a document; a run that only writes at default paths leaves no manifest.
 ## Phase 5 — Verify and hand off
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/docs/scripts/docs.sh compute
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/docs/scripts/docs.sh compute
 ```
 
 Each written target must read `ok`, each ignored one `ignored`. Then print
@@ -257,4 +257,4 @@ Nothing is committed: the documents are left in the work tree, uncommitted, for 
 - `../project/SKILL.md` — creates the manifest and proposes this skill
 - `../plan/SKILL.md`, `../challenge/SKILL.md`, `../refine/SKILL.md` — read the
   documents present before proposing
-- `/kodflow-review:adr` — one decision, one record
+- `/adr` — one decision, one record

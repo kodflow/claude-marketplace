@@ -37,9 +37,9 @@ writes a two-line launcher into `~/.local/bin` that runs the mirrored script.
 
 | Plugin | Skills |
 |--------|--------|
-| `kodflow-workflow` | `/project` `/warmup` `/search` `/plan` `/challenge` `/refine` `/feature` `/fix` `/flow` `/recap` `/docs` `/hunt` |
-| `kodflow-review` | `/review` `/debug` `/adr` `/learn` `/lint` `/ktn-issues` `/improve` |
-| `kodflow-devops` | `/infra` `/audit` `/update` `/ktn` |
+| `kodflow-workflow` | `/kodflow-workflow:project` `/warmup` `/search` `/kodflow-workflow:plan` `/challenge` `/refine` `/feature` `/fix` `/flow` `/kodflow-workflow:recap` `/docs` `/hunt` |
+| `kodflow-review` | `/kodflow-review:review` `/kodflow-review:debug` `/adr` `/learn` `/lint` `/ktn-issues` `/improve` |
+| `kodflow-devops` | `/infra` `/audit` `/kodflow-devops:update` `/kodflow-devops:usage` `/ktn` |
 | `kodflow-shell` | `/shell` — and `super-claude` on your PATH |
 | `kodflow-specialists` | 35 language, platform and concern agents |
 | `kodflow-hud` (optional) | `/hud` — a Tasks pane beside the status line (a mod, Claude Code 2.1.293+) |
@@ -145,6 +145,7 @@ the copies your change feeds, then stage, then stamp and build:
 python3 scripts/sync_plan_review_mode.py # after editing Plan review mode
 python3 scripts/build-routing-index.py   # after editing the Keywords of specialists.md
 python3 scripts/build-tier-table.py      # after editing model-policy.md section 2
+make sync-shared                         # after editing kodflow-workflow's skills/_shared, or any script above: they write there
 uv run --project scripts python scripts/pluginctl.py roles   # after editing a role's instructions.md (or the sync above)
 git add -A
 python3 scripts/stamp-versions.py        # file list from the index (stage new files), bytes from the working tree
@@ -163,12 +164,13 @@ mode: run it again and expect `git diff --exit-code -- codex/` to pass.
 
 ## What a session pays to have this installed
 
-`scripts/check-context-cost.py` reports the standing cost of the catalogue:
+`scripts/check-context-cost.py` prints what all descriptions weigh, then reports
+the standing cost of the catalogue:
 agents that leave `model` or `effort` unpinned, skills that leave `effort`
 unpinned or name a model without forking (a skill's model switches the whole
 conversation and re-reads it uncached), descriptions over 350
-characters (loaded into every session, used or not), a `SKILL.md` over 20 000
-characters, memory blocks copied out of the harness, and cross-plugin
+characters (loaded into every session, used or not), a `SKILL.md` body over
+14 000 characters (the rules past the limit are lost after a compaction), memory blocks copied out of the harness, and cross-plugin
 references written bare — a backticked `debug` in a kodflow-workflow skill or
 agent resolves to whatever `debug` the user has installed locally, so it is
 written `kodflow-review:debug`.
@@ -178,12 +180,24 @@ have to be pinned explicitly, and pinned means a real value: an empty
 `effort:`, a `null` and a `~` are all unpinned. Whichever field is missing
 inherits the user's session setting, `xhigh` included, on every spawn.
 
-Findings are warnings and CI stays green. A check gates the build only once it
-is named in `COST_CHECKS_STRICT` (comma-separated, or `all`), which is what
-keeps a cleaned-up check clean: CI runs with `model_effort` strict, since every
-agent and skill now pins what the model policy
-(`plugins/kodflow-workflow/skills/_shared/model-policy.md`) asks of it. An oversized `SKILL.md` can be exempted in
-`SKILL_SIZE_ALLOWLIST` in that script, and only with a dated reason —
+The same script checks how the skills hand over to each other:
+
+| Check | Reports |
+|---|---|
+| `skill_call` | a `Skill(skill="x")` or `Skill("x")` that names a skill of this repository without its plugin |
+| `typed_name` | `/project`, `/plan`, `/recap`, `/usage`, `/update`, `/review` or `/debug` without its plugin where the user types it, or in a skill's `description` or `when_to_use`: bare, these open Claude Code's own commands |
+| `placeholder` | an unescaped `$0` or `$1` in a `SKILL.md` that declares no `arguments`: the host replaces it with a word of the request |
+| `chain_order` | a chain that reaches `/challenge` or `/refine` without a plan, or goes through both |
+| `dead_include` | a line that starts with `@../x` or `@./x`, after a list or quote mark too: it includes nothing |
+| `missing_file` | a script or data file a skill names that exists nowhere, and a file its `SKILL.md` never names |
+
+A finding is a warning until its check is named in `COST_CHECKS_STRICT`
+(comma-separated, or `all`), which is what keeps a cleaned-up check clean. CI
+runs with every check strict except `skill_size`, `missing_file`,
+`plugin_prefix` and `memory_block`. What to pin is in the model policy
+(`plugins/kodflow-workflow/skills/_shared/model-policy.md`). An oversized
+`SKILL.md` can be exempted in `SKILL_SIZE_ALLOWLIST` in that script, and only
+with a dated reason —
 `"YYYY-MM-DD: why, and whether a reduction is planned"`; an entry whose file
 shrank or disappeared becomes a finding of its own.
 

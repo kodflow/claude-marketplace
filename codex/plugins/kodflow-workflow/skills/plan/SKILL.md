@@ -1,16 +1,16 @@
 ---
 name: plan
-description: 'Enter Claude Code planning mode with RLM decomposition. Analyzes codebase, designs
-  approach, creates step-by-step plan. Use when: starting a new feature, refactoring, or complex
-  task. Use when before implementing anything non-trivial — a feature, a refactor, a migration.
-  Produces a step-by-step plan in .claude/plans/, validated against the project''s constraint
-  ledger.'
+description: 'Design an implementation plan from the codebase before any code: explore, compare
+  approaches, write .claude/plans/<slug>.md with decisions, steps and runnable acceptance
+  commands. Use when before a feature, refactor or migration that spans several files. Not
+  for a one-file change whose steps are obvious, nor to judge an existing plan (kodflow-workflow:challenge).'
 metadata:
-  short-description: Enter Claude Code planning mode with RLM decomposition
+  short-description: 'Design an implementation plan from the codebase before any code: explore,
+    compar'
   generated-from: plugins/*/skills/plan
   argument-hint: <description> [--context[=<slug>]] [--goal [--fast]] [--auto]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /plan - Claude Code Planning Mode (RLM Architecture)
@@ -38,28 +38,20 @@ Planning mode with **RLM** patterns:
 | `--auto` | Auto mode: no questions, AI reasons internally and presents final plan |
 | `--context` | Auto-detect most recent `.claude/contexts/*.md` |
 | `--context=<name>` | Load specific `.claude/contexts/{name}.md` |
-| `--goal` | After plan write, chain `/review` (plan gate) → `/refine` (contract) → suggest `/goal` |
-| `--goal --fast` | Skip the `/review` gate — chain straight to `/refine` (trivial plans) |
+| `--goal` | After approval, chain the plan review (gate) → `/refine` (contract) → suggest `/goal` |
+| `--goal --fast` | Skip the review gate — chain straight to `/refine` (trivial plans) |
 | `--help` | Show help |
 
-### `--goal` flag (PR5a — Skills Architecture v1.3)
+## Next skill
 
-```yaml
-goal_chain:
-  trigger: "--goal in the arguments"
-  after_plan_write:
-    # skills-cleanup C3 (DD1): gate the plan through /review BEFORE /refine.
-    primitive: |
-      the /review skill   # gate — review the plan in place
-      the /refine skill           # then compact to a /goal CONTRACT
-    fast_bypass:
-      trigger: "--goal --fast"
-      message: "skips the /review gate; runs /refine directly (trivial plans only)."
-    fallback_when_review_absent:
-      message: "fall back to --fast (plan → refine) with a warning."
-    fallback_when_refine_absent:
-      message: "plan written; run /goal with the explicit condition manually."
-```
+| Flag | Chain after approval |
+|---|---|
+| none | None: name the next step, `/challenge <slug>` (approach arguable or risk high) or `/refine <slug>` (approach settled), never both |
+| `--goal` | `the /review skill with the arguments "--plan <slug>"`, read the corrected plan again; on `READY`, `the /refine skill with the arguments "<slug>"`; on any other verdict stop and put the open findings to the user |
+| `--goal --fast` | `the /refine skill with the arguments "<slug>"` |
+
+If `kodflow-review:review` is not in the skill list, say that the gate did not
+run and continue as `--fast`. Never substitute `code-review`.
 
 ---
 
@@ -75,8 +67,9 @@ Usage: /plan <description> [options]
 Options:
   <description>     What to implement
   --auto            No questions — AI reasons internally, presents final plan
-  --goal            After plan write, chain /review (gate) → /refine → /goal
-  --goal --fast     Skip the /review gate, chain straight to /refine
+  --goal            After approval, chain /review (gate)
+                    → /refine → /goal
+  --goal --fast     Skip the review gate, chain straight to /refine
   --context         Load most recent .claude/contexts/*.md
   --context=<name>  Load specific .claude/contexts/{name}.md
   --help            Show this help
@@ -88,7 +81,8 @@ RLM Patterns:
   4. Synthesize - Structured plan
 
 Workflow:
-  /search <topic> → /plan <feature> → /review → /refine → /goal
+  /search <topic> → /plan <feature>
+  → /challenge (arguable) or /refine (settled) → /goal
 
 Examples:
   /plan "Add user authentication with JWT"
@@ -112,14 +106,14 @@ Examples:
 
 ## Execution Mode Detection (Agent Teams)
 
-@../_shared/team-mode.md
-
-Before Phase 3.0 (Parallelize), determine runtime mode:
+Before Phase 3.0 (Parallelize), run `detect_runtime_mode`:
 
 ```bash
-source "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69/skills/_shared/scripts/team-mode-primitives.sh"
-MODE=$(detect_runtime_mode)
+bash -c '. "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'
 ```
+
+Only when it answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, read
+`../_shared/team-mode.md`.
 
 Branch:
 - `TEAMS_TMUX` / `TEAMS_INPROCESS` → **TEAMS exploration** (below)
@@ -153,14 +147,14 @@ When `--auto` is passed, ALL interactive checkpoints are skipped:
 
 The plan file gives a short rationale for each choice, one or two lines, under a "## Rationale" section so the user can review why choices were made. A rationale, not a transcript of the reasoning.
 
-**When to use `--auto`:** When you trust the AI's judgment and want speed over interaction. You always review the final plan before `/refine → /goal`.
+**When to use `--auto`:** When you trust the AI's judgment and want speed over interaction. You always review the final plan before `/challenge` or `/refine`.
 
 ---
 
 ## Project documents
 
 Before Phase 2, read the documents of `docs/manifest.json` (state:
-`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/docs/scripts/docs.sh compute`,
+`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/docs/scripts/docs.sh compute`,
 the `ok` ones) that concern the subject, as well as the ADRs: requirements
 for a feature, data schema for storage, threat model for auth or secrets,
 quality and testing for the acceptance criteria. A plan that contradicts one
@@ -251,7 +245,7 @@ Phase 5.8: Frontend Guidelines (conditional)
     - "Each design must feel context-specific, never cookie-cutter"
 
 Phase 6.0: Validation Request
-  → Wait for user approval before /refine → /goal
+  → Wait for user approval, then the "Next skill" table
 ```
 
 ---
@@ -259,7 +253,7 @@ Phase 6.0: Validation Request
 ## HARD GATE (ABSOLUTE)
 
 ```
-Do NOT invoke /refine → /goal, write any code, scaffold any project, or take ANY 
+Do NOT invoke /challenge, /refine or /goal, write any code, scaffold any project, or take ANY 
 implementation action until the plan is approved by the user.
 This applies to EVERY task regardless of perceived simplicity.
 Anti-pattern: "This is too simple to need a plan" — EVERY task gets a plan.
@@ -273,7 +267,7 @@ Read `../_shared/model-policy.md` and resolve the tiers **before** writing the
 plan:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/_shared/scripts/detect-models.sh
 ```
 
 Every plan carries the allocation, in one line under its constraints:
@@ -310,4 +304,4 @@ A plan that omits, reworders or weakens this is rejected and rewritten.
 | Plan without concrete steps | **FORBIDDEN** |
 | Plan without rollback strategy | **WARNING** |
 | Skip spec self-review | **FORBIDDEN** |
-| Start /refine → /goal before user approval | **FORBIDDEN** |
+| Start /challenge, /refine or /goal before user approval | **FORBIDDEN** |

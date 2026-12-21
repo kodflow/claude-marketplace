@@ -211,7 +211,7 @@ synthesize_workflow:
   Attention
     <n> TODO · <n> FIXME · <n> HACK   (top 3 by file:line)
 
-  Ready for → /search <topic> · /plan <feature> · /kodflow-review:review
+  Ready for → /search <topic> · /kodflow-workflow:plan <feature> · /kodflow-review:review
 ═══════════════════════════════════════════════════════════════
 ```
 

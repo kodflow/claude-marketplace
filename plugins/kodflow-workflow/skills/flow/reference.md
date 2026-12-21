@@ -16,7 +16,7 @@ Index, by lane:
 | ship | `/adr` |
 | keep | `/learn` `/docs` `/improve` |
 | observe | `/recap` |
-| machine | `/audit` `/update` `/ktn` `/infra` |
+| machine | `/audit` `/update` `/ktn` `/infra` `/usage` |
 
 `/goal` appears in every route and is **not** a skill — see the last card.
 
@@ -26,7 +26,7 @@ Index, by lane:
 
 `kodflow-workflow` · opus · **Resolve the workspace, record C-NNN constraints**
 
-**Type** `/project [name] | --constraint "<rule>" | --sync | --status | --owner <org>`
+**Type** `/kodflow-workflow:project [name] | --constraint "<rule>" | --sync | --status | --owner <org>`
 
 | | |
 |---|---|
@@ -83,12 +83,12 @@ loop that stops the base rotting.
 
 `kodflow-workflow` · opus · **Design a validated plan before any code**
 
-**Type** `/plan <description> [--context[=<slug>]] [--goal [--fast]] [--auto]`
+**Type** `/kodflow-workflow:plan <description> [--context[=<slug>]] [--goal [--fast]] [--auto]`
 
 | | |
 |---|---|
 | reads | `.claude/contexts/<slug>.md` · the constraint ledger · the codebase, through four parallel explorers |
-| writes | `.claude/plans/<slug>.md` **and** `.claude/contexts/<slug>.md` (Phase 5) — both survive a compaction, so `/goal` can find them on disk |
+| writes | `.claude/plans/<slug>.md` **and** `.claude/contexts/<slug>.md` (Phase 5) — both survive a compaction, so `/challenge` and `/refine` can find them on disk |
 | after | `/search` |
 | then | `/review` (the plan gate) · `/refine` · `/goal` · `/adr` · `/challenge` |
 | gate | **ExitPlanMode is terminal.** Every outgoing edge sits behind your approval, and `--auto` skips the four question checkpoints but never this one. `/plan` does not implement. |
@@ -108,7 +108,7 @@ plan too small to argue about.
 |---|---|
 | reads | `.claude/plans/<slug>.md`, or the most recent plan when you name none |
 | writes | `.claude/goals/<slug>.md` · the plan, rewritten in place between rounds |
-| after | `/plan` · `/feature` · `/fix` |
+| after | `/plan` |
 | then | `/goal` |
 | gate | a script validates the directive before you see it: length, an unticked task list, a runnable check per criterion, no vague verbs. A directive that would let a run claim success at 60% does not ship. |
 | loop | at most three rounds. The plan is **rewritten** between them, not defended. |
@@ -151,14 +151,14 @@ the shortest contract that survives, never pads to fill it.
 | reads | the tracker detection, then the branch, then the ledger, to find whether this subject already exists |
 | writes | `.claude/issues/<slug>.md` (committed, append-only) · a GitLab or GitHub issue, or a note store entry · a branch named after the issue |
 | after | nothing — an entry point |
-| then | `/search` · `/challenge` · `/goal` · every matched specialist |
+| then | `/search` · `/kodflow-workflow:plan` · every matched specialist |
 | loop | run it again on the same subject and it appends a comment. The original understanding is never rewritten. |
 
 ---
 
 ## /fix
 
-`kodflow-workflow` · opus · **Open a reproducible defect and cut its branch**
+`kodflow-workflow` · opus · **Open a defect as a tracked issue and cut its branch**
 
 **Type** `/fix <what is broken> [--no-branch] [--local] [--status]`
 
@@ -167,8 +167,8 @@ the shortest contract that survives, never pads to fill it.
 | reads | the same tracker resolution as `/feature` |
 | writes | `.claude/issues/<slug>.md` with `kind: fix` · an issue or note · a branch · a `## Not yet reproduced` section naming exactly what is missing |
 | after | nothing — an entry point |
-| then | `/debug` · `/challenge` · specialists (mandatory when the technology matches) |
-| gate | **no reproduction, no bug.** Observed, expected, and the steps that show it. |
+| then | `/kodflow-review:debug` · `/plan` · specialists (mandatory when the technology matches) |
+| gate | a defect without steps is filed as « not yet reproduced », never with invented steps, and gets no fix branch until a later run adds them. |
 | gate | a specialist verdict of "documented behaviour" ends the run having created nothing, and hands you to `/feature`. |
 
 ---
@@ -177,14 +177,14 @@ the shortest contract that survives, never pads to fill it.
 
 `kodflow-review` · opus lead, per-role producers · **Evidence-bound review**
 
-**Type** `/review [<PR#>|<branch>|<path>] [--loop] [--plan <slug>] [--comment] [--full [--merge]]`
+**Type** `/kodflow-review:review [<PR#>|<branch>|<path>] [--loop] [--plan <slug>] [--comment] [--full [--merge]]`
 
 | | |
 |---|---|
 | reads | every changed file and every changed hunk · the constraint ledger · the real output of linters, SAST, SCA, secret, IaC and build/test runs |
 | writes | `.claude/plans/review-fixes-<ts>.md` · `$SCRATCH/review-manifest-<ts>.json` · edits a plan in place with a backup under `.claude/plans/.history/` |
 | after | `/plan` |
-| then | `/refine` then `/goal` — that is the cycle |
+| then | `/refine` then `/goal` — that is the cycle. `--plan <slug>` is a plan gate that stops there. |
 | gate | an **external, non-LLM verifier** recomputes hunks and symbols from git and invalidates the run on a mismatch. That is what makes a fake pass mechanically detectable. |
 | gate | no finding ships without `file:line` of real cited code plus a counterexample. Severity and confidence are decoupled: a high-severity low-confidence finding is routed to "Needs Verification", never dropped. |
 
@@ -199,7 +199,7 @@ and merges only on your answer or `--merge`.
 
 `kodflow-review` · opus · **Prove the root cause before any fix**
 
-**Type** `/debug <symptom> [--loop]`
+**Type** `/kodflow-review:debug <symptom> [--loop]`
 
 | | |
 |---|---|
@@ -308,7 +308,7 @@ Seven dimensions, each scored, each naming the specific files at fault.
 
 `kodflow-devops` · sonnet · **Sync the devcontainer from the template**
 
-**Type** `/update [--check] [--component plugins|hooks|lifecycle|docs|...]`
+**Type** `/kodflow-devops:update [--check] [--component plugins|hooks|lifecycle|docs|...]`
 
 | | |
 |---|---|
@@ -356,6 +356,22 @@ signals a process itself.
 
 ---
 
+## /usage
+
+`kodflow-devops` · inherit · **Price past sessions from their transcripts**
+
+**Type** `/kodflow-devops:usage [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project FRAGMENT] [--json]`
+
+| | |
+|---|---|
+| reads | the token counts in the transcripts under `~/.claude/projects` |
+| writes | nothing: a report in the terminal |
+| after | — |
+| then | — |
+| gate | local only: the report names sessions and project folders, so it never goes in a CI log, a PR or an issue |
+
+---
+
 ## /flow
 
 `kodflow-workflow` · haiku · **This diagram**
@@ -390,12 +406,12 @@ signals a process itself.
 
 `kodflow-workflow` · inherit · **Where the work stands, in one table**
 
-**Type** `/recap [--loop [N] | --stop]`
+**Type** `/kodflow-workflow:recap [--loop [N] | --stop]`
 
 | | |
 |---|---|
 | reads | the kodflow-hooks task list, the running subagents and their worktrees, the open PRs and their CI |
-| writes | nothing but its own fingerprint (`recap-last`) · a `/recap --tick` cron job on `--loop` |
+| writes | nothing but its own fingerprint (`recap-last`) · a `/kodflow-workflow:recap --tick` cron job on `--loop` |
 | gate | **an iteration with nothing new prints one line**, never the table again |
 
 ---

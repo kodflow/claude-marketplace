@@ -1,14 +1,10 @@
 ---
 name: feature
-description: Open a piece of feature work and keep its trail. Records the feature where the
-  project actually tracks work — a note store when one is grafted onto the session, otherwise
-  a GitLab or GitHub issue — then cuts a branch named after the issue so forges and external
-  trackers link the two automatically. Run it again on the same subject and it appends the
-  new exchange as a comment instead of duplicating anything, so the original understanding
-  and every refinement since stay readable side by side.
-when_to_use: Use when starting work on something the project does not do yet, and again each
-  time the discussion sharpens what that thing is. For a defect in existing behaviour use
-  /fix instead.
+description: 'Open a feature as a tracked issue with checkable acceptance criteria, plus a branch
+  named after it. Run again on the same subject to add what changed as a comment, never
+  a duplicate.'
+when_to_use: 'When starting something the project does not do yet, or when the discussion changes
+  what it is. For wrong existing behaviour use kodflow-workflow:fix.'
 argument-hint: <what the feature is> [--no-branch] [--local] [--status]
 model: inherit
 effort: medium
@@ -81,16 +77,17 @@ Usage: /feature <what the feature is> [options]
   --help        this help
 
 Destination, first that answers:
-  note store (the note store) → GitLab issue → GitHub issue → .claude/issues/
+  note store (an MCP server that can create and search notes) → GitLab issue → GitHub issue → .claude/issues/
 
 Re-running on the same subject appends a comment. It never rewrites
 the original body — that record is the point.
 
-Chain:  /feature → /search → /challenge → /goal
+Chain:  /feature → /search (open points) → /kodflow-workflow:plan
+        → /challenge or /refine → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
-**If `$ARGUMENTS` contains `--help`:** print it and STOP.
+**If the arguments contain `--help`:** print it and STOP.
 
 ---
 
@@ -221,9 +218,11 @@ Refuse over a dirty tree. Skip entirely under `--no-branch`.
 ### 6 — Hand off
 
 ```
-/feature → /search <the unknowns>   research what the ledger cannot answer
-         → /challenge               debate the plan, lock it into a /goal prompt
-         → /goal                    execute
+/feature → /search <the unknowns>      research what the ledger cannot answer
+         → /kodflow-workflow:plan      plan from the ledger and the research
+         → /challenge or /refine       debate an arguable approach, or lock a settled
+                                       one, into a /goal prompt
+         → /goal                       execute
 ```
 
 Name the *Still open* items as the argument for `/search`. That is what they are

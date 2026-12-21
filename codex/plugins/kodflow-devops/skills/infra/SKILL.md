@@ -8,7 +8,7 @@ metadata:
   generated-from: plugins/*/skills/infra
   argument-hint: --init | --plan | --apply | --validate | --docs [--module <path>]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9e6968496b0d`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r716a1a5dc28d`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /infra - Infrastructure Automation (Terraform/Terragrunt)
@@ -115,10 +115,10 @@ Safety:
 
 ## Execution Mode Detection (Agent Teams)
 
-@../_shared/team-mode.md
-
-Before Phase 1.5 (agent dispatch), branch on `detect_runtime_mode` (from
-`"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9e6968496b0d"/skills/_shared/scripts/team-mode-primitives.sh`):
+Before Phase 1.5 (agent dispatch), run `detect_runtime_mode` (made available by
+`source "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r716a1a5dc28d"/skills/_shared/scripts/team-mode-primitives.sh`).
+Only when it answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, read `../_shared/team-mode.md`.
+Then branch:
 
 - `TEAMS_TMUX` / `TEAMS_INPROCESS` → **TEAMS cloud dispatch** (below)
 - `SUBAGENTS` → legacy specialist dispatch in `agents.md` (unchanged)
@@ -137,7 +137,7 @@ TaskCreate × N (where N ≤ 5, only for present clouds):
 ```bash
 # apply goes to the infrastructure specialist, and to the Kubernetes one when
 # the profile has k8s: true (_shared/routing-table.jsonl)
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9e6968496b0d"/skills/_shared/scripts/route-agent.sh --skill /infra --phase apply --profile .claude/state/profile.json
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r716a1a5dc28d"/skills/_shared/scripts/route-agent.sh --skill /infra --phase apply --profile .claude/state/profile.json
 # Prints the Agent-tool arguments (subagent_type, resolved_model, effort) per specialist.
 ```
 

@@ -12,16 +12,20 @@ to (`commits.md`); after the last pass, autosquash and the per-commit build.
 
 ## 1. `/code-review` at max
 
+Skill tool: `code-review`, arguments `max <base>...HEAD`.
+
 The built-in correctness review, at the highest local level, over the batch
 diff (`<base>...HEAD`). This skill asks for `max` explicitly; the level is not a
 judgement call here.
 
-## 2. `/review`
+## 2. `/kodflow-review:review`
+
+Skill tool: `kodflow-review:review`, on the same train branch.
 
 kodflow-review's evidence-bound review of the same diff, deterministic tiers
 included (build, tests and the project's self-lint run for real). Every finding
 cites `file:line` and a counterexample; treat its "Needs Verification" tier as
-open until verified.
+open until verified. Merge both lists by file:line before writing fixups.
 
 ## 3. The exemption breaker
 
