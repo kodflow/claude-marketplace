@@ -1,6 +1,6 @@
 # Generic Lint-Fix-Iterate (18+ Languages)
 
-> Invoked from lint.md for any language except Go-with-ktn-linter.
+> Invoked from SKILL.md for any language except Go-with-ktn-linter.
 
 ## Which command
 
@@ -10,6 +10,8 @@ First match wins:
 2. The project's own entry: `make lint`, `just lint`, `task lint`, package.json `scripts.lint`, composer `scripts.lint`, `tox -e lint`, `pre-commit run --all-files`.
 3. The tool from the project's environment, with the project's config: `npx --no-install eslint .`, `uv run --no-sync ruff check .` or `.venv/bin/ruff`, `bundle exec rubocop`, `vendor/bin/phpstan analyse`, `./gradlew detekt`.
 4. The global tool, with the project's config.
+
+A path or `--changed` limits every command below to those files, the final check included. `--check` runs only the linter and the type checker in their read-only form (no `--fix`, no formatter, no build, no tests) and reports.
 
 The flags of the column "No config: propose" apply only when the project has no configuration for that tool; the report says so.
 
@@ -88,13 +90,14 @@ rubocop -a
 **Manual-fix mode**: If no auto-fix (e.g., phpstan, checkstyle):
 1. Parse each issue (file, line, message)
 2. Read the affected file
-3. Apply the fix with Edit tool
+3. Apply the fix (who edits: "Who fixes" in `SKILL.md`)
 4. Move to next issue
 
 ### Step 4: Re-run for convergence
 
 ```text
 Build and run the tests of the touched packages.
+Run it in every folder the detection lists for the language and name in the report any folder left out.
 Compare with the checks that passed before this round and apply the Contract,
 item 1, to any new failure.
 Re-run the linter.
@@ -111,7 +114,7 @@ IF other issues AND iteration >= 5:
 ```text
 Run type checker for detected language (see table above).
 IF type errors found:
-  → Fix type errors (Edit tool)
+  → Fix type errors 
   → Re-run type checker
   → Max 3 iterations for type checking
 ```
@@ -119,34 +122,12 @@ IF type errors found:
 ### Step 6: Final verification
 
 ```text
-Build and run every test of Step 0, untouched packages included; a teammate, those
-of its language (a new failure is handled as in Step 4).
+Build and run every test of Step 0, untouched packages included (a new failure is
+handled as in Step 4).
 Re-run the linter.
 IF other issues than contested ones AND iteration < 5 (the count of Step 4 goes on):
   → Go back to Step 3
 Report results: remaining issues, then contested findings with their reason.
-```
-
----
-
-## Report Format
-
-```text
-═══════════════════════════════════════════════════════════════
-  /lint [{language}] - COMPLETE
-═══════════════════════════════════════════════════════════════
-
-  Language         : Python
-  Tools used       : ruff (lint), mypy (typecheck), ruff (format)
-  Issues fixed     : 23
-  Type errors fixed: 4
-  Iterations       : 2
-  Build and tests  : pass | FAIL (<which>) | already failing before: <which>
-  Contested        : 0
-
-  Final verification: 0 issues
-
-═══════════════════════════════════════════════════════════════
 ```
 
 ---
@@ -180,8 +161,8 @@ Do NOT fail the entire `/lint` run because one language's tool is missing.
 1. **Contract** - The Contract and False positives sections of `SKILL.md` bind every fix
 2. **Format before lint** - Reduces style noise
 3. **Iterate until convergence** - Max 5 iterations for lint, 3 for typecheck
-4. **Tool-missing = skip with warning** - Never block on missing tools
-5. **TaskCreate** - One task per language with progress tracking
+4. **Tool-missing = skip with warning** - Never block on missing tools; the report lists it under "Not run"
+5. **Report** - The Final Report of `SKILL.md`
 
 ---
 

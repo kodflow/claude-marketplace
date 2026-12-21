@@ -1,12 +1,12 @@
 ---
 name: lint
-description: 'Multi-language intelligent linting with RLM decomposition. Auto-detects project
-  language(s) and dispatches to the appropriate workflow. Go projects with ktn-linter: 148
-  rules across 8 phases with Agent Teams. Other languages: lint-fix-iterate loop with language-specific
-  tools. Makefile-first: uses `make lint` when available.'
+description: 'Multi-language linting. Auto-detects project language(s) and dispatches
+  to the appropriate workflow. Go projects with ktn-linter: drives ktn-linter''s own
+  ordered fix plan. Other languages: lint-fix-iterate loop with language-specific tools.
+  Makefile-first: uses `make lint` when available.'
 when_to_use: Use to run the project's linters and fix what they find. Prefers `make lint`
   when a Makefile defines it; otherwise detects the language and picks the right toolchain.
-argument-hint: '[path] [--fix] [--strict]'
+argument-hint: '[path] [--check] [--changed]'
 model: inherit
 effort: medium
 allowed-tools:
@@ -24,7 +24,7 @@ allowed-tools:
 - TaskGet(*)
 ---
 
-# /lint - Multi-Language Intelligent Linting (RLM Architecture)
+# /lint - Multi-Language Linting
 
 $ARGUMENTS
 
@@ -32,150 +32,80 @@ Detection result of this repository (JSON from `detect-project.sh`):
 
 !`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/detect-project.sh || true`
 
-## CONTEXT7 (RECOMMENDED)
+Use `mcp__context7__resolve-library-id` and `query-docs` to check a linter rule or a framework's lint configuration.
 
-Use `mcp__context7__resolve-library-id` and `mcp__context7__query-docs` to:
-- Verify linter rule documentation and framework-specific lint configurations
+## Arguments
 
----
+| Typed | Run |
+|-------|-----|
+| nothing | the whole project, findings fixed |
+| `<path>` | lint and fix that path only; the final check covers that path only; nothing outside it changes |
+| `--changed` | the files changed against the default branch plus the working tree |
+| `--check` | report only: no formatter, no autofix, no edit, no worktree, no `ktn-linter prompt` (it writes files); build and tests are skipped |
+
+The options combine. For Go, a path or `--changed` becomes the packages that hold those files.
 
 ## Contract
 
-1. Build and run the tests with the project's own command: before the first change (formatting included), on the touched packages after each fix round, in full before the final lint. Build fails before any change: stop, no linter result can be trusted. Tests fail before any change: list them as already failing and go on; a fix is judged only by the checks that passed before it. A check that passed before a fix round and fails after it is a new failure, whatever it did at the start: revert that fix, report its finding under "Contested"; if it still fails, stop and say which. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
+1. Build and run the tests with the project's own command, once before the first change (formatting included) for all the languages together, on the touched packages after each fix round, and in full before the last lint. Build fails before any change: stop, no linter result can be trusted. Tests fail before any change: list them as already failing and go on; a fix is judged only by the checks that passed before it. A check that passed before a fix round and fails after it is a new failure, whatever it did at the start: revert that fix, report its finding under "Contested", lint that language again; if it still fails, stop and say which. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
 2. Never reach zero by suppression: no `//nolint`, `# noqa`, `eslint-disable`, `#[allow]`, rule disabled in config or excluded path, unless the user asks for that one.
 3. Safe autofixes only: `rubocop -a`, `ruff check --fix` without `--unsafe-fixes`. Review the diff after any autofix.
 4. Fix every other finding. One you can show to be wrong is not "fixed": see False positives.
+5. At most 5 fix rounds per language. When the limit is reached, run all the tests, lint a last time and report what is left.
+
+## Who fixes
+
+The main thread detects, runs the linter and its safe autofix, dispatches the manual fixes and verifies. When it may not edit in the repository (kodflow-hooks refuses with `[motif:root]`), one general-purpose worker does the manual fixes: `[general-purpose-ok]`, `model: "sonnet"`, `effort: "medium"`. Its brief holds the Contract, False positives, the resolved linter command and the list of checks that already failed.
+
+- Uncommitted changes in the tree: the worker edits in place in the user's checkout, commits nothing, and its brief says this is the lint of work in progress.
+- Clean tree: its own worktree and one PR `chore(lint): ...`.
+- Two workers in parallel only on disjoint packages.
+- Without the hooks, the main thread fixes in place.
 
 ## False positives
 
-- **ktn-linter** (the executable resolved by `go.md` step 2: `./builds/ktn-linter` when it exists): look for an open issue on `kodflow/ktn-linter` for the same rule and case. Only when there is none, open a complete one (rule ID, minimal reproduction without private code, file:line, expected and actual result, version). Then report the finding under "Contested", with the link to the issue, and continue. For an assisted finding, `ktn-linter verdict <file>.go:<decl>` prints an ADR skeleton that a human must sign: propose it, never sign it. A queue of such issues is cleared with `kodflow-review:ktn-issues`.
+- **ktn-linter** (the executable resolved by `go.md`): look for an open issue on `kodflow/ktn-linter` for the same rule and case. Only when there is none, open a complete one (rule ID, minimal reproduction without private code, file:line, expected and actual result, version). Then report the finding under "Contested", with the link to the issue, and continue. For an assisted finding, `ktn-linter verdict <file>.go:<decl>` prints an ADR skeleton that a human must sign: propose it, never sign it. A queue of such issues is cleared with `kodflow-review:ktn-issues`.
 - **Other linters:** report the finding under "Contested", with the reason.
 
----
+## Routing
 
-## Phase 0: Language Detection
-
-The JSON above holds `languages[]` (each with its `marker` path and all its `markers[]`), `build_system.targets[]`, `tools{}` and `project_type`. Use it for ALL routing decisions below. DO NOT re-check markers individually.
-
-The JSON covers the whole project. When `/lint` got a path, run the script again with that path as its argument and use that result.
+The JSON above holds `languages[]` (each with its `marker` path and all its `markers[]`), `build_system.targets[]`, `tools{}` and `project_type`. Use it for every routing decision; do not check the markers again. It covers the whole project: when `/lint` got a path, run the script again with that path (the folder, for a file) as its argument and use that result. When it is empty or holds an error, run the script again by hand; if it still fails, read "Detection without the script" in `generic.md`.
 
 When the markers are nested (`services/api/go.mod`), run the linter in the folder of each one, and name in the report any folder left out: at the root of such a repository golangci-lint has no module. A marker at the root covers the ones below only when it declares them (npm or Cargo workspace) or when its tool walks the subfolders.
 
-When the block above is empty or holds an error, run the script again by hand; if it still fails, read the section "Detection without the script" of `generic.md`.
+First match wins:
 
-**Result**: A list of detected languages (can be multiple for monorepos).
+| Situation | Do |
+|-----------|----|
+| Makefile with a `lint` target | Build and test once, run `make lint`, fix under the Contract until only contested findings are left, run all the tests, `make lint` a last time. No language dispatch. |
+| Go and (`tools.ktn_linter`, or `./builds/ktn-linter`, or a `cmd/ktn-linter/` folder, or, only when none of those, `tools.project_linter`) | Read `go.md` |
+| Go without ktn-linter | Read `generic.md`, with golangci-lint |
+| Any other language | Read `generic.md`, with the language's tools |
 
----
+Several languages: build and test once for all, then one language after the other (primary first), each under its own file. After the last one, run all the tests again (a new failure: Contract, item 1, then lint again the languages where a fix was reverted) and write one report.
 
-## Phase 1: Routing
-
-### Makefile-first (any language)
-
-```text
-IF Makefile exists with "lint" target:
-  → Read the workflow file: when CI lints with another command than `make lint`,
-    run that one instead in the steps below
-  → Build and run the tests once (Contract, item 1)
-  → Run: make lint
-  → Fix under the Contract, re-run until only contested findings are left
-  → Build and run all the tests (Contract, item 1), then make lint a last time
-  → DONE (skip language-specific dispatch)
-```
-
-### Go with ktn-linter
-
-```text
-IF "go" detected AND (tools.ktn_linter OR ./builds/ktn-linter OR cmd/ktn-linter/ dir exists
-                      OR, only when none of those, tools.project_linter — the old name):
-  → Read `go.md`
-  → Execute full 8-phase ktn-linter workflow
-```
-
-### Go without ktn-linter
-
-```text
-IF "go" detected AND neither ktn-linter nor project-linter:
-  → Read `generic.md`
-  → Use golangci-lint fallback
-```
-
-### Other languages
-
-```text
-FOR each detected language:
-  → Read `generic.md`
-  → Execute lint-fix-iterate with language-specific tools
-```
-
-### Multi-language (Agent Teams)
-
-```text
-IF multiple languages detected AND Agent Teams available:
-  → Lead: Phase 0, then Step 0 once (build, all tests)
-  → One teammate per language (its module, as routed above), its brief holding the
-    Contract, False positives and the Step 0 result: it never reruns Step 0
-  → Wait for all, build and run all tests again (a new failure: Contract, item 1,
-    then lint again the languages where a fix was reverted), combine reports
-
-IF multiple languages detected AND no Agent Teams:
-  → Step 0 once, then primary language, then secondary
-```
-
----
-
-## Module Reference
-
-| Action | Module |
-|--------|--------|
-| Go ktn-linter gateway | Read `go.md` |
-| Generic lint-fix-iterate (18+ languages) | Read `generic.md` |
-| Go: 148 rules by phase | Read `rules.md` |
-| Go: Execution workflow & agent teams | Read `execution.md` |
-
----
+A tool that is missing is skipped with a message and listed under "Not run"; it never fails the run.
 
 ## Final Report
 
+One report, whatever the route:
+
 ```text
-═══════════════════════════════════════════════════════════════
-  /lint - COMPLETE
-═══════════════════════════════════════════════════════════════
-
-  Languages detected : Go, TypeScript
-  Mode               : Agent Teams (1 teammate per language)
-
-  Go (ktn-linter 8-phase):
-    Issues fixed     : 47
-    Iterations       : 3
-
-  TypeScript (eslint + tsc):
-    Issues fixed     : 12
-
-  Build and tests    : pass | FAIL (<which>) | already failing before: <which>
-  Contested          : 0
-  Final verification : 0 issues across all languages
-
-═══════════════════════════════════════════════════════════════
+/lint - COMPLETE
+  Languages        : <each, with the command run>
+  Scope            : whole project | <path> | changed files | check only
+  Findings         : <before> -> <after>, per language
+  Build and tests  : pass | FAIL (<which>) | already failing before: <which>
+  Contested        : <finding, reason, issue link>
+  Not enabled      : <e.g. ktn-linter phase 8 (tests)>
+  Not run          : <tool missing>
 ```
 
-## PR8 — `--watch` mode (Skills Architecture v1.3)
+## Links
 
-Reacts to file changes via `inotifywait`, streamed by `Monitor` when present, else polled.
+| Need | File |
+|------|------|
+| Go with ktn-linter | `go.md` |
+| Any other language, golangci-lint, detection without the script | `generic.md` |
 
-```bash
-/lint --watch                # watch src/ for relevant changes
-/lint --watch --path src/api # narrower scope
-```
-
-Monitor invocation:
-
-```
-Monitor(
-  description: "lint on file change",
-  timeout_ms: 3600000,
-  command: "inotifywait -m -r -e modify,create --exclude '\\.git/' src/ tests/ 2>&1 | grep --line-buffered -vE 'WATCHES_LIMIT|Setting up watches'"
-)
-```
-
-For each event, run the language detector + corresponding linter; emit
-a `PushNotification` only when a fresh issue appears (no spam on green).
+Go edits are already linted after each write (ktn-hook, or kodflow-hooks `lib/lint.sh`). For another language on a loop, the user types `/loop 10m /lint --check --changed`.

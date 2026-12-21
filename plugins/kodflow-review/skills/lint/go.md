@@ -1,10 +1,10 @@
 # Go Linting Gateway
 
-> Invoked from lint.md when Go is detected with ktn-linter available.
+> Invoked from SKILL.md when Go is detected with ktn-linter available.
 
 ## Prerequisites
 
-1. Verify `go.mod` exists in project root
+1. Verify `go.mod` exists in the folder of the marker (the root, or each folder the detection lists; name in the report any folder left out)
 2. Resolve the linter. `ktn-linter` first; `project-linter`, its old name, only
    when no `ktn-linter` exists (an old install), and then with its old `lint`
    subcommand:
@@ -19,7 +19,7 @@ elif command -v project-linter >/dev/null 2>&1; then KTN=project-linter RUN=lint
 fi
 ```
 
-   Every `ktn-linter` command this skill names (`structure`, `verdict`) runs the
+   Every `ktn-linter` command this skill names (`prompt`, `rules`, `structure`, `verdict`) runs the
    executable resolved here, which may be `./builds/ktn-linter`. An old install
    without `structure` goes by the message of the rule.
 
@@ -27,13 +27,19 @@ fi
 
 ## Execution
 
-Once ktn-linter is confirmed available, execute the full 8-phase workflow:
+`PKGS` is `./...`, or the packages of the path or changed files typed (`./internal/api/...`). With `--check`, do only step 3's `run` and the report: `prompt` writes files in the project.
 
-1. **Build and test (note what already fails), then run ktn-linter**: Refer to `execution.md` Steps 0 and 1
-2. **Parse & classify**: Refer to `rules.md` for phase mapping
-3. **Struct layout**: Apply "Structs, files and DTOs" below to KTN-STRUCT-* findings
-4. **Execute fixes**: Refer to `execution.md` for Agent Teams or sequential mode
-5. **Re-run until convergence**: Refer to `execution.md` final verification
+1. **Before any change**: build and run the tests (Contract, item 1), unless the result is already known (your brief, or a previous language). Note which checks fail.
+2. **Snapshot**: note whether `.claude/plans/linter-feedback.md` and `.claude/contexts/linter-feedback.md` exist.
+3. **Plan**: `"$KTN" prompt $PKGS -o <scratch>/ktn-plan.md`. Exit 1 only means there are violations. The file groups them by rule, with a good example and checkboxes, in the tool's phase order (1, 2, 3, then 4, 5, 6, then 8 tests, then 7 comments, then 9 advisories); a phase stays blocked until the one before it is clean. Work it top to bottom and never classify by hand. Unknown rule: `"$KTN" rules <CODE>`.
+   The command also writes the two `linter-feedback.md` files above. Ignore their Execution Strategy section: who edits is decided in "Who fixes" of `SKILL.md`.
+4. **Fix** the active phase (struct rules: "Structs, files and DTOs" below). After each round, build and run the tests of the touched packages (a new failure: Contract, item 1).
+5. **Regenerate** the plan after every phase, and in any case after phases 1, 2, 3 and 8: the tool re-runs there because the fixes move code. Go back to step 4 while the plan holds findings other than contested ones, at most 5 rounds (Contract, item 5).
+6. **Phase 8 not enabled** in `.ktn-linter.yaml` (the default runs 1 to 7): the report lists it under "Not enabled"; it never says 0 test findings.
+7. **Final proof**: build and run all the tests (a new failure: Contract, item 1), then `"$KTN" "$RUN" --json $PKGS`. Exit 0 = clean; 1 = findings; 42 = the per-user daemon did not grant a slot: take the findings from the MCP `scan` tool with `scope: "full"` (a diff-scoped result proves nothing; `--force` is the exception, never the routine); any other code = incomplete run, not a pass.
+8. **Clean up**: delete the two `linter-feedback.md` files if step 2 found none, or /goal and /refine may take them for the current plan.
+
+An old binary without `prompt` (`"$KTN" prompt --help` fails): run `"$KTN" "$RUN" $PKGS`, group the findings by rule, fix the structural, signature and logic rules first, regenerate after each of those groups, and suggest `kodflow-devops:ktn` to update the binary.
 
 ## Structs, files and DTOs
 
@@ -42,23 +48,3 @@ Once ktn-linter is confirmed available, execute the full 8-phase workflow:
 - File layout is judged by KTN-STRUCT-PARTITION and KTN-STRUCT-COHESION, not by counting structs. Run `ktn-linter structure <dir>`, follow its groups, and never split a group.
 - A request and its response stay in one file: `user.go` holds the domain type, `user_wire.go` the DTOs, `user_mapper.go` the conversion when it is non-trivial.
 - KTN-STRUCT-CTOR on a wire type: json and xml tags are recognised by default. For another codec (yaml, bson, ...), check that `codec_tags` in `.ktn-linter.yaml` names its tag key before writing a constructor.
-
-## Quick Reference
-
-| Phase | Category | Rules | Mode |
-|-------|----------|-------|------|
-| 1 | STRUCTURAL | 7 | Lead (sequential) |
-| 2 | SIGNATURES | 7 | Lead (sequential) |
-| 3 | LOGIC | 17 | Lead (sequential) |
-| 4 | PERFORMANCE | 11 | Teammate "perf" |
-| 5 | MODERN | 20 | Teammate "modern" |
-| 6 | STYLE | 13 | Teammate "polish" |
-| 7 | DOCS | 8 | Teammate "polish" |
-| 8 | TESTS | 8 | Teammate "tester" |
-
-## Module Reference
-
-| Action | Module |
-|--------|--------|
-| All 148 rules by phase | Read `rules.md` |
-| Execution workflow & agent teams | Read `execution.md` |

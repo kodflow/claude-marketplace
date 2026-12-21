@@ -219,7 +219,7 @@ thrashing.
 
 `kodflow-review` · opus · **Run the project's linters and fix what they find**
 
-**Type** `/lint [path] [--fix] [--strict]`
+**Type** `/lint [path] [--check] [--changed]`
 
 | | |
 |---|---|
