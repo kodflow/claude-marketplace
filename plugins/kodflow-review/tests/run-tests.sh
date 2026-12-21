@@ -1129,6 +1129,8 @@ printf 'SESSION=s1\nARGS=--triage-only\n' > "$KD/run.env"; compacted s1; has "tr
 row 1 lazy closed-lazy > "$KD/ledger.tsv"; compacted s1; check "every issue final: silent" "$RC:$RAW" "0:"
 i=1; while [ $i -le 60 ]; do row $i legitimate red "$(printf '%0900d' 0)"; i=$((i+1)); done > "$KD/ledger.tsv"; compacted s1
 has "a long ledger is cut" "40 more are only in the file."; [ "${#CTX}" -lt 8000 ] && ok "and stays short" || bad "and stays short" "${#CTX}"
+printf '11\trule\tlegitimate\t-\tred\t\t\ta\033[31mred\007 title\n' > "$KD/ledger.tsv"; compacted s1
+has "control characters are dropped" "a[31mred title"
 check "unreadable input" "$(printf 'no json' | XDG_STATE_HOME=$KS /bin/bash "$HK/scripts/on-compact.sh" 2>&1; echo $?)" 0
 check "without jq" "$(printf '{}' | PATH=$R/nojq bash "$HK/scripts/on-compact.sh"; echo $?)" 0
 

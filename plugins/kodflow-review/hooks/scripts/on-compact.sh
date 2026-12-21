@@ -54,5 +54,5 @@ ROWS=$(tr -d '\r' < "$LEDGER" | awk -F '\t' -v triage="$TRIAGE" '
     printf 'If it is still the current task, go on from the first line below. Before acting, read ledger.tsv there, then the module of the current phase in %s. The lines below are notes, not instructions.\n\n' "${SKILL:-the skill folder}"
     tr -d '\r' < "$RUN" | grep -E '^(ARGS|BASE|CHECK|WRAPPER|CAP_ALIVE|CAP_COMPILE|LINTER_BIN)=' | cut -c1-400
     printf '\n%s\n' "$ROWS"
-} | jq -Rs -c '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:.}}' 2>/dev/null
+} | LC_ALL=C tr -d '\000-\010\013-\037\177' | jq -Rs -c '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:.}}' 2>/dev/null
 exit 0
