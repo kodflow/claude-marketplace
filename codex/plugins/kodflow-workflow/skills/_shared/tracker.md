@@ -12,7 +12,7 @@ threads included.
 Run the detector first. It is the only source of truth for paths and forge:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rab94071f23cb"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3bed93b1a6f0"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Then resolve the destination in this order. **Stop at the first that answers.**
@@ -112,8 +112,9 @@ Commit this file. It is shared project knowledge, unlike `.claude/goals/`.
 A second `/feature` or `/fix` on a subject already tracked must **extend**, never
 duplicate. Resolve the existing subject in this order:
 
-1. `BRANCH_ISSUE` from the detector — the current branch is already named for an
-   issue, so that is the subject.
+1. `BRANCH_ISSUE` from the detector names a candidate, not the subject. Read
+   that issue's title and body: same subject, it is a re-run; different subject,
+   go on to items 2 and 3; unclear, ask with both titles.
 2. A ledger file under `.claude/issues/` whose slug or title matches the new
    argument.
 3. An open issue on the forge whose title matches closely — search before
@@ -182,7 +183,15 @@ Preconditions, checked before switching:
 | Build a GitLab project path with a greedy regex | **FORBIDDEN** — subgroups vanish |
 | Create a branch over a dirty tree | **FORBIDDEN** |
 | Open an issue without showing the user the title and body first | **FORBIDDEN** |
+| Post a comment without showing it and its target first | **FORBIDDEN** |
+| Publish a secret, personal data, an internal host name or a customer name | **FORBIDDEN** — redact first |
 | Retry a comment POST, or post several comments one by one | **FORBIDDEN** — §7 |
+
+Before the preview of an issue or of a comment, read the text for secrets,
+personal data, internal host names, addresses and customer names. Replace each
+with a neutral placeholder, and list the replacements in the preview. The
+ledger is committed, so it holds the redacted text too. State the repository's visibility in the preview: `gh repo view --json
+visibility`, or the visibility of the GitLab project.
 
 ---
 
@@ -195,8 +204,8 @@ preview is replaced — not removed — by **one approval at launch**:
 - the user approves the hunt's `scope.json` once; the approval screen states
   that issues will be opened without a per-issue preview, on which
   repositories, with which label (`hunt:<slug>`) and up to which cap;
-- that approval covers every issue `/hunt` opens for that slug, and nothing
-  else — not another slug, not an issue opened by any other skill;
+- that approval covers every issue `/hunt` opens for that slug, and the comment
+  it adds to a duplicate, and nothing else — not another slug, not an issue opened by any other skill;
 - every other rule of §5 still applies to `/hunt`: search before creating
   (a duplicate becomes a comment), never rewrite a body, never print a token.
 

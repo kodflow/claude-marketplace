@@ -3,7 +3,7 @@
 ## PHASE 1 - STRUCTURAL (fix FIRST - affects other phases)
 
 ```text
-KTN-STRUCT-ONEFILE   → Split multi-struct files OR add dto:"..."
+KTN-STRUCT-PARTITION → Regroup declarations as `ktn-linter structure <dir>` shows
 KTN-TEST-SUFFIX      → Rename _test.go → _external_test.go or _internal_test.go
 KTN-TEST-INTPRIV     → Move private tests to _internal_test.go
 KTN-TEST-EXTPUB      → Move public tests to _external_test.go
@@ -29,7 +29,7 @@ KTN-RECEIVER-NAME    → Fix receiver name (1-2 chars)
 ```text
 KTN-VAR-SHADOW       → Rename shadowing variable
 KTN-CONST-SHADOW     → Rename const that shadows builtin
-KTN-FUNC-DEADCODE    → Remove unused function
+KTN-FUNC-DEADCODE    → Remove unused function (search for its name first)
 KTN-FUNC-CYCLO       → Refactor overly complex function
 KTN-FUNC-MAXSTMT     → Split function >35 statements
 KTN-FUNC-MAXLOC      → Split function >50 LOC

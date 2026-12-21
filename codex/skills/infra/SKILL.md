@@ -88,7 +88,7 @@ RLM Patterns:
 Examples:
   /infra --validate                    # Validate all
   /infra --plan --module terraform/k8s # Plan specific module
-  /infra --apply --all                 # Apply all with Terragrunt
+  /infra --apply --all                 # Plan every unit, then apply those plans
   /infra --docs                        # Generate all docs
 
 Safety:

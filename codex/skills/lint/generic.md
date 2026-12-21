@@ -17,7 +17,7 @@ Select tools based on the detected language. Use the **first available** tool in
 | **C/C++** | `clang-tidy --fix` | (compiler) | `clang-format -i` |
 | **C#** | `dotnet build /warnaserror` | (Roslyn) | `dotnet format` |
 | **VB.NET** | `dotnet build /warnaserror` | (Roslyn) | `dotnet format` |
-| **Ruby** | `rubocop -A` | `steep check` or `srb tc` | (rubocop) |
+| **Ruby** | `rubocop -a` | `steep check` or `srb tc` | (rubocop) |
 | **PHP** | `phpstan analyse -l max` | (phpstan) | `php-cs-fixer fix .` |
 | **Kotlin** | `ktlint '**/*.kt'` | `detekt --all-rules` | `ktlint --format` |
 | **Swift** | `swiftlint lint --strict` | `swift build` | `swiftformat .` |
@@ -62,7 +62,7 @@ Two strategies based on tool capabilities:
 ruff check --fix .
 eslint --fix .
 cargo clippy --fix --allow-dirty
-rubocop -A
+rubocop -a
 ```
 
 **Manual-fix mode**: If no auto-fix (e.g., phpstan, checkstyle):
@@ -74,12 +74,12 @@ rubocop -A
 ### Step 4: Re-run for convergence
 
 ```text
-Re-run linter after fixes.
-IF still issues AND iteration < 5:
+Build and run the tests of the touched packages, then re-run the linter.
+IF still issues other than contested ones AND iteration < 5:
   → Go back to Step 3
 IF still issues AND iteration >= 5:
   → Report remaining issues and stop
-IF 0 issues:
+IF 0 issues, or only contested ones:
   → Continue to Step 5
 ```
 
@@ -96,8 +96,9 @@ IF type errors found:
 ### Step 6: Final verification
 
 ```text
-Re-run linter one last time to confirm 0 issues.
-Report results.
+Build and run the tests of the touched packages.
+Re-run linter one last time.
+Report results, contested findings listed with their reason.
 ```
 
 ---
@@ -114,6 +115,8 @@ Report results.
   Issues fixed     : 23
   Type errors fixed: 4
   Iterations       : 2
+  Build and tests  : pass
+  Contested        : 0
 
   Final verification: 0 issues
 
@@ -143,9 +146,8 @@ Do NOT fail the entire `/lint` run because one language's tool is missing.
 
 ## ABSOLUTE RULES
 
-1. **Fix EVERYTHING** - No exceptions, no skips (within iteration limits)
+1. **Contract** - The Contract and False positives sections of `SKILL.md` bind every fix
 2. **Format before lint** - Reduces style noise
 3. **Iterate until convergence** - Max 5 iterations for lint, 3 for typecheck
 4. **Tool-missing = skip with warning** - Never block on missing tools
-5. **No questions** - Everything is automatic
-6. **TaskCreate** - One task per language with progress tracking
+5. **TaskCreate** - One task per language with progress tracking

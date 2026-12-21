@@ -90,14 +90,14 @@ LEAD (Phase 1-3: SEQUENTIAL - inter-file dependencies)
 FOR each phase from 1 to 8:
     FOR each issue in this phase:
         1. Read the affected file
-        2. IF struct DTO → apply dto:"dir,ctx,sec" convention
-        3. Apply the fix
-        4. TaskUpdate → completed
+        2. Apply the fix
+        3. TaskUpdate → completed
     END FOR
+    Build and run the tests of the touched packages
 END FOR
 
 Re-run ktn-linter to verify convergence
-IF still issues: restart
+IF issues other than contested ones: restart
 ELSE: finish with report
 ```
 
@@ -113,10 +113,11 @@ ELSE: finish with report
   Mode             : Agent Teams (4 teammates) | Sequential
   Issues fixed     : 47
   Iterations       : 3
-  DTOs detected    : 4 (excluded from ONEFILE/CTOR)
+  Build and tests  : pass
+  Contested        : 0
 
   By phase:
-    STRUCTURAL  : 5 fixed (including 2 via dto tags)  [Lead]
+    STRUCTURAL  : 5 fixed                              [Lead]
     SIGNATURES  : 8 fixed                              [Lead]
     LOGIC       : 12 fixed                             [Lead]
     PERFORMANCE : 4 fixed                              [perf]
@@ -124,10 +125,6 @@ ELSE: finish with report
     STYLE       : 5 fixed                              [polish]
     DOCS        : 3 fixed                              [polish]
     TESTS       : 0 fixed                              [tester]
-
-  DTOs processed:
-    - user_dto.go: CreateUserRequest, UserResponse (dto:"...,api,...")
-    - order_dto.go: OrderCommand, OrderQuery (dto:"...,cmd/query,...")
 
   Final verification: 0 issues
 
@@ -138,13 +135,10 @@ ELSE: finish with report
 
 ## ABSOLUTE RULES
 
-1. **Fix EVERYTHING** - No exceptions, no skips
+1. **Contract** - The Contract and False positives sections of `SKILL.md` bind the lead and every teammate: copy them into each teammate's brief
 2. **Phase ordering** - Phase 1→3 sequential, Phase 4→8 parallel (Agent Teams) or sequential (fallback)
-3. **DTOs on-the-fly** - Detect and apply dto:"dir,ctx,sec"
-4. **Iteration** - Re-run until 0 issues
-5. **No questions** - Everything is automatic
-6. **Strict dto format** - Always 3 values separated by comma
-7. **TaskCreate** - Each phase = 1 task with progress
+3. **Iteration** - Re-run until only contested findings are left
+4. **TaskCreate** - Each phase = 1 task with progress
 
 ---
 
@@ -155,6 +149,6 @@ ELSE: finish with report
 3. Classify by phase
 4. Detect Agent Teams availability (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`)
 5. IF Agent Teams: Lead Phase 1-3, spawn teammates Phase 4-8
-6. ELSE: fix sequentially 1→8 (DTOs with dto:"dir,ctx,sec" convention)
+6. ELSE: fix sequentially 1→8
 7. Re-run until convergence
 8. Display final report

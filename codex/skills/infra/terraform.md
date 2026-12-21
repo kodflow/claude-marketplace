@@ -294,12 +294,22 @@ docs_workflow:
 ```yaml
 terragrunt_commands:
   plan_all:
-    command: "terragrunt run-all plan"
+    command: "terragrunt run --all plan"
 
   apply_all:
-    command: "terragrunt run-all apply"
+    warning: "Terragrunt adds -auto-approve to every `run --all apply`: the saved plans are the only review"
+    1_plan: "terragrunt run --all plan --out-dir <dir>"   # <dir>: absolute path, new and empty (mktemp -d)
+    2_review: "Show the summary of each unit: create, update, replace, destroy"
+    3_confirmation:
+      tool: AskUserQuestion
+      question: "Apply these plans to <N> units?"
+    4_apply: "terragrunt run --all apply --out-dir <dir>"
+    5_cleanup: "Remove <dir>"
+    rules:
+      - "A unit without a saved plan stops the apply: plan again, never apply without --out-dir"
+      - "A --filter given to the plan is given unchanged to the apply"
     options:
-      - "--terragrunt-parallelism 3"
+      - "--parallelism 3"
 
   destroy_all:
     command: "terragrunt run-all destroy"

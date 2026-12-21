@@ -24,10 +24,17 @@ Use the library-documentation tool + the library-documentation tool to:
 
 ---
 
-## AUTOMATIC WORKFLOW
+## Contract
 
-This skill fixes **ALL** linting issues without exception.
-No arguments. No flags. Auto-detects language and tools.
+1. After each fix round, and before the final lint, build and run the tests of the touched packages with the project's own command. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
+2. Never reach zero by suppression: no `//nolint`, `# noqa`, `eslint-disable`, `#[allow]`, rule disabled in config or excluded path, unless the user asks for that one.
+3. Safe autofixes only: `rubocop -a`, `ruff check --fix` without `--unsafe-fixes`. Review the diff after any autofix.
+4. Fix every other finding. One you can show to be wrong is not "fixed": see False positives.
+
+## False positives
+
+- **ktn-linter:** open a complete issue on `kodflow/ktn-linter` (rule ID, minimal reproduction without private code, file:line, expected and actual result, version), then continue. For an assisted finding, `ktn-linter verdict <file>.go:<decl>` prints an ADR skeleton that a human must sign: propose it, never sign it. A queue of such issues is cleared with `kodflow-review:ktn-issues`.
+- **Other linters:** report the finding under "Contested", with the reason.
 
 ---
 
@@ -122,7 +129,7 @@ detection_order:
 ```text
 IF Makefile exists with "lint" target:
   → Run: make lint
-  → Parse output, fix issues, re-run until convergence
+  → Parse output, fix issues, re-run until only contested findings are left
   → DONE (skip language-specific dispatch)
 ```
 
@@ -174,7 +181,6 @@ IF multiple languages detected AND no Agent Teams:
 | Generic lint-fix-iterate (18+ languages) | Read `generic.md` |
 | Go: 148 rules by phase | Read `rules.md` |
 | Go: Execution workflow & agent teams | Read `execution.md` |
-| Go: DTO convention & detection | Read `dto.md` |
 
 ---
 
@@ -191,13 +197,14 @@ IF multiple languages detected AND no Agent Teams:
   Go (ktn-linter 8-phase):
     Issues fixed     : 47
     Iterations       : 3
-    DTOs detected    : 4
 
   TypeScript (eslint + tsc):
     Issues fixed     : 12
     Iterations       : 2
     Type errors      : 0
 
+  Build and tests    : pass
+  Contested          : 0
   Final verification : 0 issues across all languages
 
 ═══════════════════════════════════════════════════════════════

@@ -16,13 +16,15 @@ metadata:
 
 # shell — the shell side of the harness
 
-`kodflow-shell` puts three things on the system and keeps them in sync:
+`kodflow-shell` puts five things on the system and keeps them in sync:
 
 | Ce qui est posé | Où | Pourquoi là |
 |---|---|---|
 | `super-claude`, `claude-sessions` | liens dans `~/.local/bin` | déjà dans le PATH, donc aucune variable à modifier |
 | l'implémentation zsh | `$ZSH_CUSTOM/kodflow-shell.zsh` (oh-my-zsh la source seule) sinon une ligne marquée dans `.zshrc` | complétion et autosuggestion vivent dans le shell interactif, pas dans un binaire |
 | le contenu du plugin | copié dans `~/.claude/kodflow-shell/` | le plugin s'installe dans un chemin versionné qui disparaît à chaque update ; les liens pointent vers un chemin stable |
+| la status line | `~/.local/bin/status-line` et `statusLine` dans `settings.json` | téléchargée une fois, se met à jour seule |
+| des règles de permission | `permissions.allow` et `autoMode.allow` de `settings.json` | fusionnées à chaque lancement ; `KODFLOW_PERMISSIONS=off` les coupe |
 
 Le hook `SessionStart` relance la synchronisation à chaque lancement de Claude : mettre à jour
 le marketplace suffit à mettre à jour le shell, sans rien retaper.
@@ -30,13 +32,24 @@ le marketplace suffit à mettre à jour le shell, sans rien retaper.
 ## Marche à suivre
 
 1. **`check`** (défaut si l'utilisateur demande un état) — lancer
-   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-shell-setup --check` et rapporter chaque ligne telle
-   quelle. Ne rien modifier.
-2. **`install`** — lancer `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-shell-setup`. Le script est
+   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-shell-setup --check`,
+   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-statusline-setup --check` et
+   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-permissions-setup --check`, puis rapporter chaque
+   ligne telle quelle, script par script. Ne rien modifier.
+2. **`install`** — lancer `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-shell-setup`, puis
+   `kodflow-statusline-setup` et `kodflow-permissions-setup` du même dossier. Chaque script est
    idempotent : sur une machine déjà câblée il ne fait que comparer une somme de contrôle.
-3. **`uninstall`** — lancer `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-shell-setup --uninstall`, puis
-   dire explicitement que **les sessions Claude ne sont pas touchées** : le script ne supprime
-   que ses propres liens et sa copie.
+3. **`uninstall`** — d'abord l'aperçu : `kodflow-permissions-setup --uninstall --check` et
+   `kodflow-statusline-setup --uninstall --check` (rien n'est écrit). Montrer la liste des
+   règles et ce qui serait supprimé, et **demander avant de retirer** : une règle que
+   l'utilisateur voulait aussi à la main partirait avec les autres. Après accord, lancer
+   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-shell-setup --uninstall`, puis
+   `kodflow-statusline-setup --uninstall` et `kodflow-permissions-setup --uninstall`
+   (sauvegarde `settings.json.kodflow-bak.<horodatage>` à chaque écriture). Dire que **les
+   sessions Claude ne sont pas touchées** : les scripts ne retirent que leurs propres liens,
+   leur copie, la status line si elle est à nous et les règles de `permissions.json`.
+   Dire aussi que le hook `SessionStart` remet ces règles au prochain lancement tant que le
+   plugin est installé : il faut désinstaller le plugin, ou poser `KODFLOW_PERMISSIONS=off`.
 
 ## Ce qu'il faut vérifier et dire
 

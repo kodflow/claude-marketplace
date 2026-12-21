@@ -26,7 +26,7 @@ remote=$(git -C "$root" remote get-url origin 2>/dev/null || echo "")
 # transcript. Strip any user:password@ before anything is emitted.
 safe_remote=$(printf '%s' "$remote" | sed -E 's#://[^/@]+@#://#')
 emit REMOTE "$safe_remote"
-emit REMOTE_HAS_CREDENTIAL "$(printf '%s' "$remote" | grep -qE '://[^/@]+:[^/@]+@' && echo 1 || echo 0)"
+emit REMOTE_HAS_CREDENTIAL "$(printf '%s' "$remote" | grep -qE '^https?://[^/@]+@' && echo 1 || echo 0)"
 
 host=$(printf '%s' "$remote" | sed -E 's#^[a-z+]+://##; s#^[^@]+@##; s#[/:].*$##')
 # Project path with every subgroup kept. A greedy .*[:/] would eat all but the
