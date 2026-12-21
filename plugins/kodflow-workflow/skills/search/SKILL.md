@@ -1,17 +1,14 @@
 ---
 name: search
 description: >-
-  Research a technology, API or practice and write a plan-grade context file to
-  .claude/contexts/<slug>.md. Consults the local knowledge base first — but
-  treats it as dated evidence, not scripture: every document carries a `verified`
-  date, and a stale one is a hypothesis to confirm against the web rather than a
-  source to cite. Fans out over official documentation, cross-validates, resolves
-  conflicts, and writes the confirmed answer back into the local base so it stops
-  rotting. The output is shaped for /plan to consume directly.
+  Research a technology, API or practice and write `.claude/contexts/<slug>.md`
+  for a plan: dated facts with their sources, open decisions, pitfalls,
+  unknowns. Starts from the local knowledge base, confirms on the web what is
+  old or tied to a version, then updates that base.
 when_to_use: >-
-  Use before designing anything you do not already know cold — a new library,
-  an unfamiliar API, a protocol, a migration, a security mechanism — and any
-  time correctness depends on a current version rather than on memory.
+  Use before designing with something not known cold (library, API, protocol,
+  migration, security mechanism), or when the answer depends on a current
+  version. Not to read this repository's own code.
 argument-hint: "<query> | --refresh <topic> | --append | --status | --list | --clear [--all]"
 model: inherit
 effort: medium
@@ -101,7 +98,9 @@ Local base: ~/.claude/docs/ — 152 docs, INDEX.json carries verified dates.
             fresh → citable · stale → confirm first · expired → ignore
 
 Workflow:
-  /project → /warmup → /search <topic> → /plan → /refine → /goal
+  /kodflow-workflow:project → /warmup → /search <topic>
+  → /kodflow-workflow:plan --context=<slug> <the request in one sentence>
+  → /challenge (arguable) or /refine (settled) → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
@@ -285,9 +284,12 @@ finding.
 ## Chain
 
 ```
-/project → /warmup → /search <topic> → /plan --context <slug> → /refine → /goal
+/kodflow-workflow:project → /warmup → /search <topic>
+  → /kodflow-workflow:plan --context=<slug> <the request in one sentence>
+  → /challenge (approach arguable or risk high) or /refine (approach settled) → /goal
 ```
 
 When the query carries clear implementation intent (`generate.md` Phase 9.5),
-offer the chain — `Skill(skill="plan", args="--context <slug>")` — rather than
-starting to implement.
+offer the chain rather than starting to implement:
+`Skill(skill="kodflow-workflow:plan", args="--context=<slug> <the request in one sentence>")`.
+Keep the `=`: without it the plan takes the most recent context file.
