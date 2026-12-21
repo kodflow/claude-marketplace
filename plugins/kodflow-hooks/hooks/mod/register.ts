@@ -1004,11 +1004,15 @@ export const register: Register = (on) => {
         return { deny };
       }
       journal($, at, "fable", "error-passed", err);
-      await $.ui
-        .toast("kodflow-hooks: the gated-model check failed on a spawn naming no gated model; it went on", {
-          timeoutMs: 8000,
-        })
-        .catch(() => undefined);
+      // Older engines answer a promise, newer ones nothing: `await` takes both.
+      try {
+        await $.ui.toast(
+          "kodflow-hooks: the gated-model check failed on a spawn naming no gated model; it went on",
+          { timeoutMs: 8000 },
+        );
+      } catch {
+        // the spawn goes on without its toast
+      }
       return next(e);
     }
     const denied =
@@ -1098,7 +1102,8 @@ export const register: Register = (on) => {
       },
       filter: async (r) => filterResult(line, r),
       log: (policy, decision, error) => journal($, e, policy, decision, error),
-    });
+      // The pipeline knows no engine type: it hands back next's own result, or a deny.
+    }) as Promise<any>;
   }).catch(($, e, next) => next(e));
 
   on("command.run", { command: "lint-setup" }, async ($, e) => {
@@ -1129,8 +1134,9 @@ export const register: Register = (on) => {
     return next(e);
   });
 
-  // collision-guard: a file another live session wrote in the last 30 min
-  on("tool.call", { tool: ["Edit", "Write", "MultiEdit", "NotebookEdit"] }, async ($, e, next) =>
+  // collision-guard: a file another live session wrote in the last 30 min.
+  // MultiEdit exists on older engines only: the newer types do not name it.
+  on("tool.call", { tool: ["Edit", "Write", "MultiEdit" as "Edit", "NotebookEdit"] }, async ($, e, next) =>
     guardWrite(guardPort($), e as any, () => next(e)),
   ).catch(($, e, next) => next(e));
 };
