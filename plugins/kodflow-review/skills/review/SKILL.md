@@ -284,7 +284,7 @@ Three more inputs, in every round:
 - **The acceptance criteria and the path pass** (Phase 1, `passes.md` Phase 5.3), so the
   testing owner judges proof by the production path, not test count.
 - **The project's convention documents** the repo profile found (`dispatch.md`, Phase 2.0),
-  and `REVIEW.md` (root and touched folders, read from the default branch), by path: a rule they state is a finding even when no linter enforces it.
+  and REVIEW.md (root and touched folders, read from the default branch), by path: a rule they state is a finding even when no linter enforces it.
 - **Who actually runs this round.** Name as the owner of a dimension only a producer
   dispatched in this round; a dimension whose owner is not dispatched is given to a
   named producer that is, never left to "its owner".

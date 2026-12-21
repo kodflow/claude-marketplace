@@ -195,7 +195,7 @@ the ledger.
    (exemptions challenged, too wide, narrowed), the corpus diff per rule when
    the project has one, and the measured size against the soft ceiling (row 9).
    Lazy closures belong to no train; list them in the first PR.
-3. **Never merge.** Watch CI and comments as `kodflow-review:review`'s `full.md`
+3. **Never merge.** Watch CI and comments as `kodflow-review:review`'s `../review/full.md`
    section 4 describes, without its merge step, to the end; a red check is fixed by a new commit
    on the branch, never by a force-push over a reviewed history unless the
    project allows it.
