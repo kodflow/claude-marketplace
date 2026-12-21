@@ -7,6 +7,7 @@
 #                                failing mod
 #   scripts/mod-latest-issue.sh  one issue for two runs on the same gap
 #   scripts/mod-surface.py gap   only the surface, the findings and the verdict
+#   scripts/validate-latest.py   what the plugins ship to the gap, their tests counted
 #   scripts/ci-gates-check.py    each refusal planted once
 set -uo pipefail
 
@@ -99,6 +100,40 @@ pissue "$work/pgap1" "claude 2.1.400, codex 0.200.0" >/dev/null && pissue "$work
 : > "$work/pgap0"
 pissue "$work/pgap0" "claude 2.1.402, codex 0.200.0" >/dev/null
 [ "$(opened)" -eq 0 ] && ok "plugins-latest: no gap closes the rolling issue" || ko "plugins-latest no gap: opened=$(opened)"
+
+# --- validate-latest.py: the strict validation, against a fake validator -----
+vtree="$work/vtree"
+mkdir -p "$vtree/plugins/clean" "$vtree/plugins/dirty" "$vtree/plugins/mute" "$vtree/plugins/untold"
+cat > "$work/fakevalidator" <<'EOF'
+#!/usr/bin/env bash
+# claude plugin validate --strict --json <plugin>
+[ "$1 $2 $3 $4" = "plugin validate --strict --json" ] || exit 9
+none='{"errors": [], "warnings": []}'
+case "$5" in
+  */clean) echo "{\"manifest\": $none, \"contents\": []}" ;;
+  */dirty) printf '{"manifest": %s, "contents": [
+      {"file": "%s/tests/a.ts", "errors": [], "warnings": [{"path": "line 1", "message": "no node types"}, {"path": "line 2", "message": "again"}]},
+      {"file": "%s/hooks/b.ts", "errors": [{"path": "line 7", "message": "bad\\n  type"}], "warnings": []}]}' "$none" "$5" "$5"; exit 1 ;;
+  */mute) echo "crashed"; exit 3 ;;
+  */untold) echo "{\"manifest\": $none}"; exit 1 ;;
+esac
+EOF
+chmod +x "$work/fakevalidator"
+: > "$work/vgap"
+out="$(CLAUDE_BIN="$work/fakevalidator" python3 "$root/scripts/validate-latest.py" "$work/vgap" "$vtree")"; rc=$?
+want='strict validation: plugins/dirty/hooks/b.ts: line 7: bad type
+strict validation: plugins/mute: the validator gave no report (3)
+strict validation: plugins/untold: refused without a finding (1)'
+[ "$rc" -eq 0 ] && [ "$(cat "$work/vgap")" = "$want" ] \
+  && ok "strict validation: what the plugins ship goes to the gap, their tests do not" || ko "strict gap: rc=$rc $(cat "$work/vgap")"
+[ "$(head -n1 <<<"$out")" = "3 finding(s) in what the plugins ship" ] && [ "$(tail -n1 <<<"$out")" = "2 in tests, not listed · dirty 2" ] \
+  && ok "strict validation: shipped files first, tests only counted" || ko "strict output: $out"
+rm -rf "$vtree/plugins/dirty" "$vtree/plugins/mute" "$vtree/plugins/untold"; : > "$work/vgap"
+CLAUDE_BIN="$work/fakevalidator" python3 "$root/scripts/validate-latest.py" "$work/vgap" "$vtree" >/dev/null
+[ ! -s "$work/vgap" ] && ok "strict validation: clean plugins leave no gap" || ko "strict clean: $(cat "$work/vgap")"
+: > "$work/vgap"
+CLAUDE_BIN="$work/nowhere" python3 "$root/scripts/validate-latest.py" "$work/vgap" "$vtree" >/dev/null
+grep -q 'plugins/clean: the validator gave no report' "$work/vgap" && ok "strict validation: an engine that is not there is a gap, not a pass" || ko "strict no engine"
 
 # --- the gap compares the surface, the findings and the verdict, nothing else --
 cat > "$work/report.json" <<'EOF'
