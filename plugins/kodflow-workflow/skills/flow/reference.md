@@ -245,7 +245,7 @@ architecture. After a compaction, kodflow-hooks shows the open log again.
 | | |
 |---|---|
 | reads | the existing `docs/adr/` decisions and numbering, on every branch |
-| writes | `docs/adr/NNNN-kebab-title.md` · `docs/adr/README.md` · the superseded ADR's status · the ADR number in the PR or commit body |
+| writes | `docs/adr/NNNN-kebab-title.md` · `docs/adr/README.md` when the repository has one · the superseded ADR's status · the ADR number in the PR or commit body |
 | after | `/plan` · `/debug` — both only **suggest** it |
 | then | nothing. A leaf: two arrows in, none out. |
 | gate | its first step is a refusal gate — not every change is a decision |
@@ -278,7 +278,7 @@ out before you are ever asked.
 
 `kodflow-review` · **Turn subagent feedback into a marketplace PR**
 
-**Type** `/improve [--session <id>] [--since <days>] [--agent <type>] [--target <prefix>] [--check]`
+**Type** `/improve [<need in words>] [--session <id>] [--since <days>] [--agent <type>] [--target <prefix>] [--check]`
 
 | | |
 |---|---|
