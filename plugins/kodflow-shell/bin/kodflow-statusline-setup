@@ -80,10 +80,16 @@ while [ -L "$SETTINGS_FILE" ] && [ "$n" -lt 10 ]; do
 done
 CREATED=0
 
-# ours <command>: 0 when a statusLine command is our binary, by path or by name
+# ours <command>: 0 when a statusLine command is our binary, by path or by name.
+# A name that PATH resolves to another file is another program's.
 ours() {
     case "$1" in
-        "$TARGET"|"$TARGET "*|"$BIN_NAME"|"$BIN_NAME$EXT") return 0 ;;
+        "$TARGET"|"$TARGET "*) return 0 ;;
+        "$BIN_NAME"|"$BIN_NAME$EXT")
+            found=$(command -v "$1" 2>/dev/null) || return 0
+            # shellcheck disable=SC3013  # dash, bash and busybox sh all have -ef
+            [ "$found" = "$TARGET" ] || [ "$found" -ef "$TARGET" ]
+            return ;;
     esac
     return 1
 }
@@ -209,6 +215,7 @@ case "$current" in
                     done_msg="statusLine configuré sur $TARGET" ;;
     # Already us, by path or by name on PATH: only the refresh may be missing
     "$TARGET"|"$BIN_NAME"|"$BIN_NAME$EXT")
+                    ours "$current" || { say "statusLine déjà configuré sur $current — inchangé"; exit 0; }
                     jq -e '.statusLine.refreshInterval' "$SETTINGS" >/dev/null 2>&1 && exit 0
                     filter='.statusLine.refreshInterval = 5'
                     done_msg="statusLine : rafraîchissement toutes les 5 secondes activé" ;;

@@ -387,7 +387,9 @@ run_setup $fakehome --quiet >/dev/null 2>&1 || true
 print -r -- "status line"
 run_sl() {
   local fh=$1; shift
-  HOME=$fh CLAUDE_CONFIG_DIR=$fh/.claude $ROOT/bin/kodflow-statusline-setup --quiet "$@"
+  # une commande par nom doit se résoudre vers le binaire du bac à sable
+  HOME=$fh CLAUDE_CONFIG_DIR=$fh/.claude PATH=${SL_PATH:-$fh/.local/bin:$PATH} \
+    $ROOT/bin/kodflow-statusline-setup --quiet "$@"
 }
 box=$(new_sandbox statusline)
 fakehome=$box/home; mkdir -p $fakehome/.local/bin $fakehome/.claude
@@ -433,6 +435,33 @@ out=$(run_sl $fakehome --uninstall --check 2>&1)
 has "--uninstall --check : annonce le réglage posé par nom" "$out" "à retirer : statusLine de settings.json"
 run_sl $fakehome --uninstall >/dev/null 2>&1
 is "--uninstall : réglage par nom retiré" "$(jq -c . $sl)" '{"model":"opus"}'
+
+# un nom que PATH résout vers un autre fichier est à un autre programme
+print '#!/bin/sh' > $fakehome/.local/bin/status-line; chmod +x $fakehome/.local/bin/status-line
+mkdir -p $box/autre; print '#!/bin/sh' > $box/autre/status-line; chmod +x $box/autre/status-line
+theirs='{"statusLine":{"type":"command","command":"status-line"},"model":"opus"}'
+print -r -- $theirs > $sl
+SL_PATH=$box/autre:$fakehome/.local/bin:$PATH
+run_sl $fakehome >/dev/null 2>&1
+is "nom résolu ailleurs : la pose n'y touche pas" "$(jq -c . $sl)" "$theirs"
+out=$(run_sl $fakehome --uninstall --check 2>&1)
+[[ $out != *"à retirer"* ]] && ok "nom résolu ailleurs : l'aperçu ne l'annonce pas" || ko "nom résolu ailleurs : l'aperçu ne l'annonce pas" "$out"
+run_sl $fakehome --uninstall >/dev/null 2>&1
+is "nom résolu ailleurs : le retrait le garde" "$(jq -c . $sl)" "$theirs"
+
+# un nom que PATH ne résout pas, ou résout vers notre binaire par un lien, est le nôtre
+sans=(); for d in $path; do [[ -e $d/status-line ]] || sans+=($d); done
+mkdir -p $box/lien; ln -s $fakehome/.local/bin/status-line $box/lien/status-line
+for cas in "nom introuvable:${(j.:.)sans}" "nom lié à notre binaire:$box/lien:$PATH"; do
+  print '#!/bin/sh' > $fakehome/.local/bin/status-line; chmod +x $fakehome/.local/bin/status-line
+  print -r -- $theirs > $sl
+  SL_PATH=${cas#*:}
+  has "${cas%%:*} : l'aperçu l'annonce" "$(run_sl $fakehome --uninstall --check 2>&1)" "à retirer : statusLine de settings.json"
+  run_sl $fakehome --uninstall >/dev/null 2>&1
+  is "${cas%%:*} : le retrait l'enlève" "$(jq -c . $sl)" '{"model":"opus"}'
+done
+unset SL_PATH
+rm -f -- $sl $fakehome/.claude/settings.json.kodflow-bak.*(N)
 
 # lien symbolique (dotfiles) : le lien reste un lien, au retrait comme à la pose
 mkdir -p $fakehome/dot; rm -f $sl; ln -s ../dot/s.json $sl
