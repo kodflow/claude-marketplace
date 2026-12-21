@@ -132,6 +132,11 @@ jobs:
       - name: The model detector neither guesses nor reports a gated model
         run: bash scripts/tests/test_detect_models.sh
 
+      # The project detector reads monorepos: nested manifests, every Makefile
+      # target, nothing from a parent folder, a relative path ending at once.
+      - name: The project detector reads monorepos
+        run: bash scripts/tests/test_detect_project.sh
+
       # Tested before trusted: an effort typo, an agent on a gated model and a
       # missing gated list are each planted and must be refused.
       - name: The frontmatter validator refuses what the model policy forbids

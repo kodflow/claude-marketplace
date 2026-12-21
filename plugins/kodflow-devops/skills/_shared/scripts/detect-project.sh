@@ -11,6 +11,8 @@
 set +e  # Fail-open
 
 PROJECT_DIR="${1:-${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}}"
+# Absolute first: a relative path would make the climb below loop on ".".
+PROJECT_DIR=$(cd "$PROJECT_DIR" 2>/dev/null && pwd -P) || exit 0
 
 # Source shared utilities
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,6 +23,15 @@ if type find_project_root &>/dev/null; then
     PROJECT_ROOT=$(find_project_root "$PROJECT_DIR" "$PROJECT_DIR")
 else
     PROJECT_ROOT="$PROJECT_DIR"
+fi
+
+# Stay inside the repository: never take a parent project's manifests.
+TOP=$(git -C "$PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null)
+if [ -n "$TOP" ]; then
+    case "$PROJECT_ROOT/" in
+        "$TOP"/*) ;;
+        *) PROJECT_ROOT="$TOP" ;;
+    esac
 fi
 
 # Require jq for JSON output
@@ -80,25 +91,68 @@ if echo "$LANGUAGES" | jq -e '.[] | select(.name=="nodejs")' &>/dev/null; then
     fi
 fi
 
-# Fallback: scan extensions if no markers found
+# No root marker: look for nested manifests, then fall back on extensions.
+# FILES holds the tracked files (or a shallow listing outside git), without
+# vendor/, node_modules/ and testdata/.
 if [ "$(echo "$LANGUAGES" | jq length)" = "0" ]; then
-    for ext_lang in "lua:.lua" "perl:.pl" "r:.R" "pascal:.pas" "vbnet:.vb" "cobol:.cob" "fortran:.f90" "ada:.adb" "scala:.scala" "kotlin:.kt"; do
-        lang="${ext_lang%%:*}"
-        ext="${ext_lang#*:}"
-        if find "$PROJECT_ROOT" -maxdepth 3 -name "*${ext}" -print -quit 2>/dev/null | grep -q .; then
-            add_lang "$lang" "*${ext}" "$([[ "$FIRST" == true ]] && echo true || echo false)"
-            FIRST=false
-        fi
+    if git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree &>/dev/null; then
+        FILES=$(git -C "$PROJECT_ROOT" -c core.quotepath=off ls-files 2>/dev/null)
+    else
+        FILES=$(cd "$PROJECT_ROOT" && find . -maxdepth 5 \( -name .git -o -name node_modules -o -name vendor -o -name testdata \) -prune -o -type f -print 2>/dev/null | sed 's|^\./||')
+    fi
+    FILES=$(echo "$FILES" | grep -vE '(^|/)(vendor|node_modules|testdata)/')
+
+    # Manifests at most 4 folders deep, shallowest first.
+    MANIFESTS=$(echo "$FILES" \
+        | grep -E '(^|/)(go\.mod|Cargo\.toml|package\.json|pyproject\.toml|pom\.xml|CMakeLists\.txt)$' \
+        | awk -F/ 'NF<=5 {print NF "\t" $0}' | sort -s -k1,1n | cut -f2-)
+    FOUND=""
+    for spec in "go:go.mod:\.go" "rust:Cargo.toml:\.rs" "nodejs:package.json:\.(js|jsx|ts|tsx|mjs|cjs)" \
+                "python:pyproject.toml:\.py" "java:pom.xml:\.java" "c_cpp:CMakeLists.txt:\.(c|cc|cpp|cxx|h|hpp)"; do
+        lang="${spec%%:*}"; rest="${spec#*:}"
+        mfile="${rest%%:*}"; ext="${rest#*:}"
+        marker=$(echo "$MANIFESTS" | grep -E "(^|/)${mfile//./\\.}\$" | head -1)
+        [ -z "$marker" ] && continue
+        count=$(echo "$FILES" | grep -cE "${ext}\$")
+        FOUND="${FOUND}${count}	${lang}	${marker}
+"
     done
+    if [ -n "$FOUND" ]; then
+        # Most tracked source files first: that language is primary.
+        while IFS="	" read -r _ lang marker; do
+            [ -z "$lang" ] && continue
+            add_lang "$lang" "$marker" "$([[ "$FIRST" == true ]] && echo true || echo false)"
+            FIRST=false
+            if [ "$lang" = "nodejs" ] && echo "$FILES" | grep -qxF "$(dirname "$marker")/tsconfig.json" ; then
+                add_lang "typescript" "$(dirname "$marker")/tsconfig.json" false
+            fi
+        done <<EOF2
+$(printf '%s' "$FOUND" | sort -s -k1,1nr)
+EOF2
+    else
+        for ext_lang in "lua:.lua" "perl:.pl" "r:.R" "pascal:.pas" "vbnet:.vb" "cobol:.cob" "fortran:.f90" "ada:.adb" "scala:.scala" "kotlin:.kt"; do
+            lang="${ext_lang%%:*}"
+            ext="${ext_lang#*:}"
+            if [ "$(echo "$FILES" | grep -cE "${ext//./\\.}\$")" -ge 5 ]; then
+                add_lang "$lang" "*${ext}" "$([[ "$FIRST" == true ]] && echo true || echo false)"
+                FIRST=false
+            fi
+        done
+    fi
 fi
 
 # --- Build system ---
 HAS_MAKEFILE=false
 TARGETS="[]"
-if [ -f "$PROJECT_ROOT/Makefile" ]; then
-    HAS_MAKEFILE=true
-    TARGETS=$(grep -oE '^[a-zA-Z_-]+:' "$PROJECT_ROOT/Makefile" 2>/dev/null | sed 's/://' | jq -R . | jq -s . 2>/dev/null || echo "[]")
-fi
+for mf in Makefile GNUmakefile makefile; do
+    if [ -f "$PROJECT_ROOT/$mf" ]; then
+        HAS_MAKEFILE=true
+        TARGETS=$(grep -E '^[A-Za-z0-9][A-Za-z0-9_./%-]*([[:space:]]+[A-Za-z0-9_./%-]+)*[[:space:]]*:([^=]|$)' "$PROJECT_ROOT/$mf" 2>/dev/null \
+            | sed 's/:.*//' | tr -s ' \t' '\n' | grep -v '%' | grep -v '^$' | sort -u \
+            | jq -R . | jq -s . 2>/dev/null || echo "[]")
+        break
+    fi
+done
 
 # --- Tool availability (extended for PR2a/PR2b — Skills Arch v1.3) ---
 tools_json() {
@@ -108,7 +162,10 @@ tools_json() {
     for tool in ktn-linter project-linter eslint ruff golangci-lint cargo-clippy rubocop phpstan ktlint swiftlint luacheck shellcheck hadolint clang-tidy mypy tsc prettier wrangler psql postgres; do
         local safe_name
         safe_name=$(echo "$tool" | tr '-' '_')
-        if command -v "$tool" &>/dev/null; then
+        if command -v "$tool" &>/dev/null \
+           || [ -x "$PROJECT_ROOT/node_modules/.bin/$tool" ] \
+           || [ -x "$PROJECT_ROOT/vendor/bin/$tool" ] \
+           || [ -x "$PROJECT_ROOT/.venv/bin/$tool" ]; then
             result=$(echo "$result" | jq --arg k "$safe_name" '. + {($k): true}')
         else
             result=$(echo "$result" | jq --arg k "$safe_name" '. + {($k): false}')
