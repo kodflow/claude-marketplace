@@ -134,7 +134,7 @@ Holds in every mode, if this agent has Bash: every git command carries `-c core.
     "Enable versioning on S3 bucket"
   ],
   "commands": [
-    "terraform init -upgrade",
+    "terraform init -input=false -lockfile=readonly",
     "terraform plan -out=tfplan",
     "terraform apply tfplan"
   ],

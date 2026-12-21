@@ -1,0 +1,39 @@
+# Terragrunt
+
+Terragrunt 1.x commands. A release from before the CLI redesign has no `run --all`: check `terragrunt --version` and use `run-all` there, `graph-dependencies` for `dag graph`, `--terragrunt-parallelism` for `--parallelism`.
+
+Every `--filter` given to the plan is given unchanged to the apply. `<dir>` is an absolute path, new and empty (`mktemp -d`).
+
+## Plan only (--plan --all)
+
+`terragrunt run --all --out-dir <dir> -- plan`, then show the summary of each unit: create, update, replace, destroy, and its changes to outputs.
+
+## Apply (--apply --all)
+
+Terragrunt adds `-auto-approve` to every `run --all apply`: the saved plans are the only review.
+
+1. Plan: `terragrunt run --all --out-dir <dir> -- plan`.
+2. Review: the summary of each unit. Name the units whose plan has outdated inputs.
+3. Outdated inputs, or a unit whose plan failed because a dependency has no outputs yet: ask nothing for the whole set and apply no plan of `<dir>`. Remove `<dir>`, run steps 1 to 6 on the dependencies alone (`--filter`, a new `<dir>`), then on the units that read them, until every unit is applied. Any other plan failure stops; a unit skipped because such a unit failed is not one.
+4. Ask with AskUserQuestion: "Apply these plans to <N> units?" naming the number of units.
+5. Apply: `terragrunt run --all --out-dir <dir> -- apply`, with `--parallelism 3` when units must not run all at once.
+6. Remove `<dir>` on every way out: applied, refused, a plan or an apply that failed, a unit without a saved plan. Its plan files hold configuration values in clear text.
+
+Rules:
+- A saved plan keeps the inputs it was made with. When the plan of a unit changes an output that another unit reads, or was made with `mock_outputs`, apply the dependency first, then plan, review and apply the dependent unit again.
+- A unit that still has mocked inputs, or finds no outputs, after its dependencies were applied: stop and name the dependency block to correct. `skip_outputs = true` always returns the mocks.
+- A unit without a saved plan stops the apply: plan again, never apply without `--out-dir`.
+
+## Destroy (--destroy --all)
+
+Terragrunt adds `-auto-approve` here too: the saved destroy plans are the only review.
+
+1. `terragrunt run --all --out-dir <dir> -- plan -destroy`.
+2. Show what each unit would destroy, and the stateful resources among them.
+3. AskUserQuestion, always, `--auto-approve` included: the number of units and resources.
+4. `terragrunt run --all --out-dir <dir> -- apply`.
+5. Remove `<dir>`, as in the apply.
+
+## Dependency graph
+
+`terragrunt dag graph`: show the dependency tree.

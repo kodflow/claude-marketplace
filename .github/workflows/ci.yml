@@ -471,6 +471,10 @@ jobs:
             plugins/kodflow-workflow/skills/_shared/scripts/update-*.sh
           bash scripts/tests/test_update_script.sh
 
+      # /infra reads a plan through a script that must never print a value.
+      - name: The infra plan summary prints names, never values
+        run: bash scripts/tests/test_infra_plan_summary.sh
+
       # A plugin a project enables for itself (scripts/install-exclude.txt)
       # is never installed for the user, and the rest of the manifest is.
       - name: The installer skips the per-project plugins, and only them
