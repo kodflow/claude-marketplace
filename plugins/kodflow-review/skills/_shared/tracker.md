@@ -166,7 +166,7 @@ Preconditions, checked before switching:
 
 | Condition | Action |
 |-----------|--------|
-| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. |
+| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. The ledger file this run has just written does not count: `git switch -c` carries it along. |
 | Branch already exists | Switch to it, say so. Do not recreate. |
 | `CURRENT_BRANCH=DETACHED` | Stop and report. |
 | No issue number (local draft destination) | Use `<kind>/<slug>` with no number, and say the branch is not linked to any tracker. |
@@ -208,10 +208,12 @@ preview is replaced — not removed — by **one approval at launch**:
   that issues will be opened without a per-issue preview, on which
   repositories, with which label (`hunt:<slug>`) and up to which cap;
 - that approval covers every issue `/hunt` opens for that slug and every comment
-  `/hunt` posts on those issues or on the duplicate it found, and nothing else —
-  not another slug, not an issue opened by any other skill;
+  `/hunt` posts on those issues or on the duplicate it found, whoever opened it,
+  and nothing else: not another slug, and no issue that another skill would open;
 - every other rule of §5 still applies to `/hunt`: search before creating
   (a duplicate becomes a comment), never rewrite a body, never print a token.
+  No preview shows the replacements of private details, so they are made before
+  the call that posts.
 
 §5 itself is unchanged: for `/feature`, `/fix` and `/search`, an issue is never
 opened without showing its title and body first.
