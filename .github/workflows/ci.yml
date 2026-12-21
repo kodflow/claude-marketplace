@@ -406,6 +406,11 @@ jobs:
       - name: The code-home locator picks the right folder
         run: bash scripts/tests/test_locate_code_home.sh
 
+      # The tracker detector is mirrored in three plugins and prints the
+      # remote: it must strip a token and report it, in every copy.
+      - name: The tracker detector never prints a credential
+        run: bash scripts/tests/test_detect_tracker.sh
+
       # A plugin a project enables for itself (scripts/install-exclude.txt)
       # is never installed for the user, and the rest of the manifest is.
       - name: The installer skips the per-project plugins, and only them
