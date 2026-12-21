@@ -7,13 +7,13 @@ conversation. A verifier is worth what it prints when the work is not done.
 | What must be true | Verifier | Guard against a false pass |
 |---|---|---|
 | something is gone | `! git grep -nE 'oldName' -- src/` exits 0 | run the grep now: it finds at least one line |
-| new behaviour | one named test: `go test ./pkg -run '^TestX$' -v` shows `--- PASS: TestX` | the output names the test; "no tests to run" is a failure |
+| new behaviour | one named test: `go test ./pkg -run '^TestX$' -v` shows the `--- PASS` line of `TestX` | the output names the test; "no tests to run" is a failure |
 | a defect is fixed | the same test, seen failing on the base commit | the contract cites the failing output |
-| a file or a section exists | `test -s path` exits 0; `grep -c '^## Name' path` prints 1 | absent today |
+| a file or a section exists | `test -s path` exits 0; `grep -cE '^## Name[[:space:]]*$' path` prints 1 | absent today |
 | nothing else broke | the project's own check command, from CLAUDE.md or the Makefile | its result today is known: green, or the list of failures already there |
 | performance | the benchmark against a saved baseline, with a threshold in figures | same machine, baseline taken before the change |
 | CI is green | `gh pr checks <n>`: all pass; or `glab ci status`: success | the commit checked equals `git rev-parse HEAD` |
-| only a person can judge | a multiple-choice question to the user: the exact question and the expected answer | never presented as automatic |
+| only a person can judge | the closest measurable check; the person's check stays out of ACCEPTANCE and VERIFY | tell the user what is left to judge, beside the `/goal` line |
 
 ## Rules
 
@@ -37,12 +37,14 @@ conversation. A verifier is worth what it prints when the work is not done.
 
 | Vague | Checkable |
 |---|---|
-| fix the race | `go test -race -count=20 -run '^TestWorkerRun$' -v ./worker` shows 20 `--- PASS: TestWorkerRun` and no `DATA RACE` |
+| fix the race | `go test -race -count=20 -run '^TestWorkerRun$' -v ./worker` shows 20 `--- PASS` lines of `TestWorkerRun` and no `DATA RACE` |
 | make the tests pass | `make test` exits 0, and the two tests that fail today are named as passing |
 | faster | `make bench` prints a median under 120 ms; today it prints 210 ms |
 | better error message | `./tool --bad 2>&1` prints `unknown option --bad` and exits 2 |
 | up to date documentation | `! git grep -n -e '--old-flag' -- docs README.md` exits 0 |
 
-A criterion that no command and no question can settle is not a criterion. When
-it comes from a plan, tell the user, with the closest check you can offer.
-Never drop it in silence and never write a command that always passes.
+A criterion that no command and no `file:line` can settle does not go in the
+contract: the validator refuses a question as a verifier. Put the closest
+measurable check in its place, when there is one, and give the user the question
+to judge and the expected answer beside the `/goal` line. Never drop it in
+silence and never write a command that always passes.

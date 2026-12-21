@@ -9,12 +9,12 @@ Contents, with their lines:
   - 1.4 Codex: 91-142
   - 1.5 Announce the panel: 143-159
 - Phase 2 — the rounds: 160-205
-  - 2.1 Argue — all reviewers, in parallel: 206-374
-  - 2.2 Triage — you, not a reviewer: 375-443
-  - 2.3 Ask — the moment a difficulty appears: 444-467
-  - 2.4 Rewrite — the plan changes, not its defence: 468-484
-  - Stopping: 485-520
-- Recording: 521-558
+  - 2.1 Argue — all reviewers, in parallel: 206-375
+  - 2.2 Triage — you, not a reviewer: 376-444
+  - 2.3 Ask — the moment a difficulty appears: 445-468
+  - 2.4 Rewrite — the plan changes, not its defence: 469-485
+  - Stopping: 486-521
+- Recording: 522-559
 
 ## Phase 1 — who is actually on the panel
 
@@ -225,11 +225,12 @@ the brief alone.
 The result comes in a notification: do not poll for it with a command or a
 sleep. When the notification is cut short, read the output file it names. It
 holds `objections` (each with its `id` and `by`),
-`prior` (the verdicts on earlier IDs, with `by`) and `missing`. A name in
-`missing` did not review: say so in the panel line, and dispatch it once more by
-hand, with the brief below. If it still gives nothing, the round cannot
-converge: the state is `review-incomplete`. The Codex call of 1.4 is
-separate, launched at the same time.
+`prior` (the verdicts on earlier IDs, with `by`), `missing` and `unjudged`. A
+name in `missing` did not review, or left out the verdict on an ID of its own,
+which `unjudged` lists: say which in the panel line, and dispatch it once more by
+hand, with the brief below, on those IDs alone when it did answer. If a verdict
+or an answer is still missing, the round cannot converge: the state is
+`review-incomplete`. The Codex call of 1.4 is separate, launched at the same time.
 
 **Without it** — the tool absent, the call refused or failed — dispatch by hand,
 one message, one Agent call per reviewer, with the brief below. The Codex brief

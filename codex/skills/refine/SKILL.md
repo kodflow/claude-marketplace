@@ -69,7 +69,8 @@ even when ROOT is another folder.
 
 DESCRIBE with one or two changes: write no file. Find the command that proves
 each change (`verifiers.md`), run it once and see it fail. Then print one line of
-600 characters at most, in the user's language, and stop:
+600 characters at most, in the user's language, then what only a person can
+judge, if anything, and stop:
 
 ```
 /goal <end state>: after the last change this conversation shows `<command>` with <expected result> and `<command>` with <expected result>; <what must not change>; or stop after 20 turns
@@ -167,4 +168,5 @@ the contradictions, the unreviewed plan, one line each. Then, last and in this o
 1. the absolute path of the contract, and of the former one in `.history` if any;
 2. the output of the validator, verbatim;
 3. the `/goal` line, as the section "Hand over" of `../challenge/prompt.md`
-   gives it. The user types it: never start the work yourself.
+   gives it, with what only a person can judge below it. The user types the line:
+   never start the work yourself.

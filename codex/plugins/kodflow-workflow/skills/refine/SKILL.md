@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/refine
   argument-hint: '[<slug> | <path> | <description>] [--from-plan] [--slug <name>]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3dca5939beb8`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /refine — from a settled plan to the /goal line
@@ -36,7 +36,7 @@ One word or a path: pass it, quoted, to the finder. No argument: pass `-`. Run
 it with this command alone in its call.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3dca5939beb8"/skills/plan/scripts/artifacts.sh "<slug or path>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f"/skills/plan/scripts/artifacts.sh "<slug or path>"
 ```
 
 It prints ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE and GOAL_NEWER, one
@@ -71,7 +71,8 @@ even when ROOT is another folder.
 
 DESCRIBE with one or two changes: write no file. Find the command that proves
 each change (`verifiers.md`), run it once and see it fail. Then print one line of
-600 characters at most, in the user's language, and stop:
+600 characters at most, in the user's language, then what only a person can
+judge, if anything, and stop:
 
 ```
 /goal <end state>: after the last change this conversation shows `<command>` with <expected result> and `<command>` with <expected result>; <what must not change>; or stop after 20 turns
@@ -106,7 +107,7 @@ decided by the user.
   entries the work touches into CONSTRAINTS, with their ID. Same for the entries
   of CLAUDE.md.
 - The project's documents that concern the subject (the `ok` entries of
-  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3dca5939beb8"/skills/docs/scripts/docs.sh compute`) and its
+  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f"/skills/docs/scripts/docs.sh compute`) and its
   ADRs. A contradiction goes in CONSTRAINTS with its `file:line`, and the user
   is told.
 - Normed domain: each `Missing` row of the conformance matrix becomes a
@@ -138,7 +139,7 @@ Read `../challenge/prompt.md`, the one definition of the format, and
 
 - **`Models:` line**: copy it from the plan. Without one, write the whole line that
   `../challenge/prompt.md` gives, with the CLAUDE_TOP_UNGATED that
-  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3dca5939beb8"/skills/_shared/scripts/detect-models.sh` prints.
+  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f"/skills/_shared/scripts/detect-models.sh` prints.
 - **A `review-fixes-*` plan**: one TASK per finding with its `file:line`, grouped
   by file when they do not fit. VERIFY comes from the Evidence line when it holds
   a command, otherwise from the project's test command. The patches stay in the
@@ -154,7 +155,7 @@ to correct it.
 Then run the validator:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3dca5939beb8"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
 ```
 
 Repair what the FAIL lines name and run it again, three passes at most. Never
@@ -169,4 +170,5 @@ the contradictions, the unreviewed plan, one line each. Then, last and in this o
 1. the absolute path of the contract, and of the former one in `.history` if any;
 2. the output of the validator, verbatim;
 3. the `/goal` line, as the section "Hand over" of `../challenge/prompt.md`
-   gives it. The user types it: never start the work yourself.
+   gives it, with what only a person can judge below it. The user types the line:
+   never start the work yourself.

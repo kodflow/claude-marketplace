@@ -100,7 +100,11 @@ if [ -n "$given" ]; then
             for file in "${dir%/*}/plans/$slug.md" "${dir%/*}/goals/$slug.md"; do
                 [ ! -f "$file" ] || root=${dir%/.claude/*}
             done ;;
-        *) plan=$given ;;   # any other file is the plan itself
+        *)
+            # /search writes there without a repository; anywhere else, the file
+            # is the plan itself
+            conf=$(cd -- "${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/contexts" 2>/dev/null && pwd -P) || conf=''
+            if [ "$dir" = "$conf" ]; then context=$given; else plan=$given; fi ;;
     esac
 elif [ -n "$plan" ]; then
     root=${plan%/.claude/plans/*}

@@ -66,8 +66,13 @@ format check) are verification commands of the plan; `dev`, `start`, `serve`,
 manifests, the CI file or the test files before writing the steps, and say so in
 the plan when the project has no test.
 
-**Slug.** The one given to `--context=`, else derived from the description:
-lowercase, hyphens, 40 characters at most. Then find what the subject already
+**Slug.** With `--context` alone, first list the research files, newest first
+(`ls -t <folder>/*.md`), take the first one, name it to the user and read it: the
+plan is on its subject, and its name without `.md` is the slug. With no research
+file, say so and go on as without the option.
+
+Otherwise the slug is the one given to `--context=`, else derived from the
+description: lowercase, hyphens, 40 characters at most. Then find what the subject already
 has, with this command alone in its call:
 
 ```bash
@@ -147,9 +152,9 @@ matching folder of `~/.claude/docs/`, when it exists, holds patterns to compare.
 
 ## Step 4 — Write
 
-Read `${CLAUDE_SKILL_DIR}/plan-template.md` now, and again after a compaction.
+Read `${CODEX_HOME:-$HOME/.codex}/skills/plan/plan-template.md` now, and again after a compaction.
 The plan is written in that format or it is not finished. If a step changes HTML,
-CSS or a UI component, read `${CLAUDE_SKILL_DIR}/frontend.md` before writing the
+CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/skills/plan/frontend.md` before writing the
 steps.
 
 The file is `<ROOT>/.claude/plans/<slug>.md`, with `status: draft` and
@@ -205,7 +210,7 @@ and the path of the file.
 
 | Session | Ask |
 |---------|-----|
-| Plan mode is on (the host named a plan file) | Put this first in the plan: "On approval: copy this file with `cp` to `<ROOT>/.claude/plans/<slug>.md`, set `status: approved`, then stop. The implementation starts from the contract, not from this approval." Call ExitPlanMode. After the approval do exactly that, remove that paragraph from the copy, and go to "After the approval" |
+| Plan mode is on (the host named a plan file) | Put this first in the plan: "On approval: create `<ROOT>/.claude/plans` with `mkdir -p`, copy this file with `cp` to `<ROOT>/.claude/plans/<slug>.md`, set `status: approved`, then stop. The implementation starts from the contract, not from this approval." Call ExitPlanMode. After the approval do exactly that, remove that paragraph from the copy, and go to "After the approval" |
 | Plan mode is off | One AskUserQuestion, "What next with this plan?": compile it to a contract (`refine`) / debate it (`challenge`) / change it. Put first, as recommended, the one the table below names. The first two approve the plan: set `status: approved`. A change is made, checked (step 5), then asked again |
 
 With `--goal`, the first option is "Approve and write the contract". When
@@ -219,15 +224,12 @@ silence is not an approval.
 | approach still arguable, risk high or critical, or an earlier attempt failed | `challenge`, which writes the contract itself |
 | approach settled, or the plan already has `review: review` or `challenge:converged` | `refine` |
 
-One of the two, never both.
+One of the two, never both. Take the first case that fits, and only that one:
 
-- **The user picked one**: call it, for example
-  `the /refine skill with the arguments "<slug>"`.
-- **Approved in plan mode without `--goal`**: print the line to type,
-  `/refine <slug>` or `/challenge <slug>`, and
-  stop.
+- **The user picked the debate**: call `challenge`.
 - **`--goal --fast`**: call `refine`.
-- **`--goal`**:
+- **`--goal` without `--fast`**, also when the user picked "Approve and write the
+  contract": the review comes first.
   1. Call `the /review skill with the arguments "--plan <PLAN>"`, with
      the absolute path of the plan. It corrects the plan in place. If it is not in
      the skill list, say that the review did not run and go to 4. Never replace it
@@ -237,6 +239,10 @@ One of the two, never both.
   3. Stop for a new approval, with `status: draft`, when a decision, the scope or
      a risky step changed, or when its verdict is not READY. Otherwise go on.
   4. Call `the /refine skill with the arguments "<slug>"`.
+- **No `--goal`, the user picked the contract**: call `refine`.
+- **No `--goal`, approved in plan mode**: print the line to type,
+  `/refine <slug>` or `/challenge <slug>`, and
+  stop.
 
 `/goal` reads no file and finds no plan: the skill that writes the contract
 prints the line to type.
