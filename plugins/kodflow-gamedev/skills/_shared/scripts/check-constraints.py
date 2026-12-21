@@ -3,7 +3,8 @@
 
     python3 -I check-constraints.py --constraints <move>.constraints.json \
         --track run.pose.json [--track …] [--view 3d|iso|profile] \
-        [--all-hard] [--status confirmed] [--allow-unevaluated] [--json]
+        [--all-hard] [--status confirmed] [--allow-unevaluated] \
+        [--baseline <run>.json] [--json]
     python3 -I check-constraints.py --constraints <move>.constraints.json --coverage \
         [--root <project>] [--sources <dir>]…
 
@@ -31,6 +32,12 @@ empty window) is unevaluated, never passed. The run fails when a hard
 constraint fails, when nothing applies (total 0), or when fewer were evaluated
 than apply, unless --allow-unevaluated: a checker that passes what it could
 not read is the failure this exists to prevent.
+
+--baseline names the record of an earlier review of the same clip
+(docs/anim/runs/, written by feedback-rules.py record-run --report). Each
+result then carries `previous` and `delta`, and the report lists what fails or
+passes since. It informs; the verdict stays that of this run alone. A
+constraint whose definition changed is not compared.
 
 Standard library only, Python 3.9 or later. Coordinates are right-handed,
 +Y up; angles are degrees, lengths metres, time seconds.
@@ -707,6 +714,45 @@ def load_json(path):
         return json.load(f)
 
 
+NOT_MEASURED = ("rationale", "source", "status", "severity", "proposed_by", "observable")
+
+
+def definition_of(c, default_clip):
+    """A hash of what a constraint measures, its prose and its standing left out."""
+    d = {k: v for k, v in c.items() if k not in NOT_MEASURED}
+    d.setdefault("clip", default_clip)
+    return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def load_baseline(path):
+    """An earlier review, as `feedback-rules.py record-run --report` recorded it."""
+    run = load_json(path)
+    if not isinstance(run, dict):
+        raise ValueError(f"{path}: not a JSON object")
+    for k, kind in (("values", dict), ("definitions", dict), ("hard_failed", list), ("soft_failed", list)):
+        if not isinstance(run.get(k), kind):
+            raise ValueError(f"{path}: no {k}, not the record of a review")
+    return run
+
+
+def compare(results, run):
+    """Add previous and delta to each result, and return (newly failed, newly
+    passed, not compared). A constraint is compared only with itself: another
+    definition under the same id is another measure."""
+    was_failed = set(run["hard_failed"]) | set(run["soft_failed"])
+    newly_failed, newly_passed, not_compared = [], [], []
+    for r in results:
+        old = run["values"].get(r["id"])
+        if old is None or run["definitions"].get(r["id"]) != r["definition"]:
+            r.update(previous=None, delta=None)
+            not_compared.append(r["id"])
+            continue
+        r.update(previous=old, delta=round(r["value"] - old, 4) if r["evaluated"] else None)
+        if r["evaluated"] and r["passed"] == (r["id"] in was_failed):
+            (newly_passed if r["passed"] else newly_failed).append(r["id"])
+    return newly_failed, newly_passed, not_compared
+
+
 def structural(doc):
     """Faults of a constraints document that make it unreadable as a whole."""
     bad = []
@@ -746,7 +792,8 @@ def evaluate(doc, tracks, view="3d", all_hard=False, status=None):
             continue
         sev = "hard" if all_hard else c["severity"]
         r = {"id": c["id"], "kind": c["kind"], "severity": sev, "status": c["status"],
-             "clip": c.get("clip", default_clip), "test": c["test"], "unit": c.get("unit")}
+             "clip": c.get("clip", default_clip), "test": c["test"], "unit": c.get("unit"),
+             "definition": definition_of(c, default_clip)}
         tr = tracks.get(r["clip"])
         try:
             if tr is None:
@@ -773,6 +820,8 @@ def main(argv=None):
     ap.add_argument("--all-hard", action="store_true", help="treat every constraint as hard (evaluation runs)")
     ap.add_argument("--status", choices=("proposed", "confirmed"), help="only constraints with this status")
     ap.add_argument("--allow-unevaluated", action="store_true")
+    ap.add_argument("--baseline", help="run record of an earlier review: adds previous, delta, newly_failed "
+                                       "and newly_passed, and never changes the verdict")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     a = ap.parse_args(argv)
 
@@ -784,6 +833,7 @@ def main(argv=None):
         for p in a.track:
             t = Track(load_json(p), p)
             tracks[t.clip] = t
+        baseline = load_baseline(a.baseline) if a.baseline else None
     except (OSError, ValueError, KeyError) as e:
         print(f"check-constraints: cannot read input: {e}", file=sys.stderr)
         return EXIT_USAGE
@@ -823,6 +873,12 @@ def main(argv=None):
         "hard_failed": hard_failed, "soft_failed": soft_failed,
         "results": results,
     }
+    if baseline:
+        nf, np, nc = compare(results, baseline)
+        report["baseline"] = {"file": os.path.basename(a.baseline),
+                              "same_constraints": baseline.get("constraints_sha256") == report["constraints_sha256"],
+                              "not_compared": nc}
+        report["newly_failed"], report["newly_passed"] = nf, np
     reasons = []
     if hard_failed:
         reasons.append(f"{len(hard_failed)} hard constraint(s) failed")
@@ -844,7 +900,12 @@ def main(argv=None):
         for r in results:
             mark = "skip" if not r["evaluated"] else ("ok  " if r["passed"] else "FAIL")
             detail = r.get("reason") if not r["evaluated"] else f"value {r['value']} {r.get('unit') or ''}".rstrip()
+            if r["evaluated"] and r.get("previous") is not None:
+                detail += f" (was {r['previous']})"
             print(f"  {mark} {r['severity']:4} {r['id']} ({r['kind']}, {r['clip']}): {detail}")
+        for k in ("newly_failed", "newly_passed"):
+            if report.get(k):
+                print(f"  {k.replace('_', ' ')} since {report['baseline']['file']}: {', '.join(report[k])}")
         for w in reasons:
             print(f"  -> {w}")
     return EXIT_FAIL if reasons else EXIT_OK

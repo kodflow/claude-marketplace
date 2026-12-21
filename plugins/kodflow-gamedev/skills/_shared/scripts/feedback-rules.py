@@ -6,7 +6,7 @@
     python3 -I feedback-rules.py hash   [--root DIR]   print the hash of the ADR set
     python3 -I feedback-rules.py new    [--root DIR] --slug S --header H.json --observed O.txt [--context C.md]
     python3 -I feedback-rules.py export [--root DIR] --out F.json   confirmed constraints, move-constraints/v1
-    python3 -I feedback-rules.py record-run [--root DIR] --file RUN.json   docs/anim/runs/<id>.json
+    python3 -I feedback-rules.py record-run [--root DIR] --file RUN.json [--report R.json]   docs/anim/runs/<id>.json
 
 An ADR is docs/adr/feedback/<YYYYMMDD-HHMMSS>-<slug>-<4hex>.md, opened by a
 ```json block (feedback-adr/v1) and followed by the owner's words verbatim.
@@ -283,6 +283,25 @@ def cmd_export(root, a):
     return 0
 
 
+def measured(path):
+    """What a review leaves for the next one to compare with, taken from the
+    checker's report (constraint-report/v1), so no value is copied by hand."""
+    try:
+        rep = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise Fault(f"cannot read the report: {e}")
+    if not isinstance(rep, dict) or rep.get("schema") != "constraint-report/v1":
+        raise Fault(f"{path} is not a constraint-report/v1")
+    try:
+        out = {k: rep[k] for k in ("view", "constraints_sha256", "evaluated", "total", "hard_failed", "soft_failed")}
+        done = [r for r in rep["results"] if r["evaluated"]]
+        out["values"] = {r["id"]: r["value"] for r in done}
+        out["definitions"] = {r["id"]: r["definition"] for r in done}
+    except (KeyError, TypeError) as e:
+        raise Fault(f"{path}: the report lacks {e}")
+    return out
+
+
 def cmd_record_run(root, a):
     try:
         run = json.loads(pathlib.Path(a.file).read_text(encoding="utf-8"))
@@ -293,6 +312,8 @@ def cmd_record_run(root, a):
             raise Fault(f"run lacks {k}")
     if not SLUG.match(str(run["slug"])):
         raise Fault(f"run slug {run['slug']!r} is not a slug")
+    if a.report:
+        run.update(measured(a.report))
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
     path = root / RUNS_DIR / f"{stamp}-{run['slug']}-{secrets.token_hex(2)}.json"
     atomic_write(path, json.dumps(run, indent=2, ensure_ascii=False, sort_keys=True) + "\n", exclusive=True)
@@ -310,6 +331,7 @@ def main(argv=None):
     ap.add_argument("--context")
     ap.add_argument("--out")
     ap.add_argument("--file")
+    ap.add_argument("--report", help="record-run: the checker's --json report, whose values the record keeps")
     a = ap.parse_args(argv)
     root = pathlib.Path(a.root).resolve()
     need = {"new": ("slug", "header", "observed"), "export": ("out",), "record-run": ("file",)}

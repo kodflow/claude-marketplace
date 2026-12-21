@@ -162,7 +162,7 @@ class Measures(unittest.TestCase):
             mktrack(f).window(C("frame_pose", {"stat": "all", "min": 0}, target="x", ref="x", window={"from": "nope"}))
 
 
-class Exits(unittest.TestCase):
+class OnDisk(unittest.TestCase):
     def setUp(self):
         self.d = pathlib.Path(tempfile.mkdtemp())
 
@@ -182,6 +182,8 @@ class Exits(unittest.TestCase):
         return self.write("t.json", {"schema_version": "pose-track/v1", "clip": "c", "fps": 10,
                                      "frames": [{"t": i / 10, "bones": {"a": {"p": [i, 0, 0], "q": [0, 0, 0, 1]}}} for i in range(4)]})
 
+
+class Exits(OnDisk):
     def test_total_zero_fails(self):
         rc, out, _ = run_cli(cc, ["--constraints", self.write("c.json", self.base([])), "--track", self.track()])
         self.assertEqual(rc, 1)
@@ -223,6 +225,71 @@ class Exits(unittest.TestCase):
         self.assertEqual(json.loads(out)["total"], 1)
         rc, out, _ = run_cli(cc, ["--constraints", p, "--track", self.track(), "--status", "confirmed", "--json"])
         self.assertEqual([r["id"] for r in json.loads(out)["results"]], ["y"])
+
+
+class Baseline(OnDisk):
+    """Two reviews of one clip: the second says what changed since the first."""
+
+    def review(self, constraints, *extra):
+        rc, out, err = run_cli(cc, ["--constraints", self.write("c.json", self.base(constraints)),
+                                    "--track", self.track(), "--json"] + list(extra))
+        self.assertIn(rc, (0, 1), err)
+        return rc, json.loads(out)
+
+    def path(self, cid, top, **kw):
+        return dict(C("trajectory", {"stat": "max", "max": top}, point="a", metric="path_length"),
+                    id=cid, severity="soft", **kw)
+
+    def record(self, report):
+        root = self.d / "project"
+        run = self.write("run.json", {"slug": "m", "agents": [], "verdict": "pending", "clip": "c"})
+        rc, out, err = run_cli(fr, ["record-run", "--root", str(root), "--file", run,
+                                    "--report", self.write("report.json", report)])
+        self.assertEqual(rc, 0, err)
+        return root.resolve() / out.strip()
+
+    def test_the_record_keeps_the_measured_values(self):
+        _, rep = self.review([self.path("x", 9), self.path("gone", 9, clip="other")])
+        run = json.loads(self.record(rep).read_text())
+        self.assertEqual(run["values"], {"x": 3.0})
+        self.assertEqual((run["evaluated"], run["total"], run["verdict"], run["clip"]), (1, 2, "pending", "c"))
+        self.assertEqual(run["constraints_sha256"], rep["constraints_sha256"])
+
+    def test_a_new_soft_failure_is_named_and_does_not_fail_the_run(self):
+        _, rep = self.review([self.path("x", 9), self.path("y", 0.1), self.path("z", 0.1)])
+        run = json.loads(self.record(rep).read_text())
+        run["values"].update(x=0.05, y=0.05)     # x passed and y failed at the earlier review
+        run["hard_failed"], run["soft_failed"] = [], ["z"]
+        now = [self.path("x", 9), self.path("y", 0.1), self.path("z", 0.1)]
+        rc, rep = self.review(now, "--baseline", self.write("old.json", run))
+        self.assertEqual((rc, rep["verdict"]), (0, "pass"))
+        self.assertEqual((rep["newly_failed"], rep["newly_passed"]), (["y"], []))
+        self.assertEqual((rep["results"][1]["previous"], rep["results"][1]["delta"]), (0.05, 2.95))
+        self.assertTrue(rep["baseline"]["same_constraints"])
+        run["soft_failed"] = ["x", "y", "z"]
+        _, rep = self.review(now, "--baseline", self.write("old.json", run))
+        self.assertEqual((rep["newly_failed"], rep["newly_passed"]), ([], ["x"]))
+
+    def test_another_definition_is_not_compared(self):
+        _, rep = self.review([self.path("x", 9), self.path("y", 9)])
+        old = str(self.record(rep))
+        _, rep = self.review([self.path("x", 0.1), dict(self.path("y", 9), rationale="reworded"), self.path("new", 9)],
+                             "--baseline", old)
+        self.assertEqual(rep["baseline"]["not_compared"], ["x", "new"])
+        self.assertFalse(rep["baseline"]["same_constraints"])
+        self.assertEqual((rep["newly_failed"], rep["results"][1]["delta"]), ([], 0.0))
+        self.assertIsNone(rep["results"][0]["previous"])
+
+    def test_a_record_without_values_or_a_foreign_report_is_refused(self):
+        p = self.write("c.json", self.base([self.path("x", 9)]))
+        rc, _, err = run_cli(cc, ["--constraints", p, "--track", self.track(),
+                                  "--baseline", self.write("move.json", {"slug": "m", "agents": [], "verdict": "pending"})])
+        self.assertEqual(rc, 2)
+        self.assertIn("not the record of a review", err)
+        rc, _, err = run_cli(fr, ["record-run", "--root", str(self.d), "--file", self.write("r.json", {
+            "slug": "m", "agents": [], "verdict": "pending"}), "--report", self.write("x.json", {"schema": "other"})])
+        self.assertEqual(rc, 1)
+        self.assertIn("constraint-report/v1", err)
 
 
 def header(**kw):
