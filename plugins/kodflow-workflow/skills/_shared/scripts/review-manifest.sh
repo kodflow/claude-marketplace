@@ -6,8 +6,11 @@
 #
 # Reads in $SCRATCH: facts.json, det/_table.tsv, dispatched*.json, reports/*.json.
 # dispatched*.json: [{name, files: []}], every reviewer sent, written before it
-# starts; no `files` is every changed file. A reviewer sent and without a complete
-# report is `uninspected`, whatever the others read. A report holds
+# starts; no `files` is every changed file; `[]` when nobody is sent. A reviewer sent
+# and without a complete report is `uninspected`, whatever the others read, and so is one
+# whose report names nothing read in its files. main.json and claude-md.json are the
+# reports of the session itself. A tree that moved since the setup (review-moved.sh) is
+# `uninspected` too: what was read there is not the reviewed commit. A report holds
 #   status    "complete", or anything else for a pass that did not finish
 #   reviewed  [{file, symbol, line, checked}]
 #   findings  [{file, title, ...}]
@@ -38,7 +41,8 @@ SCRATCH="" DET="" REPO="" TREE="" BASE="" HEAD="" PATHSPEC=""
 . "$RUN"
 [ -f "$SCRATCH/facts.json" ] || usage "no facts.json in $SCRATCH: run review-setup.sh again"
 
-python3 -I - "$SCRATCH" "$DET" "$TREE" "$REPO" <<'PY' || exit 2
+MOVED="$(bash "$(dirname "$0")/review-moved.sh" --env "$RUN" | tr -d '\r')" || MOVED="${MOVED:-not compared}"
+python3 -I - "$SCRATCH" "$DET" "$TREE" "$REPO" "$MOVED" <<'PY' || exit 2
 import glob, json, os, re, sys
 
 scratch, det = sys.argv[1:3]
@@ -77,6 +81,9 @@ changed = set(f["path"] for f in facts["files"])
 reports = sorted(glob.glob(os.path.join(glob.escape(scratch), "reports", "*.json")))
 if not reports:
     uninspected.append("no report in reports/: nothing was reviewed")
+if sys.argv[5]:
+    uninspected.append("the tree is not that of the setup (%s): what was read there is not the reviewed commit, "
+                       "run review-setup.sh again" % sys.argv[5])
 
 
 def dicts(v):
@@ -102,12 +109,19 @@ sent, lists = {}, sorted(glob.glob(os.path.join(glob.escape(scratch), "dispatche
 for path in lists:
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
-            for p in json.load(fh):
-                sent[str(p["name"])] = [rel(f) for f in p.get("files") or []]
+            producers = json.load(fh)
+        if not isinstance(producers, list):
+            raise ValueError("not a list of reviewers")
+        for p in producers:
+            sent[str(p["name"])] = [rel(f) for f in p.get("files") or []]
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
         uninspected.append("%s cannot be read: %s" % (os.path.basename(path), e))
 if not lists:
-    uninspected.append("no dispatched.json: the reviewers that were sent are not known")
+    uninspected.append("no dispatched.json: the reviewers that were sent are not known (`[]` when nobody was)")
+elif not sent:
+    uninspected += ["report %s: no reviewer is named in dispatched.json. Name those that were sent; "
+                    "the report of the session itself is main.json" % name
+                    for name, _, _ in read if name not in ("main", "claude-md")]
 have = set(name for name, _, _ in read)
 read += [(name, {}, "reviewer %s was sent and left no report" % name) for name in sorted(sent) if name not in have]
 
@@ -115,6 +129,18 @@ work = {}
 for f in facts["files"]:
     if f["class"] in ("code", "config", "iac"):
         work[f["path"]] = f["to_read"] or [""]
+
+
+def given(name):
+    """The changed files a reviewer had to read."""
+    return [p for p in sent.get(name, []) if p in changed] or sorted(work)
+
+
+for i, (name, r, why) in enumerate(read):
+    if name in sent and not why:
+        mine = set(p for p in given(name) if p in work)
+        if mine and not any(rel(e.get("file")) in mine for e in dicts(r.get("reviewed"))):
+            read[i] = (name, r, "report %s: status complete, nothing read" % name)
 
 
 def covered(r):
@@ -153,8 +179,7 @@ for i, (name, r, why) in enumerate(read):
         continue                               # none, or none that is complete
     before = chain(name, lambda a, b: b in gives[a])
     done = set().union(covered(r), *(covered(o) for _, o, _ in before + after))
-    files = [p for p in sent.get(name, []) if p in changed] or sorted(work)
-    left = [(p + " " + item).strip() for p in files for item in work.get(p, []) if (p, item) not in done]
+    left = [(p + " " + item).strip() for p in given(name) for item in work.get(p, []) if (p, item) not in done]
     read[i] = (name, r, "%s; still not read: %s%s" % (why, ", ".join(left[:10]),
                " and %d more" % (len(left) - 10) if len(left) > 10 else "") if left else "")
 
