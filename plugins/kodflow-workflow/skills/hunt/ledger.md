@@ -13,6 +13,8 @@ crash or a reboot comes from it; anything not in it did not happen.
     ├── ledger.lock
     ├── status.json                  bounded snapshot (≤16 KiB), folded on append
     ├── witness/<sha256>.json        complete witness commands, referenced by hash
+    ├── logs/                        output of the witnesses (`hunt-queue --log`)
+    ├── rules.json                   permission rules `rules --on` added to the project
     ├── tip.bundle                   git bundle of hunt/<slug> after each integration
     │                                (tip-<repo>.bundle, one per repo, when the scope has several)
     ├── .push-token                  exists only while hunt-push runs
@@ -33,6 +35,9 @@ hunt-ledger rebuild <slug>                   # status.json from the whole ledger
 hunt-ledger owner <slug> --set-state STATE   # appends a `state` event {to: STATE}
 hunt-ledger owner <slug> --release           # drop the owner; the entry goes once `done`
 hunt-ledger notify <slug>                    # retry the last failed desktop notification
+hunt-ledger witness <slug> <json>            # store one witness record; prints its hash
+hunt-ledger rules <slug> --on --project DIR  # the hunt's deny/allow rules in DIR/.claude/settings.local.json
+hunt-ledger rules <slug> --off               # remove exactly the rules --on added
 hunt-ledger scope-check <slug>               # exit 1 if scope.json is not, or not yet, the approved one
 ```
 
@@ -53,7 +58,7 @@ Exit `0` ok · `1` refused · `2` usage · `75` the ledger lock was not obtained
 |------|-----|
 | The only writer is `hunt-ledger append <slug> <kind> [json]` | flock on `ledger.lock`, one `write` ≤4096 bytes, fsync — appends from several agents never tear |
 | Write/Edit on `ledger.jsonl` or `status.json` | **forbidden** |
-| A line over 4096 bytes is refused (exit 1) | store the bulk in `witness/<sha256>.json` and append the hash |
+| A line over 4096 bytes is refused (exit 1) | store the bulk with `hunt-ledger witness` and append the hash |
 | `converged` and `push` are refused unless written by `hunt-push` | they need the token `hunt-push` holds for its own run; convergence is a fact the script recomputes, not a claim |
 | A `slot` that would take the counter past `thresholds.cap` is refused (exit 1) | checked and written under the same lock: two verifiers never both take the last slot |
 | The reader skips an unterminated last line; the next writer truncates it | `hunt-ledger read <slug> [--since SEQ]` returns complete lines only |
@@ -63,8 +68,8 @@ Witness records (`witness/<sha256>.json`) hold what a verifier needs to replay a
 run exactly: repository, cell, the witness commit, the full command line, env
 (the scope's `env` for the repository included), tag set, `-race`, N, timeout,
 and the image ID when a container runs. The file name is the SHA-256 of its
-content; it is written once, by the agent that ran the witness, and never
-rewritten.
+content; `hunt-ledger witness` writes it once, for the agent that ran the
+witness, and nothing rewrites it.
 
 ## Event vocabulary
 
@@ -80,7 +85,7 @@ Pass only the fields listed; `hunt-ledger` adds `seq`, `ts`, `kind`. A short
 | `state` | `to` (`hunting`, `paused`, `frozen`, `final-pass`, `pushing`, `awaiting-merge`, `done`) | `hunt-ledger owner --set-state` only |
 | `pass-start` | `n`, `sha`, `cells_total` — `sha` is the frozen SHA, or a map `{repo: sha}` (required when several repositories are `owned`) | hunter |
 | `pass-end` | `n`, `cells_done`, `findings` | hunter |
-| `verdict` | `pass`, `cell` (the matrix `id`), `repo`, `result` (`clean`, `finding`, `no-verdict`), `witness`, `k?`, `n?` | hunter, final pass |
+| `verdict` | `pass`, `cell` (the matrix `id`), `repo`, `result` (`clean`, `finding`, `waived`, `no-verdict`), `witness`, `issue?` (required with `waived`: an issue that waits for a decision or is off-topic), `k?`, `n?` | hunter, final pass |
 | `finding` | `cell`, `repo`, `witness`, `commit` (the witness commit), `summary` | hunter |
 | `confirmed` / `rejected` | `finding` (its seq), `k`, `n`, `p_hat`, `image?`, `queue_concurrency` | verifier |
 | `duplicate` | `finding`, `repo`, `issue` | verifier |
@@ -90,13 +95,13 @@ Pass only the fields listed; `hunt-ledger` adds `seq`, `ts`, `kind`. A short
 | `decision` | `repo`, `issue`, `title`, `question` | fixer, integrator |
 | `claim` / `release` | `repo`, `issue`, `fixer`, `worktree`, `branch` | fixer |
 | `fix-ready` | `repo`, `issue`, `branch`, `commit` | fixer |
-| `tip-before` / `tip-after` | `repo`, `sha`, `issues`, `files` (after) | integrator |
+| `tip-before` / `tip-after` | `repo`, `sha`, `issues`, `files` (after; empty for a `sync-base`) | integrator |
 | `integrate-fail` | `repo`, `issue`, `witness`, `reason` | integrator, root (`out-of-scope`) |
 | `witness-run` | `witness`, `n`, `k`, `provisional?`, `duration_ms` | integrator |
 | `bundle` | `repo`, `sha` | integrator |
 | `codex` | `repo`, `issue`, `result` (`pending`, `done`, `skipped`, `abandoned`), `verdict?` | integrator |
-| `job` | `label`, `rc`, `exclusive`, `waited_ms`, `run_ms`, `concurrency` | `hunt-queue`, when `HUNT_SLUG` is set |
-| `queue-timeout` | `label`, `exclusive`, `wait_s` | `hunt-queue`, on exit 75, when `HUNT_SLUG` is set |
+| `job` | `label`, `rc`, `exclusive`, `waited_ms`, `run_ms`, `concurrency` | `hunt-queue`, when it has a slug |
+| `queue-timeout` | `label`, `exclusive`, `wait_s` | `hunt-queue`, on exit 75, when it has a slug |
 | `pause` | `reason` (`permission`, `cap`, `disk`, `budget`, `user`), `detail` | any role |
 | `resume` | `from_seq` | root |
 | `stall` | `reason` (`beat`, `owner-dead`), `text` | `hunt-status --watchdog` |

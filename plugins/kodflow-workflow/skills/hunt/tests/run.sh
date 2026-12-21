@@ -231,7 +231,10 @@ jq -n --arg p "$R" '{topic:"demo", matrix:[{id:"c1", repo:"r"}], thresholds:{cap
 hunt-ledger init g >/dev/null
 hunt-git g r tip >/dev/null 2>&1
 check "scripts refuse a scope not yet approved (exit 1)" test $? -eq 1
+hunt-forge g r auth >/dev/null 2>&1
+check "hunt-forge auth is refused before start (exit 1)" test $? -eq 1
 approve g
+check "hunt-forge auth answers once the scope is approved" hunt-forge g r auth
 check "integ-init creates the integration worktree on hunt/g" hunt-git g r integ-init main
 base_tip=$(hunt-git g r tip)
 check "worktree-add fix-1 cuts the flat branch hunt-fix/g/1" hunt-git g r worktree-add fix-1 hunt/g

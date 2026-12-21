@@ -32,7 +32,11 @@ Per `owned` repository, in the integration worktree and every hunt worktree:
 2. reset `hunt/<slug>` to the SHA of the last `tip-after`
    (`hunt-git <slug> <repo> reset-tip <sha>`, refused unless that SHA is an
    ancestor of the tip); a `tip-before` with no `tip-after` is an integration
-   that never happened;
+   that never happened. Exception: a `tip-before` written for `sync-base` (`issues`
+   empty) with no `tip-after` — do not reset. Run `sync-base` again (it changes nothing when the
+   base is already in), verify the printed SHA as an integration, then append
+   `tip-after`. The old tip is no longer an ancestor, so `reset-tip` and
+   `bundle-restore` both refuse it;
 3. if the branch is missing, `hunt-git <slug> <repo> bundle-restore`
    recreates it at the head of the verified bundle (`tip.bundle`, or
    `tip-<repo>.bundle` when the scope has several repositories), then
@@ -70,7 +74,9 @@ Discard with `hunt-git <slug> <repo> worktree-remove <name>`.
 
 ## 5. Follow
 
-Re-arm Monitor on `hunt-status <slug> --watch` and re-install the watchdog
+Run `hunt-ledger rules <slug> --on --project <project directory>` again: it adds
+only what is missing. Re-arm Monitor on `hunt-status <slug> --watch`
+(`timeout_ms` 1800000) and re-install the watchdog
 with `hunt-status --install-watchdog` — always on resume: the unit names the
 script by its absolute path, which changes with every plugin update.
 
