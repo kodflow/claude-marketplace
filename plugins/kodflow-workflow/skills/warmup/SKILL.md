@@ -3,7 +3,7 @@ name: warmup
 description: >-
   Pre-load a project's context before working on it. Maps the CLAUDE.md
   hierarchy without re-reading what Claude Code already loaded, loads the
-  constraint ledger written by /project, explores only what the docs leave
+  project's constraint ledger, explores only what the docs leave
   open, and emits one bounded briefing. `--update` refreshes, creates and
   splits the CLAUDE.md files, enforcing the size thresholds.
 when_to_use: >-

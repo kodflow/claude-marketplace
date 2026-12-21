@@ -95,7 +95,7 @@ peek_workflow:
       - "CLAUDE.md            -> command grep -n '^### C-[0-9]'"
       - ".claude/constraints.md"
     output: [ledger_path, active_constraint_count, superseded_count]
-    absent: "Report 'no ledger' and suggest /project. Never synthesise one."
+    absent: "Report 'no ledger' and suggest /kodflow-workflow:project. Never synthesise one."
 ```
 
 **Output Phase 1** (kept for the session, not printed on its own — it feeds
