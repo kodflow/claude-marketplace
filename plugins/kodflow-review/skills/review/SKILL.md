@@ -116,11 +116,11 @@ the other files start with `. <run.env>`, which gives the same values to the she
 
 ## Gates (they hold at every step)
 
-1. No finding without `file:line` of code you opened, plus the counterexample of
-   its category (input and wrong output, source to sink, interleaving,
-   benchmark, contract difference). Weak evidence moves it to Needs Verification
-   with its severity; only a cited line that is absent or says the opposite
-   removes it, and the removal is logged.
+1. No confirmed finding without `file:line` of code you opened, plus the
+   counterexample of its category (input and wrong output, source to sink,
+   interleaving, benchmark, contract difference). Weak evidence, or no place,
+   moves it to Needs Verification with its severity; only a cited line that is
+   absent or says the opposite removes it, and the removal is logged.
 2. A CRITICAL or HIGH in Needs Verification caps the score at 3 and blocks `--loop`.
 3. No approval at the targeted level, and none at the full level unless
    `review-verify-manifest.sh` exits 0. Exit 1, 2 or 3: the verdict is
@@ -142,8 +142,9 @@ the other files start with `. <run.env>`, which gives the same values to the she
    by the user or still open.
 9. No mention of AI in anything posted, committed or titled. Secrets are masked
    in evidence and output.
-10. `--no-poc`, a function left unread, a missing tool that a CRITICAL-capable
-    dimension needs and that nothing replaced, or a clause nobody could read
+10. `--no-poc`, a function left unread, a changed contract or a caller left out
+    (`graph.md`), a missing tool that a CRITICAL-capable dimension needs and
+    that nothing replaced, or a clause nobody could read
     (`../_shared/standards.md` section 3): INCONCLUSIVE. It is an honest result;
     use it rather than fill a gap.
 
@@ -188,10 +189,12 @@ caller's `file:line`. Limits, coupled files and the full method: `graph.md`.
 
 ### 4. Reviewers (Phase 6)
 
-Choose two to four: `kodflow-specialists:developer-executor-correctness` and the
-specialist of each language always, then security, design, quality or shell by what
-the diff holds. A dimension named in the request (`--security`, `--correctness`…)
-replaces this choice: only the reviewers that own it. The router names the language specialists:
+Choose two to four: `kodflow-specialists:developer-executor-correctness` always, then
+the specialist of each language, those with the most changed lines first, then security,
+design, quality or shell by what the diff holds. A language left out by the limit is in
+the `not run` list of the first line: "no specialist for <language>". A dimension named
+in the request (`--security`, `--correctness`…) replaces this choice: only the reviewers
+that own it. The router names the language specialists:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
@@ -214,9 +217,9 @@ Merge the duplicates, then open the cited code of every finding yourself. Log
 each removal and each demotion with its line and its reason. "The search returned
 nothing" proves neither a defect nor its absence. Check that a method "does not
 exist" with `mcp__context7__query-docs` before writing it. A dimension said to be
-clean without a cited line is unverified. A finding in a category that
-`.claude/review-learnings.md` lists as rejected by the user goes to the appendix with the
-line of that file, never a CRITICAL or HIGH.
+clean without a cited line is unverified. A finding that `.claude/review-learnings.md`
+lists as rejected by the user goes to the appendix with the line of that file, when it is the
+same case: same code, same cause. Another case of the same category is judged as any other.
 
 ### 6. Report (Phase 9)
 
@@ -278,9 +281,10 @@ A diff over 30 files or 1500 lines: the budget section of `output.md`.
 
 `--loop` runs one pass per call. A pass is a full review; its fixes go through
 `/kodflow-workflow:refine review-fixes-<TS>`, whose `/goal` line the user types, and the
-pass ends there. The next pass is a new call by the user once the goal is met; `N` counts
-those calls, and at `N` print what is open and ask. The plan file records the number of the
-pass and the head it reviewed; the next one reads them there. The next pass keeps every reviewer and
+pass ends there. The next pass is a new call by the user once the goal is met; `N`
+counts those calls, and at `N` or beyond print what is open and ask. The plan file, in
+`<Scratch>` when its write was refused, records the loop, the number of the pass and the
+head it reviewed; the next one reads them there. The next pass keeps every reviewer and
 reads the whole diff, the fixes marked as new code. The fix brief and the re-review:
 `cyclic.md`.
 

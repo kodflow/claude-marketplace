@@ -154,9 +154,9 @@ Each round reads, acts, reports, then waits.
 **Report** — one block per round, so the run can be resumed by anyone:
 
 ```
+Level: full, run <TS>; not run: <list, or none>
 PR #<n> · head <sha7> · checks <green>/<total> (<pending> pending, <failed> failed)
 threads <open> open · CodeRabbit covered=<x> eligible=<y>
-Level: full, run <TS>
 Verdict: <v>
 pending: <what the next round waits for>
 ```
@@ -201,10 +201,10 @@ run green.
 Short, once merged, closed or stopped:
 
 ```
+Level: full, run <TS>; not run: <list, or none>
 PR #<n> <merged|closed|open> · head <sha7>
 checks <green>/<total> · threads resolved <r>, answered <a>, open <o>
 findings fixed <f>, open <k> · CodeRabbit covered=<x>
-Level: full, run <TS>; not run: <list, or none>
 Verdict: <v>
 ```
 

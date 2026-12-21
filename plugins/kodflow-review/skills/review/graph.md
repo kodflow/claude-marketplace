@@ -30,7 +30,7 @@ key read through a variable.
 
 ```bash
 . <run.env>
-rg -n --no-heading -w -F -e "<symbol>" "$TREE" -g '!**/{vendor,node_modules,third_party,.venv,.git}/**'
+rg -n --no-heading --hidden -w -F -e "<symbol>" "$TREE" -g '!**/{vendor,node_modules,third_party,.venv,.git,.claude/worktrees}/**'
 ```
 
 With `ast-grep` installed, `ast-grep run -p '<symbol>($$$)' --lang <language> "$TREE"`
@@ -46,6 +46,8 @@ Needs Verification until you have opened it.
 - At most 40 symbols: exported and public first, then the busiest paths, then the keys.
   Give the number left out.
 - At most 25 callers and dependents a symbol, then `+N more`.
+- In a full review, open what these limits left out. A changed contract or a caller that nobody
+  opened makes the contract check incomplete: name it, and the verdict is INCONCLUSIVE.
 
 For each symbol: where it is defined, what changed (signature, body, type, removed,
 added, renamed), its callers, its dependents (imports, type uses, implementations), the
