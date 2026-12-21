@@ -5,6 +5,7 @@
 # Usage:
 #   review-verify-manifest.sh --repo DIR --base SHA --head SHA --manifest FILE --det DIR
 #   review-verify-manifest.sh --repo DIR --base SHA --head SHA --print-facts
+#   review-verify-manifest.sh --repo DIR --base SHA --head SHA --print-claude-md
 #
 # --pathspec PATH limits the diff to one path. Without it, a run.env beside the
 # manifest gives the path the review was opened with.
@@ -12,6 +13,9 @@
 # --print-facts prints the work list of the reviewers and exits 0:
 #   {diff_hash, hunks_total, base, head,
 #    files: [{path, class, hunks, symbols: []}]}
+#
+# --print-claude-md prints the CLAUDE.md files that doc-sync asks for, one a
+# line, and exits 0. A name that holds a line break is printed as a JSON string.
 #
 # manifest.json, written by review-manifest.sh:
 #   facts      the output of --print-facts
@@ -35,9 +39,11 @@
 #   doc-sync   each CLAUDE.md that exists at HEAD on the touched directories
 #              and their parents is listed: `current` with a whole line of the
 #              file, `needs-update` with a finding, or `updated` when the diff
-#              changes it. <dir>/.claude/CLAUDE.md counts for <dir>. One in a
+#              changes it, and only then. <dir>/.claude/CLAUDE.md counts for <dir>. One in a
 #              third-party folder is not asked for, nor one without a word. An
-#              entry for a file that does not exist fails.
+#              entry for a file that does not exist fails, and so does a file
+#              that git cannot give. That a file was named with a real line does
+#              not prove that it is up to date.
 #   approval   `uninspected` is empty.
 #
 # Exit: 0 COVERAGE LISTED | 1 a check failed | 2 valid, `uninspected` not empty
@@ -50,7 +56,7 @@ PROG="$(basename "$0")"
 die() { printf '%s: error: %s\n' "$PROG" "$*" >&2; exit 3; }
 usage() { sed -n '2,/^set -uo/p' "$0" | sed -e '/^set -uo/d' -e 's/^# \{0,1\}//'; }
 
-REPO="" BASE="" HEAD="" MANIFEST="" DET="" PATHSPEC="" FACTS=0
+REPO="" BASE="" HEAD="" MANIFEST="" DET="" PATHSPEC="" PRINT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo|--base|--head|--manifest|--det|--pathspec)
@@ -60,7 +66,7 @@ while [ $# -gt 0 ]; do
         --manifest) MANIFEST=$2 ;; --det) DET=$2 ;; --pathspec) PATHSPEC=$2 ;;
       esac
       shift 2 ;;
-    --print-facts) FACTS=1; shift ;;
+    --print-facts|--print-claude-md) PRINT=${1#--print-}; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
@@ -77,7 +83,7 @@ for r in "$BASE" "$HEAD"; do
   git -C "$REPO" rev-parse --verify --quiet "$r^{commit}" >/dev/null ||
     die "not a commit of this repository (shallow clone?): $r"
 done
-if [ "$FACTS" -eq 0 ]; then
+if [ -z "$PRINT" ]; then
   [ -n "$MANIFEST" ] || die "--manifest is required"
   [ -n "$DET" ] || die "--det is required"
   [ -f "$MANIFEST" ] || die "manifest not found: $MANIFEST"
@@ -89,10 +95,10 @@ if [ "$FACTS" -eq 0 ]; then
 fi
 
 # -I: the current directory may be the reviewed tree, whose json.py must not load.
-exec python3 -I - "$REPO" "$BASE" "$HEAD" "${PATHSPEC:-.}" "$FACTS" "$MANIFEST" "$DET" <<'PY'
-import hashlib, json, os, re, subprocess, sys
+exec python3 -I - "$REPO" "$BASE" "$HEAD" "${PATHSPEC:-.}" "$PRINT" "$MANIFEST" "$DET" <<'PY'
+import hashlib, json, os, posixpath, re, subprocess, sys
 
-repo, base, head, pathspec, facts_only, manifest_path, det = sys.argv[1:8]
+repo, base, head, pathspec, wanted, manifest_path, det = sys.argv[1:8]
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", newline="\n")
 
@@ -317,9 +323,89 @@ facts = {"diff_hash": diff_hash, "hunks_total": sum(len(f.hunks) for f in files)
          "base": base, "head": head,
          "files": [{"path": f.path, "class": f.cls, "hunks": len(f.hunks), "symbols": f.symbols}
                    for f in files]}
-if facts_only == "1":
+if wanted == "facts":
     print(json.dumps(facts, indent=1, ensure_ascii=False))
     sys.exit(0)
+
+# ---- the CLAUDE.md files of the touched folders and their parents -----------
+# Third-party text is never the project's instructions. The scripts of /warmup
+# hold the same list.
+THIRD_PARTY = re.compile(r"(^|/)(vendor|node_modules|third_party|testdata)/")
+
+
+def has_word(s):
+    return any(c.isalnum() for c in s)
+
+
+def files_at_head():
+    """{path: (mode, blob)} of the reviewed commit, the paths in bytes."""
+    found = {}
+    for line in git("ls-tree", "-r", "-z", "--full-tree", head).split(b"\0"):
+        if line:
+            meta, path = line.split(b"\t", 1)
+            mode, kind, blob = meta.split(b" ")
+            if kind == b"blob":
+                found[path] = (mode, text(blob))
+    return found
+
+
+def text_at_head(path, tree):
+    """The text of a file, read through a symbolic link; empty for a link whose
+    target is missing or outside the repository, None when git cannot give it."""
+    # --batch takes one name a line: a name with a line break is read by its blob.
+    for _ in range(40):
+        if b"\n" not in path:
+            break
+        if path not in tree:
+            return None
+        mode, blob = tree[path]
+        body = git("cat-file", "blob", blob)
+        if mode != b"120000":
+            return text(body)
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(path), body))
+        if path.startswith((b"/", b"../")):
+            return ""
+    else:
+        return ""
+    out = git("cat-file", "--batch", "--follow-symlinks", data=head.encode() + b":" + path + b"\n")
+    first, _, rest = out.partition(b"\n")
+    if re.match(br"[0-9a-f]+ blob \d+$", first):
+        return text(rest[:int(first.split(b" ")[2])])
+    if re.match(br"([0-9a-f]+ tree|dangling|symlink|loop|notdir) \d+$", first):
+        return ""
+    return None
+
+
+changed = set()
+for f in files:
+    changed.update((f.path, f.old) if f.status == "R" else (f.path,))
+
+
+def claude_files():
+    """The paths of the commit, and {path: text} of the CLAUDE.md files to check."""
+    want = set()
+    for p in changed:
+        d = os.path.dirname(p)
+        while d:
+            want.update((d + "/CLAUDE.md", d + "/.claude/CLAUDE.md"))
+            d = os.path.dirname(d)
+        want.update(("CLAUDE.md", ".claude/CLAUDE.md"))
+    tree = files_at_head()
+    listed = dict((text(p), p) for p in tree)
+    body = dict((p, text_at_head(listed[p], tree))
+                for p in want if p in listed and not THIRD_PARTY.search(p))
+    # A file without a word has no line to quote; one that git did not give stays.
+    return listed, dict((p, s) for p, s in body.items() if s is None or has_word(s))
+
+
+if wanted == "claude-md":
+    body = claude_files()[1]
+    for p in sorted(body):
+        print(json.dumps(p, ensure_ascii=False) if re.search(r'^"|[\x00-\x1f]', p) else p)
+    unread = [p for p in sorted(body) if body[p] is None]
+    for p in unread:
+        sys.stderr.write("review-verify-manifest: error: git did not give %s\n" % json.dumps(p))
+    sys.exit(3 if unread else 0)
 
 # ---- the checks -------------------------------------------------------------
 GATED = ("code", "config", "iac")
@@ -355,7 +441,7 @@ def rows(key, where=None):
 
 
 def rel(p):
-    p = str(p or "").strip()
+    p = str(p or "")                           # a name may start or end with a space
     while p.startswith("./"):
         p = p[2:]
     return p
@@ -513,49 +599,21 @@ def check_tiers():
     report("tiers", bad, "%d rows match the captured output" % len(table))
 
 
-# Third-party text is never the project's instructions. The scripts of /warmup
-# hold the same list.
-THIRD_PARTY = re.compile(r"(^|/)(vendor|node_modules|third_party|testdata)/")
-
-
-def has_word(s):
-    return any(c.isalnum() for c in s)
-
-
-def text_at_head(path):
-    """The text of a file, read through a symbolic link; empty for a link whose
-    target is missing or outside the repository."""
-    out = git("cat-file", "--batch", "--follow-symlinks", data=("%s:%s\n" % (head, path)).encode())
-    first, _, rest = out.partition(b"\n")
-    words = first.split(b" ")
-    return text(rest[:int(words[2])]) if len(words) == 3 and words[1] == b"blob" else ""
-
-
 def check_doc_sync():
-    changed = set()
-    for f in files:
-        changed.update((f.path, f.old) if f.status == "R" else (f.path,))
-    needed = set()
-    for p in changed:
-        d = os.path.dirname(p)
-        while d:
-            needed.update((d + "/CLAUDE.md", d + "/.claude/CLAUDE.md"))
-            d = os.path.dirname(d)
-        needed.update(("CLAUDE.md", ".claude/CLAUDE.md"))
-    listed = set(text(x) for x in git("ls-tree", "-r", "-z", "--name-only", "--full-tree",
-                                      head).split(b"\0"))
-    # A file without a word has no line to quote.
-    body = dict((p, text_at_head(p)) for p in needed & listed if not THIRD_PARTY.search(p))
-    needed = set(p for p in body if has_word(body[p]))
+    listed, body = claude_files()
     have = dict((rel(e.get("path")), e) for e in rows("claude_md"))
     # A file that the change deletes is in the diff, and may be reported.
     bad = ["%s: listed, but there is no such file at the reviewed commit" % p
            for p in sorted(have) if p not in listed and p not in changed]
-    for p in sorted(needed):
+    bad += ["%s: `updated`, but the diff does not change it" % p for p in sorted(have)
+            if have[p].get("status") == "updated" and p in listed and p not in changed]
+    for p in sorted(body):
         e = have.get(p)
         status = e.get("status") if e else None
         if e is None:
             bad.append("%s: exists on a touched path, not listed" % p)
+        elif body[p] is None:
+            bad.append("%s: git did not give its text" % p)
         elif status == "current":
             quoted = str(e.get("line") or "").strip()
             if not quoted:
@@ -565,12 +623,9 @@ def check_doc_sync():
         elif status == "needs-update":
             if not str(e.get("finding") or "").strip():
                 bad.append("%s: `needs-update` needs a `finding`" % p)
-        elif status == "updated":
-            if p not in changed:
-                bad.append("%s: `updated`, but the diff does not change it" % p)
-        else:
+        elif status != "updated":
             bad.append("%s: status %s is not current, needs-update or updated" % (p, status))
-    report("doc-sync", bad, "%d CLAUDE.md listed" % len(needed) if needed
+    report("doc-sync", bad, "%d CLAUDE.md listed" % len(body) if body
            else "not applicable, no CLAUDE.md on the touched paths")
 
 

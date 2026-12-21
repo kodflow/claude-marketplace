@@ -1,389 +1,261 @@
 ---
 name: review
-description: 'Evidence-bound review of a PR, an MR, a local diff or a plan: every finding
-  cites file:line and a counterexample, linters, build and tests run for real, and a script
-  checks coverage before any approval. Use when a review must hold up before a merge: acceptance
-  criteria traced to a test, normed or cross-service code, a plan gate (--plan <slug>), or
-  a review-and-fix cycle (--loop, --full). For a quick bug pass use the built-in /code-review;
-  for vulnerabilities only, /security-review; to find the cause of one bug, /debug.'
+description: 'Evidence-bound review of a PR, an MR, a branch, a local diff or a plan: every
+  finding cites file:line and a counterexample, linters, build and tests run for real. The
+  full level adds a manifest that a script checks before any approval. Use when a review must
+  hold up before a merge: acceptance criteria traced to a test, normed or cross-service code,
+  a plan gate (--plan <slug>), or a review-and-fix cycle (--loop, --full). For a quick bug
+  pass use the built-in /code-review; for vulnerabilities only, /security-review; to find
+  the cause of one bug, /debug.'
 metadata:
-  short-description: 'Evidence-bound review of a PR, an MR, a local diff or a plan: every
-    finding'
+  short-description: 'Evidence-bound review of a PR, an MR, a branch, a local diff or a plan:
+    every'
   generated-from: plugins/*/skills/review
-  argument-hint: '[<PR#>|<branch>|<path>] [--loop] [--plan <slug>] [--comment] [--full [--merge]]'
+  argument-hint: '[<PR#>|!<MR>|<branch>|<path>|--staged] [--deep] [--loop [N]] [--plan <slug>]
+    [--comment] [--full [--merge]]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r2c23d03f88b3`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4d6f7c349a36`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
-# /review — Brutal, Evidence-Bound Code Review (RLM Architecture)
+# /review — evidence-bound code review
 
+Every finding shows the code it rests on and a case that fails. Two levels:
+
+| Level | When | What runs |
+|---|---|---|
+| **targeted** | the default, and any request for one pass, the worst bugs only, or named specialists | setup, the installed scanners, two to four reviewers, each finding read again against the cited code, a short table. No manifest, and never an approval |
+| **full** | `--deep`, `--loop`, `--full`, or a change to security (authentication, authorisation, cryptography, secrets), a migration or a protocol | the same, on every file and every changed function or hunk, then the manifest, its verifier and the verdict |
+
+The first line of every report: `Level: targeted; not run: <list>`, or
+`Level: full, run <TS>; not run: <list, or none>`.
+The list of a targeted review starts with "manifest, verifier".
+When the change itself raised the level, say what in it did.
+
+**Host.** Run this skill in the main session, which delegates the reviewers. When
+it must be delegated whole, use `general-purpose` with `[general-purpose-ok]` in
+the prompt, never `kodflow-specialists:developer-specialist-review`: its command
+scope excludes the verifier, the build and the tests.
+
+## The request
+
+<request>
 the arguments
+</request>
 
-**First route.** `--plan <slug>`, or the path, absolute or not, of a file of `.claude/plans/`: read `scenarios/plan-gate.md` and
-stop there. No diff, no tiers, no manifest.
+- `--help`: print the usage block of `output.md` and stop.
+- `--plan <slug>`, or a path under `.claude/plans/`: read `scenarios/plan-gate.md`
+  and stop there. No diff, no tools, no manifest; ignore the setup below.
+- `--full`: read `full.md` first; it calls the steps below.
+- Any other option: `output.md`.
 
-| Need | Use |
-|---|---|
-| Fast bug pass on a diff, in the background | `/code-review` |
-| Vulnerabilities of the branch only | `/security-review` |
-| Open a PR, watch it, never merge | `/ship` (typed by the user) |
-| Tools really run, criteria traced to a test, coverage checked by a script, plan gate, merge on request | this skill |
+Setup, run just before you read this:
 
----
+```!
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4d6f7c349a36"/skills/_shared/scripts/review-setup.sh --session "${CLAUDE_SESSION_ID}" 2>&1 <<'KODFLOW_REVIEW_REQUEST'
+the arguments
+KODFLOW_REVIEW_REQUEST
+true
+```
 
-## Core Doctrine (read before anything else)
+If a command is shown above instead of its output, run it once, with the request
+on its standard input, and any short word when the session has no id. "Target not
+found" for a request written as a sentence: run it again with the target alone, or
+with nothing for the current branch. "Limited to <path>, from the first word" when
+that word was only part of a sentence: run it again with nothing.
 
-1. **Evidence or it didn't happen.** Every finding carries `file:line(s)` of real cited
-   code AND a category-appropriate counterexample. No concrete location -> auto-rejected
-   by the Judge before output.
-2. **Pure intelligence over pattern-matching.** You do not just grep for smells. You
-   *projection-simulate* code paths with boundary inputs, *compare* the diff against its
-   stated intent, and where a perf/correctness claim is made you *attempt* a runnable POC
-   / A-B benchmark. Where isolation is infeasible, you **demote to Needs-Verification with
-   the simulation trace** — demotion is the default, proof is the bonus.
-3. **Macro + micro on EVERY file and EVERY changed function/hunk.** No file is "too small
-   to read." No function ships un-simulated. Non-function hunks (config/IaC/SQL/schema/
-   protobuf/Dockerfile/YAML) get `micro_per_hunk`. The verifier enforces this.
-4. **Severity and confidence are DECOUPLED.** A real HIGH-severity bug with weak
-   confidence is **never deleted** — it lands in the gating "Needs Verification" tier
-   (see §Severity).
-5. **Deterministic tiers run for real.** Tools execute; the report's tier table is
-   **generated by parsing captured `.out` files**, never narrated by the model. A tool's
-   status is one of `ran | absent | na | failed` (§Phase 3) — `absent != na`.
-6. **The manifest is verified by a non-LLM script.** `review-verify-manifest.sh`
-   recomputes hunks and changed symbols from `git diff` and FAILS the run on any mismatch.
-   The model may not define the denominator of its own coverage metric.
-7. **Anti-theater.** Editing a comment, posting "LGTM", or re-emitting a prior summary is
-   NOT a review. The run is invalid without a verifier-passed coverage manifest.
-8. **Honest limit of the verifier.** It proves *coverage* (diff enumerated, symbols
-   inspected, tiers real), not *quality*: a structurally complete but lazy pass (fabricated
-   `clean:` lines, an auto-asserted `canary: passed`) still satisfies the script. YOU judge
-   finding quality. Read `VERIFIER: PASS` as "the review was actually performed", never as
-   "the review is good."
+Below, `<Base>`, `<Head>`, `<Tree>` and `<Scratch>` are the values printed above,
+`<run.env>` is the path on the last line, and `<TS>` is the name of the scratch
+folder. Never compute a base, a head or a list of files again. The Bash blocks of
+the other files start with `. <run.env>`, which gives the same values to the shell.
 
----
+## Gates (they hold at every step)
 
-## Portable delegation
+1. No finding without `file:line` of code you opened, plus the counterexample of
+   its category (input and wrong output, source to sink, interleaving,
+   benchmark, contract difference). Weak evidence moves it to Needs Verification
+   with its severity; only a cited line that is absent or says the opposite
+   removes it, and the removal is logged.
+2. A CRITICAL or HIGH in Needs Verification caps the score at 3 and blocks `--loop`.
+3. No approval at the targeted level, and none at the full level unless
+   `review-verify-manifest.sh` exits 0. Exit 1, 2 or 3: the verdict is
+   INCONCLUSIVE and names the failed check.
+4. Tool results come from `_table.tsv` and the `.out` files, never from memory.
+   An absent tool is named and is not a pass.
+5. A reviewer's report that is missing or whose status is not "complete" is an
+   incomplete pass: brief it again, narrower and under a new name, or cover it
+   yourself. The new report names the old one in `replaces` (`manifest.md`). Never
+   read an incomplete pass as clean.
+6. Nothing is posted without `--comment` or `--full`: answers and descriptions
+   stay drafts. Nothing is merged without the user's go, `--merge` or an explicit
+   instruction.
+7. The repository is not edited by a review; fixes go to the plan, or to
+   subagents under `--full`. Run files stay in `<Scratch>`.
+8. A finding with more than one acceptable fix, or whose fix needs a new
+   mechanism (store, queue, protocol step, background task), goes to the user as
+   a question. The fixing agent never settles it; the report lists it as decided
+   by the user or still open.
+9. No mention of AI in anything posted, committed or titled. Secrets are masked
+   in evidence and output.
+10. `--no-poc`, a function left unread, a missing tool that a CRITICAL-capable
+    dimension needs and that nothing replaced, or a clause nobody could read
+    (`../_shared/standards.md` section 3): INCONCLUSIVE. It is an honest result;
+    use it rather than fill a gap.
 
-For defensive review of a local diff, use this package's generated workflow
-on [Claude](../../io.github.kodflow/projections/workflows/review-claude.md),
-[Codex](../../io.github.kodflow/projections/workflows/review-openai.md), or
-[Perplexity](../../io.github.kodflow/projections/workflows/review-perplexity.md) when the installation includes it. Check
-required capabilities before starting. The workflow orders specialist,
-consolidation, and verification work. The existing inspection scope,
-coverage manifest, deterministic tiers, and local report still apply. When
-there is no packaged workflow, the steps below remain the native entry point.
+After a compaction, read `<run.env>` again and the file of the step you are in.
 
----
+## A targeted review
 
-## Library facts
+The other files number their steps; the numbers are given here.
 
-Resolve a library's real API with the library-documentation tool +
-the library-documentation tool before asserting that a call is wrong. A finding
-that a method "does not exist" is worthless if it does — cite the doc you
-checked, or downgrade the finding to Needs Verification.
+### 1. Scope and intent (Phases 0-2)
 
-## Overview — Phase Map
+- "Review not opened": give the reason and stop. Nothing to review is not a clean
+  review; a base that was not found is INCONCLUSIVE, with the fetch that would
+  make it reachable. Repeat the notes of the setup in the report.
+- Read `.claude/issues/*.md` whose `branch:` is the current branch, and the PR or
+  MR with its linked issue when there is one (`forge.md`). Keep every acceptance
+  criterion word for word; when there is none, say so and invent none.
+- Note the project's convention documents (CLAUDE.md of the root and the touched
+  folders, CONTRIBUTING, REVIEW.md read at `<Base>`) and the threat model the
+  repository records, or "none recorded".
 
-| Phase | Name | Action |
-|------|------|--------|
-| 0 | Context | `review-context.sh <project_dir>`: platform, branch, diff, PR/MR, CI |
-| 0.5 | Repo Profile | Cached conventions, architecture style, ownership (7d TTL) |
-| 0.6 | **File Classification** | Tag each changed file: code/config/iac/generated/vendored/binary/rename |
-| 0.7 | **Platform Probe** | Detect cross-platform scope (OS/arch/runtime matrix) — else skip portability |
-| 0.8 | **Canary Self-Test** | Seed a known defect in a scratch copy; assert the pipeline flags it |
-| 1 | Intent + Risk | Parse PR/MR + linked issue; risk tags; acceptance criteria |
-| 1.5 | Describe | Auto-generate PR/MR description only if missing (drafted for user) |
-| 2 | Feedback | Collect ALL comments/reviews (human vs bot) |
-| 2.5 | Questions | Draft answers to human questions (NO AI mention — DRAFTS, posted only under --comment / --full) |
-| 3 | **Deterministic Tiers** | Run linters/SAST/SCA/secrets/IaC + build + existing tests; capture exit codes |
-| 3.5 | **Call/Dependency Graph** | Per changed symbol: callers/dependents (bounded blast radius) |
-| 3.7 | **Change-Coupling** | git-log co-occurrence: flag missed sibling/test/doc/migration edits |
-| 4 | **Macro Pass** | Per-file architecture/layering/placement/intent + Mermaid + can_be_split |
-| 5 | **Micro Pass** | Per-function projection-simulation; per-hunk for non-function files |
-| 5.4 | **Conformance pass** | Normed domain only: standard -> code and code -> standard over the clauses the diff touches (`../_shared/standards.md`) |
-| 5.5 | **POC / A-B** | Attempt repro for bugs / benchmark for perf; else demote |
-| 5.7 | **Doc & CLAUDE.md Sync** | Compute the CLAUDE.md files that exist on touched-dirs+ancestors; list stale docs; emit their re-sync into the plan (gated by verifier `doc-sync`); create none |
-| 6 | Specialist Dispatch | Cross-cutting executors + language specialist (via routing table) |
-| 7 | Generate-then-Filter | Over-generate -> dedup -> evidence-check -> confidence -> learnings |
-| 7.5 | **Judge / Verifier** | Re-ground every finding against cited code; demote/drop with logged reason |
-| 8 | **Coverage Manifest** | Emit machine file; **run external verifier** (gates APPROVE) |
-| 9 | Synthesis | Decoupled verdict (0–5 / INCONCLUSIVE), tiers, Needs-Verification, LOCAL report |
-| 9.5 | Fix Patches | Per actionable finding: /refine→/goal-ready patch, validated in worktree when buildable |
-| 10 | Cyclic | --loop: review -> /refine -> the /goal line the user types; the pass stops there. Run `--loop` again after the goal to re-review, until correctness-clear AND verifier-green |
-| 11 | **Full lifecycle** | --full: commit, push, open PR/MR, review, fix via subagents, watch CI/conflicts/comments, merge on request (`full.md`) |
-
-**RLM:** Peek -> Decompose -> Parallelize -> Synthesize.
-
----
-
-## Phase 0-2 — Setup (delegated)
-
-Binds `$REPO`, `$BASE`, `$HEAD`, `$CHANGED_FILES` and the routing profile **once**,
-and runs the canary self-test. Every later phase reads these variables, so this
-phase is not optional and not re-derivable downstream. A shallow clone or an
-unresolvable `$BASE` exits `INCONCLUSIVE` rather than guessing.
-
-Read `setup.md`.
-
-## Phases 3, 3.5, 3.7 — Deterministic tiers + blast radius
-
-Linters, SAST, SCA, secrets, IaC, build and tests execute for real; their exit
-codes populate the tier table. Then the call graph (3.5) and change-coupling
-(3.7) bound what the diff can actually break. `tool-absent` ≠ `N/A`.
-
-Read `scanning.md`.
-
-## Phases 4-5 — Macro and micro passes (mandatory)
-
-Every changed FILE gets a macro pass (blast radius, architecture, placement);
-every changed FUNCTION and every non-function hunk gets a micro pass
-(line-level projection-simulation). A finding without `file:line` of real cited
-code and a category-appropriate counterexample does not ship.
-
-Read `passes.md`.
-
-## Phase 6 — Specialist + Executor Dispatch (the real producers)
-
-Findings come from TWO producer classes, both real agents on disk:
-
-**Cross-cutting executors (own the dimensions):** `developer-executor-correctness`,
-`developer-executor-security` (taint/OWASP/PII), `developer-executor-design`,
-`developer-executor-quality`, `developer-executor-shell`.
-
-**Language specialists (own idioms + portability):** resolve via the canonical routing
-layer rather than a hand-maintained table that drifts:
+### 2. Tools (Phase 3)
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r2c23d03f88b3"/skills/_shared/scripts/route-agent.sh --skill /review --phase review \
-  --profile "$SCRATCH/repo-profile.json"               # reads _shared/routing-table.jsonl
-# --phase review = the /review rules (language fanout + react, postgres, protobuf); --profile = the file
-# Phase 0.5 wrote (.languages). A missing --phase or an absent profile exits 2/20 every run.
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4d6f7c349a36"/skills/_shared/scripts/review-tiers.sh --env <run.env>
 ```
 
-The routing table (`_shared/routing-table.jsonl`, shipped with the plugin) provides guard+priority selection, `agent_template:
-developer-specialist-{language}` multi-language fan-out, and tool routes (e.g.
-`developer-specialist-react` when react detected, `data-specialist-postgres` for psql).
-Per-extension correctness for the common stacks (corrected names — verified on disk):
+Run it in the background: on a large project it outlasts the limit of a Bash call.
+Go on with the callers, and read the table only once the command has ended; none, or an
+empty one, means that it was cut short: start it again. It
+runs the linters, the scanners, the build and the tests on the changed files and
+prints the table. A `WARNING` it prints goes in the report; "the tree changed": run the
+setup again first. When the setup says "Third-party code", ask the user first and
+add `--exec-approved` on a yes; without it, what would run that code is written
+`absent`. How to read a row: `deterministic.md`.
 
-| Ext | Specialist |
-|-----|-----------|
-| `.go` | `developer-specialist-go` (error wrapping `%w`, ctx propagation, goroutine leaks, defer-in-loop, nil interface) |
-| `.rs` | `developer-specialist-rust` (unwrap/expect in libs, needless clone, unsafe justification, blocking-in-async) |
-| `.py` | `developer-specialist-python` (mutable defaults, bare except, `==` vs `is`, Decimal for money, f-string injection) |
-| `.ts/.tsx/.js/.jsx` | `developer-specialist-nodejs` (+`developer-specialist-react` when react detected): `any`, `==` vs `===`, floating promises, non-null abuse, exhaustive switch |
-| `.c/.h` | `developer-specialist-c` (bounds, signed/unsigned, UAF/double-free, format string, uninit memory) |
-| `.cpp/.hpp/.cc/.cxx` | `developer-specialist-cpp` (RAII, rule-of-5, move/forwarding, span/iterator invalidation, packing/alignment) |
-| `.zig` | `developer-specialist-zig` (errdefer vs defer, allocator discipline, 0.15 std.Io interfaces, cast soundness) |
-| `.sql`, migrations | `data-specialist-postgres` (index choice, lock scope, migration reversibility) |
-| `.sh`, `Dockerfile`, CI YAML, `.tf`, `.yaml` | `developer-executor-shell` (unquoted expansion, missing `set -euo pipefail`, root containers) + `devops-specialist-*` for cloud/IaC |
-| `.yml` under `.github/workflows/` | `tooling-specialist-github-actions` (unpinned actions, token scope, injection via `${{ }}`) |
-| any other language | **no specialist installed** — review it directly and label the finding as unbacked |
+### 3. Callers (Phases 3.5, 3.7)
 
-Dispatch in parallel. **Execution mode**: run `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r2c23d03f88b3"/skills/_shared/scripts/team-mode-primitives.sh`, which prints the mode. On `TEAMS_TMUX` or `TEAMS_INPROCESS` (Agent Teams), read `../_shared/team-mode.md`; on `SUBAGENTS`, use the Task tool. Both paths MUST be schema- and severity-equivalent.
+For each changed signature, type, key or flag, look for its callers in the whole
+repository: a correct change that breaks one is HIGH or CRITICAL, with the
+caller's `file:line`. Limits, coupled files and the full method: `graph.md`.
 
-Each producer receives: the repo profile, the file's macro record, its changed
-functions/hunks, the blast-radius callers, the deterministic-tier hits for that file, the review
-scope (this diff alone, or the wider topic the caller named), the threat model the
-repository records (what is public, who may attack it) or "none recorded", the
-dimension each other producer owns (`dimensions.md`), so a point owned elsewhere is
-left to its owner, a
-**report-file path** in the session scratchpad
-(`REPORTS=$(mktemp -d "${TMPDIR:-/tmp}/review-reports.XXXXXX")`, one `$REPORTS/<agent>.txt`
-each, never Markdown: a subagent's host refuses it a report file in `.md` — never inside the worktree, where the file would land as `??` in the next
-`git status` and fold itself into the diff under review), and these two contracts:
+### 4. Reviewers (Phase 6)
 
-- **Report file.** Write `status: in-progress` into it BEFORE reading the reviewed material (the brief comes first), append each
-  finding in the strict JSON schema (triage.md) as soon as it is established — not batched
-  at the end — and end it with a `status: complete` line as the last action (a producer
-  without `Edit` writes the whole file again each time). **A missing file, or
-  one not ending in `status: complete`, makes that pass INCOMPLETE**: re-brief it narrower
-  or cover that dimension inline. Never read it as a favorable verdict — a producer that
-  found nothing and a producer that died mid-read return the same silence.
-- **Compact return.** At most ~1500 characters back to the main thread: one summary line,
-  then one line per finding as `SEVERITY | file:line | expected fix`, nothing else — no
-  reasoning, no restated diff, since the orchestrator re-reads every returned character on
-  every later turn. The full findings stay in the report file. The summary line is exactly
-  `### <agent> : C critical, H high, M medium, L low` — the producer's own agent name, then
-  our four severities (§Severity) in that order and spelling, so Phase 7 can parse it. On
-  overflow, keep the summary line plus the highest-severity finding lines first.
-
-Also brief each producer: do not spawn any agent yourself.
-
-Three more inputs, in every round:
-
-- **The acceptance criteria and the path pass** (Phase 1, `passes.md` Phase 5.3), so the
-  testing owner judges proof by the production path, not test count.
-- **The project's convention documents** the repo profile found (`dispatch.md`, Phase 2.0),
-  and REVIEW.md (root and touched folders, read from the default branch), by path: a rule they state is a finding even when no linter enforces it.
-- **Who actually runs this round.** Name as the owner of a dimension only a producer
-  dispatched in this round; a dimension whose owner is not dispatched is given to a
-  named producer that is, never left to "its owner".
-
-**Domain specialists.** When the changed files or the linked issue carry a keyword of a
-domain row of `../_shared/specialists.md` (a protocol or standard family, a system
-semantics such as systemd), dispatch that specialist too, briefed as
-`../_shared/standards.md` section 7 says: the clause text of the conformance pass
-(`passes.md` Phase 5.4) pasted in, the conformance matrix asked back. A clause nobody
-could read is BLOCKED (standards.md section 3), never marked unverified and passed over.
-
-**The dispatcher stays in its turn.** When this skill runs inside a subagent or a
-teammate, it does not end its turn while a producer it started is running: a producer
-whose spawner has stopped cannot hand its result back, and its report reaches the main
-thread instead. Wait on the producers' completion (or on each report file's last
-`status:` line) before Phase 7.
-
-Two-tier effort: a fast default pass; a **deep pass** (whole-repo exploration, ensemble
-over N=3 shuffled passes) only under `--deep` or for security-sensitive/cross-service/large
-diffs. Never promise per-subagent model selection that Task cannot guarantee. Stamp which
-tier and N ran in the report.
-
----
-
-## Phase 7 — Generate-then-Filter
-
-Over-generate candidates from all producers (executors + language specialists + tiers),
-then a deterministic pipeline:
-
-```
-candidates
-  -> dedup            (key: {category}:{file}:{line}:{normalized_title}, keep-highest-severity)
-  -> cross-tier merge (tool-confirmed -> +confidence, tag "multi-tier-confirmed")
-  -> evidence-check   (no file:line OR no counterexample -> mark for Judge)
-  -> learnings filter (.claude/review-learnings.md, create-if-absent: categories rejected Nx -> auto-suppress, LOGGED)
-  -> output
-```
-
-**Every drop/suppression is logged** in a transparent appendix (what + why + cited
-evidence). Silent discard is forbidden.
-
-## Phase 7.5 — Judge / Verifier (separate stage; guards both directions)
-
-A dedicated verifier agent re-reads each surviving finding **against the cited code** and:
-- Records the `grep`/`ast-grep`/`Read`/linter command + output that grounds it.
-- **Demotes** (never deletes) any finding it cannot ground -> Needs-Verification, with an
-  explicit "could not confirm because …" note. "An empty grep is not proof of a bug."
-- Drops ONLY hallucinations (cited line absent, or saying the opposite) — logged.
-- **False-negative guard:** cross-checks the Phase 0.8 canary result and the per-dimension
-  `clean:` justifications; if any owner marked a dimension clean with no cited line, that
-  dimension reverts to `unverified` and the verdict cannot be APPROVE.
-
-For high-stakes diffs run the ensemble: findings in >1 pass -> full confidence; single-pass
--> Needs-Verification.
-
----
-
-## Phase 8 — Coverage manifest + external verifier (mandatory)
-
-Write the coverage manifest, then hand it to the **non-LLM** verifier:
+Choose two to four: `kodflow-specialists:developer-executor-correctness` and the
+specialist of each language always, then security, design, quality or shell by what
+the diff holds. A dimension named in the request (`--security`, `--correctness`…)
+replaces this choice: only the reviewers that own it. The router names the language specialists:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r2c23d03f88b3"/skills/_shared/scripts/review-verify-manifest.sh --repo "$REPO" \
-     --base "$BASE" --head "$HEAD" --manifest "$MANIFEST"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4d6f7c349a36"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
 ```
 
-It recomputes hunks, symbols and `diff_hash` from git and validates each tier's
-`.out` file. Exit `0`=PASS · `1`=INVALID · `2`=not-approve-eligible · `3`=usage.
+Read `dispatch.md` for the roster, the exit codes of the router, the domain
+specialists, the brief and the call: the workflow `kodflow-review:review-fanout`,
+or the dispatch by hand when it is not available. Each agent's definition pins its
+model and effort; `general-purpose` takes them on the call, with
+`[general-purpose-ok]`. A dimension belongs only to a reviewer that runs in this round.
 
-**Branch on the exit code.** A non-zero exit is the verdict — never narrate it
-and proceed to APPROVE.
+Stay in your turn while a reviewer runs: one whose dispatcher has stopped cannot
+hand its result back. Each writes `<Scratch>/reports/<name>.json`, never a file
+in the repository.
 
-Manifest schema, file-class enum, `micro_per_hunk`, the Judge protocol and the
-full invocation contract: read `manifest.md`.
+### 5. Judge (Phases 7, 7.5)
 
-## Phase 9.5 — Verified Fix Patches
+Read `contract.md` for severity and confidence, `triage.md` for the outcomes.
+Merge the duplicates, then open the cited code of every finding yourself. Log
+each removal and each demotion with its line and its reason. "The search returned
+nothing" proves neither a defect nor its absence. Check that a method "does not
+exist" with the library-documentation tool before writing it. A dimension said to be
+clean without a cited line is unverified. A finding in a category that
+`.claude/review-learnings.md` lists as rejected by the user goes to the appendix with the
+line of that file, never a CRITICAL or HIGH.
 
-For each **actionable** finding, produce a `/refine`->`/goal`-ready patch and validate it in an
-isolated worktree (build + tests via the allow-listed `go/cargo/npm/pytest/make`
-commands) before presenting. When the project is not buildable in-container, the patch is
-marked "proposed (unverified)". A stable **patch-ID** per finding tracks resolution across
-`--loop` iterations — resolved items are auto-resolved and never re-reported.
+### 6. Report (Phase 9)
 
----
+`output.md` for the layout: the `Level:` line, a table of the findings (severity,
+`file:line`, failing case, fix), what needs verification, the tool table, the
+questions of gate 8. When step 1 found criteria, one line for each: its proof
+(end-to-end, double-only, none) and the test's `file:line`, by `passes.md` Phase 5.3. End
+with "Targeted review: not an approval."
 
-## Phase 10 — Cyclic Loop (--loop)
+Last, at both levels and after the verifier, when `<Tree>` is not the repository:
 
+```bash
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4d6f7c349a36"/skills/_shared/scripts/review-setup.sh --close <run.env>
 ```
-/review --loop
-  - Phases 0–8: full review + manifest + EXTERNAL verifier
-  - Phase 9.5: emit verified fix patches -> .claude/plans/review-fixes-{ts}.md
-  - /refine prints the /goal line (fixes incl. doc & CLAUDE.md re-sync): the pass stops there
 
-The user types the line, then runs --loop again once the goal is met:
-  - re-review (patch-ID aware: skip resolved)
-```
+## What the full level adds
 
-**No further pass is needed ONLY when ALL hold:**
-1. No CRITICAL/HIGH Confirmed remaining, AND
-2. No CRITICAL/HIGH in Needs-Verification (the gate), AND
-3. External manifest verifier passes (0 uninspected, symbol set matched, canary
-   `detected==true`, **doc-sync satisfied**), AND
-4. `verdict != INCONCLUSIVE` (C11 — an absent CRITICAL-capable tier, a `--no-poc` run, or a
-   TRIAGE micro-defer forces INCONCLUSIVE, which can NEVER satisfy loop exit), AND
-5. All *applicable* deterministic tiers are green OR justified N/A; merely `absent` tiers
-   are named and cap confidence but do not themselves block convergence (one gating a
-   CRITICAL-capable dimension is already blocked by condition 4, via INCONCLUSIVE), AND
-6. **Every existing touched-folder + ancestor CLAUDE.md is `current` or `updated`** (none
-   `needs-update`) and no project doc is left stale vs the diff (verifier `doc-sync` check passes).
+1. **Every file and every change** (Phases 4-5): read `passes.md`. The path of
+   each acceptance criterion and the conformance pass on normed code are in it. Check
+   the CLAUDE.md files yourself (Phase 5.7) and write the result in
+   `<Scratch>/reports/claude-md.json`: no reviewer does it. Hunks that are not functions:
+   the list at the end of `manifest.md`.
+2. **Callers and coupled files** by the whole of `graph.md`.
+3. **All the owners** of `dimensions.md` that the diff concerns, and the domain
+   specialists. Portability counts when the project targets several systems: a CI
+   matrix, build tags, `#ifdef`, `cfg!`, or its CLAUDE.md (Phase 0.7). `--deep` runs
+   three passes at once: the same reviewers under other names (`<name>-2`,
+   `<name>-3`), the files in another order. A finding seen once goes to Needs
+   Verification.
+4. **The external tier**, when its tool is there: `tiers.md`.
+5. **The manifest** (Phase 8), written from the facts, the tool table and the
+   reports. Exit 1 lists what is missing: have that code read, and reported by
+   whoever read it. Never copy a printed name into a report.
 
-Cyclic details: **read `cyclic.md`**.
+   ```bash
+   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4d6f7c349a36"/skills/_shared/scripts/review-manifest.sh --env <run.env>
+   ```
 
----
+6. **The verifier.** Its exit code is the verdict's limit (gate 3):
 
-## Output, flags, and budget
+   ```bash
+   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4d6f7c349a36"/skills/_shared/scripts/review-verify-manifest.sh --repo "<root of the repository>" --base <Base> --head <Head> --manifest "<Scratch>/manifest.json" --det "<Scratch>/det"
+   ```
 
-Report layout, the flag reference (`--loop`, `--plan`, `--comment`, `--full`,
-`--merge`, scope selectors), and the budget controller for large diffs: read
-`output.md`. Under `--full`, read `full.md` for the delivery lifecycle.
+   `COVERAGE LISTED` means that the diff was listed, that each symbol has a line
+   and a sentence, and that the tools ran. It says nothing of the quality of the
+   reading: that judgment is yours. Format and checks: `manifest.md`.
+7. **The verdict** (Phase 9): on a line of its own, exactly `Verdict: <value>`, APPROVE,
+   CHANGES NEEDED or INCONCLUSIVE, then the score from 0 to 5 of `contract.md`. A Stop hook runs
+   the verifier again on an APPROVE. Layout and plan file: `synthesis.md`.
+8. **Fix patches** (Phase 9.5): for each finding to act on, a patch and a stable
+   patch-ID in `.claude/plans/review-fixes-<TS>.md`, tried in a separate worktree
+   when the project builds, else marked "proposed (unverified)". When that write is
+   refused, keep the file in `<Scratch>` and give its path.
 
-## Module Breakdown
+A diff over 30 files or 1500 lines: the budget section of `output.md`.
 
-Every module lives beside this file. Read one when you reach its phase.
+## The loop (Phase 10)
 
-| Module | Covers |
-|--------|--------|
-| `setup.md` | Phases 0-2 — binds `$REPO/$BASE/$HEAD/$CHANGED_FILES`, routing profile, canary |
-| `dispatch.md` | Phases 0-1.5 — context, repo profile, intent/risk, auto-describe |
-| `scanning.md` | Phases 3, 3.5, 3.7 — deterministic tiers, call graph, change-coupling |
-| `deterministic.md` | Tier runner: per-language/IaC commands, `run()`, `_table.tsv`, tool-status model |
-| `graph.md` | Bounded blast radius (diff hunk headers + ast-grep when installed + rg; never `sg`) |
-| `passes.md` | Phases 4-5 — the macro (per file) and micro (per function/hunk) passes |
-| `dimensions.md` | The full taxonomy: macro+micro checks and the owner agent per dimension |
-| `triage.md` | Finding JSON schema, severity rubric, executor/specialist dispatch |
-| `contract.md` | Severity/confidence model (decoupled) + the anti-theater hard rules |
-| `manifest.md` | Manifest schema, file-class enum, `micro_per_hunk`, Judge protocol, verifier contract |
-| `tiers.md` | T2 CodeRabbit (auth-probe) integration |
-| `synthesis.md` | Verdict incl. INCONCLUSIVE, Needs-Verification gate, local report, `/plan` output |
-| `output.md` | Report layout, flag reference, budget controller |
-| `cyclic.md` | `--loop` correctness gate, patch-ID tracking, guardrails |
-| `full.md` | `--full` — commit, open, review, fix, watch the PR/MR, merge on request |
+`--loop` runs one pass per call. A pass is a full review; its fixes go through
+`/refine review-fixes-<TS>`, whose `/goal` line the user types, and the
+pass ends there. The next pass is a new call by the user once the goal is met; `N` counts
+those calls, and at `N` print what is open and ask. The plan file records the number of the
+pass and the head it reviewed; the next one reads them there. The next pass keeps every reviewer and
+reads the whole diff, the fixes marked as new code. The fix brief and the re-review:
+`cyclic.md`.
 
-The verdict-gating guardrails are duplicated in this file **and** in the verifier
-script, so a budget-pressured run cannot bypass them by skipping a module.
+No further pass is needed only when all hold:
 
----
+1. no CRITICAL or HIGH confirmed;
+2. no CRITICAL or HIGH in Needs Verification;
+3. the verifier exits 0;
+4. the verdict is not INCONCLUSIVE;
+5. every tool that applies is green, or its result is explained; an absent one is named;
+6. no CLAUDE.md of the touched folders and their parents is `needs-update`, and
+   no project document is left false by the change.
 
-## Guardrails (quick reference)
+## Delivery
 
-| Action | Status |
-|--------|--------|
-| Auto-approve; merge without the user's go | FORBIDDEN (`--full` merges on the user's answer, `--merge` or an explicit instruction — `full.md`) |
-| APPROVE without a verifier-passed coverage manifest | FORBIDDEN (invalid run) |
-| Self-attest coverage without the external verifier | FORBIDDEN |
-| Drop a high-severity finding for low confidence | FORBIDDEN (demote to gating Needs-Verification) |
-| Report a finding without file:line + counterexample | FORBIDDEN |
-| Author tier exit codes/counts by hand | FORBIDDEN (parse `.out`) |
-| Treat an absent tool as a pass | FORBIDDEN (status=absent, confidence-capped) |
-| Mark a dimension checked with no owner/cited line | FORBIDDEN |
-| Read a missing or `in-progress` producer report as a clean pass | FORBIDDEN (INCOMPLETE — re-brief or cover inline) |
-| Let a producer return its reasoning instead of the ~1500-char contract | FORBIDDEN (findings live in its report file) |
-| Write a producer report inside the worktree | FORBIDDEN (scratchpad — it would pollute the reviewed diff) |
-| Return APPROVE after --no-poc or TRIAGE micro-defer | FORBIDDEN (INCONCLUSIVE) |
-| Use `sg` for AST search | FORBIDDEN (it is newgrp) |
-| Suppress a finding without citing the justifying line | FORBIDDEN (itself a finding) |
-| Modify repo code directly | FORBIDDEN (patches go to /plan; under `--full`, subagents deliver them) |
-| Post comments / MR-PR replies | only with `--comment` or `--full`; otherwise drafts for the user |
-| Mention AI, or attribute to it, in anything posted, committed or titled | ABSOLUTE FORBIDDEN |
-| Expose secrets in evidence/output | FORBIDDEN (mask AWS/PAT/JWT/PEM/Bearer) |
-| Post validated answers one by one, or retry a comment POST | FORBIDDEN (`../_shared/tracker.md` §7: drafts, one publish, count per thread) |
-| Politeness inflation / "LGTM" without proof | FORBIDDEN |
+`--comment` posts the findings and the answers on the PR or MR, as drafts
+published once (`../_shared/tracker.md` section 7). `--full` commits, opens the PR
+or MR, has the fixes delivered and watches it to the end: `full.md`. Without
+either, everything stays local.
+
+The same review as a generated workflow, where the host provides one:
+[Claude](../../io.github.kodflow/projections/workflows/review-claude.md),
+[Codex](../../io.github.kodflow/projections/workflows/review-openai.md),
+[Perplexity](../../io.github.kodflow/projections/workflows/review-perplexity.md).

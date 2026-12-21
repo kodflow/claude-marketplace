@@ -59,7 +59,7 @@ entry for code that nobody opened: the check would pass and the review would be 
 | facts | the hash, the hunks, a class or a list of symbols is not what git gives |
 | coverage | a changed symbol has no entry; an entry has a symbol that did not change, a line outside the change, or no sentence; the same sentence stands on more than three symbols |
 | tiers | the table is missing or empty while the diff has code; a row is missing, or its status, exit or count differs; the output of a tool is not there, or is there for a tool declared absent |
-| doc-sync | an existing CLAUDE.md on a touched path is not listed, or lacks its proof; an entry names a file that does not exist |
+| doc-sync | an existing CLAUDE.md on a touched path is not listed, or lacks its proof; an entry names a file that does not exist, or is `updated` outside the diff; git cannot give the text of a file |
 | approval | `uninspected` is not empty |
 
 | Exit | Means | Verdict |
@@ -68,6 +68,9 @@ entry for code that nobody opened: the check would pass and the review would be 
 | 1 | a check failed | INCONCLUSIVE, with the name of the check |
 | 2 | valid, but something was not inspected | INCONCLUSIVE, with what is left |
 | 3 | wrong call, or a commit that is not there | no verdict: correct the call |
+
+The doc-sync check proves that each file was named with a line that exists, not that the
+file is up to date.
 
 An absent tool does not fail the verifier. A failed one does not either: its findings
 decide.
