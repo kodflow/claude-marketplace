@@ -25,7 +25,9 @@ from pluginlib.manifest import CLAUDE_MANIFEST, render_claude_manifest
 from pluginlib.sources import source_files, trust_executable_mode
 
 
-EXCLUDED_PARTS = {".claude-plugin", ".codex-plugin", "dist", "__pycache__"}
+# evals/ measures a plugin and changes nothing in a session: a new case is not a
+# new version.
+EXCLUDED_PARTS = {".claude-plugin", ".codex-plugin", "dist", "__pycache__", "evals"}
 MANIFESTS = ("plugin.json",)
 
 
