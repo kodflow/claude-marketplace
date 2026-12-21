@@ -46,7 +46,7 @@ language_specialist_dispatch:
     workflow:
       1: "/review generates plan with findings + fix_patch"
       2: "/refine compacts the review-fixes plan into a goal contract (.claude/goals/<slug>.md)"
-      3: "/goal loads the contract (convention) and groups fixes by language"
+      3: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
       4: "language-specialist agents apply fixes until the stop condition holds"
       5: "if --loop, re-run /review to confirm 0 CRITICAL/HIGH"
 ```
@@ -70,7 +70,7 @@ cyclic_workflow:
     iteration_1:
       1_review: "Full analysis (15 phases, 5 agents)"
       2_generate_plan: ".claude/plans/review-fixes-{timestamp}.md"
-      3_dispatch_to_goal: "/goal \"execute the review-fixes plan to 0 CRITICAL/HIGH\""
+      3_dispatch_to_goal: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
 
     iteration_2_to_N:
       1_review_validation: |
