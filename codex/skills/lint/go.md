@@ -29,7 +29,7 @@ fi
 
 Once ktn-linter is confirmed available, execute the full 8-phase workflow:
 
-1. **Build and test, then run ktn-linter**: Refer to `execution.md` Steps 0 and 1
+1. **Build and test (note what already fails), then run ktn-linter**: Refer to `execution.md` Steps 0 and 1
 2. **Parse & classify**: Refer to `rules.md` for phase mapping
 3. **Struct layout**: Apply "Structs, files and DTOs" below to KTN-STRUCT-* findings
 4. **Execute fixes**: Refer to `execution.md` for Agent Teams or sequential mode

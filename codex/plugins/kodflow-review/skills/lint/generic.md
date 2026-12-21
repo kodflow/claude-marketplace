@@ -41,7 +41,7 @@ Select tools based on the detected language. Use the **first available** tool in
 
 ```text
 Build and run the tests once, before the formatter.
-IF the build or a test fails: stop and say which check fails (Contract, item 1).
+Note which checks fail: the Contract, item 1, says what to do with them.
 ```
 
 ### Step 1: Format first
@@ -82,7 +82,7 @@ rubocop -a
 
 ```text
 Build and run the tests of the touched packages.
-IF the build or a test fails: apply the Contract, item 1.
+Compare with Step 0 and apply the Contract, item 1, to any new failure.
 Re-run the linter.
 IF 0 issues, or only contested ones:
   → Continue to Step 5
@@ -105,7 +105,7 @@ IF type errors found:
 ### Step 6: Final verification
 
 ```text
-Build and run the tests of the touched packages (a failure is handled as in Step 4).
+Build and run the tests of the touched packages (a new failure is handled as in Step 4).
 Re-run linter one last time.
 Report results, contested findings listed with their reason.
 ```
@@ -124,7 +124,7 @@ Report results, contested findings listed with their reason.
   Issues fixed     : 23
   Type errors fixed: 4
   Iterations       : 2
-  Build and tests  : pass | FAIL (<which>)
+  Build and tests  : pass | FAIL (<which>) | already failing before: <which>
   Contested        : 0
 
   Final verification: 0 issues

@@ -7,8 +7,8 @@
 
 ### Step 0: Build and test before any change
 
-Build and run the tests once. When something fails, stop and say which check
-fails (Contract, item 1).
+Build and run the tests once. Note which checks fail: the Contract, item 1, says
+what to do with them.
 
 ### Step 1: Run ktn-linter
 
@@ -98,7 +98,7 @@ FOR each phase from 1 to 8:
         2. Apply the fix
         3. TaskUpdate → completed
     END FOR
-    Build and run the tests of the touched packages (a failure: Contract, item 1)
+    Build and run the tests of the touched packages (a new failure: Contract, item 1)
 END FOR
 
 Re-run ktn-linter to verify convergence
@@ -118,7 +118,7 @@ ELSE: finish with report
   Mode             : Agent Teams (4 teammates) | Sequential
   Issues fixed     : 47
   Iterations       : 3
-  Build and tests  : pass | FAIL (<which>)
+  Build and tests  : pass | FAIL (<which>) | already failing before: <which>
   Contested        : 0
 
   By phase:
@@ -140,10 +140,10 @@ ELSE: finish with report
 
 ## ABSOLUTE RULES
 
-1. **Contract** - The Contract and False positives sections of `SKILL.md` bind the lead and every teammate: copy them into each teammate's brief, with the resolved path of `$KTN` and the result of Step 0, which a teammate does not run again
+1. **Contract** - The Contract and False positives sections of `SKILL.md` bind the lead and every teammate: copy them into each teammate's brief, with the resolved path of `$KTN` and the result of Step 0 (the list of what already failed), which a teammate does not run again
 2. **Phase ordering** - Phase 1→3 sequential, Phase 4→8 parallel (Agent Teams) or sequential (fallback)
 3. **Iteration** - Re-run until only contested findings are left
-4. **Failing build or test** - Apply the Contract, item 1
+4. **Build or test failure** - Apply the Contract, item 1
 5. **TaskCreate** - Each phase = 1 task with progress
 
 ---

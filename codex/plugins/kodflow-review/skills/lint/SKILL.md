@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/lint
   argument-hint: '[path] [--fix] [--strict]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r5881b2bbd040`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r42b69af60403`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /lint - Multi-Language Intelligent Linting (RLM Architecture)
@@ -20,15 +20,14 @@ the arguments
 
 ## CONTEXT7 (RECOMMENDED)
 
-Use the library-documentation tool + the library-documentation tool to:
-- Verify linter rule documentation when fixing complex violations
-- Check framework-specific lint configurations
+Use the library-documentation tool and `query-docs` to:
+- Verify linter rule documentation and framework-specific lint configurations
 
 ---
 
 ## Contract
 
-1. Build and run the tests with the project's own command: once before the first change, formatting included, then on the touched packages after each fix round and before the final lint. When the first run fails, stop and say which check fails. When a later run fails, revert the fix that broke it and report its finding under "Contested"; when it still fails, stop and say which check fails. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
+1. Build and run the tests with the project's own command: before the first change (formatting included), then on the touched packages after each fix round and before the final lint. Build fails before any change: stop, no linter result can be trusted. Tests fail before any change: list them as already failing and go on; a fix is judged only by the checks that passed before it. A check that passed fails after a fix: revert that fix, report its finding under "Contested"; if it still fails, stop and say which. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
 2. Never reach zero by suppression: no `//nolint`, `# noqa`, `eslint-disable`, `#[allow]`, rule disabled in config or excluded path, unless the user asks for that one.
 3. Safe autofixes only: `rubocop -a`, `ruff check --fix` without `--unsafe-fixes`. Review the diff after any autofix.
 4. Fix every other finding. One you can show to be wrong is not "fixed": see False positives.
@@ -45,11 +44,11 @@ Use the library-documentation tool + the library-documentation tool to:
 **Run `detect-project.sh` to get languages, tools, and build system in ONE call:**
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r5881b2bbd040"/skills/_shared/scripts/detect-project.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r42b69af60403"/skills/_shared/scripts/detect-project.sh
 ```
 
 This returns JSON with `languages[]`, `build_system.targets[]`, `tools{}`, `project_type`.
-Use this output for ALL routing decisions below. DO NOT re-check markers individually.
+Use this output for ALL routing decisions below.
 
 **Fallback** (if script unavailable): scan the project root for build system markers:
 
@@ -132,7 +131,7 @@ detection_order:
 IF Makefile exists with "lint" target:
   → Build and run the tests once (Contract, item 1)
   → Run: make lint
-  → Parse output, fix issues under the Contract, re-run until only contested findings are left
+  → Fix under the Contract, re-run until only contested findings are left
   → DONE (skip language-specific dispatch)
 ```
 
@@ -167,7 +166,7 @@ FOR each detected language:
 IF multiple languages detected AND Agent Teams available:
   → Lead handles Phase 0 detection
   → Spawn one teammate per language (lint/generic.md each), with the Contract
-    and False positives sections in its brief
+    and False positives sections and the already-failing list in its brief
   → Wait for all teammates to complete
   → Synthesize combined report
 
@@ -204,10 +203,8 @@ IF multiple languages detected AND no Agent Teams:
 
   TypeScript (eslint + tsc):
     Issues fixed     : 12
-    Iterations       : 2
-    Type errors      : 0
 
-  Build and tests    : pass | FAIL (<which>)
+  Build and tests    : pass | FAIL (<which>) | already failing before: <which>
   Contested          : 0
   Final verification : 0 issues across all languages
 
@@ -216,8 +213,7 @@ IF multiple languages detected AND no Agent Teams:
 
 ## PR8 — `--watch` mode (Skills Architecture v1.3)
 
-Reacts to file changes via `inotifywait`. Streamed by the `Monitor`
-primitive when present; falls back to polling otherwise.
+Reacts to file changes via `inotifywait`, streamed by `Monitor` when present, else polled.
 
 ```bash
 /lint --watch                # watch src/ for relevant changes
