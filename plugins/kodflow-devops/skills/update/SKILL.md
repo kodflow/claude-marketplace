@@ -9,6 +9,7 @@ when_to_use: Use to sync a project's devcontainer with the upstream template —
 argument-hint: '[--check] [--component plugins|hooks|lifecycle|docs|...]'
 model: inherit
 effort: low
+disable-model-invocation: true
 allowed-tools:
 - Bash(curl:*)
 - Bash(git:*)
@@ -45,11 +46,11 @@ Updates the DevContainer environment from the official template.
 **Updated components (devcontainer - always):**
 
 - **Hooks** - Claude scripts (format, lint, security, etc.)
-- **Plugins** - Skills, agents and lifecycle hooks, refreshed from the kodflow marketplace
+- **Plugins** - The enabled kodflow plugins, refreshed; none is installed
 - **Agents** - Agent definitions (specialists, executors)
 - **Image-hooks** - Lifecycle hooks embedded in Docker image
 - **Shared-utils** - Shared utilities (utils.sh)
-- **Config** - p10k, settings.json
+- **Config** - p10k, settings.json (container only: `~/.claude/settings.json` is never written on a host)
 - **Compose** - docker-compose.yml (update devcontainer, preserve custom)
 - **VSCode** - `.vscode/settings.json` (file nesting + editor defaults)
 
@@ -102,19 +103,19 @@ republish on an existing version string ([#814](https://github.com/devcontainers
 
 | Component | Path | Description |
 |-----------|------|-------------|
-| `plugins` | `claude plugin` (kodflow marketplace) | Skills, agents and lifecycle hooks — the five kodflow plugins, refreshed to the marketplace head |
+| `plugins` | `claude plugin` (kodflow marketplace) | Skills, agents and lifecycle hooks — every enabled kodflow plugin, refreshed to the marketplace head; none is installed |
 | `hooks` | `.devcontainer/images/.claude/scripts/` | The 7 quality scripts behind the git pre-commit gate |
 | `lifecycle` | `.devcontainer/hooks/lifecycle/` | Lifecycle hooks (stubs) |
 | `image-hooks` | `.devcontainer/images/hooks/` | Image-embedded lifecycle hooks |
 | `shared-utils` | `.devcontainer/hooks/shared/utils.sh` | Shared hook utilities |
 | `p10k` | `.devcontainer/images/.p10k.zsh` | Powerlevel10k config |
-| `settings` | `.../images/.claude/settings.json` | Claude config |
+| `settings` | `.../images/.claude/settings.json` | Claude config (container only) |
 | `compose` | `.devcontainer/docker-compose.yml` | Update devcontainer service |
 | `mcp-template` | `.devcontainer/images/mcp.json.tpl` | MCP server template |
 | `mcp-fragments` | `.devcontainer/images/mcp-fragments/` | MCP server fragments |
-| `docs` | `.../images/.claude/docs/` | Design patterns KB (170+) |
+| `docs` | `.../images/.claude/docs/` | Design patterns KB (170+): absent documents added, older ones refreshed, `learned/` never touched |
 | `templates` | `.../images/.claude/templates/` | Project/docs templates |
-| `devcontainer` | `.devcontainer/devcontainer.json` | Feature refs (GHCR) |
+| `devcontainer` | `.devcontainer/devcontainer.json` | Feature refs (GHCR): created when absent; when it differs, kept and the difference printed |
 | `dockerfile` | `.devcontainer/Dockerfile` | Image FROM reference |
 | `vscode` | `.vscode/settings.json` | File nesting, editor defaults |
 
@@ -152,7 +153,7 @@ Components:
   image-hooks  Lifecycle hooks (image-embedded)
   shared-utils Shared hook utilities (utils.sh)
   p10k         Powerlevel10k config
-  settings     Claude settings.json
+  settings     Claude settings.json (container only)
   compose      docker-compose.yml (devcontainer service)
   mcp-template MCP server template (mcp.json.tpl)
   mcp-fragments MCP server fragments (context7, project-linter)
@@ -211,9 +212,11 @@ DevContainer environment update using **RLM** patterns:
 | 3.0 | Download tarballs (git tarball) | Read `diff.md` |
 | 4.0 | Extract & apply components | Read `apply.md` |
 | 5.0 | Orchestration & compose merge | Read `apply.md` |
-| 6.0 | Hook synchronization | Read `validate.md` |
 | 7.0 | Script validation | Read `validate.md` |
 
 **IF `$ARGUMENTS` contains `--help`**: Display the help above and STOP.
 
 **To execute a phase**, read the corresponding module file for full instructions.
+
+**Retired items** (old MCP entries, `.taskmaster/`) are listed with the command that
+removes each. Relay the list; remove nothing the user did not ask to remove.
