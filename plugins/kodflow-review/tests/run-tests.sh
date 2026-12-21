@@ -576,23 +576,30 @@ check "a second refusal in the same turn" "$(gate 'Verdict: APPROVE' true)" "0 b
 check "then silence" "$(gate 'Verdict: APPROVE' true)" "0 "
 check "the next turn counts again" "$(gate 'Verdict: APPROVE')" "0 block"
 check "another verdict" "$(gate 'Verdict: INCONCLUSIVE, not APPROVE')" "0 "
+check "a quoted approval beside the real verdict" "$(gate "$(printf 'Level: full\nVerdict: INCONCLUSIVE\n\n> Verdict: APPROVE\n')")" "0 "
+check "one in a code fence, before it" "$(gate "$(printf '~~~md\n```\nVerdict: APPROVE\n```\n~~~\nVerdict: INCONCLUSIVE\n')")" "0 "
+check "one after it" "$(gate "$(printf 'Verdict: INCONCLUSIVE\nVerdict: APPROVE when the test is there\n')")" "0 "
+check "the verdict of the report, not the one before its first line" "$(gate "$(printf 'Verdict: INCONCLUSIVE last time\n```sh\nx\n```\nLevel: full\n- **Verdict**: `APPROVE`\n')")" "0 block"
 check "the word elsewhere in the message" "$(gate 'I would APPROVE this.')" "0 "
 check "no review open in this session" "$(gate 'Verdict: APPROVE' false other)" "0 "
 check "unreadable input" "$(printf 'no json' | bash "$S/review-stop-gate.sh"; echo $?)" 0
 mkdir "$R/nojq"; for f in bash cat dirname id; do ln -s "$(command -v "$f")" "$R/nojq/$f"; done
 check "without jq" "$(printf '{}' | PATH=$R/nojq bash "$S/review-stop-gate.sh"; echo $?)" 0
 mv "$SCRATCH/kept" "$SCRATCH/manifest.json"; report 'del(.reviewed[1])'; manifest
-check "APPROVE with a verifier that fails: its output is the reason" "$(gate 'Verdict: APPROVE') $(jq -r .reason "$R/g" | grep -c 'not reviewed: F2')" "0 block 1"
+check "APPROVE with a verifier that fails: its output is the reason" "$(gate 'Verdict: APPROVE') $(jq -r .reason "$R/g" | grep -c 'not reviewed: F2@')" "0 block 1"
 if [ "$(id -u)" -ne 0 ]; then
     rm -f "$SCRATCH/../refusals"; chmod a-w "$SCRATCH/.."; check "refusals that cannot be counted: silence, not a loop" "$(gate 'Verdict: APPROVE' true)" "0 "; chmod u+w "$SCRATCH/.."
 fi
-# Two reviews in one session: the one that the report names is checked.
-FIRST=$TS; report; manifest; mv "$SCRATCH/manifest.json" "$SCRATCH/kept"
+# Two reviews in one session: the open one is checked, whatever the report names.
+FIRST=$TS; report; manifest; says "the first review is verified" 0 .
 newrepo two; echo a > "$R/two/n.md"; save "$R/two"; echo b > "$R/two/n.md"; setup "$R/two" ""
 jq -n '{status: "complete"}' > "$SCRATCH/reports/r.json"; manifest; says "the second review is verified" 0 .
 check "APPROVE on the second" "$(gate "$(printf 'Level: full, run %s; not run: none\nVerdict: APPROVE\n' "$TS")")" "0 "
-check "APPROVE on the first, which has no manifest" "$(gate "$(printf 'Level: full, run %s; not run: none\nVerdict: APPROVE\n' "$FIRST")")" "0 block"
+old() { gate "$(printf 'Level: full, run %s; not run: none\nVerdict: APPROVE\n' "$FIRST")"; }
+check "APPROVE on the first, which passes but is no longer open" "$(old) $(jq -r .reason "$R/g" | grep -c "names the run $FIRST, the open review is $TS")" "0 block 1"
 setup "$M" "nowhere"; check "APPROVE after a target that was not found" "$RC $(gate 'Verdict: APPROVE')" "5 0 block"
+check "nor with the name of a run that passes" "$(old)" "0 block"
+setup "$R/clean" ""; check "nor when there was nothing to review" "$RC $(old)" "4 0 block"
 
 echo "== review-verify-manifest: CLAUDE.md"
 # cm REPO WITH_CLAUDE_MD: a repository whose one function changes, with its report.

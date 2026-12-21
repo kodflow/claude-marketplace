@@ -6,8 +6,9 @@
 # nothing. Always exits 0. Silent without jq, without an open review, after two
 # refusals in a row, and when these cannot be counted: a session never loops.
 #
-# The `Level:` line of a full report names the scratch folder of its review: that
-# one is checked. Without a name, it is the last one opened.
+# `current` names the open review, and nothing else does: a `Level:` line that names
+# another run is refused. The verdict is the one of the report: the first after its
+# `Level:` line, else the first. Quotes and code fences are examples, not the report.
 set -uo pipefail
 command -v jq >/dev/null 2>&1 || exit 0
 INPUT="$(cat)"
@@ -22,10 +23,25 @@ for t in "${TMPDIR:-/tmp}" /tmp; do
 done
 [ -n "$DIR" ] || exit 0
 
+# The answer without its quotes and its code blocks.
+report_text() {
+  awk '
+    { t = $0; sub(/^[ \t]*/, "", t); mark = substr(t, 1, 1); n = 0 }
+    mark == "`" || mark == "~" { while (substr(t, n + 1, 1) == mark) n++ }
+    fence != "" { if (n >= size && mark == fence && substr(t, n + 1) ~ /^[ \t]*$/) fence = ""; next }
+    n >= 3 && (mark == "~" || index(substr(t, n + 1), mark) == 0) { fence = mark; size = n; next }
+    mark == ">" { next }
+    { print }'
+}
+BODY="$(get '.last_assistant_message // ""' | tr -d '\r' | report_text)"
 # The first word after `Verdict:`, whatever marks stand around it.
-get '.last_assistant_message // ""' | tr -d '\r' |
-  sed -n 's/^[^[:alnum:]]*[Vv][Ee][Rr][Dd][Ii][Cc][Tt][*_` ]*:[^[:alpha:]]*\([A-Za-z]*\).*$/\1/p' |
-  grep -Eiqx 'approved?' || exit 0
+verdict() {
+  sed -n 's/^[^[:alnum:]]*[Vv][Ee][Rr][Dd][Ii][Cc][Tt][*_` ]*:[^[:alpha:]]*\([A-Za-z][A-Za-z]*\).*$/\1/p' | sed -n 1p
+}
+REPORT="$(printf '%s\n' "$BODY" | sed -n '/^[^[:alnum:]]*Level[*_` ]*:/,$p')"
+SAID="$(printf '%s\n' "$REPORT" | verdict)"
+[ -n "$SAID" ] || SAID="$(printf '%s\n' "$BODY" | verdict)"
+printf '%s\n' "$SAID" | grep -Eiqx 'approved?' || exit 0
 
 COUNT=0
 if [ "$(get '.stop_hook_active // false')" = true ]; then
@@ -34,18 +50,18 @@ if [ "$(get '.stop_hook_active // false')" = true ]; then
   [ "$COUNT" -lt 2 ] || exit 0
 fi
 
+NAMED="$(printf '%s\n' "$REPORT" | sed -n 1p | grep -Eo '[0-9]{8}T[0-9]{6}Z(-[0-9]+)?' | sed -n 1p)"
 RUN=""
-for t in $(get '.last_assistant_message // ""' | grep -E '^[^[:alnum:]]*Level[*_` ]*:' | grep -Eo '[0-9]{8}T[0-9]{6}Z(-[0-9]+)?'); do
-  if [ -f "$DIR/$t/run.env" ]; then RUN="$DIR/$t/run.env"; break; fi
-done
-if [ -z "$RUN" ]; then
-  [ -f "$DIR/current" ] || exit 0
-  RUN="$(head -1 "$DIR/current")"
-fi
+[ ! -f "$DIR/current" ] || RUN="$(head -1 "$DIR/current")"
+[ -n "$RUN$NAMED" ] || exit 0
+OPEN="${RUN%/run.env}"
+OPEN="${OPEN##*/}"
 VERIFY="$(cd "$(dirname "$0")" && pwd)/review-verify-manifest.sh"
 [ -f "$VERIFY" ] || exit 0
 if [ ! -f "$RUN" ]; then
-  WHY="No review was opened on the last request: its target or its base was not found."
+  WHY="No review was opened on the last request: nothing to review, or its target or its base was not found."
+elif [ -n "$NAMED" ] && [ "$NAMED" != "$OPEN" ]; then
+  WHY="The report names the run $NAMED, the open review is $OPEN."
 else
   WHY="$(
     SCRATCH="" DET="" REPO="" BASE="" HEAD="" PATHSPEC=""
