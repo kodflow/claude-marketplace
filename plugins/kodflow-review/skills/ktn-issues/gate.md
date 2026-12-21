@@ -76,5 +76,6 @@ present a green corpus job as proof.
 1. Every finding of passes 1–4 is fixed as a fixup or answered with evidence.
 2. Trial autosquash, then the real one, then the per-commit local check
    (`commits.md`); the full suite is CI's.
-3. Ledger: every fixed issue goes to `reviewed`.
+3. Ledger: every fixed issue goes to `reviewed`, with the sha of its commit on the
+   train branch as it now stands. A later rebase changes them: write them again.
 4. Phase 8 of `SKILL.md`: push, PR, report.

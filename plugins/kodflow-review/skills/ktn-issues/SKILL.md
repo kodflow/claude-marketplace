@@ -5,7 +5,7 @@ when_to_use: Use when the false positives and defects reported to ktn-linter, or
   the same way, must be cleared as a batch — "triage and fix all open issues", "go through the false positives".
   Not for one known defect (`kodflow-workflow:fix`, then
   `kodflow-review:debug`), nor for running the linter
-  on a project (`/lint`).
+  on a project (`kodflow-review:lint`).
 argument-hint: '[<owner>/<repo>] [--triage-only] [--issue <N>[,<N>...]] [--all-kinds] [--resume]'
 model: inherit
 effort: medium
@@ -118,7 +118,7 @@ number  kind  verdict  precedent  state  commit  train  note
 
 - `kind`: `rule` (a report against a rule's verdict) or `other` (bug, feature,
   refactor, performance, docs).
-- `verdict`: `lazy` | `legitimate` | `n/a` (for `other`) | `obsolete` (already
+- `verdict`: `lazy` | `legitimate` | `n/a` (for `other`, or a `rule` report that is a feature request) | `obsolete` (already
   fixed on the base branch — proved by re-running the reproduction).
 - `train`: the train the issue ships in (phase 0, row 9); empty when nothing ships.
 - `state`: `open` → `judged` → `red` → `fixed` → `reviewed` → `shipped`, or one of
@@ -127,7 +127,7 @@ number  kind  verdict  precedent  state  commit  train  note
 Final states: `closed-lazy`, `closed-obsolete`, `needs-info` (`note` holds the link
 of the comment that asks for the reproduction), `deferred` (`note` holds the
 reason, mandatory) and `shipped`. With `--triage-only`, `judged` is final for a
-legitimate issue.
+legitimate issue and for a selected `other` one.
 
 The run is finished only when **every issue number from phase 1 has a final
 state**. A number with no line is a skipped issue, and skipping is the one thing
@@ -138,8 +138,14 @@ as it is, read and never sourced: `SESSION` (`${CLAUDE_SESSION_ID}`), `ARGS`,
 `BASE`, `CHECK`, `WRAPPER`, `CAP_ALIVE`, `CAP_COMPILE`, `LINTER_BIN`. After a
 compaction or on `--resume`, read `run.env` and the ledger, then read again the
 module of the current phase before acting. `--resume` writes the new `SESSION`,
-keeps the other values and starts at the first non-final line; the plugin's hook
-finds the run by that id and shows its progress after a compaction.
+keeps the other values and starts at the first non-final line. `--triage-only` stays in
+`ARGS` only when typed again: without it, the `judged` issues go on to phase 5. The
+plugin's hook finds the run by that id and shows its progress after a compaction.
+
+Before writing `run.env` for a new run, look at the ledger already in `$STATE`. When a
+line has no final state, ask whether to resume that run (as `--resume`) or to put it
+aside: move `$STATE` to `${STATE%/*}/aside/<owner>-<repo>-<date>-<time>`. A finished run
+is put aside without asking. Never write over a ledger.
 
 ---
 
@@ -204,7 +210,7 @@ Follow the modules in order: `triage.md` (precedents, selection, verdicts), `laz
 (closing the lazy), `fix.md` (red test, narrow fix, controls, heavy issues),
 `commits.md` (one commit per issue, fixup and autosquash, per-commit build),
 `gate.md` (the review round). `--triage-only` stops after `lazy.md` and prints
-the ledger.
+the ledger and `other-defects.md`.
 
 ## Phase 8 — Push, PR, report
 
@@ -238,9 +244,14 @@ the ledger.
 
    A red check is fixed by a new commit on the branch, never by a force-push
    over a reviewed history unless the project allows it.
+
+   Ledger: the issues of a train go to `shipped`, with the PR link in `note`, once its
+   checks are green and its comments answered; until then they stay `reviewed`, with
+   that link in `note`.
 4. Report: issues read, lazy closed (with precedent), fixed, obsolete, waiting for
    the reporter, the PR number and CI state of each train, **every** `deferred`
-   issue with its reason, and every issue without a final state — which should be
+   issue with its reason, the defects of other rules (`$STATE/other-defects.md`) as
+   issues to open, and every issue without a final state — which should be
    none.
 
 ---
@@ -255,7 +266,7 @@ Parallel work is welcome, within the agent cap.
 |------|-------|---------------|------|
 | Fixer | `general-purpose`, `[general-purpose-ok]` in the prompt | `sonnet`, `medium` | One issue, in its own worktree: one commit |
 | Train keeper | same agent and marker | `sonnet`, `medium` | One per train, alone on its branch: cherry-pick in issue order, tip binary, fixups, trial then real autosquash, per-commit check, rebase, size, push, PR. At preflight, one keeper makes the base worktree and the base binary |
-| Challenger, breaker | same agent and marker | `opus`, `high` | Its scratch directory only; never given the verdict or the reasoning |
+| Judge, challenger, breaker | same agent and marker | `opus`, `high` | Its scratch directory only; the last two are never given the verdict or the reasoning |
 | Main thread | — | — | Precedents, verdicts, closures, ledger, reading each proof, report |
 
 The main thread writes under `$STATE` and nowhere else. When kodflow-hooks refuses
