@@ -24,6 +24,8 @@ run() { # command args → OUT (the hook's stdout), TXT (the reason)
     TXT=$(printf '%s' "$OUT" | jq -r 'select(.decision == "block") | .reason' 2>/dev/null)
 }
 holds() { case "$TXT" in *"$1"*) echo yes ;; *) echo no ;; esac; }
+# Functions, not a case inside "$( )": bash 3.2 cannot parse that one.
+lacks() { case "$TXT" in *"$1"*) echo no ;; *) echo yes ;; esac; }
 silent() { # name command args: nothing printed, the skill runs
     run "$2" "$3"; check "$1" "$([ -z "$OUT" ] && [ "$RC" = 0 ] && echo yes)" "$OUT"
 }
@@ -40,9 +42,9 @@ KODFLOW_LANG=fr; export KODFLOW_LANG; run $W:flow plan; unset KODFLOW_LANG
 check "in French too" "$(holds "Claude n'a pas été appelé")" "$TXT"
 
 run $W:flow --help;    check "a help given as a table" "$(holds '| `--artifacts` |')" "$OUT"
-check "the help table alone" "$(case "$TXT" in *"## "*|*'```'*) echo no ;; *) echo yes ;; esac)" "$TXT"
+check "the help table alone" "$([ "$(lacks '## ')" = yes ] && lacks '```')" "$TXT"
 run $W:challenge --help; check "a help given as a block" "$(holds "this help")" "$OUT"
-check "the help block without its fence" "$(case "$TXT" in *'```'*) echo no ;; *) echo yes ;; esac)" "$TXT"
+check "the help block without its fence" "$(lacks '```')" "$TXT"
 for s in "$ROOT"/plugins/kodflow-workflow/skills/*/SKILL.md; do
     grep -Eq '^\| *`--help` *\||^## --help$|`--help`.*print this table' "$s" || continue
     n=$(basename "$(dirname "$s")"); run "$W:$n" --help
