@@ -1123,6 +1123,7 @@ compact '{"source":"compact"}'
 [ "$(printf '%s\n' "$OUT" | grep -c '^{')" -eq 1 ] && printf '%s' "$CTX" | grep -q 'POST-COMPACTION' && printf '%s' "$CTX" | grep -qF "OPEN DEBUG LOG — $DL/total.md" \
     && printf '%s' "$CTX" | grep -q '^| 1 | cache is stale' && ok "an open log follows the standing rules, in one document" || bad "open log" "$CTX"
 printf '%s' "$CTX" | grep -q '^refuted hypotheses: 1, failed fixes: 1 ' && ok "the verdict column alone is counted" || bad "log counts" "$CTX"
+printf '%s' "$CTX" | grep -qF -- '/kodflow-review:debug --resume total,' && ok "the command to go on names the log" || bad "resume slug" "$CTX"
 compact '{"source":"startup"}'; nolog "a plain start does not print it"
 git -C "$T/repo" worktree add -q --detach "$T/dbgwt" 2>/dev/null
 compact "$(jq -n -c --arg c "$T/dbgwt" '{source:"compact",cwd:$c}')"
