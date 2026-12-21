@@ -128,7 +128,8 @@ When a subject is found:
 - **The issue body is never rewritten.** It is the record of the original
   understanding, and overwriting it destroys exactly what makes the trail useful.
 - The new exchange becomes **a comment** on the issue, and a dated section in the
-  ledger.
+  ledger. When the subject already has a branch, switch to it (§4) before writing
+  that section, unless `--no-branch` was given.
 - Only if the user explicitly asks to correct the original — "the description is
   wrong" — do you edit the body, and then you first post a comment quoting what
   it said before.
@@ -166,8 +167,8 @@ Preconditions, checked before switching:
 
 | Condition | Action |
 |-----------|--------|
-| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. The ledger file this run has just written does not count: `git switch -c` carries it along. |
-| Branch already exists | Switch to it, say so. Do not recreate. |
+| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. Two ledgers do not count: the one this run has just written, and one that §2 keeps uncommitted. `git switch` carries a new, untracked ledger along. When git refuses the switch, report its message and stop. |
+| Branch already exists | Switch to it before writing the ledger section, say so. Do not recreate. |
 | `CURRENT_BRANCH=DETACHED` | Stop and report. |
 | No issue number (local draft destination) | Use `<kind>/<slug>` with no number, and say the branch is not linked to any tracker. |
 
