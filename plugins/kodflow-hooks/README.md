@@ -267,7 +267,8 @@ claude plugin update <plugin>@kodflow   # once for each kodflow plugin installed
 
 It is said once a day (UTC); the day is kept in
 `<config>/kodflow/plugins-stale-said`. A date that is missing or unreadable says
-nothing. A session already open keeps the old copy, hooks and skills alike,
+nothing. The date is the marketplace's, not the plugins': a marketplace
+refreshed without `claude plugin update` is not seen by this notice. A session already open keeps the old copy, hooks and skills alike,
 until `/reload-plugins` or a restart.
 
 ## Main thread = reviewer, code is delegated
