@@ -32,7 +32,10 @@ cyclic_workflow:
     iteration_1:
       1_review: "Full analysis"
       2_generate_plan: ".claude/plans/review-fixes-{timestamp}.md, with `Pass: 1/{N}` and `Reviewed head: {Head}` in its header (synthesis.md)"
-      3_dispatch_to_goal: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
+      3_check_loop_limit:
+        if: "N is 1"
+        then: "Say that the limit is reached, print what is open and ask; request no further call"
+      4_dispatch_to_goal: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
 
     iteration_2_to_N:  # a new call by the user, once the goal is met
       0_which_pass: |
