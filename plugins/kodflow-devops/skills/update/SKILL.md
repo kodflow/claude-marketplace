@@ -31,6 +31,8 @@ allowed-tools:
 
 # Update - DevContainer Environment Update
 
+Typed as `/kodflow-devops:update`; the bare `/update` is a Claude Code command.
+
 $ARGUMENTS
 
 ## Description
@@ -139,7 +141,7 @@ republish on an existing version string ([#814](https://github.com/devcontainers
   /update - DevContainer Environment Update
 ═══════════════════════════════════════════════
 
-Usage: /update [options]
+Usage: /kodflow-devops:update [options]
 
 Options:
   (none)              Full update
@@ -178,9 +180,9 @@ Profile auto-detection:
 Method: git tarball (1 API call per source)
 
 Examples:
-  /update                       Update everything
-  /update --check               Check for updates
-  /update --component hooks     Hooks only
+  /kodflow-devops:update                       Update everything
+  /kodflow-devops:update --check               Check for updates
+  /kodflow-devops:update --component hooks     Hooks only
 
 Sources:
   kodflow/devcontainer-template (main) - always
