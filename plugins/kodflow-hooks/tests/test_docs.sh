@@ -107,6 +107,20 @@ grep -q '"extra"' "$R/docs/manifest.json" && ok "the manifest is read, never rew
 printf '{"version":1,"documents":' > "$R/docs/manifest.json"
 start
 [ "$RC" = 0 ] && [ "$(state design)" = missing ] && [ "$(state prd)" = missing ] && ok "a manifest that does not parse reads as absent" || bad "bad json" "rc=$RC design=$(state design)"
+jq -e '.manifest_error' "$SD/docs.json" >/dev/null && ok "a manifest that does not parse is reported in docs.json" || bad "no manifest_error" "$(jq -c 'del(.docs)' "$SD/docs.json")"
+for wrong in '{"documents":false}' '{"documents":null}' '{"documents":[]}' '{"documents":{"prd":"x"}}' '[]'; do
+    printf '%s\n' "$wrong" > "$R/docs/manifest.json"
+    start
+    IDX=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // empty')
+    [ "$RC" = 0 ] && [ "$(state prd)" = missing ] && jq -e '.manifest_error' "$SD/docs.json" >/dev/null \
+        && printf '%s' "$IDX" | grep -q 'unexpected shape: read as absent' \
+        && ok "a wrong shape is reported at start-up: $wrong" || bad "wrong shape $wrong" "rc=$RC idx=$IDX"
+done
+for good in '{"version":1}' '{"documents":{}}' '{"documents":{"prd":{}}}'; do
+    printf '%s\n' "$good" > "$R/docs/manifest.json"
+    start
+    jq -e 'has("manifest_error") | not' "$SD/docs.json" >/dev/null && ok "a valid shape is not reported: $good" || bad "valid shape $good" "$(jq -c 'del(.docs)' "$SD/docs.json")"
+done
 rm -f "$R/docs/manifest.json"
 
 echo "== recomputed after a write under docs/, at most every 30 s otherwise"
