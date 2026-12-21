@@ -141,8 +141,10 @@ prompt: |
       Unknown → ErrInvalidPhaseAlias.
 
   STEP 2 — Apply PHASES_SPEC (if any, skip in --check mode)
-    "default"        → delete file (or write {version:1, phases:{enabled:[1,2,3,4,5,6,7]}})
-    "all"            → phases.enabled = [1..8]
+    "default"        → remove only the `phases:` key. Delete the file only when
+                       nothing but `version` and `linter_version` remains.
+    "all"            → phases.enabled = [1..9]; `1-8` leaves out the health
+                       advisories
     "1-7"            → range expand
     "1,3,6"          → explicit subset
     "structural,logic,style" → alias → ints, sort, dedupe
@@ -157,8 +159,12 @@ prompt: |
     "show"   → DO NOT write; report the resolved review_scope + source
                with precedence (CLI > YAML > default)
     unknown  → drift=invalid-review-scope, do NOT write
-    Writing review_scope MUST preserve the existing `phases:` block — it is a
-    sibling root key; merge it in, never overwrite the file wholesale.
+
+  Any write of STEP 2 or 2b changes only the `phases:` block or the
+  `review_scope:` line, and keeps comments and every other key (exclude, rules,
+  standards, ...). Never overwrite the file wholesale. When git does not track
+  the file, first copy it outside the project and give the path of the copy.
+  Show the diff in your reply.
 
   STEP 3 — Validate after write
     Re-parse the file: every phase entry must be an int 1..9 and
