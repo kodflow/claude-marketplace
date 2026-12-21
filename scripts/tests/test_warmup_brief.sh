@@ -227,6 +227,31 @@ check "the old plans: one line, the latest named" 1 "$(grep -cE '^3 older than 6
 hasnt "the old plans: not their lines" stale
 hasnt "a credential cut in its middle" "bob:"
 
+# --- what ends a rule --------------------------------------------------------------
+E="$T/ends"; git init -q "$E"
+cat > "$E/CLAUDE.md" <<'M'
+- **C-001** MUST run this:
+```sh
+make
+```
+- **C-002** MUST match this table:
+| a |
+- **C-003** MUST quote this:
+> a
+
+````md
+```
+- **C-004** MUST NOT be read from a block
+````
+- **C-005** MUST be read after the block
+M
+git -C "$E" add -A; git -C "$E" commit -qm one; brief "what ends a rule" "$E"
+has "a fenced block ends a rule and says so" "C-001 MUST run this: ... (CLAUDE.md:1)"
+has "a table too" "C-002 MUST match this table: ... (CLAUDE.md:5)"
+has "a quote too" "C-003 MUST quote this: ... (CLAUDE.md:7)"
+hasnt "a shorter fence does not close a longer one" "C-004"
+has "the longer one closes it" "C-005 MUST be read after the block (CLAUDE.md:14)"
+
 # --- nothing at the root ----------------------------------------------------------
 N="$T/nested"; git init -q "$N"
 for i in 1 2 3 4 5 6 7 8; do mkdir -p "$N/comp/$i"; printf 'build:\n' > "$N/comp/$i/Makefile"; done
