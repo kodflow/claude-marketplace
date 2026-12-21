@@ -89,9 +89,14 @@ echo '{"version":1,"documents":{"readme":{"path":"","ignored":true}}}' > "$repo/
 check "empty path is the default" "README.md" "$(docs compute | jq -r '.docs[] | select(.id == "readme") | .path')"
 check "ignored true, over presence" "ignored" "$(state_of readme)"
 check "ignored true has an empty reason" "" "$(docs compute | jq -r '.docs[] | select(.id == "readme") | .reason')"
+bad_message="docs/manifest.json does not parse or has an unexpected shape"
+echo '{"documents":{"rgpd":"x"}}' > "$repo/docs/manifest.json"
+check "an entry that is not an object is reported" "$bad_message" "$(cd "$repo" && "$RUN" "$SRC" state | jq -r '.manifest_error')"
+docs ignore rgpd none >/dev/null 2>&1
+check "an entry that is not an object refuses a write" "6" "$?"
 echo '{not json' > "$repo/docs/manifest.json"
 check "unreadable manifest is absent" "ok" "$(state_of readme)"
-check "unreadable manifest is reported by compute" "docs/manifest.json does not parse" "$(docs compute | jq -r '.manifest_error')"
+check "unreadable manifest is reported by compute" "$bad_message" "$(docs compute | jq -r '.manifest_error')"
 cp "$repo/docs/manifest.json" "$tmp/bad.json"
 for c in "ignore rgpd none" "unignore flow" "path prd x.md" "init"; do
     # shellcheck disable=SC2086
@@ -99,7 +104,7 @@ for c in "ignore rgpd none" "unignore flow" "path prd x.md" "init"; do
     check "unreadable manifest refuses: $c" "6" "$?"
 done
 check "unreadable manifest left untouched" "$(cat "$tmp/bad.json")" "$(cat "$repo/docs/manifest.json")"
-check "state reports it too" "docs/manifest.json does not parse" "$(cd "$repo" && "$RUN" "$SRC" state | jq -r '.manifest_error')"
+check "state reports it too" "$bad_message" "$(cd "$repo" && "$RUN" "$SRC" state | jq -r '.manifest_error')"
 printf '%s\n' "$saved" > "$repo/docs/manifest.json"
 check "readable manifest has no error" "null" "$(docs compute | jq -r '.manifest_error')"
 
