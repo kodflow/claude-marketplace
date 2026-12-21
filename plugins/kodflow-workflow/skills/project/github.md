@@ -186,4 +186,4 @@ regenerated, because it may hold constraints from sessions you cannot see.
 | `HTTP 403` on create | no permission in that org | list the orgs that do work, ask which to use |
 | `HTTP 422 name already exists` | race with an existing repo | re-resolve — it is a CLONE, not a CREATE |
 | clone succeeds, `git checkout main` fails | default branch is not `main` | read `origin/HEAD`; never assume the branch name |
-| `REPO_REMOTE_HAS_CREDENTIAL=1` | the remote URL holds a user part, often a token pasted into `.git/config` | do not print the URL; ask whether the user part is a token, and if so tell the user to rotate it and use a credential helper |
+| `REPO_REMOTE_HAS_CREDENTIAL=1` | an http(s) remote with a user part, or `user:password@` in any scheme, often a token pasted into `.git/config`; a login name alone such as `git@` over ssh gives `0` | do not print the URL; ask whether the user part is a token, and if so tell the user to rotate it and use a credential helper |
