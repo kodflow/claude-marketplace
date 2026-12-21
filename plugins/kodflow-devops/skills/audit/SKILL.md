@@ -96,11 +96,11 @@ improvisation without saying so.
 ### 3. Hooks and scripts
 
 ```bash
-jq -r '(.hooks // {}) | to_entries[] | .value[] | (.hooks//[])[] | .command' \
-   ~/.claude/settings.json | tr '|' '\n' | awk '{print \$1}' | tr -d "'\"" | sort -u |
-while read -r s; do test -x "$s" || echo "MISSING/NOT-EXECUTABLE $s"; done
+python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/audit/scripts/hook_commands.py
 ```
 
+- each `MISSING` or `NOT-EXECUTABLE` line is one missing hook script; read a
+  `NOT-CHECKED` command yourself and never count it as missing
 - every hook command resolves to an executable file
 - `kodflow-hooks` is installed (`claude plugin list` names it) and its `hooks/scripts/on-*.sh` pass `bash -n`
 - no `hooks` entry in `settings.json` still points at a `~/.claude/scripts/*.sh` the plugin replaced (`git-guard.sh`, `rtk-rewrite.sh`, `log.sh`, `session-init.sh`, …) — that is a duplicate hook running in parallel
