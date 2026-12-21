@@ -1,6 +1,7 @@
 # The trail PR — how the owner's feedback and the panel's evidence reach the repository
 
-`/move`, `/anim-review` and `/anim-feedback` write their files straight into
+`/kodflow-gamedev:move`, `/kodflow-gamedev:anim-review` and
+`/kodflow-gamedev:anim-feedback` write their files straight into
 the project's working tree, by the main thread: feedback ADRs in
 `docs/adr/feedback/`, specs, constraints, cached sources and run records in
 `docs/anim/`. That is what makes a verdict a rule at once (the next agent's
@@ -23,6 +24,8 @@ merge. Work only in a git worktree of your own.
 1. List the files to carry, from the main checkout, without changing it:
    git -C <root> ls-files --others --exclude-standard -- docs/adr/feedback docs/anim
    plus the ones modified there (git -C <root> diff --name-only -- docs/anim).
+   docs/adr/feedback/.gitignore is one of them: carry it, it keeps the
+   generated .RULES.md out of every other checkout.
    Never carry docs/adr/feedback/.RULES.md, a .tmp-* file, or anything else.
    Nothing listed: report "trail: nothing to carry" and stop.
 2. git -C <root> fetch origin. If origin has chore/anim-trail, add a worktree

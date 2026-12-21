@@ -16,7 +16,8 @@ allowed-tools:
 - Write(//tmp/kodflow-move.*/**)
 - Write(//**/var/folders/**/kodflow-move.*/**)
 - AskUserQuestion
-- Skill
+- Skill(kodflow-gamedev:reference)
+- Skill(kodflow-gamedev:reference *)
 - TaskStop
 - Bash(python3 -I:*)
 - Bash(git rev-parse:*)
@@ -25,7 +26,8 @@ allowed-tools:
 - Bash(sha256sum:*)
 - Bash(mkdir:*)
 - Bash(sleep:*)
-- Bash(bash:*)
+- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)
+- Bash("${CLAUDE_PLUGIN_ROOT}"/hooks/scripts/rules-digest.sh:*)
 ---
 
 # /move — a combat move, designed by a sourced panel
@@ -35,8 +37,8 @@ $ARGUMENTS
 The move is designed before it is animated. A panel of this plugin's agents
 answers, each from sources it cites; the director keeps one technique whole
 and turns the rest into constraints a checker measures. Nothing here touches
-a clip. The run ends **pending verdict**: `/anim-review` measures the clip
-and asks the owner.
+a clip. The run ends **pending verdict**: `/kodflow-gamedev:anim-review`
+measures the clip and asks the owner.
 
 ## Paths of this run
 
@@ -88,8 +90,8 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py buil
   `../_shared/rig-map.example.json` to it, tell the owner it is an example
   to map to their rig, and continue — every constraint naming a missing node
   will be reported unevaluated, which is the honest outcome.
-- The images already kept for this move: the entries whose `move` is this
-  slug in `art/reference/manifest.json` and `.cache/anim-ref/manifest.json`
+- The images already kept for this move: the entries whose `moves` list this
+  slug (`move` in an older entry) in `art/reference/manifest.json` and `.cache/anim-ref/manifest.json`
   (`images[].file` is beside its manifest). They fill the brief's
   `References on disk` line.
 
@@ -131,7 +133,9 @@ repeating its content.
 The calls run in the background. Start `sleep 900` in the background with them
 (`run_in_background`): it wakes you at the limit. Do nothing on this move until
 every member has reported or the 15 minutes are over; then stop the silent
-members, or the timer, with `TaskStop`.
+members, or the timer, with `TaskStop`. The timer is only a limit: when it ends
+and nobody is silent, there is nothing to do. An answer that comes from a
+stopped member is not used.
 
 ### One second try
 
@@ -205,10 +209,13 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py reco
 ```
 
 `run.json`: `slug`, `tradition`, `weapon`, `agents` (name, role, status,
-seconds, tries, and the characters its `RULES digest` injected — measure them by
-piping `{"agent_type":"kodflow-gamedev:<name>","cwd":"<root>"}` into
-`"${CLAUDE_PLUGIN_ROOT}"/hooks/scripts/rules-digest.sh`, which is read-only), `sources`
+seconds, tries, and the characters its `RULES digest` injected: the length of
+`additionalContext` in what the read-only command below prints), `sources`
 (`verified`, `total`), `constraints_sha256`, `verdict: "pending"`.
+
+```bash
+echo '{"agent_type":"kodflow-gamedev:<name>","cwd":"<root>"}' | "${CLAUDE_PLUGIN_ROOT}"/hooks/scripts/rules-digest.sh
+```
 
 ## 7. Hand over
 
@@ -219,8 +226,9 @@ piping `{"agent_type":"kodflow-gamedev:<name>","cwd":"<root>"}` into
   the clip is animated.
 - Show the images: those on disk, by path, and the imagery agent's
   candidates (title, licence, page). When there are candidates, offer to fetch
-  the ones they like: on a yes, invoke `kodflow-gamedev:reference` with the
-  slug and those pages. In a non-interactive run, list them only.
+  the ones they like: on a yes, invoke `kodflow-gamedev:reference` with
+  `<slug> --candidates "<scratch>/reference-specialist-imagery.json"` and one
+  `--keep <page>` per image they chose. In a non-interactive run, list them only.
 - End on **pending verdict**.
 
 ## Rules
