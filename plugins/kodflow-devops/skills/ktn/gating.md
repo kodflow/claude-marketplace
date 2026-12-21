@@ -20,21 +20,31 @@ project itself and prints `go_signals` and `root`.
 
 ```bash
 # The project: the git root, else the current folder.
-WORKSPACE=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+if WORKSPACE=$(git rev-parse --show-toplevel 2>/dev/null); then in_git=1; else in_git=0; WORKSPACE=$(pwd -P); fi
 go_signals=0
 
-# 1. go.mod / go.work at or above the current folder, up to the git root.
-d=$(pwd)
+# 1. go.mod / go.work at or above the current folder, up to the project.
+d=$(pwd -P)
 while :; do
     if [ -f "$d/go.mod" ] || [ -f "$d/go.work" ]; then
         go_signals=1; break
     fi
-    { [ -e "$d/.git" ] || [ "$d" = "/" ]; } && break
+    { [ "$d" = "$WORKSPACE" ] || [ -e "$d/.git" ] || [ "$d" = "/" ]; } && break
     d=$(dirname "$d")
 done
 
-# 2. Otherwise go.mod, go.work or *.go up to four levels below the project.
-if [ "$go_signals" -eq 0 ]; then
+# 2. Otherwise go.mod, go.work or *.go below the project. Git answers at any
+#    depth: the tracked files, then those not added yet. Outside a repository,
+#    find looks four levels down.
+go_files() {
+    git -C "$WORKSPACE" ls-files "$@" -- go.mod '*/go.mod' go.work '*/go.work' '*.go' \
+        ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/node_modules/**' 2>/dev/null | head -n 1
+}
+if [ "$go_signals" -eq 0 ] && [ "$in_git" -eq 1 ]; then
+    hit=$(go_files)
+    [ -n "$hit" ] || hit=$(go_files --others --exclude-standard)
+    [ -n "$hit" ] && go_signals=1
+elif [ "$go_signals" -eq 0 ]; then
     hit=$(find "$WORKSPACE" -mindepth 1 -maxdepth 4 \
             \( -name vendor -o -name node_modules -o -name .git -o -name dist -o -name build \) -prune -o \
             -type f \( -name go.mod -o -name go.work -o -name '*.go' \) -print 2>/dev/null | head -1)
