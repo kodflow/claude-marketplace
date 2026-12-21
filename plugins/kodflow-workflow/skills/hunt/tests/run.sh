@@ -253,6 +253,50 @@ hunt-git b r bundle-restore >/dev/null 2>&1
 check "bundle-restore never moves an existing, different branch" test $? -eq 1
 hunt-git b r worktree-remove integ
 
+echo "== hunt-git sync-base"
+git init -q -b main "$T/up"
+printf 'a\nb\nc\n' >"$T/up/f"
+git -C "$T/up" add f && git -C "$T/up" commit -q -m base
+git clone -q --bare "$T/up" "$T/up.git"
+git clone -q "$T/up.git" "$T/sync"
+git -C "$T/up" remote add origin "$T/up.git"
+upstream() { # FILE CONTENT — a colleague's commit on the remote base
+  printf '%b' "$2" >"$T/up/$1"; git -C "$T/up" add "$1"
+  git -C "$T/up" commit -q -m "upstream: $1"; git -C "$T/up" push -q origin main
+}
+mkdir -p "$S/s"
+jq -n --arg p "$T/sync" '{topic:"sync", matrix:["c1"], thresholds:{cap:3},
+  repos:{r:{path:$p, forge:"local", owned:true, base:"main", mr_target:"main"}}}' >"$S/s/scope.json"
+hunt-ledger init s >/dev/null; approve s
+upstream g 'new\n'
+hunt-git s r integ-init main >/dev/null
+synced=$(hunt-git s r sync-base)
+check "a hunt cut from a stale local base starts on the remote one" \
+  test "$synced" = "$(git -C "$T/up" rev-parse main)" -a "$(hunt-git s r tip)" = "$synced"
+SW=$T/wt/sync-hunt-s
+echo mine >"$SW/mine"; hunt-git s r commit integ "fix: mine" >/dev/null
+tip=$(hunt-git s r tip)
+check "an unmoved base changes nothing and prints the tip" test "$(hunt-git s r sync-base)" = "$tip"
+upstream h 'other\n'
+synced=$(hunt-git s r sync-base)
+check "a moved base: only the hunt's commit is on top of it" \
+  test "$(git -C "$T/sync" log --format=%s "$(git -C "$T/up" rev-parse main)..$synced")" = "fix: mine"
+check "the previous tip was bundled first" test "$(git bundle list-heads "$S/s/tip.bundle" | cut -d' ' -f1)" = "$tip"
+check "run twice, the second changes nothing" test "$(hunt-git s r sync-base)" = "$synced"
+printf 'a\nMINE\nc\n' >"$SW/f"; hunt-git s r commit integ "fix: f" >/dev/null
+tip=$(hunt-git s r tip)
+upstream f 'a\nTHEIRS\nc\n'
+hunt-git s r sync-base >/dev/null 2>"$T/sync.err"
+check "a conflicting base exits 1" test $? -eq 1
+check "the conflict names the file" grep -q '(f)' "$T/sync.err"
+check "after it, the tip and its clean worktree are back" bash -c '
+  [[ $(hunt-git s r tip) == "$1" && -z $(git -C "$0" status --porcelain) \
+     && $(git -C "$0" symbolic-ref --short HEAD) == hunt/s && $(git -C "$0" rev-parse HEAD) == "$1" ]]' "$SW" "$tip"
+echo dirty >"$SW/dirty"
+hunt-git s r sync-base >/dev/null 2>&1
+check "sync-base refuses a dirty worktree" test $? -eq 1
+rm -f "$SW/dirty"
+
 echo "== hunt-forge (local)"
 n1=$(hunt-forge g r issue-create --title "bug one" --body "observed / expected" --nonce n-1 --label hunt:g)
 n1b=$(hunt-forge g r issue-create --title "bug one" --body "observed / expected" --nonce n-1 --label hunt:g)

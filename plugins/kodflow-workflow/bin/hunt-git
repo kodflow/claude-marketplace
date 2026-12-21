@@ -23,6 +23,11 @@
 #                                             <remote>/hunt/SLUG or in the bundle
 #   hunt-git SLUG REPO integrate BRANCH       rebase BRANCH on the tip, fast-forward
 #                                             hunt/SLUG; all or nothing; prints the tip
+#   hunt-git SLUG REPO sync-base              fetch <remote>/<base>; when it moved,
+#                                             bundle the tip, then rebase hunt/SLUG
+#                                             on it; a conflict leaves the tip where
+#                                             it was and names the files; prints the
+#                                             tip (unchanged when the base is in it)
 #   hunt-git SLUG REPO reset-tip SHA          hunt/SLUG back to SHA (an ancestor)
 #   hunt-git SLUG REPO bundle                 tip.bundle: tmp, verify, mv
 #   hunt-git SLUG REPO bundle-restore         verify the bundle, create hunt/SLUG
@@ -95,6 +100,20 @@ abort_all() { # WORKTREE
   gw "$1" cherry-pick --abort >/dev/null 2>&1 || true
   gw "$1" merge --abort >/dev/null 2>&1 || true
   gw "$1" revert --abort >/dev/null 2>&1 || true
+}
+restore() { # SHA — the integration worktree back on hunt/SLUG at SHA
+  abort_all "$integ_wt"
+  gw "$integ_wt" checkout -q -f "$tip_branch" >/dev/null 2>&1 || true
+  gw "$integ_wt" reset -q --hard "$1" >/dev/null 2>&1 || true
+}
+make_bundle() { # -> path of the verified bundle
+  local out; out=$(bundle_path)
+  tmp="$out.tmp.$$"
+  trap 'rm -f "$tmp"' EXIT
+  g bundle create -q "$tmp" "refs/heads/$tip_branch" 2>/dev/null || die 1 "git bundle create en échec"
+  g bundle verify -q "$tmp" >/dev/null 2>&1 || die 1 "git bundle verify en échec: $tmp"
+  mv -f "$tmp" "$out"
+  printf '%s\n' "$out"
 }
 
 case $op in
@@ -199,19 +218,46 @@ case $op in
     before=$(tip_sha)
     # Rebase a detached copy of BRANCH (it may be checked out in a fixer's
     # worktree), then fast-forward hunt/SLUG. Any failure: back to `before`.
-    restore() {
-      abort_all "$integ_wt"
-      gw "$integ_wt" checkout -q -f "$tip_branch" >/dev/null 2>&1 || true
-      gw "$integ_wt" reset -q --hard "$before" >/dev/null 2>&1 || true
-    }
-    if ! gw "$integ_wt" checkout -q --detach "$src_sha" >/dev/null 2>&1; then restore; die 1 "checkout de $src impossible"; fi
+    if ! gw "$integ_wt" checkout -q --detach "$src_sha" >/dev/null 2>&1; then restore "$before"; die 1 "checkout de $src impossible"; fi
     if ! gw "$integ_wt" rebase -q "$before" >/dev/null 2>&1; then
-      restore; die 1 "rebase de $src sur $before en conflit: rien n'est intégré"
+      restore "$before"; die 1 "rebase de $src sur $before en conflit: rien n'est intégré"
     fi
     new=$(gw "$integ_wt" rev-parse HEAD)
     if ! gw "$integ_wt" checkout -q "$tip_branch" >/dev/null 2>&1 \
        || ! gw "$integ_wt" merge -q --ff-only "$new" >/dev/null 2>&1; then
-      restore; die 1 "avance rapide de $tip_branch impossible: rien n'est intégré"
+      restore "$before"; die 1 "avance rapide de $tip_branch impossible: rien n'est intégré"
+    fi
+    printf '%s\n' "$new" ;;
+
+  sync-base)
+    [[ $# -eq 0 ]] || usage 2
+    remote=$(jq -r --arg k "$key" '.repos[$k].remote // "origin"' "$scope_f")
+    base=$(jq -r --arg k "$key" '.repos[$k].base // empty' "$scope_f")
+    [[ -n $base ]] || die 1 "pas de .repos.$key.base dans le scope"
+    [[ -d $integ_wt ]] || die 1 "worktree d'intégration absent (integ-init d'abord)"
+    in_progress "$integ_wt" && die 1 "opération en cours dans $integ_wt (abort integ d'abord)"
+    clean_or_die "$integ_wt"
+    before=$(tip_sha)
+    [[ $(gw "$integ_wt" symbolic-ref -q --short HEAD || true) == "$tip_branch" ]] \
+      || die 1 "$integ_wt n'est pas sur $tip_branch"
+    up="refs/remotes/$remote/$base"
+    g fetch -q "$remote" "+refs/heads/$base:$up" || die 1 "lecture de $remote/$base impossible: $tip_branch inchangé"
+    if g merge-base --is-ancestor "$up" "$before"; then printf '%s\n' "$before"; exit 0; fi
+    if g merge-base --is-ancestor "$before" "$up"; then
+      new=$(commit_of "$up")               # no commit of the hunt yet: a plain move
+    else
+      make_bundle >/dev/null
+      gw "$integ_wt" checkout -q --detach "$before"
+      if ! gw "$integ_wt" -c rebase.updateRefs=false rebase -q "$up" >/dev/null 2>&1; then
+        files=$(gw "$integ_wt" diff --name-only --diff-filter=U | paste -sd ' ' -)
+        restore "$before"
+        die 1 "rebase de $tip_branch sur $remote/$base en conflit (${files:-fichiers inconnus}): $tip_branch inchangé"
+      fi
+      new=$(gw "$integ_wt" rev-parse HEAD)
+    fi
+    if ! gw "$integ_wt" checkout -q "$tip_branch" >/dev/null 2>&1 \
+       || ! gw "$integ_wt" reset -q --hard "$new" >/dev/null 2>&1; then
+      restore "$before"; die 1 "déplacement de $tip_branch impossible: $tip_branch inchangé"
     fi
     printf '%s\n' "$new" ;;
 
@@ -229,13 +275,7 @@ case $op in
   bundle)
     [[ $# -eq 0 ]] || usage 2
     tip_sha >/dev/null
-    out=$(bundle_path)
-    tmp="$out.tmp.$$"
-    trap 'rm -f "$tmp"' EXIT
-    g bundle create -q "$tmp" "refs/heads/$tip_branch" 2>/dev/null || die 1 "git bundle create en échec"
-    g bundle verify -q "$tmp" >/dev/null 2>&1 || die 1 "git bundle verify en échec: $tmp"
-    mv -f "$tmp" "$out"
-    printf '%s\n' "$out" ;;
+    make_bundle ;;
 
   bundle-restore)
     [[ $# -eq 0 ]] || usage 2
