@@ -44,6 +44,24 @@ done
 say()  { [ "$QUIET" -eq 1 ] || printf '%s\n' "$*"; }
 warn() { printf '%s\n' "kodflow-permissions: $*" >&2; }
 
+# mixed_env: 0 when HOME and CLAUDE_CONFIG_DIR do not go together, the test of
+# kodflow-shell-setup --uninstall: the copy is there, outside HOME, and no
+# command of this HOME (a link, or a launcher naming it on line 2) leads to it.
+mixed_env() {
+    [ -d "$CLAUDE_CONFIG_DIR/kodflow-shell" ] || return 1
+    case "$CLAUDE_CONFIG_DIR" in "$HOME"|"$HOME"/*) return 1 ;; esac
+    for f in super-claude claude-sessions; do
+        t=$(readlink "$HOME/.local/bin/$f" 2>/dev/null) \
+            || t=$(sed -n '2s/^# kodflow-shell launcher → //p' "$HOME/.local/bin/$f" 2>/dev/null)
+        case "$t" in "$CLAUDE_CONFIG_DIR"/kodflow-shell/*) return 1 ;; esac
+    done
+    return 0
+}
+if [ "$UNINSTALL" -eq 1 ] && mixed_env; then
+    warn "aucun lien de $HOME/.local/bin ne pointe vers $CLAUDE_CONFIG_DIR/kodflow-shell : HOME et CLAUDE_CONFIG_DIR vont-ils ensemble ?"
+    [ "$CHECK" -eq 1 ] || exit 3
+fi
+
 [ "$UNINSTALL" -eq 0 ] && [ "${KODFLOW_PERMISSIONS:-}" = off ] && { say "désactivé (KODFLOW_PERMISSIONS=off)"; exit 0; }
 command -v jq >/dev/null 2>&1 || {
     if [ "$UNINSTALL" -eq 1 ]; then warn "jq absent, règles non retirées"; else warn "jq absent, règles non reportées"; fi

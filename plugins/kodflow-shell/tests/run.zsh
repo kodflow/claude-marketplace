@@ -384,6 +384,30 @@ out=$(HOME=$otherhome CLAUDE_CONFIG_DIR=$fakehome/.claude ZSH_CUSTOM=$otherhome/
 is "--uninstall : HOME et dossier désassortis, code 3" "$rc" "3"
 has "--uninstall : le dit" "$out" "HOME et CLAUDE_CONFIG_DIR vont-ils ensemble ?"
 [[ -d $fakehome/.claude/kodflow-shell ]] && ok "--uninstall désassorti : la copie reste" || ko "--uninstall désassorti : la copie reste" "supprimée"
+# les deux autres scripts, lancés à la main dans le même environnement : même refus
+mkdir -p $otherhome/.local/bin; print '#!/bin/sh' > $otherhome/.local/bin/status-line; chmod +x $otherhome/.local/bin/status-line
+print '{"statusLine":{"type":"command","command":"status-line"},"permissions":{"allow":["Bash(gh pr merge:*)"]}}' > $fakehome/.claude/settings.json
+before=$(cksum < $fakehome/.claude/settings.json)
+mixed() { local h=$1 s=$2; shift 2
+  HOME=$h CLAUDE_CONFIG_DIR=$fakehome/.claude PATH=$h/.local/bin:$PATH $ROOT/bin/kodflow-$s-setup --uninstall "$@" 2>&1; }
+for s in statusline permissions; do
+  out=$(mixed $otherhome $s --check); rc=$?
+  is "$s --uninstall --check désassorti : code 0" "$rc" "0"
+  has "$s --uninstall --check désassorti : le dit" "$out" "HOME et CLAUDE_CONFIG_DIR vont-ils ensemble ?"
+  out=$(mixed $otherhome $s); rc=$?
+  is "$s --uninstall désassorti : code 3" "$rc" "3"
+  has "$s --uninstall désassorti : le dit" "$out" "HOME et CLAUDE_CONFIG_DIR vont-ils ensemble ?"
+  is "$s --uninstall désassorti : settings.json intact" "$(cksum < $fakehome/.claude/settings.json)" "$before"
+done
+[[ -x $otherhome/.local/bin/status-line ]] && ok "statusline --uninstall désassorti : binaire gardé" || ko "statusline --uninstall désassorti : binaire gardé" "supprimé"
+# dossier de configuration hors de HOME, mais relié (lien, puis lanceur) : on continue
+ln -s $fakehome/.claude/kodflow-shell/bin/super-claude $otherhome/.local/bin/super-claude
+mixed $otherhome permissions >/dev/null; is "permissions --uninstall : dossier hors de HOME, relié, code 0" "$?" "0"
+rm -f $otherhome/.local/bin/super-claude
+print -r -- "#!/bin/sh
+# kodflow-shell launcher → $fakehome/.claude/kodflow-shell/bin/super-claude" > $otherhome/.local/bin/super-claude
+mixed $otherhome statusline >/dev/null; is "statusline --uninstall : dossier hors de HOME, lanceur, code 0" "$?" "0"
+rm -f $fakehome/.claude/settings.json*
 # deuxième dossier de configuration sous le même HOME, sans lien : on continue
 mkdir -p $fakehome/B/kodflow-shell/bin; : > $fakehome/B/kodflow-shell/.stamp
 HOME=$fakehome CLAUDE_CONFIG_DIR=$fakehome/B ZSH_CUSTOM=$fakehome/omz ZDOTDIR=$fakehome \

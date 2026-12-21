@@ -33,7 +33,7 @@ allowed-tools:
 Le dossier est `${CLAUDE_CONFIG_DIR:-~/.claude}/kodflow-shell`. Un essai isolé fixe les deux :
 `HOME` et `CLAUDE_CONFIG_DIR`. `--check` et `--uninstall` impriment la destination en première
 ligne ; `--uninstall` s'arrête (code 3) quand aucun lien ne pointe vers elle et qu'elle est
-hors de `HOME`.
+hors de `HOME`. Les scripts de la status line et des règles s'arrêtent de même.
 
 Le hook `SessionStart` relance la synchronisation à chaque lancement de Claude : mettre à jour
 le marketplace suffit à mettre à jour le shell, sans rien retaper.
