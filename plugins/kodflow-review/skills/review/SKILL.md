@@ -246,10 +246,10 @@ Per-extension correctness for the common stacks (corrected names — verified on
 | `.yml` under `.github/workflows/` | `tooling-specialist-github-actions` (unpinned actions, token scope, injection via `${{ }}`) |
 | any other language | **no specialist installed** — review it directly and label the finding as unbacked |
 
-Dispatch in parallel. **Execution mode**: read
-`../_shared/team-mode.md`; branch on `detect_runtime_mode` (from
-`"${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/team-mode-primitives.sh`) -> `TEAMS_TMUX`/`TEAMS_INPROCESS` (Agent
-Teams) vs `SUBAGENTS` (Task tool). Both paths MUST be schema- and severity-equivalent.
+Dispatch in parallel. **Execution mode**: run
+`bash -c '. "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'`.
+On `TEAMS_TMUX` or `TEAMS_INPROCESS` (Agent Teams), read `../_shared/team-mode.md`; on
+`SUBAGENTS`, use the Task tool. Both paths MUST be schema- and severity-equivalent.
 
 Each producer receives: the repo profile, the file's macro record, its changed
 functions/hunks, the blast-radius callers, the deterministic-tier hits for that file, the review
