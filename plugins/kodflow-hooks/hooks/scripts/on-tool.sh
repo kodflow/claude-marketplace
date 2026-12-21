@@ -1242,6 +1242,7 @@ _root_deny() {
     ROOT_GUARD=deny
     _block "BLOCKED — code production in a repository is delegated" \
         "$1" \
+        ${2:+"$2"} \
         "Dispatch the epic's subagent (task_focus the epic first), or SendMessage it if it is running;" \
         "it works in its own worktree (<repo parent>/.worktrees/<repo>-<epic-slug>, or ~/Projects/.worktrees/<repo>-<epic-slug> when that parent is or sits under ~/Documents, ~/Desktop or ~/Downloads) and delivers through a PR." \
         "A genuine exception: prefix the Bash line with ROOT_OK=1 (KODFLOW_ROOT=off turns the gate off)." \
@@ -1291,6 +1292,38 @@ _root_write_allowed() {
 # is normalised lexically first so /repo/x/../../tmp/f is judged as /tmp/f.
 # The main thread's memory and the Claude configuration stay writable even
 # when they live inside a repository.
+# A session note: a Markdown file under .claude/contexts, .claude/plans or
+# .claude/goals of a repository. The main thread writes these itself, in any
+# subfolder of the three (`*` crosses `/`). The judgement is made on the
+# physical path: a symbolic link in the path, or a linked file, that leads out
+# of these folders is refused, so a note can never be a way to code.
+_root_phys() {
+    local p=$1 rest="" base
+    while [ ! -d "$p" ] && [ -n "$p" ]; do
+        base=${p##*/}; rest=/$base$rest; p=${p%/*}
+    done
+    [ -n "$p" ] || p=/
+    p=$(cd -P "$p" 2>/dev/null && pwd -P) || return 1
+    printf '%s%s' "${p%/}" "$rest"
+}
+_root_session_note() {
+    local f=$1 phys
+    case "$f" in */.claude/contexts/*.md|*/.claude/plans/*.md|*/.claude/goals/*.md) ;; *) return 1 ;; esac
+    [ -L "$f" ] && return 1
+    phys=$(_root_phys "${f%/*}") || return 1
+    phys=$phys/${f##*/}
+    case "$phys" in */.claude/contexts/*.md|*/.claude/plans/*.md|*/.claude/goals/*.md) return 0 ;; esac
+    return 1
+}
+# Said in the refusal when the path is close to one of the three folders, so
+# that a note is not sent to a subagent by mistake.
+_root_note_hint() {
+    case "$1" in
+        */.claude/contexts*|*/.claude/plans*|*/.claude/goals*)
+            printf '%s' "Notes are the exception: a .md file in .claude/contexts, .claude/plans or .claude/goals (no symbolic link in the path) is written from the main thread." ;;
+    esac
+}
+
 _root_gate_edit() {
     [ "$ROOT_MAIN" = 1 ] || return 0
     local f=${FILE:-$NB} cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude} part d
@@ -1313,7 +1346,8 @@ _root_gate_edit() {
     while :; do
         if [ -e "${d:-}/.git" ]; then
             _root_write_allowed "$f" "${d:-}" && return 0
-            _root_deny "$f is inside the git work tree ${d:-/}."
+            _root_session_note "$f" && return 0
+            _root_deny "$f is inside the git work tree ${d:-/}." "$(_root_note_hint "$f")"
         fi
         [ -z "$d" ] && break
         d=${d%/*}
