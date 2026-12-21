@@ -14,7 +14,27 @@ allowed-tools:
 - Grep(**/*)
 - Write(**/*)
 - Edit(**/*)
-- Bash(*)
+- Bash(terraform fmt:*)
+- Bash(terraform validate:*)
+- Bash(terraform init:*)
+- Bash(terraform plan:*)
+- Bash(terraform show:*)
+- Bash(terraform output:*)
+- Bash(tofu fmt:*)
+- Bash(tofu validate:*)
+- Bash(tofu init:*)
+- Bash(tofu plan:*)
+- Bash(tofu show:*)
+- Bash(tofu output:*)
+- Bash(terragrunt run --all plan:*)
+- Bash(terragrunt dag graph:*)
+- Bash(tflint:*)
+- Bash(tfsec:*)
+- Bash(trivy config:*)
+- Bash(checkov:*)
+- Bash(terraform-docs:*)
+- Bash(git status:*)
+- Bash(git diff:*)
 - Task(*)
 - AskUserQuestion(*)
 ---
@@ -98,7 +118,7 @@ RLM Patterns:
 Examples:
   /infra --validate                    # Validate all
   /infra --plan --module terraform/k8s # Plan specific module
-  /infra --apply --all                 # Apply all with Terragrunt
+  /infra --apply --all                 # Plan every unit, then apply those plans
   /infra --docs                        # Generate all docs
 
 Safety:
