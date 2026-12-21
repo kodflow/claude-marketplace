@@ -14,6 +14,10 @@ Legend. Print the matching two lines under any view:
 
   7bit      v --> hands over    <> a gate that can refuse   ( a loop back
             <-- who calls it    -- reads only, writes nothing
+
+  names     project, plan, recap, usage, update, review and debug are also Claude
+            Code commands. Type /kodflow-workflow:project, :plan, :recap;
+            /kodflow-review:review, :debug; /kodflow-devops:usage, :update.
 ```
 
 ---
@@ -80,8 +84,9 @@ The whole thing. Default view.
   /feature <what>    .claude/issues/<slug>.md · an issue · a branch
                      ──▶ /search  /challenge  /goal
   /fix <defect>      the same ledger, kind: fix
-                     ──▶ /debug  /challenge
-  ◆ /fix refuses a defect with no reproduction: observed, expected, and the steps.
+                     ──▶ /debug  /plan
+  ◆ /fix files a defect without steps as « not yet reproduced », never with
+    invented steps, and cuts no branch for it until a later run adds them.
   ◆ a specialist verdict of "documented behaviour" ends the run and sends you
     to /feature having created nothing.
   ( re-run either on the same subject and it appends a comment. The first
@@ -187,8 +192,9 @@ The whole thing. Default view.
   /feature <what>   .claude/issues/<slug>.md . an issue . a branch
                     --> /search  /challenge  /goal
   /fix <defect>     the same ledger, kind: fix
-                    --> /debug  /challenge
-  <> /fix refuses a defect with no reproduction: observed, expected, the steps.
+                    --> /debug  /plan
+  <> /fix files a defect without steps as "not yet reproduced", never with
+     invented steps, and cuts no branch for it until a later run adds them.
   <> a specialist verdict of "documented behaviour" ends the run and sends you
      to /feature having created nothing.
   ( re-run either on the same subject and it appends a comment. The first
@@ -357,10 +363,6 @@ skills barely call each other, they hand each other files.
                      one sanitized line per event
                      .claude/logs/
                         security-events.jsonl
-
-  ──────────────────────────────────────────────────────────────────────────────
-  ! one contradiction, as shipped: /search calls itself the sole writer of
-    .claude/contexts/, and /plan Phase 5.0 writes there too.
 ```
 
 ### ARTIFACTS [7bit]
@@ -408,10 +410,6 @@ skills barely call each other, they hand each other files.
                      one sanitized line per event
                      .claude/logs/
                         security-events.jsonl
-
-  --------------------------------------------------------------------------
-  (!) one contradiction, as shipped: /search calls itself the sole writer
-      of .claude/contexts/, and /plan Phase 5.0 writes there too.
 ```
 
 ---

@@ -69,7 +69,7 @@ Rules that hold in both:
   misaligned box tree is harder to read than no diagram.
 - In `--ascii`, wrap the output in a fenced code block so Markdown preserves it.
 - Never colourise. The diagram is copied more often than it is admired.
-- Print nothing after the diagram except the legend lines for the mode you used.
+- Print nothing after the diagram except the legend lines for the mode you used and the line on command names.
 
 ---
 
@@ -155,7 +155,7 @@ carries the same three expanded:
 
 | Field | Meaning |
 |-------|---------|
-| **command** | exactly what to type, flags included |
+| **command** | what to type; the legend gives the full name when Claude Code owns the short one |
 | **writes** | the artifact it leaves behind, by path |
 | **next** | what the artifact unblocks |
 
