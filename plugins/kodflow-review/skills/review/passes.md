@@ -23,7 +23,7 @@ For **each changed file**, before its lines, answer:
 - Blast radius: how many callers and dependents (`graph.md`)?
 
 A wrong answer is a finding. What you read is an entry of `reviewed` in the report:
-`{file, symbol, line, checked}`.
+`{file, symbol, line, checked}`, one for each item of `to_read` in `facts.json` (`manifest.md`).
 
 Whole-PR macro artifacts (emit once): **plain-language walkthrough**; **change-cohort
 grouping + can_be_split** for the whole PR; a **Mermaid diagram** (sequence/flow/ER) when

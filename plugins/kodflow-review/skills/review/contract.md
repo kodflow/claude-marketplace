@@ -66,7 +66,7 @@ fields of a finding: `dispatch.md`, The brief.
 | Tool table | printed by `review-tiers.sh`; the verifier compares it with `$DET` row by row |
 | An absent tool | named, lowers the confidence, never a pass |
 | Work list | files, classes, hunks and symbols come from git (`facts.json`), not from the reader |
-| What was read | each symbol has, in a reviewer's report, a line inside the change and one sentence on what was checked there; a sentence repeated on several symbols is refused |
+| What was read | each symbol has, in a reviewer's report, a line inside the change or its function and one sentence on what was checked there; a sentence repeated on several symbols is refused |
 | A dimension said clean | only by a reviewer that ran and cites a line, else it is unverified |
 | CLAUDE.md | every existing one on the touched folders and their parents is `current` with its line, `needs-update` with a finding, or `updated` in the diff |
 | Needs Verification | a CRITICAL or HIGH there caps the score at 3 and blocks the end of the loop |

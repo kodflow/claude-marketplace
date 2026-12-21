@@ -449,7 +449,11 @@ report() {
                  ["F4",36,"exported and documented as such"],["F5",39,"dead code since the last release"]]
         | map({file: "p/a.go", symbol: .[0], line: .[1], checked: .[2]})} | '"${1:-.}" > "$SCRATCH/reports/r1.json"
 }
-manifest() { OUT=$(bash "$S/review-manifest.sh" --env "$RUN" 2>&1); RC=$?; }
+# manifest: the list of who was sent is there unless a case takes it away.
+manifest() {
+    [ -n "${NOLIST:-}" ] || [ -f "$SCRATCH/dispatched.json" ] || echo '[]' > "$SCRATCH/dispatched.json"
+    OUT=$(bash "$S/review-manifest.sh" --env "$RUN" 2>&1); RC=$?
+}
 verify() { OUT=$(bash "$S/review-verify-manifest.sh" --repo "$REPO" --base "$BASE" --head "$HEAD" --manifest "$SCRATCH/manifest.json" --det "$DET" 2>&1); RC=$?; }
 edit() { jq "$1" "$SCRATCH/manifest.json" > "$SCRATCH/m" && mv "$SCRATCH/m" "$SCRATCH/manifest.json"; }
 # says NAME RC PATTERN
@@ -457,10 +461,13 @@ says() { if [ "$RC" = "$2" ] && printf '%s\n' "$OUT" | grep -q -- "$3"; then ok 
 manifest; says "no report: what is missing is named" 1 'nothing was reviewed'
 report; manifest; says "a full report" 0 'manifest.json'
 verify; says "the word is COVERAGE LISTED" 0 '^COVERAGE LISTED$'
-report 'del(.reviewed[1])'; manifest; says "a missing symbol is named" 1 'not reviewed: F2$'
+report 'del(.reviewed[1])'; manifest; says "a missing symbol is named" 1 'not reviewed: F2@12-19$'
 check "only what fails is printed" "$(printf '%s\n' "$OUT" | grep -cE '^\[PASS\]|^VERIFIER|^review-verify|^$') $(printf '%s\n' "$OUT" | grep -A1 '^Missing:' | tail -1)" "0 [FAIL] coverage:"
-report '.reviewed[0].line = 1'; manifest; says "a line outside the hunks and their function" 1 'F1: line 1 is outside'
+report '.reviewed[0].line = 1'; manifest; says "a line outside the hunks and their function" 1 'F1: line 1 is outside F1@3-10'
 report '.reviewed[0].line = 4'; manifest; says "a line of the function around the hunk" 0 .
+report '.reviewed[1].line = 9'; manifest; says "a line of another changed function" 1 'F2: line 9 is outside F2@12-19'
+report '.reviewed[1].symbol = "F2@12-19" | .reviewed[2].symbol = "p.F3"'; manifest; says "the item as facts.json spells it, or a qualified name" 0 .
+report '.reviewed[4].line = 47'; manifest; says "a line after the last function" 1 'F5: line 47 is outside'
 report '.reviewed[] |= (.checked = "read \(.symbol), it is fine")'; manifest; says "a sentence copied on five symbols" 1 'the same sentence on 5 symbols'
 report '.reviewed[0:3] |= map(.checked = "same renamed call here")'; manifest; says "three symbols may share one" 0 .
 report '.reviewed[0].checked = ""'; manifest; says "an empty sentence" 1 'F1: `checked` is not a sentence'
@@ -474,6 +481,21 @@ report '.reviewed |= .[2:] | .replaces = "r0"'; manifest; says "one that replace
 report '.reviewed |= .[2:] | .replaces = "r0" | .status = "incomplete"'; manifest; says "an unfinished one replaces nothing" 1 'report r0: status is incomplete'
 jq -n '{status: "complete", replaces: ["r1"]}' > "$SCRATCH/reports/r2.json"; manifest; says "a replacement of a replacement" 0 .
 rm "$SCRATCH/reports/r0.json" "$SCRATCH/reports/r2.json"
+# Who was sent is told apart from who reported.
+sent() { jq -n "$1" > "$SCRATCH/dispatched.json"; }
+report; rm "$SCRATCH/dispatched.json"; NOLIST=1 manifest; says "no list of the reviewers sent" 1 'no dispatched.json'
+echo '{' > "$SCRATCH/dispatched.json"; manifest; says "a list that cannot be read" 1 'dispatched.json cannot be read'
+sent '[{name: "r1"}, {name: "sec", files: ["p/a.go"]}]'; manifest; says "a reviewer that left no report, the others having read everything" 1 'reviewer sec was sent and left no report$'
+verify; says "and nothing can be approved" 2 'FAIL (approval)'
+jq -n '{status: "complete", replaces: "sec", reviewed: [{file: "p/a.go", symbol: "F1", line: 9, checked: "no caller gives it user input"}]}' > "$SCRATCH/reports/sec-2.json"
+echo '[{"name": "sec-2", "files": ["p/a.go"]}]' > "$SCRATCH/dispatched-2.json"
+manifest; says "a replacement that covers a part of it" 1 'sec was sent and left no report; still not read: p/a.go F2@12-19, p/a.go F3@21-28'
+jq '.reviewed = [["F1",9,"no caller gives it user input"],["F2",18,"nothing from outside comes here"],["F3",27,"the value never leaves the package"],
+      ["F4",36,"no secret is printed there"],["F5",39,"it opens no file and no socket"]]
+    | .reviewed |= map({file: "p/a.go", symbol: .[0], line: .[1], checked: .[2]})' "$SCRATCH/reports/sec-2.json" > "$SCRATCH/m"; mv "$SCRATCH/m" "$SCRATCH/reports/sec-2.json"
+manifest; says "one that covers all of it" 0 .
+rm "$SCRATCH/reports/sec-2.json"; manifest; says "a second list counts as the first" 1 'reviewer sec-2 was sent'
+rm "$SCRATCH/dispatched-2.json"; sent '[]'
 report '.status = "partial"'; manifest; says "a report that did not finish" 1 'status is partial'
 verify; says "and it cannot be approved" 2 'FAIL (approval)'
 report '.claude_md = []'; manifest; says "an existing CLAUDE.md nobody read" 1 'CLAUDE.md: exists on a touched path'
@@ -489,8 +511,55 @@ echo RED > "$DET/make_test.out"; verify; says "a tool said to be out while its o
 edit '.tiers += [{tool: "magic", status: "ran", exit: 0, findings: 0}]'; verify; says "an invented tool" 1 'magic: in the manifest, not in the table'; manifest
 edit '.facts.files[0].class = "docs"'; verify; says "a class that git contradicts" 1 'class is "code"'; manifest
 edit '.facts.diff_hash = "0"'; verify; says "another diff" 1 'diff_hash'; manifest
-mv "$DET/_table.tsv" "$DET/kept"; : > "$DET/_table.tsv"; manifest; says "an empty table while the diff has code" 1 'missing or empty while the diff has code'
+mv "$DET/_table.tsv" "$DET/kept"
+{ grep -v '^tree' "$DET/kept"; printf 'tree\tsame\t\t\t\n'; } > "$DET/_table.tsv"; manifest; says "tools that ran on the reviewed tree" 0 .
+{ grep -v '^tree' "$DET/kept"; printf 'tree\tchanged\t\t\tp/a.go\n'; } > "$DET/_table.tsv"; manifest; says "tools that ran on a tree that had changed" 1 'tree: a reviewed file changed after the setup'
+: > "$DET/_table.tsv"; manifest; says "an empty table while the diff has code" 1 'missing or empty while the diff has code'
 mv "$DET/kept" "$DET/_table.tsv"; manifest; says "back to a full run" 0 .
+
+echo "== review-verify-manifest: what is to be read"
+toread() { jq -c --arg p "$1" '.files[] | select(.path == $p) | .to_read' "$SCRATCH/facts.json"; }
+# entries FILE [SYMBOL LINE]...: a complete report with these entries, each with its own sentence.
+entries() {
+    local f=$1; shift
+    $PY - "$f" "$@" > "$SCRATCH/reports/r1.json" <<'EOF'
+import json, sys
+f, a, said = sys.argv[1], sys.argv[2:], ["no caller passes it", "the default stays", "an empty value is refused", "read with its test"]
+print(json.dumps({"status": "complete", "reviewed": [
+    {"file": f, "symbol": s, "line": int(l), "checked": said[i]} for i, (s, l) in enumerate(zip(a[::2], a[1::2]))]}))
+EOF
+    manifest
+}
+newrepo rd; Q=$R/rd; echo x > "$Q/keep"; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo "k$i: 1"; done > "$Q/c.yml"
+printf 'class A:\n    def run(self):\n        return 1\n\n    def old(self):\n        return 2\n\n\nclass B:\n    def run(self):\n        return 1\n' > "$Q/two.py"
+save "$Q" first; gt "$Q" switch -qc change
+one() { setup "$Q" "$1"; bash "$S/review-tiers.sh" --env "$RUN" --no-exec >/dev/null 2>&1; }
+echo 'a: 1' > "$Q/one.yml"; one one.yml; check "a file of one line" "$(toread one.yml)" '["@1-1"]'
+entries one.yml "" 2; says "the line after it does not exist" 1 'line 2 is outside @1-1'
+entries one.yml "" 1; says "its line does" 0 .
+sed 's/^k1: 1/k1: 2/; s/^k12: 1/k12: 2/' "$Q/c.yml" > "$R/new.txt"; cp "$R/new.txt" "$Q/c.yml"; one c.yml
+check "two hunks of a configuration file" "$(toread c.yml)" '["@1-4","@9-12"]'
+entries c.yml "" 1; says "one entry does not cover both" 1 'not reviewed: @9-12'
+entries c.yml "" 1 k12 12; says "one entry each" 0 .
+sed 's/return 1/return 3/; /old/,/return 2/d' "$Q/two.py" > "$R/new.txt"; cp "$R/new.txt" "$Q/two.py"; one two.py
+check "two methods of one name, and one removed" "$(toread two.py)" '["old@1-9","run@2-3","run@8-9"]'
+entries two.py old 4 A.run 3; says "the second method has no entry" 1 'not reviewed: run@8-9$'
+entries two.py old 4 A.run 3 A.run 3; says "nor by naming the first twice" 1 'not reviewed: run@8-9$'
+entries two.py old 4 A.run 3 B.run 9; says "an entry for each" 0 .
+printf 'class P {\n  parse(input) { return input; }\n  long(\n    a: number,\n  ): void {\n    if (a) {\n    }\n  }\n}\n' > "$Q/p.ts"; one p.ts
+check "methods with parameters" "$(toread p.ts)" '["P@1-9","parse@2-2","long@3-8"]'
+entries p.ts P 1; says "the class does not cover them" 1 'not reviewed: parse@2-2, long@3-8'
+printf 'int first(void) { return 1; }\n\nint second(int x)\n{\n\treturn x;\n}\n' > "$Q/m.c"; one m.c
+check "C functions of a new file" "$(toread m.c)" '["first@1-1","second@3-6"]'
+printf 'defmodule M do\n  defp go(x), do: x\nend\n' > "$Q/m.ex"; one m.ex
+check "a language without known functions: the hunk" "$(toread m.ex)" '["@1-3"]'
+printf 'class M {\n  odd = 1\n}\n' > "$Q/t.ts"; one t.ts; check "a type without a function: the hunk, any name" "$(toread t.ts)" '["@1-3"]'
+entries t.ts M 2; says "named as the reader wants" 0 .
+printf 'package a\n\nimport "x"\n\n// New does this function well.\nfunc New[K any](k K) *T {\n\treturn nil\n}\n\nvar z = 1\n' > "$Q/n.go"; one n.go
+check "code between functions is not theirs" "$(toread n.go)" '["@1-10","New@6-8"]'
+printf 'def f():\n    """Say more.\n\n    This function returns x, the def of y.\n    """\n    return 1\n' > "$Q/d.py"; one d.py
+check "prose defines nothing" "$(toread d.py)" '["f@1-6"]'
+SID=gate; setup "$M" ""; bash "$S/review-tiers.sh" --env "$RUN" >/dev/null 2>&1; report; manifest; says "back to the first repository" 0 .
 
 echo "== review-stop-gate"
 # gate MESSAGE [active] [session]: the decision, or nothing.

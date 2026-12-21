@@ -63,7 +63,7 @@ test("a brief holds the work list, the context and who owns what", async () => {
   const { calls } = await run({ ...base, producers: [{ ...spec("one"), callers: ["src/b.go:9"] }, spec("two", ["x y.sh"])] });
   for (const part of ["src/a.go\ndb/q.sql", "/s/facts.json", "C1 it saves\nC2 it loads", "public API", "go vet: 1", "src/b.go:9",
     "one: one things\ntwo: two things", "/s/reports/one.json", "/s/work/one/", `diff ${base.base} ${base.head}`,
-    "one entry for every changed symbol"])
+    'one entry for every item of "to_read"'])
     assert.ok(calls[0].prompt.includes(part), part);
   assert.ok(calls[1].prompt.includes("x y.sh") && calls[1].prompt.includes("not listed: find"));
   for (const c of calls) assert.doesNotMatch(c.prompt, /undefined|\[object|<[$A-Z]/);

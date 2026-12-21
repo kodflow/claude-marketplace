@@ -110,8 +110,8 @@ ${READING}
 
 Your files:
 ${p.files && p.files.length ? p.files.join('\n') : 'every changed file'}
-${scratch}/facts.json lists each changed file with its class, its hunks and its changed symbols. The entries of your
-files are your work list: read it first.
+${scratch}/facts.json lists each changed file with its class, its changed symbols and what is "to_read". The entries
+of your files are your work list: read it first.
 
 Intent of the change:
 ${text(context.intent)}
@@ -156,10 +156,10 @@ Findings:
 - An empty list is a good answer. Do not manufacture a finding.
 
 "reviewed": ${level === 'full'
-    ? 'one entry for every changed symbol of your files, and for every hunk of a file without symbols'
-    : 'one entry for each changed symbol, or hunk of a file without symbols, that you read closely'}.
-"symbol" as facts.json spells it, empty for a hunk; "line" inside the change or its function; "checked" one sentence on
-what you verified there, never the same sentence twice. List only what you read.
+    ? 'one entry for every item of "to_read" of your files'
+    : 'one entry for each item of "to_read" that you read closely'}.
+"symbol" is the item: name@first-last, or @first-last for a hunk; "line" one of these lines; "checked" one
+sentence on what you verified there, never the same sentence twice. List only what you read.
 
 Every path is relative to the root of the repository. "status" is "incomplete" when a file of yours was not read.
 
