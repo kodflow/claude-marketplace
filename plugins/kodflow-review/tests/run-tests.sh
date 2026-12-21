@@ -111,6 +111,39 @@ $PY "$COLLECT" --config "$CFG" --tree "$T/nowhere" >/dev/null 2>&1 && bad "a tre
 out=$($PY "$COLLECT" --config "$T/empty" 2>&1); rc=$?
 check "no feedback: exit 0, no output" "$rc:$out" "0:"
 
+# --kind, --summary, the ledger kept whole, delivered:<PR>, --reopen.
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --kind agent,hook 2>/dev/null)
+check "--kind keeps the named kinds" "$(q 'print(sorted(set(r["kind"] for r in rows)))')" "['agent', 'hook']"
+sum=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --summary 2>/dev/null)
+check "--summary: one line per kind, no text" "$(printf '%s\n' "$sum" | grep -c .)" 5
+check "--summary counts the brief" "$(printf '%s\n' "$sum" | grep '^brief' | cut -f2-4 | tr '\t' ' ')" "targets 1 entries 1 needs 1"
+L2=$T/ledger/two.tsv
+good=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --kind brief 2>/dev/null | $PY -c 'import json,sys; print(json.loads(sys.stdin.readline())["needs"][0]["key"])')
+$PY "$COLLECT" --handled "$L2" --mark "$good=out-of-scope" && ok "--mark accepts a key the --kind filter hid" || bad "--mark accepts a key the --kind filter hid"
+rm -f "$L2"
+$PY "$COLLECT" --handled "$L2" --mark "$good=fixed" --mark "bad=fixed" 2>/dev/null && bad "a bad pair refused" || ok "a bad pair refused"
+[ ! -s "$L2" ] && ok "a bad pair leaves the ledger unchanged" || bad "a bad pair leaves the ledger unchanged"
+$PY "$COLLECT" --handled "$L2" --mark "$good=fixed:12" 2>/dev/null && bad "a PR suffix only on delivered" || ok "a PR suffix only on delivered"
+$PY "$COLLECT" --handled "$L2" --mark "$good=delivered:xx" 2>/dev/null && bad "a non numeric PR refused" || ok "a non numeric PR refused"
+$PY "$COLLECT" --handled "$L2" --mark "$good=delivered:42" && ok "--mark delivered:<PR>" || bad "--mark delivered:<PR>"
+check "the PR is the fourth column" "$(cut -f2,4 "$L2")" "delivered	42"
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L2" --kind brief 2>/dev/null)
+check "a delivered need is not reported" "$(printf '%s' "$out" | grep -c .)" 0
+$PY "$COLLECT" --handled "$L2" --reopen 41 >/dev/null
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L2" --kind brief 2>/dev/null)
+check "--reopen of another PR changes nothing" "$(printf '%s' "$out" | grep -c .)" 0
+$PY "$COLLECT" --handled "$L2" --reopen 42 >/dev/null
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L2" --kind brief 2>/dev/null)
+check "--reopen brings the need back, tagged again" "$(q 'print(rows[0]["needs"][0].get("again"))')" True
+check "the ledger stays append only" "$(wc -l < "$L2" | tr -d ' ')" 2
+L3=$T/ledger/three.tsv
+printf '%s\topen\t2000-01-01\n' "$good" > "$L3"
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L3" --kind brief 2>/dev/null)
+check "an open need reported later comes back" "$(q 'print(rows[0]["needs"][0].get("again"))')" True
+printf '%s\topen\t2999-01-01\n' "$good" > "$L3"
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L3" --kind brief 2>/dev/null)
+check "an open need not reported since stays hidden" "$(printf '%s' "$out" | grep -c .)" 0
+
 # ---------------------------------------------------------------------------
 # The scripts of /review. Every repository is built here; the forge and ssh are
 # stand-ins, so nothing leaves the machine.
