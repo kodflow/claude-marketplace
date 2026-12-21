@@ -4,8 +4,13 @@
 # machine has room for it, shared with `lourd` so that every heavy job on the
 # host is counted, hunt or not.
 #
-#   hunt-queue [--exclusive] [--label TEXT] [--wait SECONDS] [--lock PATH]
-#              [--deadline SECONDS] -- CMD...
+#   hunt-queue [--slug SLUG] [--repo KEY] [--tokens N] [--exclusive]
+#              [--label TEXT] [--wait SECONDS] [--lock PATH]
+#              [--deadline SECONDS] [--log FILE] -- CMD...
+#
+# --slug, --repo, --tokens set $HUNT_SLUG, $HUNT_REPO and $HUNT_TOKENS and win
+# over them: a command that starts with a variable assignment matches no
+# permission rule.
 #
 # Locks, all in ~/.cache/lourd/, always taken in this order: gate.lock, then
 # token.<i>.lock, then (exclusive only) the project lock; `lourd` adds
@@ -21,6 +26,9 @@
 #            event goes to the ledger of $HUNT_SLUG: no verdict.
 # --deadline longest run of CMD (killed past it, exit 124); published as
 #            `busy.deadline` in status.json.
+# --log      CMD's output (stdout and stderr) goes to FILE, truncated first,
+#            instead of the caller. FILE must be under <state>/SLUG/logs/ or in
+#            a worktree of the hunt, else exit 2.
 #
 # Queue record ~/.cache/hunt/queue/<pid>.json {pid, starttime, boot_id, slug,
 # label, since, exclusive, state waiting|running|timeout, deadline}, removed on
@@ -69,9 +77,13 @@ proc_starttime() {
 }
 boot_id() { cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown; }
 
-exclusive=false label="" wait_s=7200 lock_path="" deadline_s=""
+exclusive=false label="" wait_s=7200 lock_path="" deadline_s="" log_f=""
 while [[ $# -gt 0 ]]; do
   case $1 in
+    --slug) [[ -n ${2:-} ]] || die 2 "--slug SLUG"; export HUNT_SLUG=$2; shift 2 ;;
+    --repo) [[ -n ${2:-} ]] || die 2 "--repo KEY"; export HUNT_REPO=$2; shift 2 ;;
+    --tokens) [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || die 2 "--tokens N"; export HUNT_TOKENS=$2; shift 2 ;;
+    --log) [[ -n ${2:-} ]] || die 2 "--log FILE"; log_f=$2; shift 2 ;;
     --exclusive) exclusive=true; shift ;;
     --label) [[ $# -ge 2 ]] || usage 2; label=$2; shift 2 ;;
     --wait) [[ ${2:-} =~ ^[0-9]+$ ]] || die 2 "--wait SECONDS"; wait_s=$2; shift 2 ;;
@@ -87,7 +99,7 @@ command -v jq >/dev/null 2>&1 || die 1 "jq absent"
 command -v flock >/dev/null 2>&1 || die 1 "flock absent"
 
 slug=${HUNT_SLUG:-}
-[[ -z $slug || $slug =~ ^[a-z0-9-]{1,40}$ ]] || die 2 "HUNT_SLUG invalide: $slug"
+[[ -z $slug || $slug =~ ^[a-z0-9-]{1,40}$ ]] || die 2 "slug invalide: $slug"
 scope='{}'
 if [[ -n $slug ]]; then
   [[ -r $ROOT/$slug/scope.json ]] || die 1 "$ROOT/$slug/scope.json absent: pas de job de chasse sans scope"
@@ -96,6 +108,25 @@ if [[ -n $slug ]]; then
   [[ -n $scope ]] || scope='{}'
 fi
 repo=${HUNT_REPO:-}
+
+# The log is a file this script writes for a role: only where the hunt keeps
+# its own, never over its ledger, its scope or a worktree's .git.
+if [[ -n $log_f ]]; then
+  [[ -n $slug ]] || die 2 "--log demande --slug"
+  log_f=$(realpath -m -- "${log_f/#\~/$HOME}")
+  log_ok=false
+  [[ $log_f == "$(realpath -m -- "$ROOT/$slug/logs")"/?* ]] && log_ok=true
+  while IFS= read -r p; do
+    w="$(realpath -m -- "${HUNT_WORKTREES:-$HOME/Projects/.worktrees}")/$(basename "$p")-hunt-$slug"
+    [[ $log_f == "$w"/?* || $log_f == "$w"-*/?* ]] && [[ $log_f != */.git && $log_f != */.git/* ]] && log_ok=true
+  done < <(jq -r '.repos // {} | .[].path // empty' <<<"$scope")
+  [[ $log_ok == true && ! -d $log_f ]] \
+    || die 2 "--log refusé hors de $ROOT/$slug/logs/ et des worktrees de la chasse: $log_f"
+  # Now, not in the job: a log that cannot be written is a usage error, never
+  # an exit code taken for the witness's.
+  { mkdir -p "$(dirname "$log_f")" && : >"$log_f"; } 2>/dev/null \
+    || die 2 "--log impossible à écrire: $log_f"
+fi
 
 ntok=${HUNT_TOKENS:-}
 [[ -z $ntok && -r $LDIR/tokens.conf ]] && ntok=$(tr -dc '0-9' <"$LDIR/tokens.conf")
@@ -232,6 +263,7 @@ holders=$(jq -s '[.[] | select(.state=="running")] | length' "$QDIR"/*.json 2>/d
 (
   # The child holds no lock: a daemon it leaves behind cannot keep a token.
   for f in "${FDS[@]}"; do x=$f; exec {x}>&-; done
+  if [[ -n $log_f ]]; then exec >>"$log_f" 2>&1; fi
   exec "${cmd[@]}"
 ) &
 child=$!

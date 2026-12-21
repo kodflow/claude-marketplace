@@ -186,6 +186,20 @@ HUNT_SLUG=q hunt-queue -- sh -c 'test -d "$HUNT_JOB_TMP" && echo "$HUNT_JOB_TMP"
 check "each job gets its own temporary directory, removed after" \
   bash -c '[[ -s $0 && ! -e $(cat "$0") ]]' "$T/jobtmp"
 hunt-queue --deadline 1 -- sleep 5
+HUNT_SLUG=nohunt HUNT_TOKENS=7 hunt-queue --slug q --repo r1 --tokens 2 --label opts -- \
+  sh -c 'echo "$HUNT_SLUG $HUNT_REPO $HUNT_TOKENS"' >"$T/opts" 2>&1
+check "--slug, --repo and --tokens win over the variables" test "$(cat "$T/opts")" = "q r1 2"
+check "the job of --slug is in that hunt's ledger" test "$(hunt-ledger read q | jq -r 'select(.label == "opts") | .kind')" = job
+hunt-queue --slug q --log "$S/q/logs/w.log" -- sh -c 'echo out; echo err >&2; exit 3' >"$T/caller" 2>&1
+check "--log keeps the command's exit code" test $? -eq 3
+check "--log takes stdout and stderr, the caller sees neither" \
+  test "$(paste -sd ' ' "$S/q/logs/w.log")/$(wc -c <"$T/caller")" = "out err/0"
+for f in "$S/q/ledger.jsonl" "$S/q/logs/../scope.json" "$HOME/elsewhere.log" "$S/q/logs"; do
+  hunt-queue --slug q --log "$f" -- true >/dev/null 2>&1
+  check "--log refuses ${f#"$HOME"/} (exit 2)" test $? -eq 2
+done
+check "the refused logs left the hunt's files alone" bash -c 'hunt-ledger scope-check q && [[ -s $0 && ! -e $HOME/elsewhere.log ]]' "$S/q/ledger.jsonl"
+hunt-queue --deadline 1 -- sleep 5
 check "--deadline kills a job that overruns (124)" test $? -eq 124
 unset HUNT_TOKENS
 
