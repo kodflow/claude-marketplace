@@ -14,13 +14,23 @@ NEUTRALISE = [
     (r"`mcp__gitlab__[a-z_*]+`",   "the GitLab tool"),
     (r"`AskUserQuestion`",         "a multiple-choice question to the user"),
     (r"`Agent\(\*\)`|the `Agent` tool", "a subagent"),
-    (r'Skill\(skill="([a-z-]+)"[^)]*\)', r"the /\1 skill"),
+    # Skills are installed flat there, so a plugin in front of a name is dropped
+    (r'Skill\(skill="(?:[a-z-]+:)?([a-z-]+)"[^)]*\)', r"the /\1 skill"),
+    (r"(?<![\w/])/kodflow-(?:workflow|review|devops|shell):([a-z][a-z-]*)", r"/\1"),
     (r"~/\.claude/skills/",        "~/.codex/skills/"),
     (r"~/\.claude/agents/",        "~/.codex/agents/"),
     # Plugin-root resolution has no Codex equivalent: skills are installed flat
     # under ~/.codex/skills, so the fallback must point there, not at ~/.claude.
     (r'\$\{CLAUDE_PLUGIN_ROOT(?::-\$HOME/\.claude)?\}(?="?/skills/)', '${CODEX_HOME:-$HOME/.codex}'),
     (r"\$ARGUMENTS",               "the arguments"),
+]
+
+# Only in the body of a SKILL.md, where Claude Code replaces $1 by a word of the
+# request, which `\$1` prevents, and keeps some short names for its own
+# commands. Codex does neither: there the escape would reach awk as it is.
+NEUTRALISE_ENTRY = [
+    (r"(?m)^Typed as `/kodflow-[a-z]+:[a-z-]+`; the bare .* is a Claude Code command\.\n\n?", ""),
+    (r"\\\$(?=\d)", "$"),
 ]
 
 # Claude tier -> Codex model + effort. Verified current 2026-09: GPT-6 Astra is
@@ -70,6 +80,7 @@ def render_skill(fm: dict, body: str, name: str) -> str:
     wtu = re.sub(r"^(use\s+)?(when\s+)?", "", " ".join(str(fm.get("when_to_use", "")).split()), flags=re.I)
     if wtu:
         desc = f"{desc} Use when {wtu}"
+    desc = neutralise(desc)
     meta = {"short-description": desc.split(".")[0][:80], "generated-from": f"plugins/*/skills/{name}"}
     if fm.get("argument-hint"):
         meta["argument-hint"] = fm["argument-hint"]
@@ -82,6 +93,14 @@ def neutralise(t):
     for pat, rep in NEUTRALISE:
         t = re.sub(pat, rep, t)
     return t
+
+
+def neutralise_entry(body):
+    """`neutralise` for the body of a SKILL.md."""
+    for pat, rep in NEUTRALISE_ENTRY:
+        body = re.sub(pat, rep, body)
+    return neutralise(body)
+
 
 def toml_escape(s):
     escaped = s.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')

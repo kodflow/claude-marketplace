@@ -9,7 +9,7 @@ from drifting — a hand port is correct once.
 """
 import pathlib, sys
 
-from pluginlib.codex_text import neutralise, render_agent, render_skill, split_frontmatter as split
+from pluginlib.codex_text import neutralise, neutralise_entry, render_agent, render_skill, split_frontmatter as split
 
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 
@@ -61,7 +61,7 @@ for src in sorted(ROOT.glob("plugins/*/skills/*")):
             target.write_bytes(source.read_bytes())
             written.add(target)
             body = body.replace(f"../../{companions.as_posix()}/{source.name}", target.name)
-        entry_text = render_skill(fm, neutralise(body), name)
+        entry_text = render_skill(fm, neutralise_entry(body), name)
         (dst / "SKILL.md").write_text(entry_text, encoding="utf-8", newline="\n")
         written.add(dst / "SKILL.md")
         n_sk += 1

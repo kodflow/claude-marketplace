@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from pluginlib.roles import build_role_artifacts, compile_roles, load_roles, perplexity_role_skills
-from pluginlib.codex_text import render_agent
+from pluginlib.codex_text import neutralise, neutralise_entry, render_agent, render_skill
 from pluginlib.workflows import load_workflow
 from sync_plan_review_mode import section, with_section
 
@@ -283,6 +283,26 @@ class RoleCompilerTests(unittest.TestCase):
         original = 'text\\t\nwith\tquotes """ and controls\f\r\x00\x1f\x7f here'
         document = render_agent({"name": "demo"}, original, "demo.md")
         self.assertEqual(original + "\n", tomllib.loads(document)["developer_instructions"])
+
+    def test_codex_text_names_skills_as_codex_installs_them(self):
+        for text, expected in (
+            ('Then `Skill(skill="kodflow-workflow:refine", args="<slug>")`.', "Then `the /refine skill`."),
+            ('Then `Skill(skill="adr")`.', "Then `the /adr skill`."),
+            ("Usage: /kodflow-workflow:plan <x>, then `/kodflow-review:review`", "Usage: /plan <x>, then `/review`"),
+            ("the agent kodflow-specialists:devops-executor-linux", "the agent kodflow-specialists:devops-executor-linux"),
+            ("a file at x/kodflow-review:debug", "a file at x/kodflow-review:debug"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(neutralise(text), expected)
+
+    def test_codex_skill_body_drops_what_only_claude_code_needs(self):
+        body = ("# /plan\n\nTyped as `/kodflow-workflow:plan`; the bare `/plan` is a Claude Code command.\n\n"
+                "Text.\nawk '{print \\$1, \\$NF}'\n")
+        self.assertEqual(neutralise_entry(body), "# /plan\n\nText.\nawk '{print $1, \\$NF}'\n")
+        listed = render_skill({"description": "Short.", "when_to_use": "Use before /kodflow-workflow:plan."}, "", "x")
+        self.assertIn("description: Short. Use when before /plan.\n", listed)
+        # A supporting file or a script is not substituted: its escapes are its own
+        self.assertEqual(neutralise('echo "\\$1"'), 'echo "\\$1"')
 
     def test_flat_generator_loads_portable_roles_and_stages_workflows(self):
         with TemporaryDirectory() as temp:
