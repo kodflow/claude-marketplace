@@ -63,7 +63,9 @@ type Shape = {
  * of a line, blanks for a subtest, "--- PASS: ", then the first segment of the
  * name, with the slash after it. The rest of the name and the duration in
  * brackets must follow. Only a Go identifier that starts as `go test` asks is
- * such a segment; a subtest's name is free text, and may hold a secret.
+ * such a segment; a subtest's name is free text, and may hold a secret. That
+ * rest is measured alone, as the same text would be anywhere else: a value too
+ * short or too regular for the entropy pass stays, whatever test it follows.
  */
 const GO_PASS =
   /(?<![^\n])[ \t]*--- PASS: (?:Test|Example|Fuzz|Benchmark)[\p{L}\p{Nd}_]*(?:\/(?=\S* \(\d+\.\d+s\))|(?= \(\d+\.\d+s\)))/gu;
