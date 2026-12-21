@@ -306,7 +306,6 @@ jobs:
         run: |
           set -e
           bash scripts/tests/test_sync_shared.sh
-          bash scripts/tests/test_team_mode_primitives.sh
           for p in plugins/kodflow-review plugins/kodflow-devops; do
             diff -r plugins/kodflow-workflow/skills/_shared "$p/skills/_shared" \
               || { echo "::error::$p/skills/_shared differs from plugins/kodflow-workflow/skills/_shared — edit that one, then run: make sync-shared"; exit 1; }

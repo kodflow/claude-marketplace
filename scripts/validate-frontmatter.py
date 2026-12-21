@@ -153,7 +153,7 @@ def main(root):
                 continue
             # A bare name is a sibling module; `../x/y.md` is a module in the
             # same plugin. Both must exist — a plugin is installed on its own,
-            # so `../_shared/team-mode.md` pointing at another plugin is broken
+            # so `../_shared/tracker.md` pointing at another plugin is broken
             # for every consumer. Deeper project-relative paths (`docs/adr/…`)
             # are examples about the target project and are not checked.
             if "/" in ref and not ref.startswith("../"):
