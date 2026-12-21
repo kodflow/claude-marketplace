@@ -65,32 +65,35 @@ Exactly one case applies. Determine it before running anything that writes.
               └─ nothing exists anywhere ────────────────────────→ CREATE
 ```
 
+Neither a `cd` nor a shell variable survives to the next Bash call. Write the
+absolute workspace path literally in every command: `git -C` with an empty path
+silently acts on the current folder. Join the steps of one block with `&&` so a
+failure stops the rest.
+
 ### ADOPT
 
 ```bash
-cd "<workspace>"
-git fetch --all --prune
-git symbolic-ref --quiet --short refs/remotes/origin/HEAD | sed 's|^origin/||'   # default branch
+git -C "<absolute workspace>" fetch --all --prune
+git -C "<absolute workspace>" symbolic-ref --quiet --short refs/remotes/origin/HEAD | sed 's|^origin/||'   # default branch
 ```
 
 - `REPO_DIRTY` > 0 → report the uncommitted files and **stay on the current
   branch**. Do not stash, do not checkout.
 - clean and not on the default branch → offer to switch; do not switch unasked.
-- clean and on the default branch → `git pull --ff-only`.
+- clean and on the default branch → `git -C "<absolute workspace>" pull --ff-only`.
 
 A missing `origin/HEAD` is common on fresh clones; repair it rather than guessing:
 
 ```bash
-git remote set-head origin --auto
+git -C "<absolute workspace>" remote set-head origin --auto
 ```
 
 ### CLONE
 
 ```bash
-git clone "https://github.com/<owner>/<name>.git" "<CODE_HOME>/<name>"
-cd "<CODE_HOME>/<name>"
-git remote set-head origin --auto
-git checkout "$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD | sed 's|^origin/||')"
+git clone "https://github.com/<owner>/<name>.git" "<CODE_HOME>/<name>" &&
+git -C "<CODE_HOME>/<name>" remote set-head origin --auto &&
+git -C "<CODE_HOME>/<name>" checkout "$(git -C "<CODE_HOME>/<name>" symbolic-ref --quiet --short refs/remotes/origin/HEAD | sed 's|^origin/||')"
 ```
 
 Clone the repository's own default branch. It is usually `main`, but a repo whose
@@ -100,25 +103,26 @@ default is `master` or `develop` must be checked out on *its* default — forcin
 ### CREATE
 
 ```bash
-gh repo create "<owner>/<name>" --<private|public> --clone --description "<one line>"
-#                                ^ --private unless the user passed --public (Phase 1b)
-cd "<CODE_HOME>/<name>"
-git symbolic-ref HEAD refs/heads/main        # only when the repo is still empty
+gh repo create "<owner>/<name>" --<private|public> --description "<one line>" &&
+gh repo clone "<owner>/<name>" "<CODE_HOME>/<name>" &&
+git -C "<CODE_HOME>/<name>" symbolic-ref HEAD refs/heads/main   # only while the repo is empty
+#                  ^ --private unless the user passed --public (Phase 1b)
 ```
 
-Set `init.defaultBranch` once for the host if it is unset, so future `git init`
-does not produce `master`:
+Do not pass `--clone` to `gh repo create`: it clones into the folder the session
+started from, not into `CODE_HOME`. Do not change the user's global git
+configuration.
+
+Then Phase 3, then a single initial commit, in one call. Never `git add -A` here.
 
 ```bash
-git config --global init.defaultBranch main
+git -C "<CODE_HOME>/<name>" remote get-url origin   # must name <owner>/<name>; stop otherwise
+git -C "<CODE_HOME>/<name>" add CLAUDE.md .gitignore docs/manifest.json &&
+git -C "<CODE_HOME>/<name>" commit -m "chore: initialise project workspace" &&
+git -C "<CODE_HOME>/<name>" push -u origin main
 ```
 
-Then Phase 3, then a single initial commit:
-
-```bash
-git add -A && git commit -m "chore: initialise project workspace"
-git push -u origin main
-```
+Run `docs.sh` as `(cd "<CODE_HOME>/<name>" && bash ...)`.
 
 Commit messages follow Conventional Commits and carry no AI attribution.
 
@@ -176,4 +180,4 @@ regenerated, because it may hold constraints from sessions you cannot see.
 | `HTTP 403` on create | no permission in that org | list the orgs that do work, ask which to use |
 | `HTTP 422 name already exists` | race with an existing repo | re-resolve — it is a CLONE, not a CREATE |
 | clone succeeds, `git checkout main` fails | default branch is not `main` | read `origin/HEAD`; never assume the branch name |
-| remote URL contains a token | credential pasted into `.git/config` | do not print it; tell the user to rotate it and use a credential helper |
+| `REPO_REMOTE_HAS_CREDENTIAL=1` | the remote URL holds a user part, often a token pasted into `.git/config` | do not print the URL; ask whether the user part is a token, and if so tell the user to rotate it and use a credential helper |

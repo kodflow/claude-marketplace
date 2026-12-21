@@ -12,7 +12,9 @@ It prints `KEY=VALUE` lines. Read them; do not re-derive any of them by hand.
 |-----|---------|
 | `IN_REPO` | `1` when the cwd is inside a git work tree |
 | `REPO_ROOT` | top level of that work tree |
-| `REPO_REMOTE` | `origin` URL, empty when the repo has no remote |
+| `REPO_CWD_IS_ROOT` | `1` when the cwd is the top level of that work tree |
+| `REPO_REMOTE` | `origin` URL without its user part, empty when the repo has no remote |
+| `REPO_REMOTE_HAS_CREDENTIAL` | `1` when the stored URL holds a user part: ask whether it is a token; if so, tell the user to rotate it and use a credential helper. Never print the URL |
 | `REPO_BRANCH` | current branch, or `DETACHED` |
 | `REPO_DEFAULT_BRANCH` | branch `origin/HEAD` points at, empty when unset |
 | `REPO_DIRTY` | count of modified/untracked entries |
