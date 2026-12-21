@@ -98,7 +98,7 @@ writes the `licence_id` below from the plan the owner declares.
 
 The licence of a Meshy model follows the **plan of the account when the task
 was created**. The API does not return it: the owner states the plan
-(`--plan`), and a model whose plan is not stated, or not one of the five
+(`--plan`), and a model whose plan is not stated, or not one of the
 names below, is **never downloaded**.
 
 | Plan at creation | `licence_id` | Who owns the model | Commit? | Condition |
