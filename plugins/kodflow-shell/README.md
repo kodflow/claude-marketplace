@@ -67,9 +67,10 @@ Les règles de `/hunt` ne contiennent aucun `git`, `curl` ou `gh` nu, mais elles
 étroites que par le nom : `hunt-queue` et `lourd` exécutent la commande qu'on leur passe,
 c'est leur rôle (file des travaux lourds). Une commande lancée à travers eux est donc permise
 sans passer par le classifieur ; `/hunt` ne s'en sert que pour les commandes témoins et de
-construction que le scope approuvé décrit. Pendant une chasse, `/hunt` ajoute
-`Bash(git push:*)`, `Bash(git -C:*)` et `Bash(git -c:*)` en `deny` dans le
-`.claude/settings.local.json` du projet et les en retire au teardown. Ces règles portent sur
+construction que le scope approuvé décrit. Pendant une chasse, `hunt-ledger rules --on` ajoute
+au `.claude/settings.local.json` du projet, après accord sur le scope, `Bash(git push:*)`,
+`Bash(git -C:*)` et `Bash(git -c:*)` en `deny`, et les règles `hunt-*` en `allow` quand elles y
+manquent ; `rules --off` retire au teardown celles qu'il a ajoutées. Les `deny` portent sur
 le texte de la commande : c'est un premier filtre, pas une barrière ; seul `hunt-push` est
 censé pousser, et seulement après convergence.
 
