@@ -1,6 +1,6 @@
 {
-  "from": "a554d8099417c0030b78bdd8fb9c4a35087768bb",
-  "note": "Intended differences of a candidate against main@a554d809, read only by the canary (scripts/tests/canary_golden.py). The exact CLAUDE_PLUGIN_ROOT token rewrite is not listed: canary_golden.py applies it on both sides.",
+  "from": "1222d56d488f88b628c70e7b7049fabc4d609771",
+  "note": "Intended differences of a candidate against main@1222d56d, read only by the canary (scripts/tests/canary_golden.py). The exact CLAUDE_PLUGIN_ROOT token rewrite is not listed: canary_golden.py applies it on both sides.",
   "deviations": [
     {
       "plugin": "kodflow-devops",
@@ -12,13 +12,6 @@
     {
       "plugin": "kodflow-devops",
       "kind": "skills",
-      "name": "audit",
-      "part": "frontmatter",
-      "reason": "a working hook is never called missing"
-    },
-    {
-      "plugin": "kodflow-devops",
-      "kind": "skills",
       "name": "infra",
       "part": "body",
       "reason": "the team protocol is read only in team modes"
@@ -29,41 +22,6 @@
       "name": "infra",
       "part": "frontmatter",
       "reason": "the team protocol is read only in team modes"
-    },
-    {
-      "plugin": "kodflow-devops",
-      "kind": "skills",
-      "name": "ktn",
-      "part": "body",
-      "reason": "the Go project and its phase file are found from the user's folder"
-    },
-    {
-      "plugin": "kodflow-devops",
-      "kind": "skills",
-      "name": "ktn",
-      "part": "frontmatter",
-      "reason": "the Go project and its phase file are found from the user's folder"
-    },
-    {
-      "plugin": "kodflow-devops",
-      "kind": "skills",
-      "name": "update",
-      "part": "body",
-      "reason": "commands typed by their full name"
-    },
-    {
-      "plugin": "kodflow-devops",
-      "kind": "skills",
-      "name": "usage",
-      "part": "body",
-      "reason": "commands typed by their full name"
-    },
-    {
-      "plugin": "kodflow-devops",
-      "kind": "skills",
-      "name": "usage",
-      "part": "frontmatter",
-      "reason": "commands typed by their full name"
     },
     {
       "plugin": "kodflow-review",
@@ -84,13 +42,6 @@
       "kind": "skills",
       "name": "ktn-issues",
       "part": "body",
-      "reason": "lazy precedents loaded through the API, links to files that exist"
-    },
-    {
-      "plugin": "kodflow-review",
-      "kind": "skills",
-      "name": "ktn-issues",
-      "part": "frontmatter",
       "reason": "lazy precedents loaded through the API, links to files that exist"
     },
     {
@@ -126,28 +77,21 @@
       "kind": "skills",
       "name": "shell",
       "part": "body",
-      "reason": "shorter listing"
-    },
-    {
-      "plugin": "kodflow-shell",
-      "kind": "skills",
-      "name": "shell",
-      "part": "frontmatter",
-      "reason": "shorter listing"
+      "reason": "full uninstall with its stop on a refusal, a table from symptom to action"
     },
     {
       "plugin": "kodflow-specialists",
       "kind": "agents",
-      "name": "developer-executor-correctness",
-      "part": "frontmatter",
-      "reason": "shorter description"
+      "name": "developer-executor-security",
+      "part": "body",
+      "reason": "denial of service, races and committed secrets are reported, a doubt becomes Needs Verification"
     },
     {
       "plugin": "kodflow-specialists",
       "kind": "agents",
-      "name": "developer-specialist-python",
+      "name": "developer-specialist-review",
       "part": "frontmatter",
-      "reason": "shorter description"
+      "reason": "the description says that it reads and coordinates only"
     },
     {
       "plugin": "kodflow-workflow",
@@ -166,29 +110,8 @@
     {
       "plugin": "kodflow-workflow",
       "kind": "skills",
-      "name": "docs",
-      "part": "body",
-      "reason": "the next skills named in full"
-    },
-    {
-      "plugin": "kodflow-workflow",
-      "kind": "skills",
-      "name": "docs",
-      "part": "frontmatter",
-      "reason": "the next skills named in full"
-    },
-    {
-      "plugin": "kodflow-workflow",
-      "kind": "skills",
       "name": "feature",
       "part": "body",
-      "reason": "hands over to plan, shorter listing"
-    },
-    {
-      "plugin": "kodflow-workflow",
-      "kind": "skills",
-      "name": "feature",
-      "part": "frontmatter",
       "reason": "hands over to plan, shorter listing"
     },
     {
@@ -197,27 +120,6 @@
       "name": "fix",
       "part": "body",
       "reason": "hands debug what the defect has, by its full name"
-    },
-    {
-      "plugin": "kodflow-workflow",
-      "kind": "skills",
-      "name": "fix",
-      "part": "frontmatter",
-      "reason": "hands debug what the defect has, by its full name"
-    },
-    {
-      "plugin": "kodflow-workflow",
-      "kind": "skills",
-      "name": "flow",
-      "part": "body",
-      "reason": "skills named in full on the map"
-    },
-    {
-      "plugin": "kodflow-workflow",
-      "kind": "skills",
-      "name": "hunt",
-      "part": "frontmatter",
-      "reason": "fix and debug named in full"
     },
     {
       "plugin": "kodflow-workflow",
@@ -239,20 +141,6 @@
       "name": "project",
       "part": "body",
       "reason": "the name taken from the request"
-    },
-    {
-      "plugin": "kodflow-workflow",
-      "kind": "skills",
-      "name": "project",
-      "part": "frontmatter",
-      "reason": "the name taken from the request"
-    },
-    {
-      "plugin": "kodflow-workflow",
-      "kind": "skills",
-      "name": "recap",
-      "part": "body",
-      "reason": "the loop scheduled under its full name, its real expiry printed"
     },
     {
       "plugin": "kodflow-workflow",
@@ -287,13 +175,6 @@
       "kind": "skills",
       "name": "warmup",
       "part": "body",
-      "reason": "the brief comes from one script"
-    },
-    {
-      "plugin": "kodflow-workflow",
-      "kind": "skills",
-      "name": "warmup",
-      "part": "frontmatter",
       "reason": "the brief comes from one script"
     }
   ]
