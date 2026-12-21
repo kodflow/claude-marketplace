@@ -5,6 +5,11 @@
 
 ## IMMEDIATE EXECUTION
 
+### Step 0: Build and test before any change
+
+Build and run the tests once. When something fails, stop and say which check
+fails (Contract, item 1).
+
 ### Step 1: Run ktn-linter
 
 `$KTN` and `$RUN` come from `go.md` step 2: `ktn-linter run`, or
@@ -93,7 +98,7 @@ FOR each phase from 1 to 8:
         2. Apply the fix
         3. TaskUpdate → completed
     END FOR
-    Build and run the tests of the touched packages (a failure: see ABSOLUTE RULES)
+    Build and run the tests of the touched packages (a failure: Contract, item 1)
 END FOR
 
 Re-run ktn-linter to verify convergence
@@ -135,21 +140,22 @@ ELSE: finish with report
 
 ## ABSOLUTE RULES
 
-1. **Contract** - The Contract and False positives sections of `SKILL.md` bind the lead and every teammate: copy them into each teammate's brief
+1. **Contract** - The Contract and False positives sections of `SKILL.md` bind the lead and every teammate: copy them into each teammate's brief, with the resolved path of `$KTN` and the result of Step 0, which a teammate does not run again
 2. **Phase ordering** - Phase 1→3 sequential, Phase 4→8 parallel (Agent Teams) or sequential (fallback)
 3. **Iteration** - Re-run until only contested findings are left
-4. **Failing build or test** - Revert the fix that broke it and report its finding under "Contested". When it still fails, or failed before the first fix, stop there and say which check fails
+4. **Failing build or test** - Apply the Contract, item 1
 5. **TaskCreate** - Each phase = 1 task with progress
 
 ---
 
 ## START NOW
 
-1. Run `"$KTN" "$RUN" ./...` (`ktn-linter run ./...`)
-2. Parse the output
-3. Classify by phase
-4. Detect Agent Teams availability (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`)
-5. IF Agent Teams: Lead Phase 1-3, spawn teammates Phase 4-8
-6. ELSE: fix sequentially 1→8
-7. Re-run until convergence
-8. Display final report
+1. Build and run the tests once (Step 0)
+2. Run `"$KTN" "$RUN" ./...` (`ktn-linter run ./...`)
+3. Parse the output
+4. Classify by phase
+5. Detect Agent Teams availability (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`)
+6. IF Agent Teams: Lead Phase 1-3, spawn teammates Phase 4-8
+7. ELSE: fix sequentially 1→8
+8. Re-run until convergence
+9. Display final report

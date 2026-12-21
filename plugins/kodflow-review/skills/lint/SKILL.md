@@ -38,14 +38,14 @@ Use `mcp__context7__resolve-library-id` + `mcp__context7__query-docs` to:
 
 ## Contract
 
-1. After each fix round, and before the final lint, build and run the tests of the touched packages with the project's own command. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
+1. Build and run the tests with the project's own command: once before the first change, formatting included, then on the touched packages after each fix round and before the final lint. When the first run fails, stop and say which check fails. When a later run fails, revert the fix that broke it and report its finding under "Contested"; when it still fails, stop and say which check fails. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
 2. Never reach zero by suppression: no `//nolint`, `# noqa`, `eslint-disable`, `#[allow]`, rule disabled in config or excluded path, unless the user asks for that one.
 3. Safe autofixes only: `rubocop -a`, `ruff check --fix` without `--unsafe-fixes`. Review the diff after any autofix.
 4. Fix every other finding. One you can show to be wrong is not "fixed": see False positives.
 
 ## False positives
 
-- **ktn-linter:** look for an open issue on `kodflow/ktn-linter` for the same rule and case. Only when there is none, open a complete one (rule ID, minimal reproduction without private code, file:line, expected and actual result, version). Then report the finding under "Contested", with the link to the issue, and continue. For an assisted finding, `ktn-linter verdict <file>.go:<decl>` prints an ADR skeleton that a human must sign: propose it, never sign it. A queue of such issues is cleared with `kodflow-review:ktn-issues`.
+- **ktn-linter** (the executable resolved by `go.md` step 2: `./builds/ktn-linter` when it exists): look for an open issue on `kodflow/ktn-linter` for the same rule and case. Only when there is none, open a complete one (rule ID, minimal reproduction without private code, file:line, expected and actual result, version). Then report the finding under "Contested", with the link to the issue, and continue. For an assisted finding, `ktn-linter verdict <file>.go:<decl>` prints an ADR skeleton that a human must sign: propose it, never sign it. A queue of such issues is cleared with `kodflow-review:ktn-issues`.
 - **Other linters:** report the finding under "Contested", with the reason.
 
 ---
@@ -140,8 +140,9 @@ detection_order:
 
 ```text
 IF Makefile exists with "lint" target:
+  → Build and run the tests once (Contract, item 1)
   → Run: make lint
-  → Parse output, fix issues, re-run until only contested findings are left
+  → Parse output, fix issues under the Contract, re-run until only contested findings are left
   → DONE (skip language-specific dispatch)
 ```
 
@@ -175,7 +176,8 @@ FOR each detected language:
 ```text
 IF multiple languages detected AND Agent Teams available:
   → Lead handles Phase 0 detection
-  → Spawn one teammate per language (lint/generic.md each)
+  → Spawn one teammate per language (lint/generic.md each), with the Contract
+    and False positives sections in its brief
   → Wait for all teammates to complete
   → Synthesize combined report
 

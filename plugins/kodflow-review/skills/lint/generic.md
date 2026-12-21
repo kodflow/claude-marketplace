@@ -37,6 +37,13 @@ Select tools based on the detected language. Use the **first available** tool in
 
 ## Execution Workflow
 
+### Step 0: Build and test before any change
+
+```text
+Build and run the tests once, before the formatter.
+IF the build or a test fails: stop and say which check fails (Contract, item 1).
+```
+
 ### Step 1: Format first
 
 ```text
@@ -75,9 +82,7 @@ rubocop -a
 
 ```text
 Build and run the tests of the touched packages.
-IF the build or a test fails:
-  → Revert the fix that broke it and report its finding under "Contested"
-  → Still failing, or failing before the first fix: stop and say which check fails
+IF the build or a test fails: apply the Contract, item 1.
 Re-run the linter.
 IF 0 issues, or only contested ones:
   → Continue to Step 5
