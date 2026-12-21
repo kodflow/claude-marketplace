@@ -112,18 +112,17 @@ prompt: |
 subagent_type: kodflow-specialists:devops-executor-linux
 description: ".ktn-linter.yaml phase configuration"
 prompt: |
-  You manage the phase file at PHASES_FILE (the resolved path of Phase 1,
-  beside the nearest go.mod). Upstream default active set is
+  You manage the phase file {{PHASES_FILE}}. Upstream default active set is
   {1..7} (phase 8 = `tests` is opt-in). Don't touch the file unless a
   PHASES_SPEC was provided OR the file is invalid. When only
   .project-linter.yaml exists (the old name), read it, report it, and write
-  any change to .ktn-linter.yaml instead.
+  any change to .ktn-linter.yaml in the same folder instead.
 
   PHASES_SPEC: {{PHASES_SPEC or "(none)"}}
   SCOPE_SPEC: {{SCOPE_SPEC or "(none)"}}
   Mode: {{READ_ONLY ? "read-only" : "reconcile"}}
 
-  STEP 1 — Read .ktn-linter.yaml if present.
+  STEP 1 — Read {{PHASES_FILE}} if present.
     Parse `phases.enabled` and `phases.disabled`. Reject if BOTH are set
     (ErrPhasesEnabledDisabledMutex) — surface drift=mutex-violation.
     Reject legacy `max_phase:` (ErrMaxPhaseRemoved) — drift=legacy-max-phase.
@@ -239,16 +238,16 @@ prompt: |
          `make hooks-install` is the same bootstrap and may be run instead.
     UNINSTALL (b runs even when a cannot, see STEP 1):
       a. ktn-linter hook uninstall   (wrote_file = any `(written)`)
-      b. delete the entry from mcp.json, preserving every other server:
+      b. delete the entry from {{MCP_FILE}}, preserving every other server:
          jq 'del(.servers["ktn-linter"], .mcpServers["ktn-linter"],
                  .servers["project-linter"], .mcpServers["project-linter"])' \
-           mcp.json > mcp.json.new && mv mcp.json.new mcp.json
+           "{{MCP_FILE}}" > "{{MCP_FILE}}.new" && mv "{{MCP_FILE}}.new" "{{MCP_FILE}}"
 
   STEP 4 — Verify
     reconcile: `ktn-linter hook doctor --json` → `.ok == true`, and
-      `jq -e '(.servers["ktn-linter"]? // .mcpServers["ktn-linter"]?) != null' mcp.json`
+      `jq -e '(.servers["ktn-linter"]? // .mcpServers["ktn-linter"]?) != null' "{{MCP_FILE}}"`
     uninstall: `ktn-linter hook doctor --json` → a `not_installed` defect,
-      and no ktn-linter / project-linter key left in mcp.json.
+      and no ktn-linter / project-linter key left in {{MCP_FILE}}.
 
   CRITICAL: when wrote_file is true the host prints a session-restart prompt.
   Claude Code re-reads settings.json only at session start.

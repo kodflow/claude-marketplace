@@ -225,7 +225,9 @@ signal, ask nothing: report the machine-level state and mark phases and MCP
 
 Execute these checks before spawning any agent. They define the per-agent
 inputs. Each Bash call starts with empty variables: this block runs as one
-call, and the dispatch prompts receive the resolved paths, not variable names:
+call and prints the resolved values, which the dispatch prompts receive in place
+of the variable names. The phase file sits beside the nearest go.mod or go.work
+at or above the current folder, else at the project root:
 
 ```bash
 # Target dirs: the project, then the phase file beside the nearest go.mod
@@ -283,6 +285,8 @@ FORCE_RESTART=0
 # Track --uninstall (mutually exclusive with reconcile)
 UNINSTALL=0
 [[ "$ARGUMENTS" == *"--uninstall"* ]] && UNINSTALL=1
+
+echo "root=$WORKSPACE phases_file=$PHASES_FILE mcp_file=$MCP_FILE bin=$BIN os=$GOOS arch=$GOARCH"
 ```
 
 Surface a single banner line:
@@ -296,12 +300,12 @@ Surface a single banner line:
 ## Phase 2 — Agent dispatch
 
 Two waves: `binary` and `phases` in one message, then `hooks`, `daemon` and
-`license` in one message once wave 1 has returned. Full prompts and contracts: read
-`dispatch.md`.
+`license` in one message once wave 1 has returned. With `--check` and no Go, do not dispatch `phases`.
+Full prompts and contracts: read `dispatch.md`.
 
 ## Phase 3 — Synthesize results
 
-Collect the 5 JSON payloads. Decide the final user message in this order:
+Collect the JSON payloads, one per agent dispatched. Decide the final user message in this order:
 
 1. **Any `status: "error"`** → print the agent's `notes` line by line under a
    `═══ /ktn — ERRORS` banner, then list any agent that did succeed.
@@ -319,6 +323,9 @@ Collect the 5 JSON payloads. Decide the final user message in this order:
        license   {Status from license status}
        phases    {active_set}  scope={diff|full}  (source={default|yaml})
    ```
+
+   With `--check` and no Go, print `mcp not applicable` and
+   `phases not applicable`; neither line is drift.
 
    In `--check` mode, a doctor defect, an unhealthy per-user daemon or a
    licence that does not verify is reported as drift instead, with the defect

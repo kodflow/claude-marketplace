@@ -16,19 +16,18 @@ cost, so this gate gets the first word and can stop the skill outright.
 
 Run the cheapest possible probe (no recursion into `vendor/`, `node_modules/`,
 `.git/`). Each Bash call starts with empty variables: the block resolves the
-project itself and prints `go_signals`, `root` and `gomod_dir`.
+project itself and prints `go_signals` and `root`.
 
 ```bash
 # The project: the git root, else the current folder.
 WORKSPACE=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 go_signals=0
-gomod_dir=""
 
 # 1. go.mod / go.work at or above the current folder, up to the git root.
 d=$(pwd)
 while :; do
     if [ -f "$d/go.mod" ] || [ -f "$d/go.work" ]; then
-        go_signals=1; gomod_dir="$d"; break
+        go_signals=1; break
     fi
     { [ -e "$d/.git" ] || [ "$d" = "/" ]; } && break
     d=$(dirname "$d")
@@ -36,15 +35,10 @@ done
 
 # 2. Otherwise go.mod, go.work or *.go up to four levels below the project.
 if [ "$go_signals" -eq 0 ]; then
-    hit=$(find "$WORKSPACE" -maxdepth 4 \
+    hit=$(find "$WORKSPACE" -mindepth 1 -maxdepth 4 \
             \( -name vendor -o -name node_modules -o -name .git -o -name dist -o -name build \) -prune -o \
-            \( -name go.mod -o -name go.work -o -name '*.go' \) -print 2>/dev/null | head -1)
-    if [ -n "$hit" ]; then
-        go_signals=1
-        case "$hit" in
-            */go.mod|*/go.work) gomod_dir=$(dirname "$hit") ;;
-        esac
-    fi
+            -type f \( -name go.mod -o -name go.work -o -name '*.go' \) -print 2>/dev/null | head -1)
+    [ -n "$hit" ] && go_signals=1
 fi
 
 # 3. Last-ditch: ancillary Go markers (legacy or Bazel-only repos).
@@ -60,11 +54,11 @@ if [ "$go_signals" -eq 0 ]; then
     done
 fi
 
-echo "go_signals=$go_signals root=$WORKSPACE gomod_dir=${gomod_dir:-$WORKSPACE}"
+echo "go_signals=$go_signals root=$WORKSPACE"
 ```
 
-`gomod_dir` is the folder of the nearest `go.mod` (or `go.work`); the phase
-file lives there. The `Glob` and `Grep` tools are an equivalent path.
+The `Glob` and `Grep` tools are an equivalent path. Phase 1 of `SKILL.md` says
+where the phase file lives.
 
 ### Step 0.2 — Branch
 
