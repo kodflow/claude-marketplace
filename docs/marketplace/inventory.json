@@ -6,12 +6,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-devops/.claude-plugin/plugin.json",
-          "sha256": "67999db03ac0a00f905f128f00911d5adaf50726b18c0408946058dd4db798b7"
+          "sha256": "c19654218e2993a1c7841aee042ff6767b1c0491729eac012f7a1f8a866562f8"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/plugin.json",
-          "sha256": "01b1f5dfb5e5588aff83bc4c3451de7d50673711ac8e0637d53771d0b5dfc821"
+          "sha256": "623de7c86defb46ffc1c7c372db6f2a19bfcdd0516cf076d0af34fc8e332dda0"
         },
         {
           "class": "portable",
@@ -231,7 +231,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/update/scripts/update.sh",
-          "sha256": "28042fffbd84854ca6bed54da6f779a73656e1dec45732a6055580e4eb7715ea"
+          "sha256": "0a85f91e66198630fbdf2d82e67bc0c5c10dbf624e238fe79a98e61fcbb04408"
         },
         {
           "class": "portable",
