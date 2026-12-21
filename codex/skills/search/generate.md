@@ -186,7 +186,7 @@ plan_chain:
     keywords: ["implement", "build", "add", "migrate", "refactor", "plan how to"]
     OR explicit_flag: "--then-plan"
   primitive: |
-    the /plan skill
+    the /plan skill with the arguments "--context={slug} <the request in one sentence>"
   printed_for_the_user: "/plan --context={slug} <the request in one sentence>"
 ```
 

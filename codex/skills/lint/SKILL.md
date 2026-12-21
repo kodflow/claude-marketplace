@@ -32,7 +32,7 @@ Use the library-documentation tool and `query-docs` to:
 
 ## False positives
 
-- **ktn-linter** (the executable resolved by `go.md` step 2: `./builds/ktn-linter` when it exists): look for an open issue on `kodflow/ktn-linter` for the same rule and case. Only when there is none, open a complete one (rule ID, minimal reproduction without private code, file:line, expected and actual result, version). Then report the finding under "Contested", with the link to the issue, and continue. For an assisted finding, `ktn-linter verdict <file>.go:<decl>` prints an ADR skeleton that a human must sign: propose it, never sign it. A queue of such issues is cleared with `kodflow-review:ktn-issues`.
+- **ktn-linter** (the executable resolved by `go.md` step 2: `./builds/ktn-linter` when it exists): look for an open issue on `kodflow/ktn-linter` for the same rule and case. Only when there is none, open a complete one (rule ID, minimal reproduction without private code, file:line, expected and actual result, version). Then report the finding under "Contested", with the link to the issue, and continue. For an assisted finding, `ktn-linter verdict <file>.go:<decl>` prints an ADR skeleton that a human must sign: propose it, never sign it. A queue of such issues is cleared with `ktn-issues`.
 - **Other linters:** report the finding under "Contested", with the reason.
 
 ---

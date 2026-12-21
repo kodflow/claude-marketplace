@@ -20,9 +20,9 @@ If the check fails:
 
 1. Fall back to writing the plan to `${WORKSPACE_ROOT}/.claude/plans/<slug>.md` directly.
 2. Print a `[plan] ExitPlanMode unavailable — wrote plan to <path>` notice.
-3. Suggest `/goal "Read <path>, execute its CONTRACT, stop when all gates pass"` as the manual hand-off.
+3. Show the plan and ask the user to approve it. Once approved, the "Next skill" table of `SKILL.md` applies: `/challenge <slug>` or `/refine <slug>` writes the directive for `/goal`.
 
-Once the plan is approved, follow the "Next skill" table of `SKILL.md`: `--goal` chains `the /review skill`, a second reading of the corrected plan, then, only when the verdict is `READY`, `the /refine skill` (any other verdict: stop and put the open findings to the user); `--goal --fast` runs only the last call.
+Once the plan is approved, follow the "Next skill" table of `SKILL.md`: `--goal` chains `the /review skill with the arguments "--plan <slug>"`, a second reading of the corrected plan, then, only when the verdict is `READY`, `the /refine skill with the arguments "<slug>"` (any other verdict: stop and put the open findings to the user); `--goal --fast` runs only the last call.
 
 
 

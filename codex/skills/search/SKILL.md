@@ -270,5 +270,5 @@ finding.
 
 When the query carries clear implementation intent (`generate.md` Phase 9.5),
 offer the chain rather than starting to implement:
-`the /plan skill`.
+`the /plan skill with the arguments "--context=<slug> <the request in one sentence>"`.
 Keep the `=`: without it the plan takes the most recent context file.

@@ -6,7 +6,7 @@ arrow here was checked against the skill that claims it, and redrawing loses tha
 Each section exists twice: `[unicode]` for the terminal, `[7bit]` for a README,
 a CI log or a commit body. `--ascii` selects the second.
 
-Legend. Under any view, print the two lines of the mode used, then the three
+Legend. Under any view, print the two lines of the mode used, then the five
 lines of `names`:
 
 ```text
@@ -16,9 +16,11 @@ lines of `names`:
   7bit      v --> hands over    <> a gate that can refuse   ( a loop back
             <-- who calls it    -- reads only, writes nothing
 
-  names     project, plan, recap, usage, update, review and debug are also Claude
-            Code commands. Type /project, :plan, :recap;
-            /review, :debug; /usage, :update.
+  names     project, plan, recap, usage, update, review and debug are also
+            Claude Code commands. Type /project,
+            /plan, /recap,
+            /review, /debug,
+            /usage or /update.
 ```
 
 ---

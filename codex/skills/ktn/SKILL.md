@@ -114,7 +114,7 @@ the arguments
 ## Overview
 
 `/ktn` is a **read–decide–heal** loop, not a configuration UI. It checks the
-stack around `ktn-linter` and complements `kodflow-review:lint` (which runs scans). It never
+stack around `ktn-linter` and complements `lint` (which runs scans). It never
 writes a hook entry, never kills a process and never binds a port itself:
 ktn-linter owns its hooks (`hook install|uninstall|doctor`) and its per-user
 daemon (`daemon ensure|start|stop|status`), and `/ktn` calls them. A second
@@ -355,14 +355,14 @@ the drift detection — fix the detection, not the write logic.
 - **NEVER** run `/ktn` against a binary that reports `dev` — surface a warning
   and bail out of the upgrade step (a developer rebuilding locally doesn't
   want their workspace clobbered by a release asset).
-- **NEVER** run scans here. That's `kodflow-review:lint`. `/ktn` owns the **lifecycle**.
+- **NEVER** run scans here. That's `lint`. `/ktn` owns the **lifecycle**.
 - **`--check`** mode is read-only: no `Write`, no `Edit`, no `hook install`,
   no `mcp install`, no `daemon ensure|stop`. It exits with a structured drift
   report only (`hook doctor --json`, `daemon status --json`, `license status`).
 
-## Boundaries vs `kodflow-review:lint` and `/ktn-view`
+## Boundaries vs `lint` and `/ktn-view`
 
-| `/ktn` (this skill) | `kodflow-review:lint` |
+| `/ktn` (this skill) | `lint` |
 |---|---|
 | Installs / upgrades the binary | Runs scans |
 | Runs `ktn-linter hook install` and `hook doctor` | Reads hook output |

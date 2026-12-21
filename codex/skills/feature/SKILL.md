@@ -3,7 +3,7 @@ name: feature
 description: Open a feature as a tracked issue with checkable acceptance criteria, plus a
   branch named after it. Run again on the same subject to add what changed as a comment, never
   a duplicate. Use when starting something the project does not do yet, or when the discussion
-  changes what it is. For wrong existing behaviour use kodflow-workflow:fix.
+  changes what it is. For wrong existing behaviour use /fix.
 metadata:
   short-description: Open a feature as a tracked issue with checkable acceptance criteria,
     plus a bra

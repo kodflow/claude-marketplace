@@ -3,7 +3,7 @@ name: plan
 description: 'Design an implementation plan from the codebase before any code: explore, compare
   approaches, write .claude/plans/<slug>.md with decisions, steps and runnable acceptance
   commands. Use when before a feature, refactor or migration that spans several files. Not
-  for a one-file change whose steps are obvious, nor to judge an existing plan (kodflow-workflow:challenge).'
+  for a one-file change whose steps are obvious, nor to judge an existing plan (/challenge).'
 metadata:
   short-description: 'Design an implementation plan from the codebase before any code: explore,
     compar'
@@ -45,10 +45,10 @@ Planning mode with **RLM** patterns:
 | Flag | Chain after approval |
 |---|---|
 | none | None: name the next step, `/challenge <slug>` (approach arguable or risk high) or `/refine <slug>` (approach settled), never both |
-| `--goal` | `the /review skill`, read the corrected plan again; on `READY`, `the /refine skill`; on any other verdict stop and put the open findings to the user |
-| `--goal --fast` | `the /refine skill` |
+| `--goal` | `the /review skill with the arguments "--plan <slug>"`, read the corrected plan again; on `READY`, `the /refine skill with the arguments "<slug>"`; on any other verdict stop and put the open findings to the user |
+| `--goal --fast` | `the /refine skill with the arguments "<slug>"` |
 
-If `kodflow-review:review` is not in the skill list, say that the gate did not
+If `review` is not in the skill list, say that the gate did not
 run and continue as `--fast`. Never substitute `code-review`.
 
 ---

@@ -6,7 +6,7 @@ description: Turn the feedback subagents leave on their own instructions into ch
   opens one pull request it never merges. Use when subagent feedback has piled up (the Stop
   hook proposes it, or after a long multi-agent session), or before reworking an agent or
   skill, to start from what its runs reported. Not for a project's own agents, nor for a defect
-  in the hooks' code (`kodflow-workflow:fix`).
+  in the hooks' code (`fix`).
 metadata:
   short-description: Turn the feedback subagents leave on their own instructions into changes
     to this
@@ -70,7 +70,7 @@ behind) and never a stale local `main`.
    `kodflow/claude-marketplace`, use it: `git fetch origin`, then read the
    default branch from `git symbolic-ref refs/remotes/origin/HEAD`.
 2. Otherwise find a clone in the user's code home, where
-   `kodflow-workflow:project` keeps checkouts; with none, `git clone` it into
+   `project` keeps checkouts; with none, `git clone` it into
    the scratch directory.
 3. Create a worktree on a new branch cut from `origin/<default>` beside the
    clone, as the standing rules of the session say. Every read below is made

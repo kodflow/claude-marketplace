@@ -5,7 +5,7 @@ description: Turn a plan, an existing contract or a one-line description into a 
   ones rejected, with the contract in .claude/goals/<slug>.md. A plan first goes through review
   lenses; no debate, no rewriting of the plan. Use when the approach is settled and the work
   goes to /goal, or, with --from-contract <slug>, to print the directive again from a contract
-  edited by hand. Not to question a plan (kodflow-workflow:challenge).
+  edited by hand. Not to question a plan (/challenge).
 metadata:
   short-description: Turn a plan, an existing contract or a one-line description into a /goal
     directi

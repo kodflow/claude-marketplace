@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/search
   argument-hint: <query> | --refresh <topic> | --append | --status | --list | --clear [--all]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r48c35eb6dbcf`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /search — research that produces a plannable answer
@@ -272,5 +272,5 @@ finding.
 
 When the query carries clear implementation intent (`generate.md` Phase 9.5),
 offer the chain rather than starting to implement:
-`the /plan skill`.
+`the /plan skill with the arguments "--context=<slug> <the request in one sentence>"`.
 Keep the `=`: without it the plan takes the most recent context file.

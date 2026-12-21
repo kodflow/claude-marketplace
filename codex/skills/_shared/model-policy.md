@@ -152,7 +152,7 @@ This allocation is derived from vendor guidance and this machine's constraints.
 **It has not been measured on this codebase.** It ships as a starting point with
 an obligation attached, not as a tuned result.
 
-What to measure, in order (`kodflow-devops:usage` reads the transcripts):
+What to measure, in order (`usage` reads the transcripts):
 
 1. **Cost per completed task, not per request.** A cheaper worker that needs a
    second pass is not cheaper. This is the only number that settles a tier.

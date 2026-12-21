@@ -3,8 +3,8 @@ name: fix
 description: 'Open a defect as a tracked issue: observed, expected, steps and scope, plus
   a branch named after it. Without steps it is filed as an unreproduced report, never with
   invented ones. Run again to add what was learned. Use when existing behaviour is wrong:
-  a crash, a wrong result, a regression, a flaky test. For something new use kodflow-workflow:feature;
-  to find the cause use kodflow-review:debug.'
+  a crash, a wrong result, a regression, a flaky test. For something new use /feature; to
+  find the cause use /debug.'
 metadata:
   short-description: 'Open a defect as a tracked issue: observed, expected, steps and scope,
     plus a br'
@@ -115,7 +115,7 @@ it either: use a neutral slug and title, keep only the link to the private
 report, and do not commit it before the fix is published. With `--local`, write
 the draft outside the repository, or check that git ignores it.
 
-**Do not diagnose here.** The cause belongs to `kodflow-review:debug`, which will not accept a
+**Do not diagnose here.** The cause belongs to `debug`, which will not accept a
 fix without proving one. A guess written into the issue body reads as fact to
 everyone who comes after.
 
@@ -152,7 +152,7 @@ Answer:
 3. Does the expectation itself hold? Sometimes the expectation is the bug.
 
 Return `consulted` and `unverified`. Do not diagnose the cause — that is
-`kodflow-review:debug`'s job and it will not accept a fix without proving one.
+`debug`'s job and it will not accept a fix without proving one.
 ```
 
 Acting on the answer:
@@ -164,7 +164,7 @@ Acting on the answer:
   carrying the line it violates is one a maintainer can act on immediately.
 
 The specialist judges the *symptom*, never the cause. A diagnosis written into
-the body before `kodflow-review:debug` proved one reads as fact to everyone after.
+the body before `debug` proved one reads as fact to everyone after.
 
 ### 2 — Show it before publishing
 
@@ -197,7 +197,7 @@ The defect is already tracked. Append what this run learned:
 - a narrower reproduction
 - a ruled-out hypothesis — **worth recording**; it stops the next person
   re-walking it
-- the root cause, once `kodflow-review:debug` has actually proven one
+- the root cause, once `debug` has actually proven one
 - a related failure that turns out to be the same defect
 
 Show the comment and the issue it goes to, and wait for a yes, as in phase 2.
@@ -224,16 +224,16 @@ Print: `/debug "<observed>, ledger .claude/issues/<slug>.md"`, with
 `, issue #<iid>` and `, branch <branch>` added only when they exist, and `, not yet
 reproduced: find the steps first` for a report without steps. On the user's go,
 invoke it with the Skill tool under that full name and the same text
-(`the /debug skill`). If
+(`the /debug skill with the arguments "…"`). If
 `kodflow-review` is not installed, say so and describe the first step: reproduce,
 then isolate. Once the cause is proven, run this skill again to record it.
 
 | State | Next |
 |-------|------|
-| cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>` |
+| cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
 | cause proven, fix arguable | `/plan`, then `/challenge` or `/refine` |
 
-`kodflow-review:debug` enforces no-fix-without-root-cause. Send it there rather
+`debug` enforces no-fix-without-root-cause. Send it there rather
 than patching the symptom from here.
 
 ---
@@ -245,7 +245,7 @@ Everything in `../_shared/tracker.md` §5, plus:
 | Action | Status |
 |--------|--------|
 | Invent reproduction steps | **FORBIDDEN** — mark `Not yet reproduced` |
-| Write a diagnosis as fact before `kodflow-review:debug` proved it | **FORBIDDEN** |
+| Write a diagnosis as fact before `debug` proved it | **FORBIDDEN** |
 | Start a correction before the cause is proven and the user has said go | **FORBIDDEN** |
 | Drop a ruled-out hypothesis from the trail | **FORBIDDEN** — it has value |
 | Open a duplicate without searching | **FORBIDDEN** |

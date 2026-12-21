@@ -78,7 +78,8 @@ Workflow:
 ════════════════════════════════════════════════════════════════
 ```
 
-**If the request is exactly `--help`:** print the block and STOP.
+**If `--help` is one of the options (not inside the quoted text of
+`--constraint`):** print the block and STOP.
 
 ---
 

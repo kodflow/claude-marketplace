@@ -4,7 +4,7 @@ description: 'Adversarial debate of an existing plan: three opposed lenses, ever
   specialist its technology matches, and Codex when present. Rewrites the plan between rounds,
   asks what only you can settle, and ends with a validated /goal contract in .claude/goals/<slug>.md.
   Use when a plan exists and its approach is still arguable, or when an earlier attempt failed.
-  Not without a plan (kodflow-workflow:plan), nor when the steps are settled (kodflow-workflow:refine).'
+  Not without a plan (/plan), nor when the steps are settled (/refine).'
 metadata:
   short-description: 'Adversarial debate of an existing plan: three opposed lenses, every
     installed sp'

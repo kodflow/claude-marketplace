@@ -48,7 +48,7 @@ narrowed, which tells you where the boundary now sits.
 | Kind | Examples | Path |
 |------|----------|------|
 | `rule` | false positive, wrong message, asks for an exemption, severity complaint | verdict below |
-| `other` | crash, wrong output, feature, refactor, performance, docs, CI | straight to `fix.md`, after checking it still holds on the default branch; with no visible cause, `kodflow-review:debug` first, before `fix.md` section 3 |
+| `other` | crash, wrong output, feature, refactor, performance, docs, CI | straight to `fix.md`, after checking it still holds on the default branch; with no visible cause, `debug` first, before `fix.md` section 3 |
 
 An `other` issue whose reproduction no longer reproduces on the default branch
 is `obsolete`: close it as completed citing the commit that fixed it (`git log
