@@ -298,21 +298,34 @@ printf 'lint: ## %s\n' "$(awk 'BEGIN { for (i = 0; i < 400; i++) printf "é" }')
 git -C "$B" add -A; git -C "$B" commit -qm big; brief "big" "$B"
 check "45 lines at most" yes "$([ "$(awk 'END { print NR }' "$T/out")" -le 45 ] && echo yes)"
 has "what is left out of the constraints is counted" "+34 more"
-# Not iconv: Apple's refuses a valid file when its read buffer cuts a character
+# Not iconv: Apple's refuses a valid file when its read buffer cuts a character.
+# lo-hi = the range of the next byte: it refuses overlong forms and surrogates.
 utf8() {
     od -An -v -tu1 "$1" | LC_ALL=C awk '
         { for (i = 1; i <= NF; i++) {
             b = $i + 0
-            if (need) { if (b < 128 || b > 191) { broken = 1; exit }; need-- }
+            if (need) { if (b < lo || b > hi) { broken = 1; exit }; need--; lo = 128; hi = 191 }
             else if (b > 127) {
+                lo = 128; hi = 191
                 if (b >= 194 && b <= 223) need = 1
-                else if (b >= 224 && b <= 239) need = 2
-                else if (b >= 240 && b <= 244) need = 3
+                else if (b >= 224 && b <= 239) { need = 2; if (b == 224) lo = 160; if (b == 237) hi = 159 }
+                else if (b >= 240 && b <= 244) { need = 3; if (b == 240) lo = 144; if (b == 244) hi = 143 }
                 else { broken = 1; exit }
             }
         } }
         END { exit (broken || need) ? 1 : 0 }'
 }
+utf8_is() { # name yes|no bytes-in-octal
+    # shellcheck disable=SC2059  # the octal escapes are the point
+    printf "$3" > "$T/bytes"; check "UTF-8: $1" "$2" "$(utf8 "$T/bytes" && echo yes || echo no)"
+}
+utf8_is "two, three and four bytes" yes '\303\251\342\202\254\360\237\230\200'
+utf8_is "the bounds of a surrogate" yes '\355\237\277\356\200\200'
+utf8_is "a surrogate" no '\355\240\200'
+utf8_is "three bytes, overlong" no '\340\200\200'
+utf8_is "four bytes, overlong" no '\360\200\200\200'
+utf8_is "past the last character" no '\364\220\200\200'
+utf8_is "a character cut short" no 'a\303'
 check "a long line is cut between two characters" 1 "$(utf8 "$T/out" && grep -c 'make lint.*\.\.\.$' "$T/out")"
 
 printf '%d passed, %d failed\n' "$pass" "$fail"
