@@ -82,6 +82,11 @@ reset; cmd 'go test ./...'; valid "an ellipsis inside a command"
 reset; cmd 'git grep -n TODO src/'; valid "TODO inside a command"
 # shellcheck disable=SC2016
 { reset; ACC='1. `pkg/handle.go` exists'; cmd 'test -f pkg/handle.go'; valid "a file named after a vague verb"; }
+reset; MODELS='- C-001 MUST keep the format
+- Models: orchestrator opus @medium, code workers Sonnet @medium, workers never inherit.'; valid "a Models line with a bullet"
+reset; MODELS='Models: orchestrator opus @medium, code workers Sonnet @medium, workers never
+        inherit.'; valid "never inherit wrapped over two lines"
+reset; CONTEXT="$CONTEXT See <https://example.com/a-b>."; valid "a link between angle brackets"
 reset; CONTEXT="$CONTEXT The callers handle both today."; valid "a vague verb outside ACCEPTANCE"
 
 echo "== what makes a contract unusable is refused"
@@ -100,19 +105,44 @@ reset; ACC='1. a
 2. b
 3. c'; VER="$VER
 2. \`true\` exits 0"; invalid "three criteria, two verifiers" "3 criteria but VERIFY has 2"
+# shellcheck disable=SC2016  # the backticks are the contract's
+{ reset; ACC='1. a
+2. b'; VER='1. `true` exits 0
+5. `true` exits 0'; invalid "two lists numbered differently" "not numbered alike"; }
 reset; VER='1. the tests pass'; invalid "a verifier with no command" "no runnable check"
 reset; ACC='1. improve the errors'; invalid "a vague verb in ACCEPTANCE" "vague verb"
+for w in 'Gérer les erreurs proprement' 'Les erreurs sont lisibles, si nécessaire' 'Optimiser le store' 'errors, logs, etc.'; do
+    reset; ACC="1. $w"; invalid "vague in ACCEPTANCE: $w" "vague verb"
+done
 reset; cmd 'go test <name>'; invalid "a placeholder inside a command" "<name>"
 reset; CONTEXT="$CONTEXT TODO say why."; invalid "TODO in prose" "TODO"
 reset; CONTEXT="$CONTEXT And so on..."; invalid "an ellipsis in prose" "..."
+reset; CONTEXT="$CONTEXT <One sentence. The end state, not
+the activity.>"; invalid "a placeholder wrapped over two lines" "<One sentence. The end state, not the activity.>"
+reset; TASKS='- [ ] <first change, stated as a change to a named thing>'; invalid "a placeholder with a comma" "<first change, stated"
+reset; STOP='Met when the command is shown. Or stop after <N> turns.'; invalid "an unfilled limit" "<N>"
+# shellcheck disable=SC2016
+awk '/^```markdown$/ {f=1; next} /^```$/ {f=0} f' "$ROOT/plugins/kodflow-workflow/skills/challenge/prompt.md" \
+    | sed -e 's/<CLAUDE_TOP_UNGATED>/opus/' -e 's/^\([12]\)\. `<command>` <expected result>/\1. `true` exits 0/' > "$F"
+refused "the template with only its commands filled" "unresolved placeholder"
 reset; MODELS='No network.'; invalid "no Models line" "Models:"
 reset; STOP=''; invalid "an empty STOP" "STOP is empty"
+
+echo "== the length is measured, or the contract is refused"
+reset; CONTEXT=$(printf '%3000s' '' | sed 's/ /é/g'); valid "3000 accented characters, 6000 bytes"
+reset; CONTEXT=$(printf '%2000s' '' | sed 's/ /é/g'); write
+iconv -f UTF-8 -t ISO-8859-1 "$F" > "$F.x"; mv "$F.x" "$F"; refused "a Latin-1 file" "not UTF-8"
+mkdir "$T/bin"
+for c in awk sed grep wc tr sort cat iconv; do ln -s "$(command -v "$c")" "$T/bin/$c"; done
+B=$(command -v "$B"); FULL=$PATH; PATH=$T/bin
+reset; valid "without python3, a correct contract"
+reset; CONTEXT=$(printf '%5000s' '' | sed 's/ /a/g'); invalid "without python3, over 4000 characters" "> 4000"
+PATH=$FULL
 
 echo "== a limit of turns is asked for, not required"
 reset; quiet "a limit in English" "no limit of turns"
 reset; STOP='Atteint quand la commande est montrée. Ou arrêt après 20 tours.'; quiet "a limit in French" "no limit of turns"
 reset; STOP='Met when the command is shown.'; note "no limit" "no limit of turns"
-reset; STOP='Met when the command is shown. Or stop after <N> turns.'; note "an unfilled limit" "no limit of turns"
 
 echo "== a verifier that may change state is noted, not refused"
 for c in 'rm -rf build' 'make x && mv a b' 'true | sudo tee /etc/x' 'dd if=/dev/zero of=x' 'truncate -s 0 x' \
