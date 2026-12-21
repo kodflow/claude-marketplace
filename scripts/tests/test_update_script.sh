@@ -1,18 +1,19 @@
 #!/bin/bash
 # ============================================================================
-# test_update_script.sh - /update keeps what belongs to the user, and says when
-#                         something was not written
+# test_update_script.sh - /kodflow-devops:update keeps what belongs to the user,
+#                         and says what it did not write
 # ============================================================================
-# The script lives in a fenced block of update/validate.md. It is extracted and
-# run in a throwaway HOME and project, with fake curl, git and claude on PATH:
-# no network, no real configuration. The container cases run a copy whose two
-# container paths point into the sandbox.
+# update.sh runs in a throwaway HOME and project, with fake curl, claude and yq
+# on PATH: no network, no real configuration.
+#
+#   UPDATE_SCRIPT  another copy of the script to test
+#   UPDATE_BASH    another bash to run it with
 # ============================================================================
 
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-DOC="${UPDATE_DOC:-$ROOT/plugins/kodflow-devops/skills/update/validate.md}"
+SCRIPT="${UPDATE_SCRIPT:-$ROOT/plugins/kodflow-devops/skills/update/scripts/update.sh}"
 RUN="${UPDATE_BASH:-bash}"
 pass=0; fail=0
 
@@ -40,21 +41,16 @@ hasnt() { # name needle
 tmp="$(mktemp -d)"
 trap 'chmod -R u+w "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
 
-# The block that starts with the shebang, up to its closing fence.
-awk 'on && /^```$/ { exit }
-     on { print }
-     !on && prev == "```bash" && $0 == "#!/bin/bash" { on = 1; print }
-     { prev = $0 }' "$DOC" > "$tmp/update.sh"
-check "script extracted" "0" "$([ "$(wc -l < "$tmp/update.sh")" -gt 300 ] && echo 0 || echo 1)"
-check "script parses" "0" "$("$RUN" -n "$tmp/update.sh" >/dev/null 2>&1; echo $?)"
-
-# --- the template -----------------------------------------------------------
-t="$tmp/template/top"; img="$t/.devcontainer/images/.claude"
-mkdir -p "$img/scripts" "$img/docs/creational" "$img/docs/learned" "$img/templates" "$t/.devcontainer/hooks/lifecycle"
+# --- the templates ----------------------------------------------------------
+t="$tmp/src/kodflow-devcontainer-template-abcdef1"
+dc="$t/.devcontainer"; img="$dc/images/.claude"
+mkdir -p "$img/scripts" "$img/docs/creational" "$img/docs/learned" "$img/templates/project" \
+    "$dc/hooks/lifecycle" "$dc/images/hooks/shared" "$dc/images/scripts" "$dc/features/languages/go" "$t/.vscode"
 doc() { printf -- '---\ntitle: "%s"\nverified: %s\n---\n\n%s\n' "$1" "$2" "$3"; }
 echo 'echo new' > "$img/scripts/lint.sh"
+echo 'echo new' > "$img/scripts/test.sh"
 echo '{"from":"template"}' > "$img/settings.json"
-echo '# template' > "$img/templates/t.md"
+echo '# template' > "$img/templates/project/t.md"
 doc old 2026-06-01 template > "$img/docs/creational/old.md"
 doc newer 2026-06-01 template > "$img/docs/creational/newer.md"
 doc absent 2026-06-01 template > "$img/docs/creational/absent.md"
@@ -74,24 +70,54 @@ for f in sorted(root.rglob("*.md")):
 (root / "INDEX.json").write_text(json.dumps({"root": str(root), "docs": names}))
 (root / "INDEX.md").write_text("\n".join(names) + "\n")
 PY
-printf 'FROM scratch\n' > "$t/.devcontainer/Dockerfile"
-printf '{"image":"template"}\n' > "$t/.devcontainer/devcontainer.json"
-printf 'services:\n  devcontainer: {}\n' > "$t/.devcontainer/docker-compose.yml"
-echo '# Delegation stub' > "$t/.devcontainer/hooks/lifecycle/postStart.sh"
-tar czf "$tmp/good.tar.gz" -C "$tmp/template" top
+printf 'FROM scratch\n' > "$dc/Dockerfile"
+cat > "$dc/devcontainer.json" <<'JSON'
+{
+  // a comment with "quotes" and a trailing comma
+  "image": "template", /* block */
+  "url": "https://example.com/x",
+  "features": { "ghcr.io/kodflow/devcontainer-features/go:1": {}, },
+}
+JSON
+# The real merge script reads comments; this one is given what it needs.
+cat > "$dc/images/scripts/merge-devcontainer-json.mjs" <<'JS'
+import { readFileSync, writeFileSync } from "node:fs";
+const [, , , over, out] = process.argv;
+const o = JSON.parse(readFileSync(over, "utf8"));
+writeFileSync(out, JSON.stringify({ image: "template", ...o }) + "\n");
+JS
+echo '{"services":{"devcontainer":{"image":"template"}}}' > "$dc/docker-compose.yml"
+echo '# initialize' > "$dc/hooks/lifecycle/initialize.sh"
+echo '# from the template' > "$dc/hooks/lifecycle/initialize.local.sh"
+echo '# helper' > "$dc/images/hooks/shared/helper.sh"
+printf '{\n  "id": "go",\n  "version": "1.2.0"\n}\n' > "$dc/features/languages/go/devcontainer-feature.json"
+echo '# install' > "$dc/features/languages/go/install.sh"
+echo '{"a":1,"nested":{"x":1,"y":1}}' > "$t/.vscode/settings.json"
+tar czf "$tmp/good.tar.gz" -C "$tmp/src" "${t##*/}"
 mkdir -p "$tmp/empty/top"; tar czf "$tmp/empty.tar.gz" -C "$tmp/empty" top
+
+infra="$tmp/infra/kodflow-infrastructure-template-1234567"
+mkdir -p "$infra/docs"; echo x > "$infra/docs/x.md"
+tar czf "$tmp/infra-empty.tar.gz" -C "$tmp/infra" "${infra##*/}"
 
 # --- the fakes --------------------------------------------------------------
 bin="$tmp/bin"; mkdir -p "$bin"
 cat > "$bin/curl" <<'SH'
 #!/bin/bash
-while [ $# -gt 0 ]; do [ "$1" = "-o" ] && dest="$2"; shift; done
-[ "${FAKE_HTTP:-200}" = 200 ] && cp "$FAKE_TARBALL" "$dest"
-printf '%s' "${FAKE_HTTP:-200}"
-SH
-cat > "$bin/git" <<'SH'
-#!/bin/bash
-[ "$1" = "ls-remote" ] && printf 'abcdef1234567890\trefs/heads/main\n'
+dest=""
+while [ $# -gt 0 ]; do
+    case "$1" in -o) dest="$2"; shift ;; https://*) url="$1" ;; esac
+    shift
+done
+case "$url" in
+    *ghcr.io/token*) [ -n "${FAKE_TAGS:-}" ] && printf '{"token":"t"}'; exit 0 ;;
+    *ghcr.io/v2*) printf '{"tags":[%s]}' "$FAKE_TAGS"; exit 0 ;;
+    *infrastructure-template*) http="${FAKE_INFRA_HTTP:-200}" tar="$FAKE_INFRA" ;;
+    *) http="${FAKE_HTTP:-200}" tar="$FAKE_TARBALL" ;;
+esac
+echo "$url" >> "$FAKE_LOG"
+[ "$http" = 200 ] && cp "$tar" "$dest"
+printf '%s' "$http"
 SH
 cat > "$bin/claude" <<'SH'
 #!/bin/bash
@@ -100,10 +126,18 @@ echo "$*" >> "$FAKE_LOG"
 [ -n "${FAKE_FAIL:-}" ] && case "$*" in *"$FAKE_FAIL"*) exit 1 ;; esac
 exit 0
 SH
+# The compose files of this suite are JSON, which is YAML: jq answers for yq.
 cat > "$bin/yq" <<'SH'
 #!/bin/bash
-exit 1
+[ "${FAKE_YQ:-ok}" = ok ] || exit 1
+if [ "$1" = "-i" ]; then
+    part="${2%% *}"; part="${part#.}"; file="${2#*load(\"}"; file="${file%\")}"
+    jq --slurpfile o "$file" ".$part = ((.$part // {}) * \$o[0])" "$3" > "$3.new" && mv "$3.new" "$3"
+else
+    jq "$1" "$2"
+fi
 SH
+printf '#!/bin/bash\necho "docker $*" >> "$FAKE_LOG"\nexit 1\n' > "$bin/docker"
 chmod +x "$bin"/*
 
 n=0
@@ -112,25 +146,27 @@ box() { # a new HOME (h) and project (p)
     h="$tmp/home $n"; p="$tmp/project $n"
     mkdir -p "$h/.claude/docs/creational" "$h/.claude/docs/learned" "$h/notes" "$p"
 }
-run() { # [VAR=value...] -> $out, $rc
-    script="${script:-$tmp/update.sh}"
-    out="$(cd "$p" && env -u DEVCONTAINER -u CLAUDE_CONFIG_DIR HOME="$h" PATH="$bin:$PATH" \
-        FAKE_TARBALL="$tmp/good.tar.gz" FAKE_LOG="$h/claude.log" "$@" "$RUN" "$script" 2>&1)"
+run() { # [VAR=value...] [option...] -> $out, $rc
+    local vars=() opts=() a
+    for a in "$@"; do case "$a" in [A-Z]*=*) vars+=("$a") ;; *) opts+=("$a") ;; esac; done
+    out="$(cd "$p" && env -u DEVCONTAINER -u CLAUDE_CONFIG_DIR -u FEATURES_MANIFEST HOME="$h" PATH="${path:-$bin:$PATH}" \
+        FAKE_TARBALL="$tmp/good.tar.gz" FAKE_INFRA="$tmp/infra-empty.tar.gz" FAKE_LOG="$h/calls.log" \
+        ${vars[@]+"${vars[@]}"} "$RUN" "$SCRIPT" ${opts[@]+"${opts[@]}"} 2>&1)"
     rc=$?
 }
 sum() { cksum < "$1"; }
+# every file of a folder, with its content: nothing may change under it
+state() { find "$@" -type f ! -name calls.log -exec cksum {} + | sort; }
 
-# The host cases need a host: inside a container the script picks the other path.
-sed "s#/\\.dockerenv#$tmp/no-container#" "$tmp/update.sh" > "$tmp/host.sh"
-script="$tmp/host.sh"
-
-# --- (a) a host: the user's files are kept, the documents are refreshed ------
+# --- (a) ~/.claude: the user's files are kept, the documents are refreshed ----
 box
 printf '{\n  // my comment\n  "model": "opus"\n}\n' > "$h/dot.json"
 ln -s "$h/dot.json" "$h/.claude/settings.json"
 echo '{"mcpServers":{"codacy":{"command":"x"},"mine":{"command":"y"}}}' > "$h/.claude/mcp.json"
-mkdir -p "$p/.taskmaster" "$h/.claude/commands"
+mkdir -p "$p/.taskmaster" "$h/.claude/commands" "$h/.claude/scripts" "$h/.claude/templates/project"
 echo tasks > "$p/.taskmaster/t.json"; echo mine > "$h/.claude/commands/mine.md"
+echo 'echo mine' > "$h/.claude/scripts/lint.sh"
+echo '# my template' > "$h/.claude/templates/project/t.md"
 D="$h/.claude/docs"
 doc old 2026-01-01 mine > "$D/creational/old.md"
 doc newer 2026-09-01 mine > "$D/creational/newer.md"
@@ -142,15 +178,26 @@ ln -s "$h/notes/n.md" "$D/learned/n.md"
 ln -s ../../../notes/n.md "$D/learned/rel.md"
 s_dot="$(sum "$h/dot.json")"; s_mcp="$(sum "$h/.claude/mcp.json")"; s_note="$(sum "$h/notes/n.md")"
 s_newer="$(sum "$D/creational/newer.md")"
-run
+before="$(state "$h" "$p")"
+run --check --target home
+check "(a) --check: exit" "10" "$rc"
+check "(a) --check writes nothing" "$before" "$(state "$h" "$p")"
+has "(a) --check: one line per component" "hooks | local-changes | 2 files"
+has "(a) --check: docs" "docs | local-changes | 4 files"
+run --target home
 check "(a) exit" "0" "$rc"
-has "(a) complete" "✓ Update complete"
+has "(a) complete" "✓ Update complete: home"
 check "(a) settings.json content" "$s_dot" "$(sum "$h/dot.json")"
 check "(a) settings.json still a link" "yes" "$([ -L "$h/.claude/settings.json" ] && echo yes)"
 check "(a) mcp.json" "$s_mcp" "$(sum "$h/.claude/mcp.json")"
 has "(a) retired server is listed" "MCP server codacy"
 check "(a) .taskmaster" "tasks" "$(cat "$p/.taskmaster/t.json")"
 check "(a) commands" "mine" "$(cat "$h/.claude/commands/mine.md")"
+check "(a) quality script of the user kept" "echo mine" "$(cat "$h/.claude/scripts/lint.sh")"
+has "(a) and named" "changed here: scripts/lint.sh"
+check "(a) absent quality script added" "echo new" "$(cat "$h/.claude/scripts/test.sh")"
+check "(a) template of the user kept" "# my template" "$(cat "$h/.claude/templates/project/t.md")"
+has "(a) and named" "changed here: templates/project/t.md"
 check "(a) linked note unchanged" "$s_note" "$(sum "$h/notes/n.md")"
 has "(a) index rebuilt, relative link included" "✓ docs index rebuilt"
 check "(a) linked notes indexed" "2" "$(jq '[.docs[] | select(. == "learned/n.md" or . == "learned/rel.md")] | length' "$D/INDEX.json")"
@@ -160,54 +207,58 @@ check "(a) newer document kept" "$s_newer" "$(sum "$D/creational/newer.md")"
 check "(a) older document refreshed" "template" "$(tail -1 "$D/creational/old.md")"
 check "(a) absent document added" "template" "$(tail -1 "$D/creational/absent.md")"
 check "(a) undated document kept" "# my readme" "$(cat "$D/README.md")"
-has "(a) undated document named" "no date to compare: README.md"
-hasnt "(a) an identical one is not named" "CLAUDE.md,"
+has "(a) undated document named" "changed here: docs/README.md"
 check "(a) reindex.py refreshed" "0" "$(cmp -s "$img/docs/reindex.py" "$D/reindex.py"; echo $?)"
-check "(a) version stamped" "abcdef1" "$(jq -r .commit "$h/.claude/.template-version")"
+check "(a) version stamped from the tarball" "abcdef1" "$(jq -r .commit "$h/.claude/.template-version")"
+# What the script wrote and nobody changed follows the template; the rest stays.
+cp -R "$t" "$tmp/kodflow-devcontainer-template-abcdef2"; t2="$tmp/kodflow-devcontainer-template-abcdef2"
+echo 'echo newer' | tee "$t2/.devcontainer/images/.claude/scripts/lint.sh" > "$t2/.devcontainer/images/.claude/scripts/test.sh"
+run --target home --source "$t2"
+check "(a) untouched script refreshed" "echo newer" "$(cat "$h/.claude/scripts/test.sh")"
+check "(a) changed script still kept" "echo mine" "$(cat "$h/.claude/scripts/lint.sh")"
+run --target home --source "$t2" --component hooks --replace hooks
+check "(a) --replace takes the template's" "echo newer" "$(cat "$h/.claude/scripts/lint.sh")"
+check "(a) and only for the component named" "# my template" "$(cat "$h/.claude/templates/project/t.md")"
 
 # --- (b) the download fails, or brings nothing -------------------------------
 box
+mkdir -p "$p/.devcontainer"
 echo '{}' > "$h/.claude/settings.json"
-before="$(find "$h/.claude" | sort)"
-run FAKE_HTTP=503
+before="$(state "$h" "$p")"
+run FAKE_HTTP=503 --target all
 check "(b) 503: exit" "1" "$rc"
-has "(b) 503: said" "download failed: kodflow/devcontainer-template"
+has "(b) 503: said" "Update incomplete: download of kodflow/devcontainer-template"
 hasnt "(b) 503: no success" "✓ Update complete"
-check "(b) 503: nothing written" "$before" "$(find "$h/.claude" | sort)"
-run FAKE_TARBALL="$tmp/empty.tar.gz"
+check "(b) 503: nothing written" "$before" "$(state "$h" "$p")"
+run FAKE_HTTP=503 --check
+check "(b) 503: --check fails too" "1" "$rc"
+run FAKE_TARBALL="$tmp/empty.tar.gz" --target all
 check "(b) empty: exit" "1" "$rc"
 has "(b) empty: said" "holds no .devcontainer/"
 hasnt "(b) empty: no success" "✓ Update complete"
-check "(b) empty: nothing written" "$before" "$(find "$h/.claude" | sort)"
+check "(b) empty: nothing written" "$before" "$(state "$h" "$p")"
 
 # --- (c) a target that cannot be written (root ignores modes) ----------------
 if [ "$(id -u)" -ne 0 ]; then
     box
     mkdir -p "$h/.claude/scripts"; chmod 555 "$h/.claude/scripts"
-    run
+    run --target home
     chmod 755 "$h/.claude/scripts"
     check "(c) exit" "1" "$rc"
-    has "(c) component named" "✗ hooks (quality scripts) could not be written"
-    has "(c) final line" "Update incomplete — not written: hooks (quality scripts)"
+    has "(c) component named" "✗ hooks: 2 file(s) could not be written"
+    has "(c) final line" "Update incomplete: hooks (home)"
     hasnt "(c) no success" "✓ Update complete"
     check "(c) version not stamped" "no" "$([ -e "$h/.claude/.template-version" ] && echo yes || echo no)"
-    box
-    chmod 555 "$h/.claude/docs"
-    run
-    chmod 755 "$h/.claude/docs"
-    check "(c) docs: exit" "1" "$rc"
-    has "(c) docs: named" "not written: docs ("
     for f in INDEX.json INDEX.md; do
         box
         # Every document is there already: only the index is left to write.
         cp -R "$img/docs/." "$h/.claude/docs/"
         echo old > "$h/.claude/docs/INDEX.json"; echo old > "$h/.claude/docs/INDEX.md"
         chmod 444 "$h/.claude/docs/$f"; chmod 555 "$h/.claude/docs"
-        run
+        run --target home
         chmod 755 "$h/.claude/docs"
         check "(c) $f: exit" "1" "$rc"
-        has "(c) $f: named" "Update incomplete — not written: docs index"
-        hasnt "(c) $f: no success" "✓ Update complete"
+        has "(c) $f: named" "Update incomplete: docs index (home)"
         check "(c) $f: version not stamped" "no" "$([ -e "$h/.claude/.template-version" ] && echo yes || echo no)"
     done
 else
@@ -217,12 +268,11 @@ fi
 # --- (d) plugins: only what is known is said ---------------------------------
 box
 run FAKE_PLUGINS=
-has "(d) empty answer is unreadable" "could not be read"
 check "(d) empty answer: exit" "1" "$rc"
-has "(d) empty answer: final line" "Update incomplete — plugins not refreshed: (the list could not be read)"
-hasnt "(d) empty answer: no success" "✓ Update complete"
-check "(d) empty answer: version still stamped" "abcdef1" "$(jq -r .commit "$h/.claude/.template-version")"
+has "(d) empty answer: final line" "Update incomplete: plugins (the list could not be read)"
 hasnt "(d) empty answer is not 'none enabled'" "none enabled"
+run FAKE_PLUGINS= --target home
+check "(d) empty answer: version still stamped" "abcdef1" "$(jq -r .commit "$h/.claude/.template-version")"
 run FAKE_PLUGINS='[]'
 has "(d) no plugin" "none enabled"
 check "(d) no plugin: exit" "0" "$rc"
@@ -231,54 +281,190 @@ has "(d) one refreshed" "✓ plugins (1 refreshed)"
 two='[{"id":"a@kodflow","enabled":true},{"id":"b@kodflow","enabled":true}]'
 run FAKE_PLUGINS="$two" FAKE_FAIL="plugin update b@kodflow"
 check "(d) one plugin fails: exit" "1" "$rc"
-has "(d) one plugin fails: final line" "Update incomplete — plugins not refreshed: b@kodflow"
-hasnt "(d) one plugin fails: no success" "✓ Update complete"
-check "(d) one plugin fails: version still stamped" "abcdef1" "$(jq -r .commit "$h/.claude/.template-version")"
+has "(d) one plugin fails: final line" "Update incomplete: plugins: b@kodflow"
 run FAKE_PLUGINS="$two" FAKE_FAIL="marketplace update"
-check "(d) marketplace fails: exit" "1" "$rc"
-has "(d) marketplace fails: final line" "Update incomplete — plugins not refreshed: marketplace"
-run FAKE_PLUGINS="$two" FAKE_FAIL="plugin list"
-check "(d) list fails: exit" "1" "$rc"
-check "(d) nothing installed" "0" "$(grep -c 'plugin install' "$h/claude.log")"
+has "(d) marketplace fails: final line" "Update incomplete: plugins: marketplace"
+: > "$h/calls.log"
+run FAKE_PLUGINS="$two" --check --target home
+check "(d) --check refreshes nothing" "0" "$(grep -c 'update' "$h/calls.log")"
+check "(d) nothing installed" "0" "$(grep -c 'plugin install' "$h/calls.log")"
 # A PATH without claude, and one without python3: warnings only.
 mkdir -p "$tmp/few"
 for d in $(printf '%s' "$PATH" | tr ':' ' '); do
     for f in "$d"/*; do
         b="${f##*/}"
-        case "$b" in claude|python3|curl|git|yq) continue ;; esac
+        case "$b" in claude|python3|curl|yq|docker) continue ;; esac
         [ -x "$f" ] && [ ! -e "$tmp/few/$b" ] && ln -s "$f" "$tmp/few/$b"
     done
 done
-for f in curl git yq; do ln -s "$bin/$f" "$tmp/few/$f"; done
+ln -s "$bin/curl" "$tmp/few/curl"
 box
-out="$(cd "$p" && env -u DEVCONTAINER -u CLAUDE_CONFIG_DIR HOME="$h" PATH="$tmp/few" \
-    FAKE_TARBALL="$tmp/good.tar.gz" FAKE_LOG="$h/claude.log" "$(command -v "$RUN")" "$script" 2>&1)"; rc=$?
+RUN="$(command -v "$RUN")"
+path="$tmp/few" run --target home
 check "(d) no claude, no python3: exit" "0" "$rc"
 has "(d) no claude: a warning" "claude CLI absent"
 has "(d) no python3: a warning" "python3 absent, index not rebuilt"
-has "(d) no claude, no python3: complete" "✓ Update complete"
+path=""
 
-# --- (e) a container: the project's own files --------------------------------
+# --- (e) the project's own files, on a host as in a container ----------------
 box
-mkdir -p "$p/.devcontainer/images/.claude"
-touch "$tmp/container"
-sed "s#/\\.dockerenv#$tmp/container#; s#/workspace/#$p/#" "$tmp/update.sh" > "$tmp/container.sh"
-echo '{"image":"mine"}' > "$p/.devcontainer/devcontainer.json"
-printf 'services:\n  mine: {}\n' > "$p/.devcontainer/docker-compose.yml"
+P="$p/.devcontainer"
+mkdir -p "$P/hooks/lifecycle" "$p/.vscode"
+echo '{"image":"mine","features":{"ghcr.io/kodflow/devcontainer-features/rust:1":{}}}' > "$P/devcontainer.json"
+echo '{"services":{"devcontainer":{"image":"old"},"mine":{"image":"db"}},"volumes":{"data":{"k":1}}}' > "$P/docker-compose.yml"
+echo '# mine' > "$P/hooks/lifecycle/initialize.local.sh"
+echo 'FROM mine' > "$P/Dockerfile"
+echo '{"a":2,"nested":{"x":2},"b":3}' > "$p/.vscode/settings.json"
 echo '{"mine":1}' > "$h/.claude/settings.json"
-script="$tmp/container.sh"
+s_home="$(state "$h/.claude")"; s_dc="$(sum "$P/devcontainer.json")"; before="$(state "$h" "$p")"
+run --check --target project
+check "(e) --check: exit" "10" "$rc"
+check "(e) --check writes nothing" "$before" "$(state "$h" "$p")"
+has "(e) --check: devcontainer" "devcontainer | local-changes | 1 files"
+has "(e) --check: absent" "settings | absent | 1 files"
+has "(e) --check: a part the template lacks" "shared-utils: the template ships none"
 run
-check "(e) devcontainer.json kept" '{"image":"mine"}' "$(cat "$p/.devcontainer/devcontainer.json")"
-has "(e) its difference is printed" '+{"image":"template"}'
-check "(e) the project's copy of settings.json is refreshed" '{"from":"template"}' "$(cat "$p/.devcontainer/images/.claude/settings.json")"
-check "(e) the user's settings.json is not" '{"mine":1}' "$(cat "$h/.claude/settings.json")"
-check "(e) failed compose merge restores the file" "$(printf 'services:\n  mine: {}')" "$(cat "$p/.devcontainer/docker-compose.yml")"
+check "(e) exit" "0" "$rc"
+has "(e) complete" "✓ Update complete: project"
+has "(e) ~/.claude: said" "/.claude: not updated"
+check "(e) ~/.claude: untouched" "$s_home" "$(state "$h/.claude")"
+check "(e) devcontainer.json kept" "$s_dc" "$(sum "$P/devcontainer.json")"
+has "(e) its difference is printed" '+  "image": "template", /* block */'
+has "(e) and how to keep it" "devcontainer.local.json (strict JSON"
+check "(e) Dockerfile kept" "FROM mine" "$(cat "$P/Dockerfile")"
+check "(e) *.local.sh kept" "# mine" "$(cat "$P/hooks/lifecycle/initialize.local.sh")"
+check "(e) absent hook added" "# initialize" "$(cat "$P/hooks/lifecycle/initialize.sh")"
+check "(e) shared helper added" "# helper" "$(cat "$P/images/hooks/shared/helper.sh")"
+check "(e) feature added" "# install" "$(cat "$P/features/languages/go/install.sh")"
+check "(e) the project's copy of settings.json" '{"from":"template"}' "$(cat "$P/images/.claude/settings.json")"
+check "(e) vscode: the user's values win" '{"a":2,"nested":{"x":2,"y":1},"b":3}' "$(jq -c . "$p/.vscode/settings.json")"
+check "(e) the index holds no path of this machine" ".devcontainer/images/.claude/docs" "$(jq -r .root "$P/images/.claude/docs/INDEX.json")"
+check "(e) version stamped" "abcdef1" "$(jq -r .commit "$P/.template-version")"
+run --replace compose,dockerfile
+check "(e) compose: the devcontainer service is the template's" "template" "$(jq -r .services.devcontainer.image "$P/docker-compose.yml")"
+check "(e) compose: the project's service stays" "db" "$(jq -r .services.mine.image "$P/docker-compose.yml")"
+check "(e) compose: its volume too" "1" "$(jq -r .volumes.data.k "$P/docker-compose.yml")"
+check "(e) Dockerfile replaced on demand" "FROM scratch" "$(cat "$P/Dockerfile")"
+echo '{"features":{"ghcr.io/kodflow/devcontainer-features/rust:1":{}}}' > "$P/devcontainer.local.json"
+run --replace devcontainer
+check "(e) devcontainer.local.json is merged" '["ghcr.io/kodflow/devcontainer-features/rust:1"]' "$(jq -c '.features | keys' "$P/devcontainer.json")"
+run --check --target project
+check "(e) up to date afterwards" "0" "$rc"
+has "(e) and said" "Up to date: project"
+echo '{ broken' > "$P/devcontainer.local.json"
+s_dc="$(sum "$P/devcontainer.json")"
+run
+check "(e) unreadable devcontainer.local.json: exit" "1" "$rc"
+check "(e) unreadable devcontainer.local.json: file kept" "$s_dc" "$(sum "$P/devcontainer.json")"
+rm "$P/devcontainer.local.json"
+echo '{"services":{"mine":{}}}' > "$P/docker-compose.yml"
+run FAKE_YQ=broken --replace compose
 check "(e) failed compose merge: exit" "1" "$rc"
-has "(e) failed compose merge: said" "not written: compose"
-rm -f "$p/.devcontainer/docker-compose.yml"
+has "(e) failed compose merge: said" "docker-compose.yml cannot be merged, file kept"
+check "(e) failed compose merge: file kept" '{"services":{"mine":{}}}' "$(cat "$P/docker-compose.yml")"
+# a file with comments cannot be merged by jq: kept
+printf '{\n  // mine\n  "a": 2\n}\n' > "$p/.vscode/settings.json"; s_vs="$(sum "$p/.vscode/settings.json")"
+run --component vscode
+check "(e) vscode with comments kept" "$s_vs" "$(sum "$p/.vscode/settings.json")"
+# from a subfolder of the repository
+git -C "$p" init -q; mkdir -p "$p/sub"; q="$p"; p="$p/sub"
+run --check --target project
+has "(e) a subfolder finds the project" "Project $(cd "$q" && pwd -P)"
+# what the image shipped is not a local change
+p="$q"; echo '# older' > "$P/features/languages/go/install.sh"; rm "$P/.template-files"
+printf '{"files":{},"previous_hashes":{"languages/go/install.sh":["sha256:%s"]}}' \
+    "$( (sha256sum "$P/features/languages/go/install.sh" 2>/dev/null || shasum -a 256 "$P/features/languages/go/install.sh") | awk '{print $1}')" > "$tmp/manifest.json"
+run --component features
+check "(e) an unknown feature file is kept" "# older" "$(cat "$P/features/languages/go/install.sh")"
+run --component features FEATURES_MANIFEST="$tmp/manifest.json"
+check "(e) one the image shipped is refreshed" "# install" "$(cat "$P/features/languages/go/install.sh")"
+
+# --- (f) no .devcontainer: nothing is claimed --------------------------------
+box
 run
-check "(e) no compose file yet: exit" "0" "$rc"
-check "(e) no compose file yet: created" "0" "$(cmp -s "$t/.devcontainer/docker-compose.yml" "$p/.devcontainer/docker-compose.yml"; echo $?)"
+check "(f) exit" "0" "$rc"
+has "(f) said" "no devcontainer to update"
+hasnt "(f) no success" "✓ Update complete"
+check "(f) nothing downloaded" "0" "$(grep -c '^https' "$h/calls.log")"
+
+# --- (g) options --------------------------------------------------------------
+box; mkdir -p "$p/.devcontainer"
+run --component hook
+check "(g) unknown component: exit" "1" "$rc"
+has "(g) unknown component: the list" "unknown component: hook. Components: plugins hooks"
+run --nope
+check "(g) unknown option: exit" "1" "$rc"
+run --component dockerfile,p10k
+check "(g) --component writes that one" "FROM scratch" "$(cat "$p/.devcontainer/Dockerfile")"
+check "(g) and no other" "Dockerfile" "$(find "$p/.devcontainer" -type f ! -name .template-files -exec basename {} \;)"
+hasnt "(g) nor the plugins" "plugins"
+has "(g) the version is not stamped" ".template-version not written: only some components"
+run --check --component dockerfile --target project
+check "(g) one component, up to date" "0" "$rc"
+out="$(cd "$p" && env -u DEVCONTAINER HOME="$h" PATH="$bin:$PATH" FAKE_LOG="$h/calls.log" "$RUN" "$SCRIPT" --check --json --component dockerfile --target project --source "$t" 2>/dev/null)"
+check "(g) --json" "dockerfile same 0" "$(printf '%s' "$out" | jq -r '.components[] | "\(.name) \(.state) \(.files)"')"
+
+# --- (h) the infrastructure profile -------------------------------------------
+box; mkdir -p "$p/ansible"
+run
+check "(h) empty template: exit" "0" "$rc"
+has "(h) empty template: said" "infrastructure-template ships no component, nothing to sync"
+check "(h) empty template: nothing written" "" "$(find "$p" -type f)"
+run FAKE_INFRA_HTTP=503
+check "(h) 503: exit" "1" "$rc"
+check "(h) 503: nothing written" "" "$(find "$p" -type f)"
+mkdir -p "$infra/ansible/inventory/group_vars" "$infra/ansible/docs" "$infra/ansible/roles" "$infra/stacks" "$infra/modules/a" "$infra/tests"
+for f in ansible/inventory/hosts.yml ansible/inventory/group_vars/all.yml ansible/docs/x.md stacks/.env.prod stacks/.env \
+         stacks/terragrunt.hcl modules/a/README.md ansible/roles/r.yml modules/a/main.tf; do echo template > "$infra/$f"; done
+mkdir -p "$p/stacks"; echo mine > "$p/stacks/.env.prod"; echo mine > "$p/ansible/mine.yml"
+run --source "$t" --infra-source "$infra"
+check "(h) exit" "0" "$rc"
+check "(h) only the unprotected files" "ansible/mine.yml ansible/roles/r.yml modules/a/main.tf stacks/.env.prod" \
+    "$(cd "$p" && find ansible modules stacks -type f | sort | tr '\n' ' ' | sed 's/ $//')"
+check "(h) .env.prod kept" "mine" "$(cat "$p/stacks/.env.prod")"
+for f in ansible/inventory/hosts.yml ansible/inventory/group_vars/all.yml ansible/docs/x.md stacks/.env stacks/terragrunt.hcl modules/a/README.md; do
+    has "(h) reported, not created: $f" "$f"
+done
+check "(h) version stamped" "1234567" "$(jq -r .commit "$p/.infra-template-version")"
+echo mine > "$p/modules/a/main.tf"
+run --source "$t" --infra-source "$infra" --component modules
+check "(h) a changed module is kept" "mine" "$(cat "$p/modules/a/main.tf")"
+
+# --- (i) the published features -----------------------------------------------
+box; mkdir -p "$p/.devcontainer"; cp "$dc/devcontainer.json" "$p/.devcontainer/"
+run --check --target project FAKE_TAGS='"1","latest","1.2.0","1.0.9"'
+has "(i) floating tag, published: fresh" "1 fresh, 0 unknown"
+run --check --target project FAKE_TAGS='"1","1.1.10","1.1.9"'
+has "(i) floating tag, not published yet: stale" "devcontainer-features/go: published 1.1.10, template 1.2.0"
+run --check --target project
+has "(i) no answer from the registry: counted" "0 fresh, 1 unknown"
+echo '{ "features": ' > "$p/.devcontainer/devcontainer.json"
+run --check --target project
+has "(i) an unreadable file is said" "devcontainer.json cannot be read"
+cp "$dc/devcontainer.json" "$p/.devcontainer/"
+run --fix-features FAKE_TAGS='"1.2.0"'
+check "(i) caches: no docker daemon is an error" "1" "$rc"
+check "(i) caches: nothing pruned" "0" "$(grep -c prune "$h/calls.log")"
+
+# The template repository itself: its files are left alone, a forgotten bump is found.
+box; rm -rf "$p"; cp -R "$t" "$p"
+g() { git -C "$p" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@" >/dev/null 2>&1; }
+g init; g remote add origin https://github.com/kodflow/devcontainer-template.git; g add -A; g commit -m one
+json="$p/.devcontainer/features/languages/go/devcontainer-feature.json"
+sed 's/1\.2\.0/1.2.1/' "$json" > "$tmp/j" && cat "$tmp/j" > "$json"; g commit -am bump
+run --check --target project FAKE_TAGS='"1.2.1"'
+check "(i) template: nothing compared" "0" "$rc"
+has "(i) template: said" "this repository is the template"
+has "(i) template: bumped, fresh" "1 fresh, 0 unknown"
+echo '# changed' >> "$p/.devcontainer/features/languages/go/install.sh"; g commit -am change
+run --check --target project FAKE_TAGS='"1.2.1"'
+has "(i) template: forgotten bump" "go changed since version 1.2.1"
+run --check --target project FAKE_TAGS='"1.2.0"'
+has "(i) template: that version is not published yet" "1 fresh, 0 unknown"
+run --fix-features FAKE_TAGS='"1.2.1"'
+check "(i) template: bump, exit" "0" "$rc"
+has "(i) template: bump, said" "go|1.2.1|1.2.2|patch"
+check "(i) template: bump staged" "${json#"$p"/}" "$(git -C "$p" diff --cached --name-only)"
 
 printf '%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
