@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Where does work get recorded for the repository we are standing in?
 #
-# Emits shell-sourceable KEY=VALUE lines. Callers (/feature, /fix, /search) use
+# Emits shell-sourceable KEY=VALUE lines. Callers (/feature, /fix) use
 # this instead of each guessing at a forge, so the same repository always lands
 # in the same tracker.
 #
@@ -78,7 +78,8 @@ emit NODE_EXTRA_CA_CERTS "${NODE_EXTRA_CA_CERTS:-}"
 
 emit DEFAULT_BRANCH "$(git -C "$root" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"
 emit CURRENT_BRANCH "$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null || echo DETACHED)"
-emit DIRTY "$(git -C "$root" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+# Session notes (.claude/contexts, plans, goals) do not make the tree dirty.
+emit DIRTY "$(git -C "$root" status --porcelain -- . ':(exclude).claude/contexts' ':(exclude).claude/plans' ':(exclude).claude/goals' 2>/dev/null | wc -l | tr -d ' ')"
 
 # The issue the branch is named for: a candidate subject, to compare with the
 # request (tracker.md section 3).

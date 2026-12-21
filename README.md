@@ -147,6 +147,7 @@ python3 scripts/build-routing-index.py   # after editing the Keywords of special
 python3 scripts/build-tier-table.py      # after editing model-policy.md section 2
 make sync-shared                         # after editing kodflow-workflow's skills/_shared, or any script above: they write there
 uv run --project scripts python scripts/pluginctl.py roles   # after editing a role's instructions.md (or the sync above)
+uv run --project scripts python scripts/pluginctl.py workflows   # after editing an io.github.kodflow/workflows/*.yaml: rewrites its projections
 git add -A
 python3 scripts/stamp-versions.py        # file list from the index (stage new files), bytes from the working tree
 uv run --project scripts python scripts/pluginctl.py build --targets all
@@ -157,8 +158,8 @@ bash scripts/hooks-fingerprints.sh
 
 Stage the results, then check them before pushing: `stamp-versions.py`,
 `pluginctl.py build --targets all`, `pluginctl.py roles`,
-`sync_plan_review_mode.py`, `build-routing-index.py`, `build-tier-table.py` and
-`hooks-fingerprints.sh` take `--check`, the inventory takes
+`pluginctl.py workflows`, `sync_plan_review_mode.py`, `build-routing-index.py`,
+`build-tier-table.py` and `hooks-fingerprints.sh` take `--check`, the inventory takes
 `--check docs/marketplace/inventory.json`, and `build-codex.py` has no check
 mode: run it again and expect `git diff --exit-code -- codex/` to pass.
 

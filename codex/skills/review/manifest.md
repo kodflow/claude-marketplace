@@ -231,14 +231,17 @@ coverage_manifest:                 # $SCRATCH/review-manifest-{ts}.json
   change_coupling_done: true       # Phase 3.7 git-log co-occurrence completed
 
   doc_sync:                        # Phase 5.7 — Documentation & CLAUDE.md sync (verifier-gated)
-    claude_md:                     # ONE entry per touched directory + EVERY ancestor up to the
-                                   # repo root (repo root => the bare "CLAUDE.md"). The verifier
-                                   # RECOMPUTES this required set from the diff's changed paths and
-                                   # FAILS (exit 1, INVALID) if any required folder's CLAUDE.md is
-                                   # absent here or carries a status outside {updated,created,current}.
-                                   # Scope is touched-folders+ancestors, NOT the whole repo.
-      - {path: "<dir>/CLAUDE.md", status: "updated|created|current"}
-      - {path: "CLAUDE.md",       status: "updated|created|current"}   # repo root
+    claude_md:                     # ONE entry per CLAUDE.md that EXISTS (at the reviewed revision, or in
+                                   # the working tree) in a touched directory or any ancestor up to the
+                                   # repo root (repo root => the bare "CLAUDE.md"). A folder without one
+                                   # has no entry. The verifier RECOMPUTES the set from the diff and
+                                   # FAILS (exit 1, INVALID) if a file is absent here, lacks its proof,
+                                   # carries another status, is marked updated outside the diff, or when
+                                   # an entry names a file that does not exist (an ignored one included).
+                                   # No file on the touched paths: [] and the verifier says not applicable.
+      - {path: "<dir>/CLAUDE.md", status: "current", line: "<one whole line of that file, copied as it stands, list marker included; not its number>"}
+      - {path: "CLAUDE.md",       status: "needs-update", finding: "<finding id>"}   # repo root
+      - {path: "<dir>/CLAUDE.md", status: "updated"}                                  # must be in the diff
     docs:                          # human docs impacted/stale vs the diff (informational; not gated)
       - {path: "<README|docs/**|API doc>", status: "updated|created|current"}
 
@@ -263,7 +266,7 @@ coverage_manifest:                 # $SCRATCH/review-manifest-{ts}.json
 | code/config/iac files | `macro_pass=true` AND `micro_pass` true-or-valid-N/A (never false/missing) |
 | `uninspected` | `[]` for any APPROVE-eligible run |
 | `canary_artifact` | points at a real JSON artifact with `seeded==true` AND `detected==true` (C6) |
-| `doc_sync.claude_md` | verifier recomputes the required set (touched dirs + ancestors to repo root; root => `CLAUDE.md`); every required path MUST be present with status in {updated,created,current} (C-docsync) |
+| `doc_sync.claude_md` | verifier recomputes the CLAUDE.md files that exist on the touched dirs + ancestors (root => `CLAUDE.md`); each MUST be present with status `current` (+ `line`), `needs-update` (+ `finding`) or `updated` (in the diff); none exist = not applicable (C-docsync) |
 
 ---
 
@@ -328,14 +331,18 @@ verifier_checks:                   # review-verify-manifest.sh — mirror EXACTL
 
   6_doc_sync:                       # STRUCTURAL (exit 1, like checks 1-4)
     do:  "RECOMPUTE, from the pinned diff's changed file paths plus any untracked, non-ignored
-          WORKTREE additions (name-status, new path for
-          renames/copies), the required CLAUDE.md set = every touched directory + ALL ancestor
-          directories up to the repo root (repo root => the bare \"CLAUDE.md\"). For each derive
-          <dir>/CLAUDE.md and look it up in manifest.doc_sync.claude_md[]."
-    fail_if: "any required folder's CLAUDE.md is ABSENT from doc_sync.claude_md[] OR present with
-              status not in {updated,created,current}."
-    catches: "a change that drifts a folder's CLAUDE.md (or omits a new one) and leaves it unsynced
-              for the next iteration; scope is touched-folders+ancestors, not the whole repo."
+          WORKTREE additions (both sides of a rename), every touched directory
+          + ALL ancestor directories up to the repo root (repo root => the bare \"CLAUDE.md\").
+          Derive <dir>/CLAUDE.md, keep the files that EXIST at the reviewed revision (or in the
+          working tree), and look each up in manifest.doc_sync.claude_md[]. None exists: not
+          applicable, PASS."
+    fail_if: "an existing CLAUDE.md is ABSENT from doc_sync.claude_md[], carries a status not in
+              {current,needs-update,updated}, lacks its proof (`line`, one whole line of the file,
+              for current; `finding` for needs-update), or is marked updated while its path is not in
+              the diff; or an entry names a file that does not exist."
+    catches: "a change that drifts a folder's CLAUDE.md and leaves it unsynced for the next
+              iteration, or a status typed for a file that does not exist; scope is
+              touched-folders+ancestors, not the whole repo."
 
   5_approve_eligibility:
     do:  "Gate the APPROVE-eligible state. READ the canary artifact (manifest.canary_artifact, C6)."
@@ -355,7 +362,7 @@ validity_rules:                    # verbatim from the binding spec Phase 8
   - "Verifier exit 0 -> PASS; exit 1 -> INVALID; exit 2 -> not-approve-eligible (emit INCONCLUSIVE);
      exit 3 -> usage error. Any nonzero exit blocks APPROVE."
   - "Any code/config/iac file with macro_pass=false OR micro_pass false/missing -> INVALID."
-  - "Any required CLAUDE.md (touched dir + ancestors to repo root) absent from doc_sync.claude_md[] OR with status not in {updated,created,current} -> INVALID (doc-sync)."
+  - "Any existing CLAUDE.md on the touched dirs + ancestors absent from doc_sync.claude_md[], with a status not in {current,needs-update,updated}, without its proof, or marked updated outside the diff -> INVALID (doc-sync)."
   - "Empty findings array is valid ONLY with verifier-pass + canary artifact detected==true + per-dimension positive statement per file."
   - "An applicable deterministic tier with status=absent lowers confidence and is named, but does not alone force INVALID; status=failed with findings is hard-blocking."
 ```
@@ -374,7 +381,7 @@ validity_rules:                    # verbatim from the binding spec Phase 8
 | Check 2 (per-file hunk accounting) | miscounting the per-file coverage denominator |
 | Check 3 (tier `.out` grounding) | hand-typed exit codes / finding counts |
 | Check 4 (class coverage) | macro/micro skipped on a real code/config/iac file |
-| Check doc-sync (CLAUDE.md set recompute) | shipping a change that leaves a touched folder's CLAUDE.md stale / uncreated for the next iteration |
+| Check doc-sync (CLAUDE.md set recompute) | shipping a change that leaves a touched folder's CLAUDE.md stale for the next iteration |
 | Check 5 (uninspected + real canary artifact) | green verdict over unread hunks or a no-op detection engine |
 | Judge: demote-not-delete | dropping the hardest true positives (races, logic bugs) |
 | Judge: per-dimension `clean:` line | unfalsifiable `checked:true` boxes |
@@ -432,10 +439,10 @@ coverage_manifest:                # written to $SCRATCH/review-manifest-{ts}.jso
   tiers: [{tool, status, exit, findings}, ...]           # generated from _table.tsv
   blast_radius_done: true
   change_coupling_done: true
-  doc_sync:                       # Phase 5.7 — verifier RECOMPUTES required CLAUDE.md set
-    claude_md:                    # one entry per touched-dir + ancestor (repo root => "CLAUDE.md")
-      - {path: "CLAUDE.md", status: "updated"}        # status in {updated, created, current}
-      # ... <dir>/CLAUDE.md for every touched dir AND its ancestors up to repo root ...
+  doc_sync:                       # Phase 5.7 — verifier RECOMPUTES the existing CLAUDE.md set
+    claude_md:                    # one entry per CLAUDE.md that exists on a touched dir or ancestor
+      - {path: "CLAUDE.md", status: "current", line: "## Build: make test"}   # or needs-update + finding, or updated (in the diff)
+      # ... <dir>/CLAUDE.md for every existing one; [] when none exists ...
     docs:                         # stale human docs impacted by the diff (informational)
       - {path: "docs/architecture.md", status: "updated"}
   uninspected: []                 # MUST be empty for a valid APPROVE
@@ -494,11 +501,12 @@ The verifier (authored as a project script) does, with git+jq+python3 (all prese
 5. Assert `uninspected == []` for any APPROVE-eligible run, and OPEN the
    `canary_artifact` file and require `detected == true` (a bare `canary: passed` string in
    the manifest is NOT sufficient — C6).
-6. **doc-sync (structural, exit 1):** recompute the required CLAUDE.md set (every touched
-   directory + ALL ancestors to the repo root; repo root => `CLAUDE.md`) from the diff and
-   assert each path appears in `doc_sync.claude_md[]` with status in
-   `{updated,created,current}`. A missing or wrong-status required CLAUDE.md FAILS the run
-   as INVALID — so the loop cannot converge while a touched-folder CLAUDE.md is unsynced.
+6. **doc-sync (structural, exit 1):** recompute the CLAUDE.md files that exist (at the reviewed
+   revision, or in the working tree) in every touched directory + ALL ancestors to the repo root
+   (repo root => `CLAUDE.md`) from the diff and assert each appears in `doc_sync.claude_md[]`
+   with status `current` (+ `line`), `needs-update` (+ `finding`) or `updated` (path in the diff).
+   A missing, unproven or wrong-status entry FAILS the run as INVALID; none existing is "not
+   applicable". `needs-update` keeps the loop open until the edit is made.
 
 ```yaml
 validity_rules:
@@ -508,8 +516,8 @@ validity_rules:
   - "Any code/config/iac file with macro_pass=false OR micro_pass false/missing -> INVALID."
   - "A code file whose micro_pass is 'N/A' or 'deferred' -> INVALID (code must be truly micro-passed)."
   - "canary_artifact.detected != true (read from the file, not the manifest string) -> INVALID."
-  - "doc_sync: any required CLAUDE.md (touched dir + ancestors to repo root) absent from
-     doc_sync.claude_md[] or with status not in {updated,created,current} -> INVALID."
+  - "doc_sync: any existing CLAUDE.md on the touched dirs + ancestors absent from
+     doc_sync.claude_md[], unproven, with another status, or marked updated outside the diff -> INVALID."
   - "Empty findings array is valid ONLY with verifier-pass + canary detected==true + per-dimension positive statement per file."
   - "An applicable deterministic tier with status=absent lowers confidence and is named, but does not alone force INVALID; status=failed with findings is hard-blocking."
 ```

@@ -7,7 +7,7 @@ description: 'Open a defect as a tracked issue: observed, expected, steps and sc
   find the cause use /debug.'
 metadata:
   short-description: 'Open a defect as a tracked issue: observed, expected, steps and scope,
-    plus a br'
+    plus a'
   generated-from: plugins/*/skills/fix
   argument-hint: <what is broken> [--no-branch] [--local] [--status]
 ---
@@ -215,7 +215,8 @@ teaches nobody.
 ### 5 — Branch
 
 Per `../_shared/tracker.md` §4: `fix/<iid>-<slug>`. A report filed as "not yet
-reproduced" gets no branch until a later run adds the steps. Refuse over a dirty tree —
+reproduced" gets no branch until a later run adds the steps. Refuse over a dirty tree (the notes under `.claude/contexts`, `.claude/plans` and
+`.claude/goals` do not make it dirty) —
 especially here, where the uncommitted work may be the very thing that broke it.
 
 ### 6 — Hand off
@@ -253,4 +254,4 @@ Everything in `../_shared/tracker.md` §5, plus:
 | Publish without consulting the specialists the technology matched | **FORBIDDEN** |
 | Open a defect against behaviour a specialist showed is documented | **FORBIDDEN** — offer /feature |
 | Accept a technology claim with an empty `consulted` list | **FORBIDDEN** |
-| Branch over a dirty tree | **FORBIDDEN** |
+| Branch over a dirty tree (the notes under `.claude/contexts`, `.claude/plans`, `.claude/goals` excepted) | **FORBIDDEN** |

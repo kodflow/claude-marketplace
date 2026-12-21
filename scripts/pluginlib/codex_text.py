@@ -71,6 +71,18 @@ def split_frontmatter(raw: str) -> tuple[dict, str]:
     return (yaml.safe_load(raw[4:end + 1]) or {}), raw[end + 5:]
 
 
+def short_description(desc: str, limit: int = 80) -> str:
+    """The first sentence, cut at a word to at most `limit` characters.
+
+    A period ends a sentence only before a space or the end: "CLAUDE.md" is one
+    word.
+    """
+    first = re.split(r"\.(?:\s|$)", desc, maxsplit=1)[0]
+    if len(first) <= limit:
+        return first
+    return first[: limit + 1].rsplit(" ", 1)[0][:limit].rstrip(" ,;:")
+
+
 def render_skill(fm: dict, body: str, name: str) -> str:
     """Render a Claude SKILL.md as the Codex skill entry.
 
@@ -85,7 +97,7 @@ def render_skill(fm: dict, body: str, name: str) -> str:
     if wtu:
         desc = f"{desc} Use when {wtu}"
     desc = neutralise(desc)
-    meta = {"short-description": desc.split(".")[0][:80], "generated-from": f"plugins/*/skills/{name}"}
+    meta = {"short-description": short_description(desc), "generated-from": f"plugins/*/skills/{name}"}
     if fm.get("argument-hint"):
         meta["argument-hint"] = fm["argument-hint"]
     out = {"name": fm.get("name", name), "description": desc, "metadata": meta}

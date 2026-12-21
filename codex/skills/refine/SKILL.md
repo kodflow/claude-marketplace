@@ -8,7 +8,6 @@ description: Turn a plan, an existing contract or a one-line description into a 
   edited by hand. Not to question a plan (/challenge).
 metadata:
   short-description: Turn a plan, an existing contract or a one-line description into a /goal
-    directi
   generated-from: plugins/*/skills/refine
   argument-hint: <slug> | "<description>" [--bare | --full <slug> | --from-contract <slug>]
     [--slug <name>] [--lenses light|full] [--triplet | --square]
@@ -87,6 +86,9 @@ resolve_mode_and_slug() {
   SLUG="$arg"
   local PLAN=".claude/plans/$SLUG.md"
   local CTX=".claude/contexts/$SLUG.md"
+  # Without a repository, /search and /plan keep contexts in the configuration folder.
+  [[ -e "$CTX" ]] || git rev-parse --show-toplevel >/dev/null 2>&1 ||
+    CTX="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/contexts/$SLUG.md"
   local CONTRACT=".claude/goals/$SLUG.md"
   if [[ -r "$PLAN" && -r "$CTX" ]]; then
     MODE=FULL

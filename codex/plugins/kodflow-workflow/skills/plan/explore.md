@@ -5,18 +5,19 @@
 ```yaml
 peek_workflow:
   0_recover_context:
-    rule: "Before exploring, check .claude/contexts/*.md for related research"
-    action: "Glob .claude/contexts/*.md — read most recent or matching slug"
+    rule: "Before exploring, check the context files for related research"
+    where: ".claude/contexts/ at the git top level; without a repository, ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/contexts/. A slug given by name and absent from the first is looked for in the second"
+    action: "Glob *.md there — read most recent or matching slug. None is normal: /search writes one only when there is enough to keep"
     importance: "CRITICAL after context compaction — research survives on disk"
 
   1_context_check:
-    action: "Check if .claude/contexts/*.md exists (--context flag or auto-detect)"
+    action: "Check if a context file exists in that folder (--context flag or auto-detect)"
     tool: [Glob, Read]
     output: "context_available"
     logic:
-      "--context=<name>": "Read .claude/contexts/{name}.md"
-      "--context (no value)": "Read most recent .claude/contexts/*.md"
-      "no flag": "Check if any .claude/contexts/*.md matches description keywords"
+      "--context=<name>": "Read {name}.md there"
+      "--context (no value)": "Read the most recent *.md there"
+      "no flag": "Check if any *.md there matches description keywords"
 
   2_structure_scan:
     action: "Run the brief command given in SKILL.md, unless its output is already in this conversation"

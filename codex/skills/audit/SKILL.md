@@ -7,7 +7,7 @@ description: 'Check this Claude Code installation: every skill, agent, hook, scr
   or usage problems use /doctor.'
 metadata:
   short-description: 'Check this Claude Code installation: every skill, agent, hook, script
-    and MCP se'
+    and MCP'
   generated-from: plugins/*/skills/audit
   argument-hint: '[--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]'
 ---

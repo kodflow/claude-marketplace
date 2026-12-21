@@ -7,11 +7,11 @@ description: 'Check this Claude Code installation: every skill, agent, hook, scr
   or usage problems use /doctor.'
 metadata:
   short-description: 'Check this Claude Code installation: every skill, agent, hook, script
-    and MCP se'
+    and MCP'
   generated-from: plugins/*/skills/audit
   argument-hint: '[--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r6625c74d8317`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r1b90560aceee`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /audit — installation health
@@ -81,7 +81,7 @@ improvisation without saying so.
 ### 3. Hooks and scripts
 
 ```bash
-python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r6625c74d8317"/skills/audit/scripts/hook_commands.py
+python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r1b90560aceee"/skills/audit/scripts/hook_commands.py
 ```
 
 - each `MISSING` or `NOT-EXECUTABLE` line is one missing hook script; read a

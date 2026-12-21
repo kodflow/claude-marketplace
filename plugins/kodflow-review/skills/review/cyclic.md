@@ -82,7 +82,7 @@ cyclic_workflow:
         criteria table is recomputed, since a test added by a fix may prove a
         different path than the criterion's.
       2_check_remaining:
-        if: "findings.CRITICAL + findings.HIGH > 0"
+        if: "one of the exit conditions of SKILL.md Phase 10 does not hold (CRITICAL or HIGH left, verifier not passing, a CLAUDE.md in needs-update)"
         then: "Generate new plan, continue loop"
         else: "Exit loop (success)"
       3_check_loop_limit:
@@ -90,7 +90,7 @@ cyclic_workflow:
         then: "Exit loop (limit reached)"
 
   exit_conditions:
-    - "No CRITICAL/HIGH findings remaining"
+    - "All six conditions of SKILL.md Phase 10 hold"
     - "--loop limit reached"
     - "User interrupt (Ctrl+C)"
 

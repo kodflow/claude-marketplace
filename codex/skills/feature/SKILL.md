@@ -6,7 +6,7 @@ description: Open a feature as a tracked issue with checkable acceptance criteri
   changes what it is. For wrong existing behaviour use /fix.
 metadata:
   short-description: Open a feature as a tracked issue with checkable acceptance criteria,
-    plus a bra
+    plus a
   generated-from: plugins/*/skills/feature
   argument-hint: <what the feature is> [--no-branch] [--local] [--status]
 ---
@@ -186,7 +186,7 @@ The subject already exists. Nothing is rewritten.
 ### 5 — Branch
 
 Per `../_shared/tracker.md` §4: `feature/<iid>-<slug>` from the default branch.
-Refuse over a dirty tree. Skip entirely under `--no-branch`.
+Refuse over a dirty tree; the notes under `.claude/contexts`, `.claude/plans` and `.claude/goals` do not make it dirty. Skip entirely under `--no-branch`.
 
 ### 6 — Hand off
 

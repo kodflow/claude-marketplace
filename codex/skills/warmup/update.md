@@ -167,8 +167,8 @@ and list each choice in the answer.
 ## 7. Who writes
 
 The main thread measures, shows and asks; subagents write. With kodflow-hooks,
-a write from the main thread in a repository is refused: never retry it, never
-work around it. Without kodflow-hooks and for three files or fewer, write
+the main thread may not write these files in a repository: never retry a refused
+write, never work around it. Without kodflow-hooks and for three files or fewer, write
 directly.
 
 | Files (CLAUDE.md and what a split creates) | Writer |
@@ -186,10 +186,9 @@ in each, "change nothing else", and where to work:
 - Tracked files: "your own worktree, one pull request".
 - Ignored or untracked files: "edit <absolute path of the main checkout> itself,
   not a worktree: these files are not in git and a worktree does not contain
-  them. Before the first write to a file that exists, copy it: `mkdir -p` the
-  backup folder, then `[ -e "$dst" ] || cp -p "$f" "$dst"`, where `$dst` is
-  <backup folder>/ and the path of the file with `/` written `_`, plus `.bak`. No
-  `git add`, no commit."
+  them. Before the first write to a file that exists, copy it: `$dst` is
+  <backup folder>/<path of the file>, then `mkdir -p "$(dirname "$dst")"` and
+  `[ -e "$dst" ] || cp -p "$f" "$dst"`. No `git add`, no commit."
 
 The main thread picks the backup folder once and gives the same absolute path to
 every subagent: `warmup-backup/<UTC date and time>/` in the session scratchpad,

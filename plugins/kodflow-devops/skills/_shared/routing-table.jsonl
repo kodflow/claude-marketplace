@@ -12,7 +12,6 @@
 {"id":"refine-scope-pass","skill":"/refine","phase":"refine-scope-pass","agent":"developer-orchestrator","priority":10}
 {"id":"refine-density-pass","skill":"/refine","phase":"refine-density-pass","agent":"developer-executor-quality","priority":10}
 {"id":"review-lang","skill":"/review","phase":"review","agent_template":"developer-specialist-{language}","expand_from":".languages // [] | .[] | (if type == \"object\" then .name else . end) | if . == \"typescript\" then \"nodejs\" elif . == \"c_cpp\" then (\"c\", \"cpp\") else . end","fanout":true,"priority":10}
-{"id":"search-external-lang","skill":"/search","phase":"external","agent_template":"developer-specialist-{language}","expand_from":".languages // [] | .[] | (if type == \"object\" then .name else . end) | if . == \"typescript\" then \"nodejs\" elif . == \"c_cpp\" then (\"c\", \"cpp\") else . end","fanout":true,"priority":10}
 {"id":"review-react","skill":"/review","phase":"review","agent":"developer-specialist-react","guard":".tools.react == true","fanout":true,"priority":10}
 {"id":"review-postgres","skill":"/review","phase":"review","agent":"data-specialist-postgres","guard":".tools.psql == true or .tools.postgres == true","fanout":true,"priority":10}
 {"id":"review-protobuf","skill":"/review","phase":"review","agent":"developer-specialist-protobuf","guard":"any(.languages // [] | .[]; (if type == \"object\" then .name else . end) == \"protobuf\")","fanout":true,"priority":10}

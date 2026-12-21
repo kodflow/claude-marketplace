@@ -31,9 +31,12 @@ Once the plan is approved, follow the "Next skill" table of `SKILL.md`: `--goal`
 All `.claude/` paths MUST be absolute, anchored to workspace root:
 ```bash
 WORKSPACE_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo /workspace)
+# Without a repository, contexts go where /search writes them.
+if git rev-parse --show-toplevel >/dev/null 2>&1; then CONTEXTS=$WORKSPACE_ROOT/.claude/contexts
+else CONTEXTS=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/contexts; fi
 ```
 - Write plans to: `${WORKSPACE_ROOT}/.claude/plans/{slug}.md`
-- Write contexts to: `${WORKSPACE_ROOT}/.claude/contexts/{slug}.md`
+- Write contexts to: `${CONTEXTS}/{slug}.md`
 - Glob plans from: `${WORKSPACE_ROOT}/.claude/plans/*.md`
 
 **NEVER use relative `.claude/` paths** — subagents may operate from subdirectories.
@@ -94,7 +97,7 @@ synthesize_workflow:
     note: "This is IN ADDITION to ExitPlanMode (which shows plan to user)"
 
   5_persist_context:
-    action: "Write context file to .claude/contexts/{slug}.md"
+    action: "Write context file to ${CONTEXTS}/{slug}.md (Path Resolution above)"
     trigger: "Always after plan generation"
     purpose: "Captures discoveries, relevant files, and implementation notes for /goal recovery"
     content:
@@ -108,7 +111,7 @@ synthesize_workflow:
         implementation_notes: "Technical decisions, trade-offs, constraints discovered"
         dependencies: "External libs, APIs, or services involved"
     link_in_plan:
-      action: "Add 'Context: .claude/contexts/{slug}.md' line in plan header"
+      action: "Add 'Context: .claude/contexts/{slug}.md' line in plan header (the absolute path when it is not in the repository)"
       format: |
         # Implementation Plan: {description}
         Context: .claude/contexts/{slug}.md

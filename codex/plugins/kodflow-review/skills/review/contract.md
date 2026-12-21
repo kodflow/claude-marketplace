@@ -66,7 +66,7 @@ Full rubric anchors + JSON schema: **read `triage.md`**.
 | Counterexample per category | repro / source->sink / interleaving / benchmark, else demote (gating) |
 | External manifest verifier | `review-verify-manifest.sh` recomputes hunks+symbols from git; exit 0=PASS, 1=INVALID, 2=not-approve-eligible, 3=usage (any nonzero blocks APPROVE) |
 | Symbol-set binding | `symbols_inspected` must ⊇ verifier's diff-extracted symbol set; under-count = INVALID |
-| Doc & CLAUDE.md sync | verifier recomputes required CLAUDE.md set (touched dirs + ancestors); any absent/wrong-status entry in `doc_sync.claude_md[]` = INVALID; blocks loop exit |
+| Doc & CLAUDE.md sync | verifier recomputes the CLAUDE.md files that exist on the touched dirs + ancestors (none = not applicable); any absent, unproven or wrong-status entry in `doc_sync.claude_md[]` = INVALID; `needs-update` blocks loop exit |
 | Tier table from output | exit/findings PARSED from `.out`; model-authored tier numbers = INVALID |
 | Dimension ownership | every `checked:true` names an owner that emitted a finding or a cited `clean:` line |
 | Canary self-test | seeded defect must be flagged; failure -> empty-findings verdict becomes INCONCLUSIVE |

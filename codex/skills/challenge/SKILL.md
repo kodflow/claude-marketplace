@@ -7,7 +7,7 @@ description: 'Adversarial debate of an existing plan: three opposed lenses, ever
   Not without a plan (/plan), nor when the steps are settled (/refine).'
 metadata:
   short-description: 'Adversarial debate of an existing plan: three opposed lenses, every
-    installed sp'
+    installed'
   generated-from: plugins/*/skills/challenge
   argument-hint: <plan slug|file|description> [--concurrency N] [--no-codex] [--dry-run]
 ---

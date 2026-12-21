@@ -8,7 +8,7 @@ description: 'Evidence-bound review of a PR, an MR, a local diff or a plan: ever
   for vulnerabilities only, /security-review; to find the cause of one bug, /debug.'
 metadata:
   short-description: 'Evidence-bound review of a PR, an MR, a local diff or a plan: every
-    finding cite'
+    finding'
   generated-from: plugins/*/skills/review
   argument-hint: '[<PR#>|<branch>|<path>] [--loop] [--plan <slug>] [--comment] [--full [--merge]]'
 ---
@@ -101,7 +101,7 @@ checked, or downgrade the finding to Needs Verification.
 | 5 | **Micro Pass** | Per-function projection-simulation; per-hunk for non-function files |
 | 5.4 | **Conformance pass** | Normed domain only: standard -> code and code -> standard over the clauses the diff touches (`../_shared/standards.md`) |
 | 5.5 | **POC / A-B** | Attempt repro for bugs / benchmark for perf; else demote |
-| 5.7 | **Doc & CLAUDE.md Sync** | Compute touched-dirs+ancestors; list stale docs; emit CLAUDE.md re-sync into the plan (gated by verifier `doc-sync`) |
+| 5.7 | **Doc & CLAUDE.md Sync** | Compute the CLAUDE.md files that exist on touched-dirs+ancestors; list stale docs; emit their re-sync into the plan (gated by verifier `doc-sync`); create none |
 | 6 | Specialist Dispatch | Cross-cutting executors + language specialist (via routing table) |
 | 7 | Generate-then-Filter | Over-generate -> dedup -> evidence-check -> confidence -> learnings |
 | 7.5 | **Judge / Verifier** | Re-ground every finding against cited code; demote/drop with logged reason |
@@ -322,8 +322,8 @@ marked "proposed (unverified)". A stable **patch-ID** per finding tracks resolut
 5. All *applicable* deterministic tiers are green OR justified N/A; merely `absent` tiers
    are named and cap confidence but do not themselves block convergence (one gating a
    CRITICAL-capable dimension is already blocked by condition 4, via INCONCLUSIVE), AND
-6. **Every touched-folder + ancestor CLAUDE.md is synced** and no project doc is left stale
-   vs the diff (verifier `doc-sync` check passes).
+6. **Every existing touched-folder + ancestor CLAUDE.md is `current` or `updated`** (none
+   `needs-update`) and no project doc is left stale vs the diff (verifier `doc-sync` check passes).
 
 Cyclic details: **read `cyclic.md`**.
 

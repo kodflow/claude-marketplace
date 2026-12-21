@@ -92,7 +92,7 @@ IN_TURN = re.compile(r"\bthen\b")
 TOGETHER = re.compile(r"\band\b|\+")
 EDGES = " \t`*()\"'.,;:─-│├└|"
 
-DEAD_INCLUDE = re.compile(r"^\s*(?:(?:[-*>]|\d+\.)\s+)?(@\.{1,2}/\S*)")
+DEAD_INCLUDE = re.compile(rf"(?:{LIST_ITEM.pattern})?\s*(@\.{{1,2}}/\S*)")
 
 FILE_NAME = re.compile(r"^[\w./@+-]+\.(?:sh|py|bats|tsv|json)$")
 # Names a skill may write though this repository has no such file -> why

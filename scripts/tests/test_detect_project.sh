@@ -98,6 +98,15 @@ mkdir -p "$tmp/tools/node_modules/.bin"
 printf '#!/bin/sh\n' > "$tmp/tools/node_modules/.bin/eslint"
 chmod +x "$tmp/tools/node_modules/.bin/eslint"
 
+newrepo unstaged
+printf '*.gen.go\n' > "$tmp/unstaged/.gitignore"
+mkdir "$tmp/unstaged/svc"
+: > "$tmp/unstaged/svc/go.mod"; : > "$tmp/unstaged/svc/a.go"; : > "$tmp/unstaged/b.gen.go"
+
+newrepo tsonly
+echo '{}' > "$tmp/tsonly/tsconfig.json"; : > "$tmp/tsonly/a.ts"
+track tsonly
+
 for copy in kodflow-workflow kodflow-review kodflow-devops; do
     s="$ROOT/plugins/$copy/skills/_shared/scripts/detect-project.sh"
     [ -f "$s" ] || { check "$copy present" yes no; continue; }
@@ -126,6 +135,13 @@ for copy in kodflow-workflow kodflow-review kodflow-devops; do
         "$(echo "$out" | jq -r '[.languages[] | "\(.name) \(.marker) \(.primary)"] | join("|")')"
     check "$copy the root marker first, then the nested ones" "package.json,web/package.json" \
         "$(echo "$out" | jq -r '.languages[1].markers | join(",")')"
+
+    out=$(d "$tmp/unstaged")
+    check "$copy untracked files count, ignored ones do not" "go" \
+        "$(echo "$out" | jq -r '[.languages[].name] | join(",")')"
+    out=$(d "$tmp/tsonly")
+    check "$copy root tsconfig without package.json" "typescript tsconfig.json true" \
+        "$(echo "$out" | jq -r '[.languages[] | "\(.name) \(.marker) \(.primary)"] | join("|")')"
 
     out=$(d "$tmp/beside")
     check "$copy tools beside a nested manifest" "true true" "$(echo "$out" | jq -r '"\(.tools.eslint) \(.tools.mypy)"')"

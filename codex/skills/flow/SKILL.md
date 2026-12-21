@@ -8,8 +8,8 @@ description: Draw the kodflow workflow as an ASCII diagram — the whole map, th
   not which skill opens it, when handing the setup to someone else, or when a README needs
   the map. Also to check the diagram still matches the installed plugins.
 metadata:
-  short-description: 'Draw the kodflow workflow as an ASCII diagram — the whole map, the nominal
-    path '
+  short-description: Draw the kodflow workflow as an ASCII diagram — the whole map, the nominal
+    path
   generated-from: plugins/*/skills/flow
   argument-hint: '[<skill>] [--path|--artifacts|--hooks|--agents|--all] [--ascii] [--check]'
 ---

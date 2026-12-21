@@ -61,17 +61,17 @@ and a review cites the ID when a diff breaks one.
 
 ## /search
 
-`kodflow-workflow` · opus · **Research a topic into a plan-grade context file**
+`kodflow-workflow` · opus · **Answer from sources, and keep the facts for a plan**
 
-**Type** `/search "<query>" | --refresh <topic> | --append | --status | --list`
+**Type** `/search <query> | --append <query> | --refresh <topic> | --status | --list | --clear`
 
 | | |
 |---|---|
-| reads | `~/.claude/docs/` with `INDEX.json` first · then official documentation on the web |
-| writes | `.claude/contexts/<slug>.md` · restamped docs back into `~/.claude/docs/` with a rebuilt `INDEX.json` |
+| reads | `~/.claude/docs/`, listed with today's freshness · then official documentation on the web |
+| writes | the answer in the chat · `.claude/contexts/<slug>.md` for a plan or for three facts or more, in `~/.claude/contexts/` outside a repository · the documents the web confirmed or corrected, back into `~/.claude/docs/` |
 | after | `/warmup` |
 | then | `/plan` |
-| gate | the freshness gate short-circuits to local only when the question is conceptual, coverage is at least 80%, and every matched doc is fresh. Otherwise it goes to the web. |
+| gate | no web only when the question is conceptual and every matched document is fresh. Otherwise one web call, parallel agents, or `deep-research` when the sources should disagree. |
 
 `verified:` plus a category TTL decides the weight of a local document: fresh is
 citable, stale is a hypothesis to confirm, expired is not evidence. This is the

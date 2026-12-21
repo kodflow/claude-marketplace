@@ -167,8 +167,14 @@ constraints() {   # RANK<TAB>LINE, MUST first; the full ledger wins over the exc
         function item() { return $0 ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/ }
         function indent() { match($0, /^[ \t]*/); return RLENGTH }
         { sub(/\r$/, "") }
-        /^[ \t]*(```|~~~)/ { code = !code; wrap = 0; next }
-        code { next }
+        # The rule stops here without its end: say so.
+        function cut() { if (wrap && txt[n] != "") txt[n] = txt[n] " ..."; wrap = 0 }
+        # A fence closes on its own character, at least as long, with nothing after.
+        code != "" { s = $0; gsub(/^[ \t]+|[ \t]+$/, "", s)
+            if (index(s, code) == 1) { gsub(substr(code, 1, 1), "", s); if (s == "") code = "" }
+            next }
+        /^[ \t]*(```|~~~)/ { cut(); match($0, /(```+|~~~+)/); code = substr($0, RSTART, RLENGTH); next }
+        wrap && /^[ \t]*[|>]/ { cut() }
         wrap && !item() && !/^[ \t]*($|#|\||>|<!--|---|\*\*\*|___|===)/ {
             s = $0; sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s)
             txt[n] = (s ~ /superseded by C-/ || txt[n] == "") ? "" : txt[n] " " s; next }

@@ -41,11 +41,11 @@ if ! command -v jq &>/dev/null; then
 fi
 
 # --- Files ---
-# The tracked files (or a shallow listing outside git), without vendor/,
-# node_modules/ and testdata/.
+# The tracked files and the untracked ones that are not ignored (or a shallow
+# listing outside git), without vendor/, node_modules/ and testdata/.
 if git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree &>/dev/null; then
     IN_GIT=true
-    FILES=$(git -C "$PROJECT_ROOT" -c core.quotepath=off ls-files 2>/dev/null)
+    FILES=$(git -C "$PROJECT_ROOT" -c core.quotepath=off ls-files --cached --others --exclude-standard 2>/dev/null)
 else
     IN_GIT=false
     FILES=$(cd "$PROJECT_ROOT" && find . -maxdepth 5 \( -name .git -o -name node_modules -o -name vendor -o -name testdata \) -prune -o -type f -print 2>/dev/null | sed 's|^\./||')
@@ -88,16 +88,21 @@ language_rows() {
         nested=""
         [ -n "$below" ] && nested=$(echo "$MANIFESTS" | awk -F/ -v f="$below" -v root="$marker" '$NF == f && $0 != root')
         count=$(echo "$FILES" | grep -cE "\\.($ext)\$")
+        typescript=""
+        if [ "$name" = nodejs ]; then
+            typescript=$(echo "$MANIFESTS" | awk '
+                { d = $0; sub(/[^\/]*$/, "", d) }
+                /(^|\/)package\.json$/ { node[d] = 1 }
+                /(^|\/)tsconfig\.json$/ { ts[++n] = $0; at[n] = d }
+                END { for (i = 1; i <= n; i++) if (at[i] != "" && at[i] in node) print ts[i] }')
+            [ -f "$PROJECT_ROOT/tsconfig.json" ] && typescript=$(printf 'tsconfig.json\n%s\n' "$typescript")
+        fi
         # Below the root, a manifest without a source file is no language.
-        [ -z "$marker" ] && { [ -z "$nested" ] || [ "$count" -eq 0 ]; } && continue
+        if [ -z "$marker" ] && { [ -z "$nested" ] || [ "$count" -eq 0 ]; }; then
+            [ -n "$typescript" ] && printf '%s\ttypescript\t%s\n' "$count" "$(printf '%s\n' "$typescript" | grep . | tr '\n' '\t')"
+            continue
+        fi
         printf '%s\t%s\t%s\n' "$count" "$name" "$(printf '%s\n%s\n' "$marker" "$nested" | grep . | tr '\n' '\t')"
-        [ "$name" = nodejs ] || continue
-        typescript=$(echo "$MANIFESTS" | awk '
-            { d = $0; sub(/[^\/]*$/, "", d) }
-            /(^|\/)package\.json$/ { node[d] = 1 }
-            /(^|\/)tsconfig\.json$/ { ts[++n] = $0; at[n] = d }
-            END { for (i = 1; i <= n; i++) if (at[i] != "" && at[i] in node) print ts[i] }')
-        [ -f "$PROJECT_ROOT/tsconfig.json" ] && typescript=$(printf 'tsconfig.json\n%s\n' "$typescript")
         [ -n "$typescript" ] && printf '%s\ttypescript\t%s\n' "$count" "$(printf '%s\n' "$typescript" | grep . | tr '\n' '\t')"
     done <<EOF2
 $SPECS

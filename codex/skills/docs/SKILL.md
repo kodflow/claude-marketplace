@@ -9,7 +9,7 @@ description: Write the project documents that are missing — requirements, flow
   on a single decision, which is /adr.
 metadata:
   short-description: Write the project documents that are missing — requirements, flows, data
-    schema,
+    schema
   generated-from: plugins/*/skills/docs
   argument-hint: '[<id>[,<id>…]] [--mode ask|context|both] [--help]'
 ---

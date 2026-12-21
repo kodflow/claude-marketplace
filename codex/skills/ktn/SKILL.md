@@ -8,7 +8,7 @@ description: 'Health-and-heal for the ktn-linter stack: binary version, its own 
   sanity check of the ktn stack.'
 metadata:
   short-description: 'Health-and-heal for the ktn-linter stack: binary version, its own command
-    hooks '
+    hooks'
   generated-from: plugins/*/skills/ktn
   argument-hint: '[--check] [--phases <spec>] [--scope <diff|full|show>] [--restart] [--uninstall]'
 ---

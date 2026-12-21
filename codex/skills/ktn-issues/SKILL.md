@@ -9,7 +9,7 @@ description: 'Clear a linter''s whole open-issue queue (default kodflow/ktn-lint
   one known defect (`fix`, then `debug`), nor for running the linter on a project (`/lint`).'
 metadata:
   short-description: 'Clear a linter''s whole open-issue queue (default kodflow/ktn-linter):
-    judge ever'
+    judge'
   generated-from: plugins/*/skills/ktn-issues
   argument-hint: '[<owner>/<repo>] [--triage-only] [--issue <N>[,<N>...]] [--resume]'
 ---

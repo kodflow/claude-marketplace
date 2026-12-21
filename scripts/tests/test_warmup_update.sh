@@ -172,6 +172,24 @@ cd "$tmp" || exit 1
 check "outside a repository: a message, not a trace" "drift.py: not a git work tree" "$(drift 2>&1)"
 check "outside a repository: claude-md.sh fails" "4" "$(md coverage > /dev/null 2>&1; echo $?)"
 
+# --- a longer fence, an untracked script, folders under the root --------------------
+repo edges
+printf '%s\n' '# Top' '````md' '```' '# inside' '````' '## After' > CLAUDE.md
+for d in a b c; do put "$d/run.sh"; done; commit 01
+put tool/deploy '#!/bin/sh'; chmod +x tool/deploy; put plain/notes
+check "outline: a shorter fence does not close a longer one" "# Top
+## After" "$(md outline CLAUDE.md | cut -f3)"
+out="$(md coverage)"
+has "kinds: an untracked executable without an extension" "create${TAB}1${TAB}tool" "$out"
+hasnot "kinds: an untracked file that is not executable" plain "$out"
+check "conventions: folders directly under the root" "3${TAB}.${TAB}run.sh" "$(md conventions)"
+
+repo below
+put svc/CLAUDE.md 'see lib/part.go'; put svc/lib/part.go 'package part, long enough to be seen as the same file'; commit 01
+git mv svc/lib/part.go svc/part.go; commit 02; printf 'Status: live since\n2020-01-02\n' >> svc/CLAUDE.md
+check "renames: below the root" "svc/lib/part.go -> svc/part.go" "$(md renames svc/CLAUDE.md)"
+check "dated: below the root" "svc/CLAUDE.md:2:Status: live since" "$(md dated svc/CLAUDE.md)"
+
 # --- refs, orphans, renames, dated, outline, conventions --------------------------
 repo content
 # shellcheck disable=SC2016

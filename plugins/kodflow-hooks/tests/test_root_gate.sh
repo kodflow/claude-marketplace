@@ -69,6 +69,47 @@ run "$(file "$CFG/settings.json" Edit)";                    expect_rc "settings 
 run "$(file "$CFG/agents/x.md")";                           expect_rc "other files of that repo denied" 2
 rm -rf "$CFG/.git"
 
+echo "== session notes: .claude/{contexts,plans,goals}/*.md pass from the main thread"
+for k in contexts plans goals; do
+    run "$(file "$T/repo/.claude/$k/a.md")";                expect_rc "$k/a.md passes" 0
+    run "$(file "$T/repo/.claude/$k/a.md" Edit)";           expect_rc "Edit of $k/a.md passes" 0
+done
+run "$(file "$T/repo/.claude/plans/.history/x.md")";        expect_rc "a subfolder of plans/ passes" 0
+run "$(file "src/../.claude/contexts/rel.md")";             expect_rc "a relative note path passes" 0
+run "$(file "$T/repo/.claude/contexts/../../src/a.md")";    expect_rc "contexts/../../src/a.md refused" 2
+run "$(file "$T/repo/.claude/contexts/a.go")";              expect_rc "contexts/a.go refused" 2
+run "$(file "$T/repo/.claude/issues/a.md")";                expect_rc ".claude/issues/a.md refused" 2
+run "$(file "$T/repo/.claude/contexts.md")";                expect_rc ".claude/contexts.md refused" 2
+run "$(file "$T/repo/.claude/plans/a.md" Write "$AGENT")";  expect_rc "a subagent writes a note too" 0
+run "$(file "$T/repo/.claude/contexts/a.go")"
+printf '%s' "$ERR" | grep -q '.claude/contexts' && ok "a refusal near a notes folder names the folders" || bad "refusal hint" "$ERR"
+run "$(file "$SRC")"
+printf '%s' "$ERR" | grep -q 'Notes are the exception' && bad "no hint far from the folders" "$ERR" || ok "no hint for an ordinary source path"
+mkdir -p "$T/repo/.claude" "$T/repo/src"
+rm -rf "$T/repo/.claude/contexts" "$T/repo/.claude/plans"
+ln -s "$T/repo/src" "$T/repo/.claude/contexts"
+run "$(file "$T/repo/.claude/contexts/a.md")";              expect_rc "a linked notes folder leading to src/ refused" 2
+rm -f "$T/repo/.claude/contexts"; mkdir -p "$T/repo/.claude/plans"
+printf 'x\n' > "$T/repo/src/real.go"
+ln -s "$T/repo/src/real.go" "$T/repo/.claude/plans/b.md"
+run "$(file "$T/repo/.claude/plans/b.md")";                 expect_rc "a linked note file leading to code refused" 2
+rm -rf "$T/repo/.claude/plans"
+N=$T/repo/.claude/contexts/nested; W=$T/repo/.claude/contexts/wt
+mkdir -p "$N/.git" "$N/src" "$N/.claude/plans" "$W/docs" "$T/repo/.claude/plans/x"
+printf 'gitdir: %s\n' "$T/repo/.git/worktrees/wt" > "$W/.git"
+for p in "$N/CLAUDE.md" "$N/src/README.md" "$W/README.md" "$W/docs/x.md"; do
+    run "$(file "$p")";                                     expect_rc "a repository inside a notes folder: ${p#"$T/repo/"} refused" 2
+done
+run "$(file "$N/.claude/plans/a.md")";                      expect_rc "the notes of that repository pass" 0
+run "$(file "$T/repo/.claude/plans/x/.git/hooks/a.md")";    expect_rc "a path inside a .git folder refused" 2
+run "$(file "$T/repo/.git/.claude/plans/a.md")";            expect_rc ".git/.claude/plans/a.md refused" 2
+run "$(file "$T/repo/pkg/.claude/plans/a.md")";             expect_rc "pkg/.claude/plans/a.md refused, not at the root" 2
+run "$(file "$T/repo/.claude/plans/x/a.md")";               expect_rc "a plain note still passes" 0
+mkdir -p "$T/conf/.claude/.git"
+run "$(file "$T/conf/.claude/contexts/a.md")";              expect_rc "a .claude folder that is itself a repository keeps its notes" 0
+run "$(file "$T/conf/.claude/agents/a.md")";                expect_rc "its other files refused" 2
+rm -rf "$T/repo/.claude" "$T/repo/src" "$T/conf"
+
 echo "== a plugin's root-write-allow, where the repository enables it"
 # A kodflow plugin installed with a root-write-allow; repo enables it, repo2 does not.
 PL=$T/plugcache/kodflow-demo; mkdir -p "$PL" "$CFG/plugins"
