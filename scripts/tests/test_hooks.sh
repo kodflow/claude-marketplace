@@ -857,7 +857,7 @@ for P in '/goal clear' '/goal stop' '/goal OFF' '/goal reset' '/goal none' '/goa
 done
 goal_turn '/goal read notes.md and finish' | grep -qF "$GL" && ok "adds the proof line: a prompt naming a .md file" || bad "goal line" "names a .md"
 goal_turn '/goal README.md lists the new flag' | grep -qF "$GL" && ok "adds the proof line: a free condition naming README.md" || bad "goal line" "README.md"
-goal_turn '/goal the build is green' | grep -q 'Current branch\|TRIAGE\|Goal set' && ok "the line rides with the usual context" || bad "goal context" "empty"
+goal_turn '/goal the build is green' | grep -qE 'Current branch|TRIAGE|Goal set' && ok "the line rides with the usual context" || bad "goal context" "empty"
 
 echo "== Triage gate · file the message before acting"
 TP=$SD/triage-pending
