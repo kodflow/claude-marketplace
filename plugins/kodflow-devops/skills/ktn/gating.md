@@ -19,8 +19,13 @@ Run the cheapest possible probe (no recursion into `vendor/`, `node_modules/`,
 project itself and prints `go_signals` and `root`.
 
 ```bash
-# The project: the git root, else the current folder.
-if WORKSPACE=$(git rev-parse --show-toplevel 2>/dev/null); then in_git=1; else in_git=0; WORKSPACE=$(pwd -P); fi
+# The project: the git root. When git does not answer (no repository, or one
+# owned by another user), the nearest folder that holds a .git, else this one.
+if ! WORKSPACE=$(git rev-parse --show-toplevel 2>/dev/null); then
+    WORKSPACE=$(pwd -P)
+    while [ ! -e "$WORKSPACE/.git" ] && [ "$WORKSPACE" != "/" ]; do WORKSPACE=$(dirname "$WORKSPACE"); done
+    [ -e "$WORKSPACE/.git" ] || WORKSPACE=$(pwd -P)
+fi
 go_signals=0
 
 # 1. go.mod / go.work at or above the current folder, up to the project.
@@ -34,18 +39,20 @@ while :; do
 done
 
 # 2. Otherwise go.mod, go.work or *.go below the project. Git answers at any
-#    depth: the tracked files, then those not added yet. Outside a repository,
-#    find looks four levels down.
+#    depth: the tracked files still on disk, then those not added yet. When it
+#    names none, find looks four levels down: outside a repository, or in the
+#    submodules, nested clones and ignored folders that git does not list.
 go_files() {
-    git -C "$WORKSPACE" ls-files "$@" -- go.mod '*/go.mod' go.work '*/go.work' '*.go' \
-        ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/node_modules/**' 2>/dev/null | head -n 1
+    git -C "$WORKSPACE" ls-files -z "$@" -- go.mod '*/go.mod' go.work '*/go.work' '*.go' \
+        ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/node_modules/**' 2>/dev/null |
+        while IFS= read -r -d '' f; do
+            if [ -f "$WORKSPACE/$f" ]; then echo "$f"; break; fi
+        done
 }
-if [ "$go_signals" -eq 0 ] && [ "$in_git" -eq 1 ]; then
+if [ "$go_signals" -eq 0 ]; then
     hit=$(go_files)
     [ -n "$hit" ] || hit=$(go_files --others --exclude-standard)
-    [ -n "$hit" ] && go_signals=1
-elif [ "$go_signals" -eq 0 ]; then
-    hit=$(find "$WORKSPACE" -mindepth 1 -maxdepth 4 \
+    [ -n "$hit" ] || hit=$(find "$WORKSPACE" -mindepth 1 -maxdepth 4 \
             \( -name vendor -o -name node_modules -o -name .git -o -name dist -o -name build \) -prune -o \
             -type f \( -name go.mod -o -name go.work -o -name '*.go' \) -print 2>/dev/null | head -1)
     [ -n "$hit" ] && go_signals=1
