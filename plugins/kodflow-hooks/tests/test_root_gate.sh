@@ -69,6 +69,24 @@ run "$(file "$CFG/settings.json" Edit)";                    expect_rc "settings 
 run "$(file "$CFG/agents/x.md")";                           expect_rc "other files of that repo denied" 2
 rm -rf "$CFG/.git"
 
+echo "== the commands /project gives for a new repository pass with the user's exception"
+NEWP=$T/code/newproj; mkdir -p "$NEWP"; git -C "$NEWP" init -q
+# block N → the Nth bash block of github.md § CREATE, its placeholders filled
+block() {
+    awk -v want="$1" '/^### CREATE/ { s = 1; next } s && /^### / { exit }
+        s && /^```bash$/ { n++; f = 1; next } f && /^```$/ { f = 0; next } f && n == want' \
+        "$ROOT/plugins/kodflow-workflow/skills/project/github.md" \
+        | sed -e "s#<CODE_HOME>#$T/code#g" -e 's#<owner>#acme#g' -e 's#<name>#newproj#g' \
+              -e 's#<private|public>#private#g' -e 's#<one line>#a tool#g'
+}
+for n in 1 2; do
+    B=$(block $n)
+    case "$B" in *git*) ok "block $n is found" ;; *) bad "block $n" "not found in github.md" ;; esac
+    run "$(cmd "$B")";                                      expect_rc "block $n passes" 0
+done
+run "$(cmd "$(printf '%s\n' "$B" | sed 's/^ROOT_OK=1 //')")"; expect_rc "block 2 without the prefix is refused" 2
+run "$(cmd "true && ROOT_OK=1 git -C $NEWP push -u origin main")"; expect_rc "the prefix after && has no effect" 2
+
 echo "== session notes: .claude/{contexts,plans,goals}/*.md pass from the main thread"
 for k in contexts plans goals; do
     run "$(file "$T/repo/.claude/$k/a.md")";                expect_rc "$k/a.md passes" 0
