@@ -492,8 +492,8 @@ prints it with the rule ("Who delivers a change" in `specialists.md`).
 
 `[general-purpose-ok]` in the description or the prompt is the deliberate
 exception, written by every skill that means a general-purpose dispatch (the
-`/challenge` lenses, `/debug`, `/search`, `/plan`'s explorers, `/refine`'s and
-`route-agent.sh`'s fallback, `/review`, `/lint`, `/infra`, `/ktn`). **The model writes
+`/challenge` lenses, `/debug`, `/search`, `/plan`'s explorers,
+`route-agent.sh`'s fallback, `/review`, `/lint`, `/infra`). **The model writes
 that marker too: the gate steers, it does not enforce.** Subagents are not
 gated.
 

@@ -316,7 +316,7 @@ Seven dimensions, each scored, each naming the specific files at fault.
 | reads | the template, as one archive |
 | writes | the project's `.devcontainer`; `~/.claude` (documents, templates, quality scripts) only with `--target home` or `all`; the record `.template-files` |
 | after | — |
-| then | itself, when validation reports a missing component |
+| then | `/audit --dimension hooks`, to check the hooks |
 | gate | a file changed in the project is kept and named unless its component is given to `--replace`; a failed download changes nothing |
 
 ---
