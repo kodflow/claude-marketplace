@@ -6,12 +6,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-devops/.claude-plugin/plugin.json",
-          "sha256": "be6a7b47011ff7cea64f7df00e10dd8d9e0a1e86f106c54045d7119cc7649177"
+          "sha256": "0fc18803f86f4266e7930062bdf341c4a5f852a05ce3cb431182570ce474e9f2"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/plugin.json",
-          "sha256": "8b6a66e11deef9ac2fa8b0cf969d8bf4d6a99139e2b193704921969754b36e9f"
+          "sha256": "78d1ef48a7ef35088cc252f71eebde6a6ee5775e66a0b9b89e91875c2fa8aa0e"
         },
         {
           "class": "portable",
@@ -146,7 +146,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/audit/scripts/audit.py",
-          "sha256": "d629b289cd71f8b4066ffd11f8f4e2a2c0dd85daba6b2435f3a96e92078c80b3"
+          "sha256": "ac7cc6aa996a20380895d36acbf37f0a822aaf612599bff7bff0592c79ecd571"
         },
         {
           "class": "portable",
@@ -251,7 +251,7 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-devops/tests/test_audit.py",
-          "sha256": "ef5dd8cd5376d2b4767af82711afc5f77a5064076c2c4dd4caf786947274f89c"
+          "sha256": "dbae9943288958ed63b9396d0c2b01ab3d950ee269e0bf0548d96d5f93969743"
         },
         {
           "class": "verification",

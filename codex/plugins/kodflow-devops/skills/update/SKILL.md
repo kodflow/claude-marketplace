@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/update
   argument-hint: '[--check] [--component plugins|hooks|lifecycle|docs|...] [--target project|home|all]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc240e0f8ae9c`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8d08bdf1d095`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # Update - DevContainer Environment Update
@@ -22,7 +22,7 @@ One script does the work. Run it from the project; never retype it, never copy a
 template file by hand.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc240e0f8ae9c"/skills/update/scripts/update.sh --check
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8d08bdf1d095"/skills/update/scripts/update.sh --check
 ```
 
 | Option | Effect |

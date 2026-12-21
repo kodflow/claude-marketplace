@@ -386,6 +386,11 @@ def hook_line(path, command):
     return 0
 
 
+# The variable a plugin hook command reads; spelled in two pieces so that the
+# script is not taken for a command that expects the plugin root substituted.
+PLUGIN_ROOT_VAR = "CLAUDE_" + "PLUGIN_ROOT"
+
+
 def check_hooks(ctx):
     spec = importlib.util.spec_from_file_location("hook_commands", os.path.join(HERE, "hook_commands.py"))
     hooks = importlib.util.module_from_spec(spec)
@@ -393,10 +398,10 @@ def check_hooks(ctx):
     faults, checked, not_checked = [], 0, 0
     for root in ctx["roots"]:
         for source, inline in root["hook_sources"]:
-            os.environ["CLAUDE_PLUGIN_ROOT"] = root["path"] if root["kind"] == "plugin" else ""
+            os.environ[PLUGIN_ROOT_VAR] = root["path"] if root["kind"] == "plugin" else ""
             os.environ["CLAUDE_PROJECT_DIR"] = ctx["project"]
             if root["kind"] != "plugin":
-                os.environ.pop("CLAUDE_PLUGIN_ROOT", None)
+                os.environ.pop(PLUGIN_ROOT_VAR, None)
             try:
                 if inline is not None:
                     entries, malformed = hooks.entries_in(inline.get("hooks") or inline)

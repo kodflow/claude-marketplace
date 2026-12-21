@@ -21,7 +21,7 @@ Contents: Detection · Init · Plan · Apply · Documentation. Terragrunt: `refe
 1. When `.terraform` does not exist: `<tool> init -input=false -lockfile=readonly`. It fails when the lock file lacks an entry: show the message and ask before running `<tool> init -input=false`.
 2. Before the plan, run the secret check of `references/secrets.md`.
 3. `<tool> plan -input=false -out=tfplan`.
-4. `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc240e0f8ae9c"/skills/infra/scripts/plan-summary.sh tfplan --tool <tool>`: one line per changed resource, then totals. Exit 0 no change, 2 changes, 3 at least one delete or replace, 1 error.
+4. `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8d08bdf1d095"/skills/infra/scripts/plan-summary.sh tfplan --tool <tool>`: one line per changed resource, then totals. Exit 0 no change, 2 changes, 3 at least one delete or replace, 1 error.
 5. Read the lines against `references/plan-review.md`. Flag the sensitive ones: `aws_iam_*`, `vault_*_secret*`, `*_password*`, `*_token*`.
 6. Give the plan file's path and the next command, `/infra --apply`.
 

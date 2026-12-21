@@ -262,7 +262,7 @@ def dangling_refs(text, line0, known):
 
 
 MD_REF = re.compile(r"`([A-Za-z0-9_./${}-]+\.md)`")
-LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/", "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc240e0f8ae9c/")
+LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/", "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8d08bdf1d095/")
 
 
 def module_links(path, text, root):
@@ -273,11 +273,11 @@ def module_links(path, text, root):
     for n, line in enumerate(text.split("\n")):
         for m in MD_REF.finditer(line):
             ref = m.group(1)
-            if ref in KNOWN_MD or "*" in ref or "<" in ref or "$" in ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc240e0f8ae9c/", ""):
+            if ref in KNOWN_MD or "*" in ref or "<" in ref or "$" in ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8d08bdf1d095/", ""):
                 continue
             if "/" in ref and not ref.startswith(LOCAL_PREFIX):
                 continue
-            rel = ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc240e0f8ae9c/", "")
+            rel = ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8d08bdf1d095/", "")
             bases = [skill_dir, skills_dir, root["path"]]
             if not any(os.path.isfile(os.path.normpath(os.path.join(b, rel))) for b in bases):
                 out.append((n + 1, ref))
@@ -386,6 +386,11 @@ def hook_line(path, command):
     return 0
 
 
+# The variable a plugin hook command reads; spelled in two pieces so that the
+# script is not taken for a command that expects the plugin root substituted.
+PLUGIN_ROOT_VAR = "CLAUDE_" + "PLUGIN_ROOT"
+
+
 def check_hooks(ctx):
     spec = importlib.util.spec_from_file_location("hook_commands", os.path.join(HERE, "hook_commands.py"))
     hooks = importlib.util.module_from_spec(spec)
@@ -393,10 +398,10 @@ def check_hooks(ctx):
     faults, checked, not_checked = [], 0, 0
     for root in ctx["roots"]:
         for source, inline in root["hook_sources"]:
-            os.environ["CLAUDE_PLUGIN_ROOT"] = root["path"] if root["kind"] == "plugin" else ""
+            os.environ[PLUGIN_ROOT_VAR] = root["path"] if root["kind"] == "plugin" else ""
             os.environ["CLAUDE_PROJECT_DIR"] = ctx["project"]
             if root["kind"] != "plugin":
-                os.environ.pop("CLAUDE_PLUGIN_ROOT", None)
+                os.environ.pop(PLUGIN_ROOT_VAR, None)
             try:
                 if inline is not None:
                     entries, malformed = hooks.entries_in(inline.get("hooks") or inline)
@@ -438,7 +443,7 @@ def check_mcp(ctx):
                 checked += 1 if isinstance(server, dict) and server.get("url") else 0
                 continue
             checked += 1
-            command = os.path.expanduser(command.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc240e0f8ae9c", plugin))
+            command = os.path.expanduser(command.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8d08bdf1d095", plugin))
             if "$" in command:
                 continue
             found = os.path.isfile(command) and os.access(command, os.X_OK) if "/" in command else shutil.which(command)
