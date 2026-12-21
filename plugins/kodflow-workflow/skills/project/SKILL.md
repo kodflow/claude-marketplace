@@ -107,7 +107,7 @@ Workflow:
 ════════════════════════════════════════════════════════════════
 ```
 
-**If the request is exactly `--help`:** print the block and STOP.
+**If the arguments contain `--help`:** print the block and STOP.
 
 ---
 
