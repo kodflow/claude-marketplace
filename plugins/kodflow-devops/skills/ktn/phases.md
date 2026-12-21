@@ -40,7 +40,7 @@ from whole-project to `diff`: pin `review_scope: full` to restore the old view.
 
 A write changes only the `phases:` block or the `review_scope:` line and keeps
 comments and every other key (`exclude`, `rules`, `standards`, ...). Never
-overwrite the file wholesale. When git does not track the file, first copy it
+overwrite the file wholesale. When git does not track the file (`git ls-files --error-unmatch <file>` fails), first copy it
 outside the project and give the copy's path. Show the diff. Then parse the file
 again: every phase an int 1-9, `enabled` and `disabled` not both set,
 `review_scope` one of the two values. Run `ktn-check.sh` once more.

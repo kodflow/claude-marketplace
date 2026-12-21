@@ -31,7 +31,8 @@ cat > "$BIN/ktn-linter" <<'STUB'
 #!/bin/sh
 case "$1 $2" in
     "version "*) echo "${STUB_VERSION:-ktn-linter version 1.54.0}" ;;
-    "upgrade --check") echo "Checking for updates..."; echo "${STUB_UPGRADE:-Already up to date: 1.54.0}" ;;
+    "upgrade --check") echo "Checking for updates..."; [ "${STUB_UPGRADE:-}" = hang ] && sleep 30
+        echo "${STUB_UPGRADE:-Already up to date: 1.54.0}"; exit "${STUB_UPGRADE_RC:-0}" ;;
     "license status")
         if [ "${STUB_LICENSE:-valid}" = valid ]; then echo "Status:  valid (verified today)"
         else echo "Status:  absent"; echo "Reason:  no licence on this machine"; echo 'Run `ktn-linter license create` to enrol.'; fi
@@ -40,6 +41,9 @@ case "$1 $2" in
         case "${STUB_DOCTOR:-0}" in
             0) echo '{"ok":true,"defects":[],"hosts":[{"host":"claude","installed":true,"entries":[]}]}'; exit 0 ;;
             1) echo '{"ok":false,"defects":[{"code":"missing_entry"}],"hosts":[]}'; exit 1 ;;
+            unreadable) echo '{"ok":false,"defects":[{"code":"unreadable_file","message":"cannot read it"}],"hosts":[]}'; exit 1 ;;
+            crash) echo "panic: boom"; exit 90 ;;
+            hang) sleep 30 ;;
             *) echo "unknown command"; exit 40 ;;
         esac ;;
     "daemon status")
@@ -53,7 +57,9 @@ STUB
 cat > "$BIN/claude" <<'STUB'
 #!/bin/sh
 if [ "$1 $2" = "mcp get" ]; then
-    if [ "${STUB_MCP:-1}" = 1 ]; then echo "ktn-linter: connected"; exit 0; fi
+    [ "${STUB_MCP:-1}" = 1 ] && { printf 'ktn-linter:\n  Status: %s\n' "${STUB_STATUS:-✔ Connected}"; exit 0; }
+    # like a probe that starts the server it tests
+    [ "$STUB_MCP" = child ] && { sleep 31.7 & echo $! > "$STUB_PIDS"; sleep 31.7; }
     echo 'No MCP server named "ktn-linter".'; exit 1
 fi
 STUB
@@ -98,11 +104,36 @@ is "the exit code is kept" "$(q .hooks.exit)" "40"
 
 echo "hook doctor reports defects"
 run "$BOX/ktnbin:$BIN" "$PROJ" STUB_DOCTOR=1
-is "hook install is the action" "$(ids)" "hooks"
+is "hook install is the action" "$(q '.actions[]|.id+" "+.run')" "hooks auto"
+for state in unreadable crash hang; do
+    run "$BOX/ktnbin:$BIN" "$PROJ" STUB_DOCTOR="$state"
+    is "hook doctor, $state: told, nothing is installed" "$(q '.actions[]|.id+" "+.run')" "hooks tell"
+done
 
 echo "a newer release"
 run "$BOX/ktnbin:$BIN" "$PROJ" "STUB_UPGRADE=Update available: 1.60.0"
 is "the binary is upgraded" "$(ids)" "binary"
+
+echo "the upgrade check fails"
+run "$BOX/ktnbin:$BIN" "$PROJ" "STUB_UPGRADE=Error: dial tcp: no such host" STUB_UPGRADE_RC=1
+is "offline: no upgrade" "$(ids) $(q .binary.outdated) $RC" " false 0"
+is "offline: a warning with the text" "$(q '.warnings[0]|test("upgrade check failed.*no such host")')" "true"
+run "$BOX/ktnbin:$BIN" "$PROJ" STUB_UPGRADE=hang
+is "a silent check: no upgrade" "$(ids) $(q .binary.outdated)" " false"
+
+echo "a server that is declared and not usable"
+run "$BOX/ktnbin:$BIN" "$PROJ" "STUB_STATUS=⏸ Pending approval"
+is "pending: told, exit 1" "$(q '.actions[]|.id+" "+.run+" "+.why') $RC" "mcp tell ⏸ Pending approval 1"
+is "pending: registered, not connected" "$(q '"\(.mcp.registered) \(.mcp.connected)"')" "true false"
+run "$BOX/ktnbin:$BIN" "$PROJ" "STUB_STATUS=✘ Failed to connect"
+is "failed: told" "$(ids)" "mcp"
+
+echo "a probe that times out leaves no process"
+run "$BOX/ktnbin:$BIN" "$PROJ" STUB_MCP=child STUB_PIDS="$BOX/pids"
+is "the probe is told, never taken for an absent server" "$(q '.actions[]|.id+" "+.run')" "mcp tell"
+sleep 0.3
+is "its child is gone" "$(kill -0 "$(cat "$BOX/pids")" 2>/dev/null && echo alive || echo gone)" "gone"
+is "nothing is printed on the side" "$(cat "$BOX/err.txt")" ""
 
 echo "no licence"
 run "$BOX/ktnbin:$BIN" "$PROJ" STUB_LICENSE=none STUB_MCP=0
@@ -157,6 +188,32 @@ is "exit 3" "$RC" "3"
 is "go is false" "$(q .go)" "false"
 is "phases and mcp are not applicable" "$(q '[.phases,.mcp]|map(.==null)|all')" "true"
 is "the machine-level state is still reported" "$(q .hooks.ok)" "true"
+
+echo "one root for every step"
+mkdir -p "$PROJ/other"; printf '#!/bin/sh\necho "fatal: detected dubious ownership" >&2\nexit 128\n' > "$BIN/git"; chmod +x "$BIN/git"
+run "$BOX/ktnbin:$BIN" "$PROJ/other"
+is "from a subfolder where git refuses to answer: the project" "$(q .root) $(q .phases.folder)" "$PROJ $PROJ"
+rm -f "$BIN/git"
+
+echo "Go files that do not make a Go project"
+GEN="$BOX/gen"; git init -q "$GEN"
+mkdir -p "$GEN/dist/x" "$GEN/a/build" "$GEN/out"; printf 'out/\n' > "$GEN/.gitignore"
+for f in dist/x/g.go a/build/g.go out/g.go; do printf 'package x\n' > "$GEN/$f"; done
+run "$BOX/ktnbin:$BIN" "$GEN"
+is "generated and ignored code only: exit 3" "$RC" "3"
+
+echo "the uninstall block of SKILL.md"
+awk '/^```bash$/ { on = 1; next } /^```$/ { on = 0 } on' "$ROOT/skills/ktn/SKILL.md" | sed "s#<root>#$BOX/mcp#g" > "$BOX/block.sh"
+mkdir -p "$BOX/mcp" "$BOX/elsewhere"
+printf '// mine\n{"mcpServers":{"ktn-linter":{},"a":{}}}\n' > "$BOX/mcp/mcp.json"; cp "$BOX/mcp/mcp.json" "$BOX/before"
+printf '{"mcpServers":{"ktn-linter":{},"a":{"command":"x"}}}' > "$BOX/elsewhere/real.json"; chmod 640 "$BOX/elsewhere/real.json"
+ln -s ../elsewhere/real.json "$BOX/mcp/.mcp.json"
+bash "$BOX/block.sh" > "$BOX/block.out" 2>&1
+is "a file jq cannot read stays as it is" "$(cmp -s "$BOX/before" "$BOX/mcp/mcp.json" && echo same)" "same"
+is "and is named" "$(grep -c 'NOT CHANGED.*mcp/mcp.json' "$BOX/block.out")" "1"
+is "the other server stays, behind the link" "$(jq -c .mcpServers "$BOX/elsewhere/real.json")" '{"a":{"command":"x"}}'
+is "the link and the mode too" "$([ -L "$BOX/mcp/.mcp.json" ] && find "$BOX/elsewhere" -name real.json -perm 640 | wc -l | tr -d ' ')" "1"
+is "no file is left over" "$(find "$BOX/mcp" "$BOX/elsewhere" -name '*.new' | wc -l | tr -d ' ')" "0"
 
 echo "usage"
 run "$BIN" "$BOX/does-not-exist"
