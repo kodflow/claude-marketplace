@@ -70,6 +70,17 @@ class KfDocs(unittest.TestCase):
         for h in self.search("word"):
             self.assertLessEqual(len(h["snippet"]), 200)
 
+    def test_map_strips_the_number_from_the_heading(self):
+        with open(os.path.join(self.repo, "docs", "adr", "0155-cache.md"), "w") as fh:
+            fh.write("# 0155. We will store every session record in the shared cache\n\n"
+                     "- Status: Accepted\n- Date: 2026-11-03\n- Area: store\n- Need: decision\n")
+        try:
+            out = self.run_cli("map")
+        finally:
+            os.remove(os.path.join(self.repo, "docs", "adr", "0155-cache.md"))
+        self.assertIn("- 0155 We will store every session record in", out)
+        self.assertNotIn("0155 0155", out)
+
     def test_text_hit_line(self):
         out = self.run_cli("search", "0.2.57", "--no-global")
         self.assertIn("0152 · consensus domain · accepted · consensus · docs/adr/0152-consensus.md:", out)
