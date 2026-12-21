@@ -845,8 +845,12 @@ OUT=$(jq -n -c --arg cwd "$T/repo" --arg sp "$T/tmp/sp" '{session_id:"sess-1",ho
 rm -rf "$T/home/.claude/kodflow" "$T/tmp/sp/mod-absent-said"
 
 echo "== UserPromptSubmit · /goal with a free condition"
-goal_turn() { beat; run UserPromptSubmit "" "$(jq -n -c --arg p "$1" '{prompt:$p}')" on-user.sh; ctx_of; }
+# The prompt goes to jq on its standard input: Git Bash rewrites an argument
+# that starts with / into a Windows path before a native program reads it.
+goal_json() { printf '%s' "$1" | jq -R -s -c '{prompt:.}'; }
+goal_turn() { beat; run UserPromptSubmit "" "$(goal_json "$1")" on-user.sh; ctx_of; }
 GL='Goal set. Before the first change, state 2 to 5 checks'
+goal_json '/goal all tests pass' | grep -qF '"/goal all tests pass"' && ok "the prompt sent is the one written" || bad "goal prompt" "$(goal_json '/goal all tests pass')"
 for P in '/goal all tests pass' '/goal the file a.txt exists; or stop after 3 turns' '/goal   tidy the README  '; do
     goal_turn "$P" | grep -qF "$GL" && ok "adds the proof line: $P" || bad "goal line" "$P"
 done
