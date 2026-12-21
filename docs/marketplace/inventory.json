@@ -216,82 +216,82 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/.claude-plugin/plugin.json",
-          "sha256": "355cd83f4daf1b24a475c2059e37c0f4a679dbadaeaba3023dfd65bbe92894d8"
+          "sha256": "e616db128f8cf6a2ea5aeae7a210068d6751aabb6beb0903947ed75c6f74e13b"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/README.md",
-          "sha256": "1c86a1ba758eacfe47845d9f78836cc6efc65a9dbc15b1df27ea1c101db95846"
+          "sha256": "c8f2c22a48c9627c2b15ffe1b33890f6aa2d6e0edb978c3da048aac4b1828356"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/anatomy-specialist-biomechanics.md",
-          "sha256": "70a65a6c670e21facb23c5b01ff2007e4aa4562a8ce3fb2b5c184f49d833de7c"
+          "sha256": "57359bae312191f9481cbef1f1175547cac1600989d69c242ae3e71d1bb3b25b"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/animation-specialist-combat.md",
-          "sha256": "db893bbbe45b603bf3a7247068f0d35e352d2f57814d7d07b3f28efd92a159b2"
+          "sha256": "43a0ef082c556d470647a13cb43e7466b9e103e6ba416b7baf96614331e54491"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/asset-specialist-meshy.md",
-          "sha256": "549187ac76c761adb12d31d6462dd0f5550aaf0645fe387daaf2d7574a9f8841"
+          "sha256": "bbb9f50a97a3265672c177392cf8f70e7ec43a6084e5cf91115770b82069e495"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/engine-specialist-godot.md",
-          "sha256": "e43261ec69695d9c4331a14fa6e23f2f773fa34e02a0322a21c790fef20cca3b"
+          "sha256": "c3c7f2492f6d30fb974ca136936eb7ba13928d8bc1d71b93ef8b86087c43ce6b"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/engine-specialist-threejs.md",
-          "sha256": "22fb2aac4b0be839f9be7fb89d448734cd2264798d8ef8fe2ef8c73419ccaab3"
+          "sha256": "813fd1ff270b4bc5dfa60a46bfcd80ca298d15f71a4993561dc5584ee57d1b9f"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/gamedev-animation-director.md",
-          "sha256": "aa418e8416ab3f078742c64973d15e79208a3585f799107a2d575be3fd7bdfbf"
+          "sha256": "a30ca4d38cc5602cf58e8a897c3014a219f771d8438b7f723ef92e25be057054"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-antiquity.md",
-          "sha256": "0b6bf227c42831e00304f9f12aadd9bf829f6b9a8d3a9623b1cf564f9743dff1"
+          "sha256": "7bf00bb74529b41d4bb779ededf250e3149e9236ef83344da6721ad7b92cc6cb"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-east-asia.md",
-          "sha256": "8b27abb6519770b9047fd60bf60481f9211219b062bf9a3fac584cedaa71e881"
+          "sha256": "1e1e00518e2edb2f4c41a3d1708bc91f24648085b61d9a1b23182c6fc5f2605e"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-europe.md",
-          "sha256": "faa7e786c7908a572eae4dace7c9b1d70807b4c210844223a0884f95074bb769"
+          "sha256": "d5bdad9f6dee89c418dbd07d9197954200c2c8caaf323a8f48fa2d939db786c3"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-south-asia.md",
-          "sha256": "4b3bf084e1ec85a9e0e0df09704185ec838920d483c95e82d03a282e8ca6525b"
+          "sha256": "01cd05358747c8e0d0998f1499ba484f5a99a97a9a3d48ae98eaea95f0a99cdf"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-southeast-asia.md",
-          "sha256": "0d9015a579bdba4c9e2ef2ca23adcb58925311f4e190dc89e00685edd07e04fb"
+          "sha256": "a546f9828105e8b62e9d3c4f1618d0c50fbd10d188b6a2b3c3b04ed9a04d33a8"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/martial-specialist-unarmed.md",
-          "sha256": "f1d65808b4917d27e4776931c1a68c387cceadc0cf64ed524e2b5b7dfa131106"
+          "sha256": "0772472310aa1703678cb84dfa8dbfd44d57dcb4e431241e8a67bfb679df32dc"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/reference-specialist-imagery.md",
-          "sha256": "ea5b0a7563b2d7101ba571fed7ed5628e4dee2e0a639892663ba55bb7247addc"
+          "sha256": "06d311de7f5f1abdcde51c81b820c86b16f5789eab6221f603ca069ea9716779"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/agents/rig-specialist-ik.md",
-          "sha256": "808ed041dd1119ad047fbba1de0f024ae7917d8ad7dbd9b42235ef657542f5b0"
+          "sha256": "41304b58295d0206330b3383a8739e603c50feaf80fc94b3bcf123dc072f7917"
         },
         {
           "class": "support",
@@ -316,7 +316,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/anatomy-specialist-biomechanics/instructions.md",
-          "sha256": "2faed03e4376774008683486960f960000f53570b613467c83817af6a5f69bcf"
+          "sha256": "eb17929d4e3df90043b36081121b456872c38d57e30db96d18e50a8446bfca9c"
         },
         {
           "class": "support",
@@ -326,7 +326,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/animation-specialist-combat/instructions.md",
-          "sha256": "8dbb26baab8e688c8ad05750a7f566bcc163cb41efdd48a6244d4865c2c407d4"
+          "sha256": "94661f2615cfd9b01c06c12b177f1df10b6528b7d06c592c826a5b1cad4253bf"
         },
         {
           "class": "support",
@@ -336,17 +336,17 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/asset-specialist-meshy/instructions.md",
-          "sha256": "852e05977da7e44fd06e027e984cad7dd7e8aa73e2f730718af56dd86d7f4b63"
+          "sha256": "e4b6e0d8c25e394c42a90afdb5abdd36f09198421bf4d0022d686c3fc534d867"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/asset-specialist-meshy/role.yaml",
-          "sha256": "cbd313d2702a752152cd5b027e00e526f2d302e72bd8b9091d42d5a5348920ec"
+          "sha256": "1faf5fdd20ec4be314ace4eb5690ae779b43b5715a467e993146c97caf8a6dae"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/engine-specialist-godot/instructions.md",
-          "sha256": "29309db1b00d5073d50ac4b454872ae8db2c0654ce186cd7e7a3c00f28688f01"
+          "sha256": "c59ceb16daae47bf7ee057059b9f02d50c0dd85e0dbbc95ad15924e263524892"
         },
         {
           "class": "support",
@@ -356,7 +356,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/engine-specialist-threejs/instructions.md",
-          "sha256": "3a919252c85b165b534e108248aa7f1ae05db849f42585c6472ff6c2e7e7a69c"
+          "sha256": "fa5f64fa054731d831754a42562185aef2ca6c994610b1f86d752654f1f5a9bf"
         },
         {
           "class": "support",
@@ -366,77 +366,77 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/gamedev-animation-director/instructions.md",
-          "sha256": "ab9dfae2d5fb29bb813802e071ded654aa4ee81e1e909d5b7d5d30718aef8fc3"
+          "sha256": "9e0f93a149fb23aff08bcec03ef3e17c84054f2e5c4972100ec7baadceda24b1"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/gamedev-animation-director/role.yaml",
-          "sha256": "798b62dd57220fc5f836a0e6d319924dcd828b45991ecc238ff5e5aa99ba9ee8"
+          "sha256": "9ef2f21ff0be168dfbb2cc4bed21ddb3bf9d3aa22008b642dc0760b019785fa7"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-antiquity/instructions.md",
-          "sha256": "7f92d3b3a24d1da246b02c8c429b2cbffb345c9fdb822de9f9448f6a57e8e056"
+          "sha256": "ee0b9249e78a49954b09ba761b02a6b85a08567d701d84fe8ee67c7e49cc0cf1"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-antiquity/role.yaml",
-          "sha256": "677a616a6a283e3d103889e8a75be8e78cb323d75f08ec5fae47c60db278134d"
+          "sha256": "7a348e89266948305ea35fa991b9e2a347eaa0eff9feda804ab9c7ce271116b4"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-east-asia/instructions.md",
-          "sha256": "59c7d2cc1970eca4a51cc781ef001d3ff953031e1163d64d680104ea01847240"
+          "sha256": "37a795da0058cfc4609ccfdf0f906653aff89611781c494c739099f29cc883fd"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-east-asia/role.yaml",
-          "sha256": "ac17cefe152a20ff9a11540c0ecd8cf14325b5f04f7c177778c23333163bb870"
+          "sha256": "fc2fa73fa85aa3cacdb62fa66f2560db209f709c25480649df8ce08b04e43120"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-europe/instructions.md",
-          "sha256": "bea453d36924bae356359222deda23084bdc1409353c50a7d6a68e728c01eeda"
+          "sha256": "cf8fdd3763a94b063af319156a216761b799318801847fc8b4faa4da15087f1c"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-europe/role.yaml",
-          "sha256": "d61e5faa45650f8dee358a9a529671db9ed5f404eb86c27a3a79b4a19a24c716"
+          "sha256": "db4d844ed7d87115b80c3fe938b859c38fc50ec8a407ddc6377c3af0fb443d3e"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-south-asia/instructions.md",
-          "sha256": "f97a1d83e526ca77fb1b3ace46a134c88a848e4df4e16904a0b8823db608ea5e"
+          "sha256": "618798426f2cb06fc1081980ea1ec5f8851c2c5193f6845659e0936debd09fcb"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-south-asia/role.yaml",
-          "sha256": "4dc3354e9745826a0784e66b5b143b2bfbd4b323ac9f79c05e7d876c9e56750b"
+          "sha256": "a55ccf09b9cb05cd73e8fc176562bd1a54cc9a3e107412ee504e9efbd50c0283"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-southeast-asia/instructions.md",
-          "sha256": "c54a6ed2c14b9009df09e0e5bb81eb0a6e6c1750530b9f7f2f307e76532d8db9"
+          "sha256": "21ecdce2e6e6b33d7aefac62dfbea22c7aa9655c2b79e62880bc24541e6b4642"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-southeast-asia/role.yaml",
-          "sha256": "0f7364d95ed0395aaec766efeb27a1f259d75f1e3490b3a4610957ed9b37a6ad"
+          "sha256": "7137f0ceee584c446c39440560262a9d74c1706817fa2b5aadad58d95502d581"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-unarmed/instructions.md",
-          "sha256": "355b65eb350f3b2447e5b907803ec2ccda513b7ba0f9b891f3a037abc90885ff"
+          "sha256": "95b1325b33cdfce4ddab011ba38d897e4f75775bafeb7a7e6eaf7e50e7132c7e"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/martial-specialist-unarmed/role.yaml",
-          "sha256": "d4ca16f45581daa7fab4b2db8c3a8e25c78d494bd5fdba0150cb70d0cd2ae3e6"
+          "sha256": "5b0594c838ac808c84bbf693ee3a4aa4179f1ee825ad2a5ced545e990a8490e1"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/reference-specialist-imagery/instructions.md",
-          "sha256": "1099ade4d548dc140135a665eee5debb336c89210abcbeeb58467bd62eb52637"
+          "sha256": "b8dceaca7d0ba6b876b6e162d9f4c88bd171c6aeba0971f569c2016638bdd165"
         },
         {
           "class": "support",
@@ -446,7 +446,7 @@
         {
           "class": "support",
           "path": "plugins/kodflow-gamedev/io.github.kodflow/roles/rig-specialist-ik/instructions.md",
-          "sha256": "a4fdb9a324102215f82732da4ed54d79999f395f530e230eb42ba34126965013"
+          "sha256": "a3fc0ad109c757ed0b95c7fac779024f401e6c55e00b8a327af66b5119b61a86"
         },
         {
           "class": "support",
@@ -456,7 +456,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/plugin.json",
-          "sha256": "65abbbeaf6eedc48bef96b1345785531736e1ad472fc4b220c84001f3f9735c5"
+          "sha256": "34ead676fd1ea8e6cb4605d30104d5d1414bd0954f9adbb16be3e79ec96d00da"
         },
         {
           "class": "support",
@@ -476,7 +476,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/_shared/meshy-api.md",
-          "sha256": "db574878a752e8638a0d985c698c4dc516f59370c0608510f2b0c14e3cde1364"
+          "sha256": "814e98844b9855fcfdf5a13dd2b961a8b6c32d83a554231c2eef7a28da632b76"
         },
         {
           "class": "portable",
@@ -561,12 +561,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/_shared/scripts/fetch-reference.py",
-          "sha256": "a3fd1861f44dc0f9e91cba0bae9ec67b0f74f50dd02a82e180de111843b013ec"
+          "sha256": "25b7666a520495a3ad4ab86cdc5db12e89fe2c75abdb0b04a1338e8944a45ad8"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/_shared/scripts/meshy.py",
-          "sha256": "019fb67321c9cb673f299ab0804183298a926d9244009a09206f4d5e17d57930"
+          "sha256": "9358c6c8ad9754d921bb844ffc51c3787b7edc6a30a438ccc53916528b75de7e"
         },
         {
           "class": "portable",
@@ -751,17 +751,17 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/anim-feedback/SKILL.md",
-          "sha256": "911e9e000c49188c954f5ec1a01cfceedb4b8f15441b5f5073d42f38743efd47"
+          "sha256": "9124574323d258bee1a235c82e6a9a15e6ddd1d95935d41f1a8b512b068b4181"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/anim-review/SKILL.md",
-          "sha256": "7655dd410e349847b334473ee959d6bb4fc56d777b94acefa515ee7787192d1a"
+          "sha256": "f97eb35edb8c6edaae716e36d0541534a342a443baac4a50a2bfc150ccba8efd"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/meshy/SKILL.md",
-          "sha256": "fec867857faf8a0260f36555508f89339bc39fd8cdd43baab84bb8f91950e89f"
+          "sha256": "43677f443ecc2c6d5f071dc6052afd1a3a92262172c023a4a3bfe4f1904ed7d1"
         },
         {
           "class": "portable",
@@ -771,7 +771,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/reference/SKILL.md",
-          "sha256": "87b373dbe70f0ffaadb602aa24576bae13e825f9e8bdc64072463e9f8b105d01"
+          "sha256": "597f1604aee8ba19cb52ccc9454e57e5216ce5d7a5c16276620c77d3c7fca129"
         },
         {
           "class": "verification",
@@ -800,6 +800,11 @@
         },
         {
           "class": "verification",
+          "path": "plugins/kodflow-gamedev/tests/fixtures/meshy-v2.json",
+          "sha256": "4d692e462dfc987af0e42f9f4630de94f0060f225ca73997255b1bb6893651d0"
+        },
+        {
+          "class": "verification",
           "path": "plugins/kodflow-gamedev/tests/fixtures/run_flail.pose.json",
           "sha256": "1db39a910d0f0eed8d49f43eb6bedc39c8986d921aacf94586469d5bd4cac633"
         },
@@ -816,12 +821,12 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-gamedev/tests/run-tests.sh",
-          "sha256": "2ed8a201c0a7e0da8db371e7e7cc1516145219387caf4e3da7b9facb1d8b42f8"
+          "sha256": "e55f5c8186690fa1566efb1101a760ddc7a84a2f4a98556ce648fa08cb76ee5d"
         },
         {
           "class": "verification",
           "path": "plugins/kodflow-gamedev/tests/test_scripts.py",
-          "sha256": "e38085cf28fb1e72bcf11112b773cb48da7fe87b288ef4bfccc47dcdd7ddaf64"
+          "sha256": "6865983bdd4a79a6d24037aaa26ef7b84c90d0f73a304b8097b8ef69ae965377"
         }
       ],
       "dependencies": [
@@ -3389,7 +3394,7 @@
   "schemaVersion": 1,
   "totals": {
     "agents": 49,
-    "files": 654,
+    "files": 655,
     "hookBundles": 5,
     "plugins": 9,
     "skills": 30
