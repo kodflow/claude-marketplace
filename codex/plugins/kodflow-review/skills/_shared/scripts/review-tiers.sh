@@ -8,12 +8,15 @@
 # With THIRD_PARTY=1 in run.env, nothing of the project runs without
 # --exec-approved: those rows are `absent`, with the reason.
 #
-# Writes $DET/_table.tsv, one row per tool, and one $DET/<tool>.out each:
+# Writes one $DET/<tool>.out per tool and, once all have ended, $DET/_table.tsv
+# with one row per tool. No table means that the run was cut short.
 #   tool <TAB> status <TAB> exit <TAB> lines of output <TAB> reason
 #   ran      exit 0
 #   failed   another exit; 124 is the time limit
 #   absent   not installed, or not run: the reason says which. Never a pass
 #   na       nothing for it in this project
+# A run that executes starts from nothing. One that does not keeps the rows and the
+# output of what an earlier run executed: a red test does not become absent.
 # The .out name is the tool column with every other character than a letter or a
 # digit replaced by `_`. Only a file that the table names counts.
 #
@@ -37,7 +40,7 @@ while [ $# -gt 0 ]; do
 done
 [ -f "$RUN" ] || usage "run.env not found: ${RUN:-(none given)}"
 if [ -n "$NOEXEC" ] && [ "$APPROVED" -eq 1 ]; then usage "--no-exec and --exec-approved exclude each other"; fi
-TREE="" DET="" SCRATCH="" THIRD_PARTY=0
+TREE="" DET="" SCRATCH="" BASE="" HEAD="" THIRD_PARTY=0
 # shellcheck disable=SC1090
 . "$RUN"
 [ -d "$TREE" ] || usage "the reviewed tree is gone: ${TREE:-(none)}. Run review-setup.sh again"
@@ -47,7 +50,14 @@ if [ "$THIRD_PARTY" = 1 ] && [ "$APPROVED" -eq 0 ] && [ -z "$NOEXEC" ]; then
   NOEXEC="not run: third-party code"
 fi
 
-TABLE="$DET/_table.tsv"
+TABLE="$DET/_table.part" EARLIER="$DET/_table.earlier"
+if [ -n "$NOEXEC" ]; then
+  cat "$EARLIER" "$TABLE" "$DET/_table.tsv" 2>/dev/null > "$DET/_table.new"
+  mv -f "$DET/_table.new" "$EARLIER"
+else
+  rm -f "$EARLIER" "$DET"/*.out
+fi
+rm -f "$DET/_table.tsv"
 : > "$TABLE"
 RUN_TIMEOUT="${REVIEW_TOOL_TIMEOUT:-180}"
 TEST_TIMEOUT="${REVIEW_TEST_TIMEOUT:-600}"
@@ -55,6 +65,8 @@ TEST_TIMEOUT="${REVIEW_TEST_TIMEOUT:-600}"
 TIMEOUT_BIN="$(command -v timeout || command -v gtimeout || true)"
 # The tools leave nothing in the reviewed tree.
 export PYTHONDONTWRITEBYTECODE=1 CI=1 NO_COLOR=1
+# They send nothing about this run either.
+export SEMGREP_SEND_METRICS=off SEMGREP_ENABLE_VERSION_CHECK=0 TRIVY_DISABLE_TELEMETRY=true TRIVY_SKIP_VERSION_CHECK=true
 if [ -f "$TREE/Cargo.toml" ] && ! git -C "$TREE" check-ignore -q target 2>/dev/null; then
   export CARGO_TARGET_DIR="$SCRATCH/cargo-target"
 fi
@@ -62,7 +74,15 @@ fi
 slug() { printf '%s' "${1//[^a-zA-Z0-9]/_}"; }
 row() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "$5" >> "$TABLE"; }
 na() { row "$1" na "" 0 "$2"; }
-absent() { row "$1" absent "" 0 "$2"; }
+# absent LABEL REASON: unless an earlier run executed it, whose row then stays.
+absent() {
+  local was="" out
+  out="$DET/$(slug "$1").out"
+  [ ! -f "$EARLIER" ] || was="$(LABEL="$1" awk -F'\t' '$1 == ENVIRON["LABEL"] && ($2 == "ran" || $2 == "failed") { r = $0 } END { print r }' "$EARLIER")"
+  if [ -n "$was" ] && [ -f "$out" ]; then printf '%s\n' "$was" >> "$TABLE"; return 0; fi
+  rm -f "$out"                       # cut short before its row: no result
+  row "$1" absent "" 0 "$2"
+}
 # taken SLUG: another row of this run already has that .out file.
 taken() { cut -f1 "$TABLE" | sed 's/[^a-zA-Z0-9]/_/g' | grep -Fqx -- "$1"; }
 
@@ -134,6 +154,41 @@ ${dirs:-.}
 EOF
   WHERE=.
 }
+# moved: the reviewed files whose content is no longer that of the reviewed commit.
+moved() {
+  python3 -I - "$TREE" "$HEAD" "$SCRATCH/facts.json" <<'PY'
+import json, os, subprocess, sys
+tree, head, facts = sys.argv[1:]
+def git(*a, data=None):
+    return subprocess.run(["git", "-C", tree] + list(a), input=data, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL).stdout
+with open(facts, encoding="utf-8") as fh:
+    paths = [f["path"] for f in json.load(fh)["files"]]
+want = {}
+for e in git("ls-tree", "-r", "-z", "--full-tree", head).split(b"\0"):
+    if e:
+        meta, p = e.split(b"\t", 1)
+        want[p.decode("utf-8", "replace")] = meta.decode().split()
+out, regular = [], []
+for p in paths:
+    f, mode = os.path.join(tree, p), want.get(p, [""])[0]
+    if mode == "160000" or "\n" in p:
+        continue
+    if not mode or mode == "120000":
+        same = (not os.path.lexists(f) if not mode else
+                os.path.islink(f) and os.fsencode(os.readlink(f)) == git("cat-file", "blob", want[p][2]))
+        if not same:
+            out.append(p)
+    elif os.path.isfile(f):
+        regular.append(p)
+    else:
+        out.append(p)
+now = git("hash-object", "--stdin-paths", data="".join(p + "\n" for p in regular).encode()).decode().split()
+out += [p for p, h in zip(regular, now) if h != want[p][2]]
+print(", ".join(out[:5]) + (" and %d more" % (len(out) - 5) if len(out) > 5 else ""))
+PY
+}
+MOVED="$(moved)"
 state() { git -C "$TREE" status --porcelain 2>/dev/null; git -C "$TREE" diff 2>/dev/null | cksum; }
 BEFORE="$(state)"
 
@@ -202,7 +257,7 @@ if changed_has '\.swift$'; then project "swiftlint" swiftlint; fi
 # ---- infrastructure, CI, containers ------------------------------------------
 if changed_has '\.(tf|tfvars|hcl)$'; then
   project "tflint" tflint
-  scan "tfsec" tfsec .
+  scan "trivy config" trivy config --exit-code 1 .
   project "checkov" checkov -d .
 fi
 if collect '\.ya?ml$'; then
@@ -225,16 +280,16 @@ if collect '\.sql$'; then project "sqlfluff lint ($COUNT)" sqlfluff lint "${CHAN
 if changed_has '\.proto$'; then project "buf lint" buf lint; fi
 
 # ---- security: the whole tree, a sink may stand outside the diff --------------
-scan "semgrep" semgrep --config auto --error
-scan "gitleaks detect" gitleaks detect --no-banner --redact
-scan "trufflehog filesystem" trufflehog filesystem .
-scan "detect-secrets scan" detect-secrets scan
+# Nothing found here leaves the machine: no metrics, no secret tried at its provider.
+scan "semgrep" semgrep scan --config p/default --metrics off --error
+scan "gitleaks detect" gitleaks detect --no-banner --redact --log-opts="$BASE..$HEAD"
+scan "trufflehog filesystem" trufflehog filesystem . --no-verification --no-update --fail
 
 # ---- dependencies ------------------------------------------------------------
 go_vulns() { project "govulncheck ./..." govulncheck ./...; }
 if changed_has '(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.(mod|sum)|Cargo\.lock|poetry\.lock|requirements[^/]*\.txt)$'; then
   scan "osv-scanner" osv-scanner -r .
-  scan "trivy fs" trivy fs .
+  scan "trivy fs" trivy fs --exit-code 1 .
 fi
 if changed_has '\.go$|(^|/)go\.(mod|sum)$'; then each_root '\.go$|(^|/)go\.(mod|sum)$' go.mod go_vulns; fi
 
@@ -251,6 +306,10 @@ if changed_has '\.rs$'; then each_root '\.rs$' Cargo.toml rust_build; fi
 if changed_has '\.py$'; then suite "pytest -q" pytest -q -p no:cacheprovider; fi
 
 # ---- the table, from the file ------------------------------------------------
+mv -f "$TABLE" "$DET/_table.tsv"
+TABLE="$DET/_table.tsv"
+[ -z "$MOVED" ] ||
+  printf 'WARNING: the tree changed since the setup (%s): run review-setup.sh again\n' "$MOVED"
 [ "$BEFORE" = "$(state)" ] ||
   printf 'WARNING: a tool changed files of the reviewed tree (%s): compare git status\n' "$TREE"
 [ "$NOEXEC" != "not run: third-party code" ] ||

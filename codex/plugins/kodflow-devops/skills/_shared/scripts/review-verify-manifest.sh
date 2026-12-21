@@ -30,7 +30,8 @@
 #              sentence does not stand on more than three symbols.
 #   tiers      _table.tsv is there when the diff has a code, config or iac
 #              file; each of its rows is in the manifest with the same status,
-#              exit and count, and each tool that ran left its .out file.
+#              exit and count, each tool that ran left its .out file, and
+#              one declared absent left none.
 #   doc-sync   each CLAUDE.md that exists at HEAD on the touched directories
 #              and their parents is listed: `current` with a line that stands
 #              in the file, `needs-update` with a finding, or `updated` when the
@@ -110,7 +111,8 @@ def text(b):
 
 def diff(*args):
     # Every setting of the user that changes the bytes of a patch is pinned here.
-    return git("-c", "core.quotepath=false", "-c", "core.autocrlf=false",
+    # The path is a real one, brackets included, never a pattern.
+    return git("--literal-pathspecs", "-c", "core.quotepath=false", "-c", "core.autocrlf=false",
                "-c", "diff.renames=true", "-c", "diff.noprefix=false",
                "-c", "diff.mnemonicPrefix=false", "-c", "diff.suppressBlankEmpty=false",
                "-c", "diff.interHunkContext=0", "-c", "diff.algorithm=default",
@@ -489,12 +491,14 @@ def check_tiers():
         got = t.get("status")
         if got != status and not (got == "ran" and status == "failed"):
             bad.append("%s: the table says %s, the manifest %s" % (tool, status, got))
+        out = os.path.join(det, re.sub(r"[^a-zA-Z0-9]", "_", tool) + ".out")
         if status not in ("ran", "failed"):
+            if os.path.exists(out):
+                bad.append("%s: declared %s, but %s holds its output" % (tool, status, os.path.basename(out)))
             continue
         for k, v in (("exit", code), ("findings", count)):
             if str(t.get(k)) != v:
                 bad.append("%s: %s is %s in the table, %s in the manifest" % (tool, k, v, t.get(k)))
-        out = os.path.join(det, re.sub(r"[^a-zA-Z0-9]", "_", tool) + ".out")
         try:
             with open(out, "rb") as fh:
                 lines = fh.read().count(b"\n")

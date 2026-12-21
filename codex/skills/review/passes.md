@@ -10,21 +10,20 @@ interleaving, or a benchmark.
 
 ## Phase 4 — MACRO PASS (per file, mandatory)
 
-For **each changed file**, before touching lines, record in the manifest:
+For **each changed file**, before its lines, answer:
 
-```yaml
-macro_per_file:
-  - file: <path>
-    file_class: <from Phase 0.6>
-    role: "domain | infra | api | ui | test | config | build | docs"
-    layering_ok: true|false        # no domain->infra / ui->db inversion; correct dep direction
-    placement_ok: true|false       # file lives where the project structure dictates
-    public_surface_intentional: true|false   # new exports deliberate, not accidental
-    cohesion: "ok | god-class-growth | low-LCOM"
-    intent_alignment: "Fully | Partially | Not | Requires-Verification"   # vs PR/issue
-    blast_radius: <n callers/dependents from Phase 3.5>
-    can_be_split: true|false       # does this file mix unrelated themes?
-```
+- Its role: domain, infrastructure, API, UI, test, configuration, build or documentation.
+- Layering: is the direction of its dependencies right, with no domain to infrastructure or
+  UI to database shortcut?
+- Placement: does it live where the structure of the project puts it?
+- Public surface: is each new export deliberate?
+- Cohesion: does it grow a class or a module that already does too much? Does it mix themes
+  that could be split?
+- Intent: does it do what the PR or the issue asks, fully, partly or not?
+- Blast radius: how many callers and dependents (`graph.md`)?
+
+A wrong answer is a finding. What you read is an entry of `reviewed` in the report:
+`{file, symbol, line, checked}`.
 
 Whole-PR macro artifacts (emit once): **plain-language walkthrough**; **change-cohort
 grouping + can_be_split** for the whole PR; a **Mermaid diagram** (sequence/flow/ER) when
@@ -46,42 +45,25 @@ For **each changed function** (and each new branch), do NOT eyeball —
 **projection-simulate**: execute the function mentally/programmatically with boundary
 inputs and derive a concrete counterexample where it breaks.
 
-```yaml
-micro_per_function:
-  - symbol: <pkg.Func / Class.method>
-    loc: <file:line-range>
-    simulated_inputs: ["empty", "single", "max/min", "overflow", "nil/None", "concurrent"]
-    dimensions_checked:        # owner agent in (); recorded with finding_ids in manifest
-      correctness:    {checked: true, owner: developer-executor-correctness, finding_ids: [...]}
-      security:       {checked: true, owner: developer-executor-security,    finding_ids: [...]}
-      concurrency:    {checked: true, owner: developer-executor-correctness, finding_ids: [...]}
-      error_handling: {checked: true, owner: developer-executor-correctness, finding_ids: [...]}
-      perf:           {checked: true, owner: developer-executor-design,      finding_ids: [...]}
-      architecture:   {checked: true, owner: developer-executor-design,      finding_ids: [...]}
-      maintainability:{checked: true, owner: developer-executor-quality,     finding_ids: [...]}
-      idioms:         {checked: true, owner: <language specialist Phase 6>,   finding_ids: [...]}
-      api_contract:   {checked: true, owner: developer-executor-design,      finding_ids: [...]}
-      testing:        {checked: true, owner: developer-executor-quality,     finding_ids: [...]}
-      docs:           {checked: true, owner: developer-executor-quality,     finding_ids: [...]}
-      observability:  {checked: true, owner: developer-executor-shell,       finding_ids: [...]}
-      data_privacy:   {checked: true, owner: developer-executor-security,    finding_ids: [...]}  # PII at-rest/in-transit, retention, ETSI/3GPP/LI handling
-      licensing:      {checked: true, owner: developer-executor-security,    finding_ids: [...]}  # new-dep license/legal
-      portability:    {checked: true|N/A, owner: <language specialist>}                            # only if Phase 0.7 cross_platform
-      a11y_i18n:      {checked: true|N/A, owner: developer-specialist-react/nodejs}                # only if diff touches UI / user-facing strings
+Inputs to try: empty, single, minimum and maximum, overflow, nil or None, two at once.
 
-micro_per_hunk:                # for config|iac|sql|schema|protobuf|Dockerfile|yaml
-  - hunk: <file:line-range>
-    kind: "iac | k8s | sql | protobuf/asn1 | dockerfile | ci | config"
-    checks: "schema validity, secret material, privilege/scope creep, breaking wire/field
-             changes, default drift, idempotency, resource limits, image pinning"
-    owner: developer-executor-security + relevant specialist (devops-specialist-* for IaC)
-    finding_ids: [...]
-```
+| Dimension | Owner |
+|---|---|
+| correctness, concurrency, error handling | `developer-executor-correctness` |
+| security, data privacy (personal and intercepted data at rest, in transit, retention), licence of a new dependency | `developer-executor-security` |
+| performance, architecture, API contract | `developer-executor-design` |
+| maintainability, tests, documentation | `developer-executor-quality` |
+| observability | `developer-executor-shell` |
+| idioms; portability when the project targets several systems | the language specialist |
+| accessibility and translation, when the diff touches a user interface | the React or Node.js specialist |
 
-**Dimension ownership is binding:** a dimension marked `checked: true` MUST name an owner
-agent that actually produced a verdict for it. The Judge (Phase 7.5) rejects any
-`checked: true` whose owner emitted neither a finding nor an explicit "clean: <reason +
-line>". This kills unfalsifiable check-marks.
+For **each hunk that is not a function** (configuration, infrastructure, SQL, schema,
+Dockerfile, CI): schema validity, secret material, wider privileges or scope, a breaking wire
+or field change, default drift, idempotency, resource limits, image pinning. Owner: the
+security executor and the specialist of that file. The list per kind is in `manifest.md`.
+
+A dimension is clean only when its owner ran and cites a line: an entry of `reviewed` whose
+`checked` says what was verified. Otherwise it is unverified.
 
 Full taxonomy (macro + micro checks per dimension): **read
 `dimensions.md`**.
@@ -193,23 +175,14 @@ snapshot commit). Compute them and check each against the change, by the rules o
 `/warmup update`: no line may be false after it:
 
 ```bash
-# Touched directories + ALL ancestor directories up to the repo root, then keep the
-# CLAUDE.md files that exist. The repo root maps to the bare "CLAUDE.md". This is
-# EXACTLY what the verifier's doc-sync check recomputes. HEAD comes from run.env:
-# always a commit (uncommitted work is read as a snapshot commit).
-DOC_DIRS="$(
-  printf '%s\n' "$CHANGED_FILES" | while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    d="$(dirname "$f")"
-    while :; do
-      if [ "$d" = "." ] || [ "$d" = "/" ] || [ -z "$d" ]; then echo "."; break; fi
-      echo "$d"; d="$(dirname "$d")"
-    done
-  done | sort -u
-)"
-printf '%s\n' "$DOC_DIRS" | while IFS= read -r d; do
-  [ "$d" = "." ] && p="CLAUDE.md" || p="$d/CLAUDE.md"
-  git cat-file -e "$HEAD:$p" 2>/dev/null && echo "$p"
+. <run.env>
+# The touched folders and all their parents, as the verifier computes them.
+cut -f1 "$SCRATCH/files.tsv" | while IFS= read -r f; do
+  while :; do
+    case "$f" in */*) f=${f%/*}; p="$f/CLAUDE.md" ;; *) f=""; p=CLAUDE.md ;; esac
+    if git -C "$REPO" cat-file -e "$HEAD:$p" 2>/dev/null; then printf '%s\n' "$p"; fi
+    [ -n "$f" ] || break
+  done
 done | sort -u
 ```
 
@@ -225,12 +198,12 @@ severity and never changes the verdict. Route every CLAUDE.md/doc edit to the
 docs/commentator specialist (`developer-commentator`) — see `dimensions.md` dimension
 "Documentation & CLAUDE.md sync".
 
-**Emit into the report.** Put the outcome in the `claude_md` list of your report: per existing
-CLAUDE.md a `{path, status: current|needs-update|updated}` entry (`line` for current, `finding`
-for needs-update). `review-manifest.sh` copies it into the manifest. The non-LLM verifier
-RECOMPUTES the set of existing CLAUDE.md files from the diff and **FAILS (exit 1, INVALID) if
-one is absent** from `claude_md`, lacks its `line` or `finding`, or carries another status; an
-entry marked `updated` whose path is not in the diff also fails.
+**Record.** The main thread does this check and writes `$SCRATCH/reports/claude-md.json`:
+`{"status": "complete", "claude_md": [{"path", "status", "line"}]}`, one entry per file listed
+above: `current` with `line` quoted from the file, or `needs-update` with `finding`.
+`review-manifest.sh` copies it into the manifest. The verifier lists the existing CLAUDE.md
+files again and **fails (exit 1) when one is absent**, lacks its `line` or `finding`, or
+carries another status; `updated` is refused for a file that the diff does not change.
 The concrete edits go into `.claude/plans/review-fixes-{ts}.md`, applied by `/refine` -> `/goal`.
 
 ---

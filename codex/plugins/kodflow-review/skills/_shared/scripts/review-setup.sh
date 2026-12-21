@@ -3,13 +3,15 @@
 # write down every value the later steps read.
 #
 # Usage: review-setup.sh --session ID [--repo DIR]     the user's words on stdin
+#        review-setup.sh --close RUN                   remove the tree of that review
 #
-# Target: the first word that is not an option.
+# Target: the first word that is not an option. Options count at any place.
 #   none              the branch with its uncommitted and new files
-#   --staged          the index against the last commit
+#   --staged          the index against the last commit, alone or with a path
 #   12, #12, !12, URL a pull or merge request (--pr N, --mr N)
 #   A..B, A...B       a range
-#   a branch, tag or commit
+#   a branch, tag or commit; a commit that the default branch already holds is
+#                     compared with its first parent
 #   a path            as for none, limited to that path (--file P)
 # --plan opens no diff: nothing is written.
 #
@@ -28,22 +30,30 @@ set -uo pipefail
 
 PROG="$(basename "$0")"
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
-SESSION="" REPO="" SCRATCH="" SESSION_DIR=""
+SESSION="" REPO="" SCRATCH="" SESSION_DIR="" NOTES=""
 # stop REASON EXIT: 5 leaves a review open that nothing can approve.
 stop() {
   printf 'Review not opened: %s\n' "$1"
+  [ -z "$NOTES" ] || printf 'Notes:\n%s' "$NOTES"
   if [ "$2" -eq 5 ] && [ -n "$SESSION_DIR" ]; then
     printf '%s\n' "$SESSION_DIR/none/run.env" > "$SESSION_DIR/current"
   fi
   [ -z "$SCRATCH" ] || rm -rf "${SCRATCH:?}"
   exit "$2"
 }
-usage() { printf '%s: %s\nusage: %s --session ID [--repo DIR] < words\n' "$PROG" "$1" "$PROG" >&2; exit 2; }
+usage() { printf '%s: %s\nusage: %s --session ID [--repo DIR] < words | --close RUN\n' "$PROG" "$1" "$PROG" >&2; exit 2; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --session) [ $# -ge 2 ] || usage "--session needs a value"; SESSION=$2; shift 2 ;;
     --repo) [ $# -ge 2 ] || usage "--repo needs a value"; REPO=$2; shift 2 ;;
+    --close)
+      if [ $# -ne 2 ] || [ ! -f "$2" ]; then usage "--close needs the path of a run.env"; fi
+      CLEANUP=""
+      # shellcheck disable=SC1090
+      . "$2"
+      [ -z "$CLEANUP" ] || [ ! -d "$TREE" ] || eval "$CLEANUP"
+      exit $? ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | sed -e '/^set -uo/d' -e 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument: $1" ;;
   esac
@@ -58,7 +68,7 @@ WORDS=""
 [ -t 0 ] || WORDS="$(cat)"
 
 # ---- the request ------------------------------------------------------------
-# Three lines: kind, value, all the words. Nothing of it is ever run.
+# Four lines: kind, value, all the words, staged or not. Nothing of it is ever run.
 REQUEST="$(printf '%s' "$WORDS" | python3 -I -c '
 import re, shlex, sys
 text = sys.stdin.buffer.read().decode("utf-8", "replace")
@@ -68,16 +78,21 @@ except ValueError:                       # an apostrophe in a sentence
     words = text.split()
 kind, value, rest, i = "", "", [], 0
 VALUED = {"--pr": "pr", "--mr": "mr", "--file": "path", "--path": "path", "--target": "word"}
+# Every other option of the skill (output.md). An unknown one after the target is a word.
+KNOWN = set("--deep --comment --full --merge --triage --describe --no-poc --help --security "
+            "--correctness --design --quality --concurrency --perf --portability --privacy".split())
+staged = False
 while i < len(words):
     w, v = words[i], None
     i += 1
-    if not w.startswith("-") or rest:
-        rest.append(w)
-        continue
-    if "=" in w:
+    if w.startswith("--") and "=" in w:
         w, v = w.split("=", 1)
+    ours = w in VALUED or w in KNOWN or w in ("--plan", "--tier", "--strictness", "--loop", "--staged", "--cached")
+    if not w.startswith("-") or (rest and not ours):
+        rest.append(w if v is None else w + "=" + v)
+        continue
     nxt = words[i] if i < len(words) else ""
-    if w in VALUED or w in ("--plan", "--tier"):
+    if w in VALUED or w in ("--plan", "--tier", "--strictness"):
         if v is None:
             v, i = nxt, i + 1
         if w in VALUED:
@@ -87,11 +102,9 @@ while i < len(words):
     elif w == "--loop" and v is None and nxt.isdigit():
         i += 1                           # --loop N: a number of passes, not a request
     elif w in ("--staged", "--cached"):
-        kind = "staged"
+        staged = True
 if not kind and rest:
     kind, value = "word", rest[0]
-elif kind == "staged" and rest:
-    value = rest[0]
 if kind == "word":
     if re.search(r"(^|/)\.claude/plans/", value):
         kind = "plan"
@@ -102,9 +115,9 @@ if kind == "word":
     elif re.match(r"^https?://.*/(pull|merge_requests)/\d+", value):
         kind = "url"
 sys.stdout.buffer.write("\n".join(" ".join(x.split("\n")) for x in
-                        (kind, value, " ".join(rest))).encode("utf-8", "replace"))
+                        (kind, value, " ".join(rest), "1" if staged else "0")).encode("utf-8", "replace"))
 ')" || usage "the request cannot be read"
-{ IFS= read -r KIND; IFS= read -r WORD; IFS= read -r ALL; } <<EOF
+{ IFS= read -r KIND; IFS= read -r WORD; IFS= read -r ALL; IFS= read -r STAGED; } <<EOF
 $REQUEST
 EOF
 
@@ -152,7 +165,6 @@ g worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while IFS= 
   fi
 done
 
-NOTES=""
 note() { NOTES="$NOTES- $1
 "; }
 
@@ -351,16 +363,43 @@ copy_index() {
   local i
   i="$(g rev-parse --git-path index)"
   case "$i" in /*|[A-Za-z]:*) ;; *) i="$REPO/$i" ;; esac
-  if [ -f "$i" ]; then cp "$i" "$INDEX"; else GIT_INDEX_FILE="$INDEX" g read-tree HEAD; fi
+  # -p: git compares the date of the index with that of a file edited right after it.
+  if [ -f "$i" ]; then cp -p "$i" "$INDEX"; else GIT_INDEX_FILE="$INDEX" g read-tree HEAD; fi
 }
 working_tree() {
   copy_index || stop "the index cannot be read" 5
   # The review's own notes are no part of the change: they stay as committed.
   GIT_INDEX_FILE="$INDEX" g reset -q HEAD -- .claude/plans .claude/review-learnings.md >/dev/null 2>&1
-  GIT_INDEX_FILE="$INDEX" g add -A --ignore-errors -- . ':(exclude).claude/plans' \
-    ':(exclude).claude/review-learnings.md' >/dev/null 2>"$SCRATCH/add.err" ||
-    note "some files could not be read: $(grep -E '^(error|fatal)' "$SCRATCH/add.err" | head -3 | tr '\n' ' ')"
+  # Tracked files first, whatever they are; then the new ones, without the logs and
+  # work trees of a session, nor a file too big to be source.
+  local rc=0 f big=""
+  SKIP=(':(exclude).claude/plans' ':(exclude).claude/review-learnings.md')
+  GIT_INDEX_FILE="$INDEX" LC_ALL=C g add -u --ignore-errors -- . "${SKIP[@]}" >/dev/null 2>"$SCRATCH/add.err" || rc=1
+  SKIP+=(':(exclude).claude/logs' ':(exclude).claude/worktrees')
+  while IFS= read -r -d '' f; do
+    SKIP+=(":(exclude,literal)$f"); big="$big $f,"
+  done < <(big_files)
+  [ -z "$big" ] || note "new files above 5 MB, left out:${big%,}"
+  GIT_INDEX_FILE="$INDEX" LC_ALL=C g add -A --ignore-errors -- . "${SKIP[@]}" >/dev/null 2>>"$SCRATCH/add.err" || rc=1
+  if [ "$rc" -ne 0 ]; then
+    note "some files could not be read: $(grep -E '^(error|fatal)' "$SCRATCH/add.err" | sort -u | head -3 | tr '\n' ' ')"
+    if grep -Eq 'insufficient permission|unable to write|unable to create|failed to insert into database|No space left' "$SCRATCH/add.err"; then
+      stop "the uncommitted changes cannot be read: git cannot write its objects" 5
+    fi
+  fi
   HEAD="$(snapshot "$INDEX" "$CURRENT")" || HEAD=""
+}
+# big_files: the new files above 5 MB, each one ended by a zero byte.
+big_files() {
+  GIT_INDEX_FILE="$INDEX" g ls-files --others --exclude-standard -z | python3 -I -c '
+import os, sys
+for p in sys.stdin.buffer.read().split(b"\0"):
+    try:
+        if p and os.lstat(os.path.join(os.fsencode(sys.argv[1]), p)).st_size > 5 * 1024 * 1024:
+            sys.stdout.buffer.write(p + b"\0")
+    except OSError:
+        pass
+' "$REPO"
 }
 open_request() {                             # open_request pull|merge-requests|any NUMBER
   local k
@@ -373,7 +412,11 @@ open_request() {                             # open_request pull|merge-requests|
     HEAD="$(remote_tip "$REMOTE" "$HEAD_REF")" && break
     HEAD=""
   done
-  [ -n "$HEAD" ] || stop "request $2 not found on $REMOTE" 5
+  if [ -z "$HEAD" ]; then
+    gnet ls-remote "$REMOTE" HEAD >/dev/null ||
+      stop "$REMOTE did not answer: request $2 cannot be fetched (git fetch $REMOTE $HEAD_REF)" 5
+    stop "request $2 not found on $REMOTE" 5
+  fi
   TARGET="request $2"
   target_tip
   base_of "$TIP" "$HEAD"
@@ -399,6 +442,22 @@ if [ "$KIND" = url ]; then
   case "$WORD" in */pull/*) KIND="pr" ;; *) KIND="mr" ;; esac
   WORD="$(printf '%s' "$WORD" | sed -E 's#^.*/(pull|merge_requests)/([0-9]+).*$#\2#')"
 fi
+# path_of_words: the whole text as a path, else its first word.
+path_of_words() {
+  if [ "$KIND" != path ] && PATHSPEC="$(path_of "$ALL")"; then return 0; fi
+  PATHSPEC="$(path_of "$WORD")" || return 1
+  if [ "$KIND" != path ] && [ "$ALL" != "$WORD" ]; then
+    note "limited to $PATHSPEC, from the first word of the request"
+  fi
+}
+if [ "$STAGED" = 1 ]; then
+  case "$KIND" in
+    "") ;;
+    word|path) path_of_words || stop "--staged takes a path or nothing: $WORD is not one" 5 ;;
+    *) stop "--staged reads the index: it does not go with a request" 5 ;;
+  esac
+  KIND=staged
+fi
 if [ "$KIND" = word ]; then
   case "$WORD" in
     *..*)
@@ -413,7 +472,7 @@ if [ "$KIND" = word ]; then
   fi
 fi
 if [ "$KIND" = word ] || [ "$KIND" = path ]; then
-  if PATHSPEC="$(path_of "$ALL")" || PATHSPEC="$(path_of "$WORD")"; then
+  if path_of_words; then
     KIND=path
   elif [ "$KIND" = word ] && [ -n "$REMOTE" ] && HEAD="$(remote_tip "$REMOTE" "refs/heads/$WORD")"; then
     KIND=ref; TARGET="$WORD"; PATHSPEC=.
@@ -422,9 +481,11 @@ if [ "$KIND" = word ] || [ "$KIND" = path ]; then
   fi
 fi
 
+# foreign RANGE: it holds a commit that another address signed.
+foreign() { g log --format=%ae "$1" | grep -Fqvx "$(g config --get user.email || echo -)"; }
+BASE_NOTE=""
 case "$KIND" in
   staged)
-    PATHSPEC="$(path_of "$WORD")" || PATHSPEC=.
     copy_index || stop "the index cannot be read" 5
     HEAD="$(snapshot "$INDEX" "$CURRENT")" || stop "the index cannot be written as a tree (unresolved conflict?)" 5
     BASE="$CURRENT"; TARGET="staged changes" ;;
@@ -435,9 +496,14 @@ case "$KIND" in
     open_request "$k" "$WORD" ;;
   range) ;;
   ref)
-    if [ -z "$(g for-each-ref "refs/heads/$WORD" "refs/remotes/$REMOTE/$WORD" "refs/remotes/$WORD")" ] ||
-       ! forge "${WORD#"$REMOTE"/}"; then TARGET_BRANCH=""; fi
-    target_tip; base_of "$TIP" "$HEAD" ;;
+    k="$(g for-each-ref "refs/heads/$WORD" "refs/remotes/$REMOTE/$WORD" "refs/remotes/$WORD")"
+    [ "$WORD" != HEAD ] || k=""
+    if [ -z "$k" ] || ! forge "${WORD#"$REMOTE"/}"; then TARGET_BRANCH=""; fi
+    target_tip; base_of "$TIP" "$HEAD"
+    # A commit, not a branch, that is already in the default branch: what it changed.
+    if [ -z "$k" ] && [ "$BASE" = "$HEAD" ] && b="$(g rev-parse --verify --quiet "$HEAD^1^{commit}")"; then
+      BASE=$b; BASE_NOTE=" (first parent: $TARGET_BRANCH already holds this commit)"
+    fi ;;
   *)
     working_tree
     [ -n "$HEAD" ] || stop "the working tree cannot be read as a commit" 5
@@ -445,12 +511,19 @@ case "$KIND" in
     if [ "$HEAD" != "$CURRENT" ]; then SNAPSHOT=1; TARGET="$TARGET with its uncommitted work"; fi
     default_tip || true
     if [ -n "$BRANCH" ] && [ "$BRANCH" != "$DEFAULT" ]; then forge "$BRANCH" || true; fi
-    target_tip; base_of "$TIP" "$HEAD" ;;
+    target_tip; base_of "$TIP" "$HEAD"
+    if [ -z "$PR" ] && [ -n "$REMOTE" ] && foreign "$BASE..$CURRENT"; then
+      THIRD_PARTY=1
+      note "commits of another author, and the forge named no request for this branch: the author is unknown"
+    fi ;;
 esac
-# Another person's commits, on a branch that is not checked out here.
+# Not checked out here: the address of a commit is what its author typed, so the
+# commit must also be in a local branch, unless the forge names the user as author.
 case "$KIND" in range|ref)
-  if [ "$HEAD" != "$CURRENT" ] && [ -z "$PR" ] &&
-     g log --format=%ae "$BASE..$HEAD" | grep -Fqvx "$(g config --get user.email || echo -)"; then THIRD_PARTY=1; fi ;;
+  if [ -z "$PR" ]; then
+    if [ -z "$(g for-each-ref --contains "$HEAD" refs/heads)" ]; then THIRD_PARTY=1
+    elif [ "$HEAD" != "$CURRENT" ] && foreign "$BASE..$HEAD"; then THIRD_PARTY=1; fi
+  fi ;;
 esac
 [ "$PATHSPEC" = . ] || TARGET="$TARGET, limited to $PATHSPEC"
 
@@ -522,7 +595,8 @@ printf '%s\n' "$RUN" > "$SESSION_DIR/current"
 
 # ---- what the reviewer reads ------------------------------------------------
 printf 'Target: %s\n' "$TARGET"
-printf 'Base: %s%s\n' "$BASE" "${TARGET_BRANCH:+ (merge base with $TARGET_BRANCH)}"
+[ -n "$BASE_NOTE" ] || BASE_NOTE="${TARGET_BRANCH:+ (merge base with $TARGET_BRANCH)}"
+printf 'Base: %s%s\n' "$BASE" "$BASE_NOTE"
 printf 'Head: %s%s\n' "$HEAD" "$([ "$SNAPSHOT" -eq 0 ] || printf ' (snapshot of the working tree)')"
 printf 'Tree: %s\n' "$TREE"
 printf 'Scratch: %s\n' "$SCRATCH"

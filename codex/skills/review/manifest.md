@@ -21,7 +21,10 @@
 
 - `status`: `complete` only when every file of the brief was read. Anything else is an
   incomplete pass.
-- `findings`: the schema of `triage.md`.
+- `findings`: the fields listed in `dispatch.md` (The brief).
+- `replaces`: optional, the name of the report of an unfinished pass that this one
+  completes. What both read counts; the status of the old one no longer does. Only a
+  `complete` report replaces another.
 - `reviewed`: one entry per changed symbol of a code file, and at least one for a code,
   configuration or infrastructure file without symbols. `symbol` as `facts.json` spells
   it; `line` inside a changed hunk or the function around it; `checked`, one sentence on
@@ -29,8 +32,9 @@
 - `claude_md`: optional. One entry per CLAUDE.md that exists on the touched folders and
   their parents (`passes.md`, Phase 5.7): `current` with a line quoted from the file, or
   `needs-update` with the id of the finding. The script itself adds `updated` for one that
-  the diff changes, and `needs-update` for one that a finding names. When you do this
-  check yourself, put it in `reports/docs.json`.
+  the diff changes, and `needs-update` for one that a finding names. You do this
+  check yourself and write it in `reports/claude-md.json`, a report with `status` and
+  `claude_md` alone.
 
 ## The manifest
 
@@ -40,7 +44,7 @@
 | `tiers` | `[{tool, status, exit, findings, reason}]`, one per row of the table; `findings` is the number of lines of output |
 | `reviewed` | the entries of all the reports |
 | `claude_md` | one entry per file, `needs-update` before `current` |
-| `uninspected` | a report that is missing, unreadable or not complete |
+| `uninspected` | a report that is missing, unreadable or not complete, and that no other replaces |
 
 Exit 1 prints what is missing. Send it to a reviewer as a list of places to read, with
 the reason an entry was refused; its report gains what it then read. Do not write an
@@ -54,7 +58,7 @@ entry for code that nobody opened: the check would pass and the review would be 
 |---|---|
 | facts | the hash, the hunks, a class or a list of symbols is not what git gives |
 | coverage | a changed symbol has no entry; an entry has a symbol that did not change, a line outside the change, or no sentence; the same sentence stands on more than three symbols |
-| tiers | the table is missing or empty while the diff has code; a row is missing, or its status, exit or count differs; the output of a tool is not there |
+| tiers | the table is missing or empty while the diff has code; a row is missing, or its status, exit or count differs; the output of a tool is not there, or is there for a tool declared absent |
 | doc-sync | an existing CLAUDE.md on a touched path is not listed, or lacks its proof |
 | approval | `uninspected` is not empty |
 

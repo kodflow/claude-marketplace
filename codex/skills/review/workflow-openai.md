@@ -64,7 +64,7 @@ Allow writes only in the designated scratch directory. Keep the reviewed reposit
 Assign role `developer-executor-quality` with `read` access. Prerequisites: setup.
 Timeout: 9600 seconds. Retries: 0.
 
-Run the skill's review-tiers.sh --env with the run.env of setup. It runs the linters, scanners, build and tests that apply and writes _table.tsv and one .out file for each tool that ran. Keep the default 180-second short and 600-second long caps or lower them so all captures fit the workflow deadline. Keep the repository read-only and never write a capture yourself. Return the paths. When the script refuses to run the project's own code without approval, run it again with --no-exec: the table then names those tools as absent.
+Run the skill's review-tiers.sh --env with the run.env of setup. It runs the linters, scanners, build and tests that apply and writes _table.tsv and one .out file for each tool that ran. Keep the default 180-second short and 600-second long caps or lower them so all captures fit the workflow deadline. Keep the repository read-only and never write a capture yourself. Return the paths once the command has ended: the table is written last. Third-party code is not run, and the table names those tools as absent: never add --exec-approved yourself.
 
 Input JSON Schema:
 
@@ -115,7 +115,7 @@ Allow writes only in the designated scratch directory. Keep the reviewed reposit
 ## correctness
 
 Assign role `developer-executor-correctness` with `read` access. Prerequisites: setup.
-Timeout: 300 seconds. Retries: 1.
+Timeout: 900 seconds. Retries: 1.
 
 Review the selected diff for correctness and regression risk. Cite source locations and concrete failure conditions using the existing /review evidence rules. The facts file of setup is your work list: return one reviewed entry for each changed symbol, and for each hunk of a file without symbols, that you read, with a line inside the change and one sentence on what you checked there. Write your output as JSON to reports/correctness.json in the scratch directory before you return it. Do not modify code or publish comments.
 
@@ -138,6 +138,35 @@ Output JSON Schema:
 ```json
 {
   "properties": {
+    "claude_md": {
+      "description": "The CLAUDE.md files of the touched folders and their parents. The quality reviewer gives it.",
+      "items": {
+        "properties": {
+          "finding": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "path": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "current",
+              "needs-update"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "findings": {
       "items": {
         "properties": {
@@ -242,7 +271,7 @@ Allow writes only in the designated scratch directory. Keep the reviewed reposit
 ## defensive-security
 
 Assign role `developer-executor-security` with `read` access. Prerequisites: setup.
-Timeout: 300 seconds. Retries: 1.
+Timeout: 900 seconds. Retries: 1.
 
 Perform a defensive source review of the diff for broken trust boundaries, unsafe defaults, secret exposure and permission regressions. Return source locations, impact, and remediation. Do not attempt exploitation or reproduction of a vulnerability. The facts file of setup is your work list: return one reviewed entry for each changed symbol or hunk you read, with a line inside the change and one sentence on what you checked there. Write your output as JSON to reports/defensive-security.json in the scratch directory before you return it. Do not change files or publish comments.
 
@@ -265,6 +294,35 @@ Output JSON Schema:
 ```json
 {
   "properties": {
+    "claude_md": {
+      "description": "The CLAUDE.md files of the touched folders and their parents. The quality reviewer gives it.",
+      "items": {
+        "properties": {
+          "finding": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "path": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "current",
+              "needs-update"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "findings": {
       "items": {
         "properties": {
@@ -369,9 +427,9 @@ Allow writes only in the designated scratch directory. Keep the reviewed reposit
 ## quality
 
 Assign role `developer-executor-quality` with `read` access. Prerequisites: setup.
-Timeout: 240 seconds. Retries: 1.
+Timeout: 600 seconds. Retries: 1.
 
-Review maintainability, API consistency, and missing tests on the selected diff. Return concrete findings with source locations and evidence. The facts file of setup is your work list: return one reviewed entry for each changed symbol or hunk you read, with a line inside the change and one sentence on what you checked there. Write your output as JSON to reports/quality.json in the scratch directory before you return it. Do not modify the repository or publish comments.
+Review maintainability, API consistency, and missing tests on the selected diff. Return concrete findings with source locations and evidence. The facts file of setup is your work list: return one reviewed entry for each changed symbol or hunk you read, with a line inside the change and one sentence on what you checked there. Then check each CLAUDE.md that exists in the folders of the changed files and in their parents: return in claude_md its path with status current and a line quoted from the file, or needs-update and the title of your finding. Write your output as JSON to reports/quality.json in the scratch directory before you return it. Do not modify the repository or publish comments.
 
 Input JSON Schema:
 
@@ -392,6 +450,35 @@ Output JSON Schema:
 ```json
 {
   "properties": {
+    "claude_md": {
+      "description": "The CLAUDE.md files of the touched folders and their parents. The quality reviewer gives it.",
+      "items": {
+        "properties": {
+          "finding": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "path": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "current",
+              "needs-update"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "findings": {
       "items": {
         "properties": {
@@ -619,7 +706,7 @@ Output JSON Schema:
 Assign role `developer-executor-correctness` with `read` access. Prerequisites: setup, capture-tiers, assemble-evidence, consolidate.
 Timeout: 180 seconds. Retries: 0.
 
-Run the skill's review-verify-manifest.sh with the values of run.env: --repo, --base, --head, --manifest and the captured evidence directory as --det. A missing verifier, missing captures, a failed verification or an item listed as missing makes the result inconclusive. The verifier shows that the coverage is listed, not that the review is good. Render the existing /review report using skills/review/output.md and synthesis.md. Its first line is "Level: full; not run: <list, or none>". Then walkthrough, verdict, findings by severity and confidence, Needs Verification, dropped findings, the deterministic tier table from captured output, and the verifier result. Return the report locally without posting any message.
+Run the skill's review-verify-manifest.sh with the values of run.env: --repo, --base, --head, --manifest and the captured evidence directory as --det. A missing verifier, missing captures, a failed verification or an item listed as missing makes the result inconclusive. The verifier shows that the coverage is listed, not that the review is good. Render the existing /review report using skills/review/output.md and synthesis.md. Its first line is "Level: full, run <name of the scratch directory>; not run: <list, or none>", then a line "Verdict: <value>" of its own. Then walkthrough, findings by severity and confidence, Needs Verification, dropped findings, the deterministic tier table from captured output, and the verifier result. Last, run review-setup.sh --close with the run.env. Return the report locally without posting any message.
 
 Input JSON Schema:
 

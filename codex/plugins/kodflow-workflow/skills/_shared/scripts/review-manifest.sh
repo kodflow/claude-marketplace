@@ -9,6 +9,10 @@
 #   reviewed  [{file, symbol, line, checked}]
 #   findings  [{file, title, ...}]
 #   claude_md [{path, status, line | finding}]   optional
+#   replaces  "<name>", or a list: reports of passes that did not finish. What
+#             they read and found stays, their status no longer counts. Only a
+#             complete report replaces another
+# A path may be absolute, under REPO or TREE, or start with ./
 # A CLAUDE.md that the diff changes is `updated`, one that a finding names is
 # `needs-update`; only `current` has to be reported, with the line checked.
 #
@@ -25,15 +29,16 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -f "$RUN" ] || usage "run.env not found: ${RUN:-(none given)}"
-SCRATCH="" DET="" REPO="" BASE="" HEAD="" PATHSPEC=""
+SCRATCH="" DET="" REPO="" TREE="" BASE="" HEAD="" PATHSPEC=""
 # shellcheck disable=SC1090
 . "$RUN"
 [ -f "$SCRATCH/facts.json" ] || usage "no facts.json in $SCRATCH: run review-setup.sh again"
 
-python3 -I - "$SCRATCH" "$DET" <<'PY' || exit 2
+python3 -I - "$SCRATCH" "$DET" "$TREE" "$REPO" <<'PY' || exit 2
 import glob, json, os, sys
 
 scratch, det = sys.argv[1:3]
+roots = set(r.rstrip("/") + "/" for p in sys.argv[3:5] if p for r in (p, os.path.realpath(p)))
 with open(os.path.join(scratch, "facts.json"), encoding="utf-8") as fh:
     facts = json.load(fh)
 
@@ -53,6 +58,16 @@ try:
 except OSError:
     pass
 
+def rel(p):
+    p = str(p or "").strip()
+    for r in sorted(roots, key=len, reverse=True):
+        if p.startswith(r):
+            return p[len(r):]
+    while p.startswith("./"):
+        p = p[2:]
+    return p
+
+
 reviewed, claude, uninspected = [], {}, []
 changed = set(f["path"] for f in facts["files"])
 reports = sorted(glob.glob(os.path.join(glob.escape(scratch), "reports", "*.json")))
@@ -64,6 +79,7 @@ def dicts(v):
     return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
 
 
+read, replaced = [], set()
 for path in reports:
     name = os.path.basename(path)[:-5]
     try:
@@ -72,19 +88,32 @@ for path in reports:
         if not isinstance(r, dict):
             raise ValueError("not an object")
     except (OSError, ValueError) as e:
-        uninspected.append("report %s cannot be read: %s" % (name, e))
+        read.append((name, {}, "report %s cannot be read: %s" % (name, e)))
         continue
-    if r.get("status") != "complete":
-        uninspected.append("report %s: status is %s, not complete" % (name, r.get("status")))
-    reviewed += [{k: e.get(k) for k in ("file", "symbol", "line", "checked")}
+    read.append((name, r, "" if r.get("status") == "complete"
+                 else "report %s: status is %s, not complete" % (name, r.get("status"))))
+# A replacement may itself have been replaced: follow the names from the complete ones.
+gives = dict((name, r.get("replaces") if isinstance(r.get("replaces"), list) else [r.get("replaces")])
+             for name, r, _ in read)
+todo = [n for name, _, why in read if not why for n in gives[name]]
+while todo:
+    n = str(todo.pop() or "")
+    if n and n not in replaced:
+        replaced.add(n)
+        todo += gives.get(n, [])
+
+for name, r, why in read:
+    if why and name not in replaced:
+        uninspected.append(why)
+    reviewed += [dict({k: e.get(k) for k in ("symbol", "line", "checked")}, file=rel(e.get("file")))
                  for e in dicts(r.get("reviewed"))]
     for e in dicts(r.get("claude_md")):
         # A reader who found it stale wins over one who found it current.
-        p = str(e.get("path") or "")
+        p = rel(e.get("path"))
         if p and (p not in claude or e.get("status") == "needs-update"):
-            claude[p] = e
+            claude[p] = dict(e, path=p)
     for e in dicts(r.get("findings")):
-        p = str(e.get("file") or "")
+        p = rel(e.get("file"))
         if os.path.basename(p) == "CLAUDE.md":
             claude[p] = {"path": p, "status": "needs-update",
                          "finding": str(e.get("id") or e.get("title") or "see report " + name)}

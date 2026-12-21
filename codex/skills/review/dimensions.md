@@ -3,7 +3,7 @@
 The full per-dimension checklist that `developer-executor-*` and `developer-specialist-*`
 producers run during the **MICRO PASS** (SKILL.md, Phases 4-5) and that the **MACRO PASS**
 (Phase 4) consumes at file level. Not prose — a checklist. Each dimension declares its
-**owner agent** (binding, from SKILL.md Phases 4-5, `dimensions_checked`), the **required
+**owner agent** (binding, from the table of `passes.md`, Phase 5), the **required
 counterexample type**, and its **activation gate**.
 
 ## How producers consume this file
@@ -12,9 +12,8 @@ counterexample type**, and its **activation gate**.
 consume_protocol:
   - "You own only the dimensions whose `owner` names your agent. Run those macro + micro checks."
   - "A finding ships ONLY with file:line(s) + the dimension's required counterexample. No counterexample -> DEMOTE to Needs-Verification (gating), never drop. (contract.md, Severity & Confidence Model)"
-  - "Mark a dimension checked:true ONLY if you emitted a finding OR an explicit clean statement:
-       clean: \"<reason> @ <file:line>\"  (cited line mandatory)."
-  - "A checked:true with neither a finding nor a cited clean line is REJECTED by the Judge (Phase 7.5) and reverts the dimension to `unverified` -> verdict cannot be APPROVE."
+  - "A dimension is clean ONLY by a cited line: an entry {file, symbol, line, checked} in `reviewed` whose `checked` says what you verified for it (clean_template gives the wording)."
+  - "A dimension with neither a finding nor such an entry is `unverified` -> verdict cannot be APPROVE."
   - "Gated dimensions (portability, a11y/i18n): if the gate is false, emit `N/A` with the gate reason; do NOT fabricate checks."
   - "Ground every library/API/deprecation/license claim via mcp__context7__* before asserting it."
 ```
@@ -85,7 +84,7 @@ macro:
   - "Manual taint/dataflow from every user-controlled SOURCE (request params, env, files, network) to sensitive SINK (SQL, shell, eval, deserialization, file path, template) ACROSS file boundaries."
   - "Auth/authorization on every new/changed endpoint: authN present, authZ/ownership enforced (IDOR), privilege boundary not crossed, session/JWT validated."
   - "Trust-boundary map: what newly crosses process/network/tenant boundaries; CORS, security headers, TLS/cert validation, SSRF surface."
-  - "Ingest Phase 3 security tiers as grounded input: semgrep, gitleaks/trufflehog/detect-secrets, osv-scanner/trivy/govulncheck, checkov/tfsec, actionlint, hadolint."
+  - "Ingest Phase 3 security tiers as grounded input: semgrep, gitleaks/trufflehog, osv-scanner/trivy/govulncheck, checkov/tflint, actionlint, hadolint."
   - "ENFORCEMENT-COMPLETENESS (independent threat-model of the PROPOSED control, #397). For EVERY new/changed security control (signature/MAC verification, revocation/CRL/OCSP, auth, access control, input validation, sandboxing), red-team the control ITSELF from a blank threat-model — do NOT start from what the diff/plan CLAIMS. Walk the checklist: (a) AUTHENTICITY — is the artifact cryptographically bound to the trusted authority? e.g. CRL parsed but no CheckSignatureFrom(CA) ⇒ any CRL revokes anything; (b) FRESHNESS — expiry/validity window enforced? [ThisUpdate,NextUpdate], nonce, monotonic counter, replay; (c) INPUT ROBUSTNESS — every accepted encoding/format handled or explicitly rejected? DER-only path breaks on a PEM input; (d) FAIL MODE — on parse/verify/IO error does it fail-CLOSED (deny) or fail-OPEN (allow)? A missing verify step is a MISSING half of a control, and a half-enforced security control is a HIGH finding even when every claim the document makes is individually true."
 micro:
   - "Injection: SQL/NoSQL, command, LDAP/XPath, XXE, template, path traversal — cite exact source line AND sink line."
@@ -111,7 +110,7 @@ clean_template: 'clean: "no tainted source reaches a sink; secrets/crypto/authZ 
 
 ```yaml
 dimension: idioms
-owner: developer-specialist-{lang}    # routed via "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/route-agent.sh (SKILL.md, Phase 6)
+owner: developer-specialist-{lang}    # routed by route-agent.sh (dispatch.md, Who reviews)
 counterexample: repro                  # idiom footgun -> wrong output; PURE style -> nitpick bucket, no CE
 gate: always (fire only on matching file extensions)
 why: |
@@ -457,8 +456,7 @@ demotion_rule: "A finding lacking its required counterexample is DEMOTED to Need
 
 ```yaml
 clean_statement_rule:
-  - "Every dimension marked checked:true with no finding MUST carry a clean: line with a cited file:line."
+  - "A dimension said clean, with no finding, MUST cite a file:line: an entry of `reviewed` whose `checked` says what was verified for it."
   - "A clean statement with no cited line -> dimension reverts to `unverified`; verdict cannot be APPROVE."
-  - "Cross-checked against the Phase 0.8 canary: if the seeded defect was not flagged, an empty findings array -> INCONCLUSIVE."
   - "Gated dimensions emit `N/A` + gate reason (not `clean`) when their gate is false."
 ```
