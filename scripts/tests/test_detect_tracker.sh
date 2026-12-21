@@ -33,18 +33,21 @@ run() { # script url
 
 for plugin in kodflow-workflow kodflow-review kodflow-devops; do
     script="$ROOT/plugins/$plugin/skills/_shared/scripts/detect-tracker.sh"
-    for case in "user and password|https://user:s3cr3t@example.com/a/b.git|1|https://example.com/a/b.git" \
-                "token alone|https://s3cr3t@example.com/a/b.git|1|https://example.com/a/b.git" \
-                "password with an at sign|https://user:pa@s3cr3t@example.com/a/b.git|1|https://example.com/a/b.git" \
-                "ssh url with a password|ssh://git:s3cr3t@example.com/a/b.git|1|ssh://example.com/a/b.git" \
-                "ftp url with a password|ftp://u:s3cr3t@example.com/a.git|1|ftp://example.com/a.git" \
-                "ssh url with a port|ssh://git@example.com:22/a/b.git|0|ssh://example.com:22/a/b.git" \
-                "ssh url|ssh://git@example.com/a/b.git|0|ssh://example.com/a/b.git" \
-                "scp form|git@example.com:a/b.git|0|git@example.com:a/b.git" \
-                "plain https|https://example.com/a/b.git|0|https://example.com/a/b.git"; do
-        IFS='|' read -r name url flag remote <<EOF2
+    # The user part has its own column: the secret scanner reads this file, and
+    # a whole URL would look like a leaked credential.
+    for case in "user and password|user:s3cr3t|https://USER@example.com/a/b.git|1|https://example.com/a/b.git" \
+                "token alone|s3cr3t|https://USER@example.com/a/b.git|1|https://example.com/a/b.git" \
+                "password with an at sign|user:pa@s3cr3t|https://USER@example.com/a/b.git|1|https://example.com/a/b.git" \
+                "ssh url with a password|git:s3cr3t|ssh://USER@example.com/a/b.git|1|ssh://example.com/a/b.git" \
+                "ftp url with a password|u:s3cr3t|ftp://USER@example.com/a.git|1|ftp://example.com/a.git" \
+                "ssh url with a port|git|ssh://USER@example.com:22/a/b.git|0|ssh://example.com:22/a/b.git" \
+                "ssh url|git|ssh://USER@example.com/a/b.git|0|ssh://example.com/a/b.git" \
+                "scp form|git|USER@example.com:a/b.git|0|git@example.com:a/b.git" \
+                "plain https||https://example.com/a/b.git|0|https://example.com/a/b.git"; do
+        IFS='|' read -r name user url flag remote <<EOF2
 $case
 EOF2
+        url="${url/USER@/$user@}"
         out="$(run "$script" "$url")"
         check "$plugin: $name: flag" "$flag" "$(key REMOTE_HAS_CREDENTIAL "$out")"
         check "$plugin: $name: remote" "$remote" "$(key REMOTE "$out")"

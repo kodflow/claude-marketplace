@@ -165,24 +165,27 @@ out="$(locate "$h" Linux CLAUDE_CODE_HOME="$h")"
 check "(d) CLAUDE_CODE_HOME=\$HOME is honoured" "$h" "$(key CODE_HOME "$out")"
 
 # --- (e) the remote is never printed with its user part ---------------------
-remote_case() { # name url expected-flag expected-remote
-    local h r out
+# The user part is its own argument: the secret scanner reads this file, and a
+# whole URL would look like a leaked credential.
+remote_case() { # name user url expected-flag expected-remote
+    local h r out url
+    url="${3/USER@/$2@}"
     h="$(newhome)"; r="$h/work"
-    git init -q "$r" && git -C "$r" remote add origin "$2"
+    git init -q "$r" && git -C "$r" remote add origin "$url"
     out="$(cd "$r" && HOME="$h" PATH="$h:$PATH" bash "$SRC")"
-    check "(e) $1: flag" "$3" "$(key REPO_REMOTE_HAS_CREDENTIAL "$out")"
-    check "(e) $1: remote" "$4" "$(key REPO_REMOTE "$out")"
+    check "(e) $1: flag" "$4" "$(key REPO_REMOTE_HAS_CREDENTIAL "$out")"
+    check "(e) $1: remote" "$5" "$(key REPO_REMOTE "$out")"
     case "$out" in *s3cr3t*) check "(e) $1: secret not printed" clean leaked ;; *) check "(e) $1: secret not printed" clean clean ;; esac
 }
-remote_case "user and password" "https://user:s3cr3t@example.com/a/b.git" 1 "https://example.com/a/b.git"
-remote_case "token alone" "https://s3cr3t@example.com/a/b.git" 1 "https://example.com/a/b.git"
-remote_case "password with an at sign" "https://user:pa@s3cr3t@example.com/a/b.git" 1 "https://example.com/a/b.git"
-remote_case "ssh url with a password" "ssh://git:s3cr3t@example.com/a/b.git" 1 "ssh://example.com/a/b.git"
-remote_case "ftp url with a password" "ftp://u:s3cr3t@example.com/a.git" 1 "ftp://example.com/a.git"
-remote_case "ssh url with a port" "ssh://git@example.com:22/a/b.git" 0 "ssh://example.com:22/a/b.git"
-remote_case "ssh url" "ssh://git@example.com/a/b.git" 0 "ssh://example.com/a/b.git"
-remote_case "scp form" "git@example.com:a/b.git" 0 "git@example.com:a/b.git"
-remote_case "plain https" "https://example.com/a/b.git" 0 "https://example.com/a/b.git"
+remote_case "user and password" "user:s3cr3t" "https://USER@example.com/a/b.git" 1 "https://example.com/a/b.git"
+remote_case "token alone" "s3cr3t" "https://USER@example.com/a/b.git" 1 "https://example.com/a/b.git"
+remote_case "password with an at sign" "user:pa@s3cr3t" "https://USER@example.com/a/b.git" 1 "https://example.com/a/b.git"
+remote_case "ssh url with a password" "git:s3cr3t" "ssh://USER@example.com/a/b.git" 1 "ssh://example.com/a/b.git"
+remote_case "ftp url with a password" "u:s3cr3t" "ftp://USER@example.com/a.git" 1 "ftp://example.com/a.git"
+remote_case "ssh url with a port" "git" "ssh://USER@example.com:22/a/b.git" 0 "ssh://example.com:22/a/b.git"
+remote_case "ssh url" "git" "ssh://USER@example.com/a/b.git" 0 "ssh://example.com/a/b.git"
+remote_case "scp form" "git" "USER@example.com:a/b.git" 0 "git@example.com:a/b.git"
+remote_case "plain https" "" "https://example.com/a/b.git" 0 "https://example.com/a/b.git"
 
 printf '%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
