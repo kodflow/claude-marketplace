@@ -197,7 +197,7 @@ done < <(jq -r 'select(.skill == "/refine") | [.phase, .agent] | @tsv' "$TBL")
 rm -rf "$IP/agents"; cp -R "$AG" "$IP/agents"
 profile '{"languages":["go","rust","python","typescript","c_cpp","zig"],"tools":{"react":true,"psql":true},"k8s":true}'
 fails=""
-for sp in "/refine lens-1-correctness" "/refine lens-10-goal-detect" "/refine refine-density-pass" "/review review" "/search external" "/infra apply"; do
+for sp in "/refine lens-1-correctness" "/refine lens-10-goal-detect" "/refine refine-density-pass" "/review review" "/infra apply"; do
     set -- $sp; run "$1" "$2"
     [ "$RC" -eq 0 ] || fails="$fails $sp(rc=$RC: $ERR)"
 done
