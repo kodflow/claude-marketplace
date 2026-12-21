@@ -29,7 +29,7 @@ Generate a description when the body is empty, shorter than 50 characters, only 
 
 1. Read the changes from `git diff --stat` and `git log --oneline $BASE..$HEAD`.
 2. Write `## Summary` (one or two sentences from the commits and the diff), `## Changes` (at most five bullets), `## Type` and `## Checklist` (tests, documentation, breaking changes). At most 1000 characters, no code block in the summary, no file-by-file list.
-3. Show it with `AskUserQuestion`: Post, Edit, Ignore.
+3. Without `--comment` or `--full`, print it as a draft and stop there. With one of them, show it with `AskUserQuestion`: Post, Edit, Ignore.
 4. On Post or Edit, update the body: `gh pr edit N --body-file <file>` or `glab mr update N --description "$(cat <file>)"`, or `mcp__github__update_pull_request` / `mcp__gitlab__update_merge_request`.
 
 ## Feedback
@@ -53,5 +53,5 @@ Prepare an answer for each question of a human reviewer.
 
 - Never mention AI, Claude, an assistant, an LLM or generated text in an answer.
 - For each question, write the author, the quoted question and the proposed answer.
-- Ask `AskUserQuestion` before posting (Post, Edit, Skip), except under `--comment` / `--full`, which post (`output.md`).
+- Without `--comment` or `--full`, print the answers as drafts and post nothing. With one of them, they are posted (`output.md`).
 - Post as drafts and publish once (`../_shared/tracker.md` §7), with a verified count per thread and never a retry loop on a POST. GitHub: one pending review with thread replies (`addPullRequestReviewThreadReply`) and line comments, then `submit_pending`. GitLab: one draft note per discussion (`in_reply_to_discussion_id`), `list_draft_notes`, then `bulk_publish_draft_notes`.

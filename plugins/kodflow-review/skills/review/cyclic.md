@@ -1,8 +1,6 @@
 # Cyclic Workflow & Guardrails
 
-## Path Resolution (MANDATORY)
-
-All `.claude/` paths MUST be absolute: `${WORKSPACE_ROOT}/.claude/plans/` (resolve via `git rev-parse --show-toplevel || echo /workspace`).
+Every path below `.claude/` starts at the root of the repository: `$REPO`, from `<run.env>`.
 
 ---
 
@@ -33,10 +31,15 @@ cyclic_workflow:
   flow:
     iteration_1:
       1_review: "Full analysis"
-      2_generate_plan: ".claude/plans/review-fixes-{timestamp}.md"
+      2_generate_plan: ".claude/plans/review-fixes-{timestamp}.md, with `Pass: 1/{N}` and `Reviewed head: {Head}` in its header (synthesis.md)"
       3_dispatch_to_goal: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
 
     iteration_2_to_N:  # a new call by the user, once the goal is met
+      0_which_pass: |
+        Read the newest .claude/plans/review-fixes-*.md whose `Branch:` is this branch. This
+        pass is its number plus one. The fixes are `git diff <its Reviewed head> <Head>`: mark
+        them as new code in the briefs. No such file, or a head that git no longer has: this
+        is pass 1, or the whole diff is new code; say which.
       1_review_validation: |
         /review (re-scan post-fix). The re-review narrows the INPUT, never the ROSTER:
         every dimension owner of iteration 1 runs again (on the full diff, with the
@@ -46,7 +49,7 @@ cyclic_workflow:
         criteria table is recomputed, since a test added by a fix may prove a
         different path than the criterion's.
       2_check_loop_limit:
-        if: "iteration >= N"
+        if: "this pass is number N"
         then: "Say that the limit is reached, print what is open and ask"
       3_check_remaining:
         if: "a condition of SKILL.md (Phase 10) fails"
@@ -58,7 +61,7 @@ cyclic_workflow:
   output_per_iteration:
     format: |
       ═══════════════════════════════════════════════════════════════
-        Iteration {X}/{N}
+        Pass {X}/{N}
         Findings: CRIT={a}, HIGH={b}, MED={c}, LOW={d}
         Fixes applied: {n} files modified
         Status: {CONTINUE|SUCCESS|LIMIT_REACHED}
@@ -77,8 +80,8 @@ cyclic_workflow:
 | Modify code directly | FORBIDDEN (fixes go through specialists) |
 | Post comment without user validation | FORBIDDEN, except under `--comment` / `--full` |
 | Mention AI in PR responses | **ABSOLUTE FORBIDDEN** |
-| Skip Phase 0-1 (context/intent) | FORBIDDEN |
-| Challenge without context (skip Phase 3-4) | FORBIDDEN |
+| Skip the scope or the intent of the change | FORBIDDEN |
+| Judge a remark before the callers and the tool results are read | FORBIDDEN |
 | Expose secrets in evidence/output | FORBIDDEN |
 | Ignore budget limits | FORBIDDEN |
 | Pattern analysis on docs-only PR | SKIP (not forbidden) |
@@ -110,14 +113,8 @@ error_handling:
 
   agent_timeout:
     # A reasoning producer routinely runs for minutes: a fixed short wait abandons it.
-    # Its report file decides (SKILL.md, Phase 6): last status line not "complete"
+    # Its report file decides (SKILL.md, Phase 6): status not "complete"
     # when the producer has stopped -> that pass is INCOMPLETE; re-brief it narrower
     # or cover the dimension inline. Never read the silence as a clean pass.
     action: "Wait for the producer's completion; INCOMPLETE pass when its report file is not complete"
-
-  large_diff:
-    threshold: 5000 lines
-    action: "Force TRIAGE mode, warn user"
 ```
-
----

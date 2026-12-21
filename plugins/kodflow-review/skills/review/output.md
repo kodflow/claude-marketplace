@@ -26,16 +26,19 @@ Level: targeted; not run: manifest, verifier, <absent tools, checks the user ref
 |---|---|---|---|
 
 Needs verification: <same columns, with what is missing to confirm>
+Criteria: <each stated one | proof: end-to-end, double-only, none | test file:line>
 Tools: <the table printed by review-tiers.sh>
 Open questions: <a finding with several acceptable fixes, or a fix that needs a new mechanism>
 Targeted review: not an approval.
 ```
 
+`Criteria` only when step 1 found some (`passes.md`, Phase 5.3). One proven nowhere is a finding.
+
 An empty table is said in words: what was read, by whom, and "no defect found".
 
 ## Full report
 
-First line `Level: full; not run: <list, or none>`, then the layout of `synthesis.md`:
+First line `Level: full, run <TS>; not run: <list, or none>`, then the layout of `synthesis.md`:
 walkthrough, a diagram when several services, a schema or core logic change, the verdict
 line, the confirmed findings, Needs Verification, the nitpicks, the tool table, the
 verifier's result, a summary of the manifest and the list of removals. Files:
@@ -49,7 +52,7 @@ verifier's result, a summary of the manifest and the list of removals. Files:
 ```
 /kodflow-review:review                     # Targeted review of the current branch and working tree (no fix, no loop)
 /kodflow-review:review <target>            # A PR number, !<MR>, a branch, a range a..b, a path
-/kodflow-review:review --staged            # Staged changes only
+/kodflow-review:review --staged [<path>]   # Staged changes only
 /kodflow-review:review --deep              # Full level, three passes
 /kodflow-review:review --loop [N]          # Full level, review and fix; one pass per call, N counts the calls
 /kodflow-review:review --plan <slug>       # Review a plan before /goal
@@ -59,7 +62,7 @@ verifier's result, a summary of the manifest and the list of removals. Files:
                             #   (an explicit "merge it" in the prompt does the same; never for a
                             #   third-party PR or a production deploy)
 /kodflow-review:review --security|--correctness|--design|--quality|--concurrency|--perf|--portability|--privacy
-                            # Only the reviewers that own this dimension
+                            # Only the reviewers that own this dimension, instead of the usual choice
 /kodflow-review:review --strictness chill|assertive       # default: assertive
 /kodflow-review:review --triage            # Large diff (>30 files OR >1500 lines): see the budget below
 /kodflow-review:review --describe          # Force auto-describe (draft only)

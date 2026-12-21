@@ -11,7 +11,6 @@ allowed-tools:
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/review-manifest.sh:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/review-verify-manifest.sh:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/route-agent.sh:*)
-- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/team-mode-primitives.sh:*)
 - Bash(git blame:*)
 - Bash(git cat-file:*)
 - Bash(git diff:*)
@@ -25,9 +24,9 @@ allowed-tools:
 - Read(/${CLAUDE_PLUGIN_ROOT}/skills/**)
 - Glob(**/*)
 - Grep(**/*)
-- Read(//tmp/kodflow-review-*/**)
-- Write(//tmp/kodflow-review-*/**)
-- Write(.claude/plans/*.md)
+- Read(//**/kodflow-review-[0-9]*/**)
+- Edit(//**/kodflow-review-[0-9]*/**)
+- Edit(.claude/plans/*.md)
 - mcp__github__get_commit
 - mcp__github__get_file_contents
 - mcp__github__issue_read
@@ -48,7 +47,7 @@ allowed-tools:
 - mcp__gitlab__mr_discussions
 - mcp__context7__*
 - Agent(*)
-- Workflow(*)
+- Workflow(kodflow-review:review-fanout)
 - AskUserQuestion
 - TaskCreate(*)
 - TaskUpdate(*)
@@ -73,7 +72,8 @@ Every finding shows the code it rests on and a case that fails. Two levels:
 | **targeted** | the default, and any request for one pass, the worst bugs only, or named specialists | setup, the installed scanners, two to four reviewers, each finding read again against the cited code, a short table. No manifest, and never an approval |
 | **full** | `--deep`, `--loop`, `--full`, or a change to security (authentication, authorisation, cryptography, secrets), a migration or a protocol | the same, on every file and every changed function or hunk, then the manifest, its verifier and the verdict |
 
-The first line of every report: `Level: targeted | full; not run: <list, or none>`.
+The first line of every report: `Level: targeted; not run: <list>`, or
+`Level: full, run <TS>; not run: <list, or none>`.
 The list of a targeted review starts with "manifest, verifier".
 When the change itself raised the level, say what in it did.
 
@@ -103,11 +103,11 @@ KODFLOW_REVIEW_REQUEST
 true
 ```
 
-Mode of a dispatch by hand: !`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/team-mode-primitives.sh 2>/dev/null || true`
-
 If a command is shown above instead of its output, run it once, with the request
-on its standard input, and any short word when the session has no id. "Target not found" for a request written as a sentence: run
-it again with the target alone, or with nothing for the current branch.
+on its standard input, and any short word when the session has no id. "Target not
+found" for a request written as a sentence: run it again with the target alone, or
+with nothing for the current branch. "Limited to <path>, from the first word" when
+that word was only part of a sentence: run it again with nothing.
 
 Below, `<Base>`, `<Head>`, `<Tree>` and `<Scratch>` are the values printed above,
 `<run.env>` is the path on the last line, and `<TS>` is the name of the scratch
@@ -128,8 +128,9 @@ the other files start with `. <run.env>`, which gives the same values to the she
 4. Tool results come from `_table.tsv` and the `.out` files, never from memory.
    An absent tool is named and is not a pass.
 5. A reviewer's report that is missing or whose status is not "complete" is an
-   incomplete pass: brief it again, narrower, or cover it yourself. Never read it
-   as clean.
+   incomplete pass: brief it again, narrower and under a new name, or cover it
+   yourself. The new report names the old one in `replaces` (`manifest.md`). Never
+   read an incomplete pass as clean.
 6. Nothing is posted without `--comment` or `--full`: answers and descriptions
    stay drafts. Nothing is merged without the user's go, `--merge` or an explicit
    instruction.
@@ -170,9 +171,12 @@ The other files number their steps; the numbers are given here.
 bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/review-tiers.sh --env <run.env>
 ```
 
-Give the call a timeout of 600000 ms, or run it in the background and go on. It
+Run it in the background: on a large project it outlasts the limit of a Bash call.
+Go on with the callers, and read the table only once the command has ended; none, or an
+empty one, means that it was cut short: start it again. It
 runs the linters, the scanners, the build and the tests on the changed files and
-prints the table. When the setup says "Third-party code", ask the user first and
+prints the table. A `WARNING` it prints goes in the report; "the tree changed": run the
+setup again first. When the setup says "Third-party code", ask the user first and
 add `--exec-approved` on a yes; without it, what would run that code is written
 `absent`. How to read a row: `deterministic.md`.
 
@@ -186,7 +190,8 @@ caller's `file:line`. Limits, coupled files and the full method: `graph.md`.
 
 Choose two to four: `kodflow-specialists:developer-executor-correctness` and the
 specialist of each language always, then security, design, quality or shell by what
-the diff holds. The router names the language specialists:
+the diff holds. A dimension named in the request (`--security`, `--correctness`…)
+replaces this choice: only the reviewers that own it. The router names the language specialists:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
@@ -209,19 +214,30 @@ Merge the duplicates, then open the cited code of every finding yourself. Log
 each removal and each demotion with its line and its reason. "The search returned
 nothing" proves neither a defect nor its absence. Check that a method "does not
 exist" with `mcp__context7__query-docs` before writing it. A dimension said to be
-clean without a cited line is unverified.
+clean without a cited line is unverified. A finding in a category that
+`.claude/review-learnings.md` lists as rejected by the user goes to the appendix with the
+line of that file, never a CRITICAL or HIGH.
 
 ### 6. Report (Phase 9)
 
 `output.md` for the layout: the `Level:` line, a table of the findings (severity,
 `file:line`, failing case, fix), what needs verification, the tool table, the
-questions of gate 8. End with "Targeted review: not an approval."
+questions of gate 8. When step 1 found criteria, one line for each: its proof
+(end-to-end, double-only, none) and the test's `file:line`, by `passes.md` Phase 5.3. End
+with "Targeted review: not an approval."
+
+Last, at both levels and after the verifier, when `<Tree>` is not the repository:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/review-setup.sh --close <run.env>
+```
 
 ## What the full level adds
 
 1. **Every file and every change** (Phases 4-5): read `passes.md`. The path of
-   each acceptance criterion, the conformance pass on normed code and the
-   CLAUDE.md files made false by the change are in it. Hunks that are not functions:
+   each acceptance criterion and the conformance pass on normed code are in it. Check
+   the CLAUDE.md files yourself (Phase 5.7) and write the result in
+   `<Scratch>/reports/claude-md.json`: no reviewer does it. Hunks that are not functions:
    the list at the end of `manifest.md`.
 2. **Callers and coupled files** by the whole of `graph.md`.
 3. **All the owners** of `dimensions.md` that the diff concerns, and the domain
@@ -248,12 +264,13 @@ questions of gate 8. End with "Targeted review: not an approval."
    `COVERAGE LISTED` means that the diff was listed, that each symbol has a line
    and a sentence, and that the tools ran. It says nothing of the quality of the
    reading: that judgment is yours. Format and checks: `manifest.md`.
-7. **The verdict** (Phase 9): a line `Verdict: APPROVE | CHANGES NEEDED |
-   INCONCLUSIVE`, with the score from 0 to 5 of `contract.md`. A Stop hook runs
+7. **The verdict** (Phase 9): on a line of its own, exactly `Verdict: <value>`, APPROVE,
+   CHANGES NEEDED or INCONCLUSIVE, then the score from 0 to 5 of `contract.md`. A Stop hook runs
    the verifier again on an APPROVE. Layout and plan file: `synthesis.md`.
 8. **Fix patches** (Phase 9.5): for each finding to act on, a patch and a stable
    patch-ID in `.claude/plans/review-fixes-<TS>.md`, tried in a separate worktree
-   when the project builds, else marked "proposed (unverified)".
+   when the project builds, else marked "proposed (unverified)". When that write is
+   refused, keep the file in `<Scratch>` and give its path.
 
 A diff over 30 files or 1500 lines: the budget section of `output.md`.
 
@@ -262,7 +279,8 @@ A diff over 30 files or 1500 lines: the budget section of `output.md`.
 `--loop` runs one pass per call. A pass is a full review; its fixes go through
 `/kodflow-workflow:refine review-fixes-<TS>`, whose `/goal` line the user types, and the
 pass ends there. The next pass is a new call by the user once the goal is met; `N` counts
-those calls, and at `N` print what is open and ask. The next pass keeps every reviewer and
+those calls, and at `N` print what is open and ask. The plan file records the number of the
+pass and the head it reviewed; the next one reads them there. The next pass keeps every reviewer and
 reads the whole diff, the fixes marked as new code. The fix brief and the re-review:
 `cyclic.md`.
 
