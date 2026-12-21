@@ -345,6 +345,21 @@ test("veil: only the whole line of a passing Go test is spared", () => {
     expect(read(line)).not.toContain("correcthorse");
 });
 
+test("veil: the entropy pass leaves the name of a passing test, and only it", () => {
+  // Assembled: a filter on the way would mask the literals.
+  const name = ["TestQx7Lm", "Zp2Rv9Kd", "Wc4Hj8Nb", "Fy3Gs6Ta", "Ue5Io1Mq"].join("");
+  const secret = ["pQ8vZ3nL", "7kR2wX9m", "B4tY6hJ1", "cF5dG0sA"].join("");
+  expect(name.length).toBeGreaterThanOrEqual(40);
+  const line = `--- PASS: ${name} (0.00s)`;
+  const read = (s: string) => String(veil(s, ctx())!.value);
+  expect(read(`    ${line}\nok`)).toBe(`    ${line}\nok`);
+  const out = read(`${line} ${secret}`);
+  expect(out).toContain(line);
+  expect(out).not.toContain(secret);
+  for (const other of [name, `x ${line}`, `--- FAIL: ${name} (0.00s)`])
+    expect(read(other)).not.toContain(name);
+});
+
 test("veil: a URL's host and path stay, a webhook's secret and a query token do not", () => {
   const url =
     "https://services.example.org/data/downloads/archive/v2/DATASET_V2.7z";

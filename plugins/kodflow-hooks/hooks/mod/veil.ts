@@ -59,6 +59,8 @@ type Shape = {
 };
 
 const GO_PASS = /PASS: \S+ \(\d+\.\d+s\)/y;
+// The name on such a line, for the entropy pass: same line start as goPass.
+const GO_PASS_NAME = /(?<![^\n])([ \t]*--- PASS: )(\S+)(?= \(\d+\.\d+s\))/g;
 
 /**
  * Whether the PASS at `at` opens what `go test` prints for a test that passes:
@@ -222,7 +224,13 @@ function maskText(
     });
   }
   if (ctx.now() > deadline) throw new Budget();
-  out = out.replace(TOKEN, (tok) => {
+  const names = [...out.matchAll(GO_PASS_NAME)].map((m) => {
+    const from = m.index + m[1].length;
+    return [from, from + m[2].length];
+  });
+  out = out.replace(TOKEN, (tok, at: number) => {
+    if (names.some(([from, to]) => at >= from && at + tok.length <= to))
+      return tok;
     const core = tok.replace(/^[.=_-]+|[.=_-]+$/g, "");
     if (core.length < TOKEN_MIN || core.startsWith("masked:")) return tok;
     if (exempt(core) !== undefined) return tok;
