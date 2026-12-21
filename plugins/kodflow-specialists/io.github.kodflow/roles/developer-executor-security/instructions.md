@@ -228,7 +228,8 @@ Holds in every mode, if this agent has Bash: every git command carries `-c core.
       "recommendation": "Use exec.Command(name, args...) with allowlist validation",
       "fix_patch": "cmd := allowedCommands[req.FormValue('action')]\nexec.Command(cmd, sanitizedArgs...)",
       "effort": "S",
-      "confidence": "HIGH"
+      "confidence": 90,
+      "status": "confirmed"
     }
   ],
   "commendations": [
@@ -287,14 +288,14 @@ fp_exclusions:
   always_reported:
     - "A committed secret is CRITICAL, on disk or not."
     - "Denial of service, costly patterns (regex, unbounded loops, allocations) and missing limits, when an attacker controls the input."
-    - "A race needs its concrete interleaving; without one, return it as Needs Verification, never drop it."
+    - "A race needs its concrete interleaving; without one, its `status` is `needs-verification`, never drop it."
 
   confidence_rule: |
     Before reporting any finding, verify:
     1. Is the data flow actually reachable from untrusted input?
     2. Is there an existing sanitizer in the call chain?
     3. Is this a pre-existing pattern (not introduced by this change)?
-    If any answer causes doubt, set confidence_pct < 75 (return it as Needs Verification, severity kept).
+    If any answer causes doubt, set `confidence` (0-100) below 75 and `status` to `needs-verification`, severity kept.
 ```
 
 ## Severity Mapping
