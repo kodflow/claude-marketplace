@@ -12,13 +12,14 @@ a time is how a rule erodes.
 ```bash
 set -o pipefail
 gh api --paginate 'repos/<owner>/<repo>/issues?state=closed&labels=lazy&per_page=100' \
-  --jq '.[] | select(.pull_request == null and .state_reason == "not_planned") | {number, title, body, closed_at, html_url}' \
-  | jq -s . > "$STATE/precedents.json" || echo "PRECEDENTS FAILED"
-jq length "$STATE/precedents.json"
+  --jq '.[] | select(.pull_request == null) | {number, title, body, state_reason, closed_at, html_url}' \
+  | jq -s . > "$STATE/lazy.json" || echo "PRECEDENTS FAILED"
+jq '[.[] | select(.state_reason == "not_planned")]' "$STATE/lazy.json" > "$STATE/precedents.json"
+jq length "$STATE/lazy.json" "$STATE/precedents.json"
 ```
 
-Print the count. If the command failed, stop: an empty file is not "no
-precedent". If the count is 0, confirm it against the number of closed issues
+Print both counts: every closed `lazy` issue, then the precedents. If the command failed, stop: an empty file is not "no
+precedent". If the second count is 0, confirm it against the number of closed issues
 the `lazy` label holds before judging anything.
 
 For every precedent, fetch the **closing comment** (`gh issue view <N>
@@ -35,7 +36,7 @@ shape. They are judged together and get the same verdict; the earliest one
 carries the reasoning, the others cite it.
 
 A closed issue labelled `lazy` but closed as `completed` is not a precedent —
-something was changed for it. Read it anyway: it may be a shape that was
+something was changed for it. Read it anyway, in `lazy.json`: it may be a shape that was
 narrowed, which tells you where the boundary now sits.
 
 ---
