@@ -246,8 +246,9 @@ the ledger and `$STATE/other-defects.md`.
    over a reviewed history unless the project allows it.
 
    Ledger: the issues of a train go to `shipped`, with the PR link in `note`, once its
-   checks are green and its comments answered; until then they stay `reviewed`, with
-   that link in `note`.
+   checks are green and its comments answered, or once it is merged; until then they
+   stay `reviewed`, with that link in `note`. Of a PR closed without a merge, they go
+   to `deferred`, with that link and the reason given there.
 4. Report: issues read, lazy closed (with precedent), fixed, obsolete, waiting for
    the reporter, the PR number and CI state of each train, **every** `deferred`
    issue with its reason, the defects of other rules (`$STATE/other-defects.md`) as
