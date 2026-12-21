@@ -1099,6 +1099,21 @@ for e in (ds.get("claude_md") or []):
         have[norm(str(e.get("path", "")))] = e
 
 OK = {"updated", "current", "needs-update"}
+
+def line_in_file(path, line):
+    if is_worktree == "1":
+        try:
+            with open(os.path.join(repo, path), encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            return False
+    else:
+        r = subprocess.run(["git", "-C", repo, "show", "%s:%s" % (head, path)],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if r.returncode != 0:
+            return False
+        text = r.stdout.decode("utf-8", "replace")
+    return any(l.strip() == line for l in text.splitlines())
 missing, badstatus, noproof, notindiff = [], [], [], []
 for r in sorted(required):
     if r not in have:
@@ -1109,6 +1124,8 @@ for r in sorted(required):
         st = have[r].get("status")
         if st == "current" and not str(have[r].get("line") or "").strip():
             noproof.append((r, "current needs the checked `line`"))
+        elif st == "current" and not line_in_file(r, str(have[r].get("line")).strip()):
+            noproof.append((r, "current: the `line` is not in this file at the reviewed revision"))
         elif st == "needs-update" and not str(have[r].get("finding") or "").strip():
             noproof.append((r, "needs-update needs a `finding` id"))
 for p, e in sorted(have.items()):

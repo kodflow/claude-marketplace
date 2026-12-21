@@ -111,7 +111,7 @@ check "no feedback: exit 0, no output" "$rc:$out" "0:"
 
 echo "== review-verify-manifest doc-sync"
 VERIFY=$PLUG/skills/_shared/scripts/review-verify-manifest.sh
-DS=$T/ds; mkdir -p "$DS/det"
+DS=$T/ds; mkdir -p "$DS/det" "$DS/home"
 # ds_repo NAME: a repo with a base commit holding src/a/x.go; prints nothing.
 ds_repo() {
     rm -rf "${DS:?}/$1"; mkdir -p "$DS/$1/src/a"
@@ -125,7 +125,7 @@ ds_commit() { git -C "$DS/$1" add -A; git -C "$DS/$1" commit -q -m change; }
 # ds_run NAME MANIFEST_JSON [HEAD]: prints the doc-sync lines of the verifier.
 ds_run() {
     printf '%s\n' "$2" > "$DS/$1.json"
-    HOME=$(mktemp -d) bash "$VERIFY" --repo "$DS/$1" --base "$(git -C "$DS/$1" rev-parse -q --verify HEAD~1 || git -C "$DS/$1" rev-parse HEAD)" \
+    HOME="$DS/home" bash "$VERIFY" --repo "$DS/$1" --base "$(git -C "$DS/$1" rev-parse -q --verify HEAD~1 || git -C "$DS/$1" rev-parse HEAD)" \
         --head "${3:-HEAD}" --manifest "$DS/$1.json" --det "$DS/det" 2>&1 | grep -E '^ *\[(PASS|FAIL)\] doc-sync' | sed 's/^ *//'
 }
 NONE='{"doc_sync":{"claude_md":[]}}'
@@ -146,6 +146,12 @@ check "parent CLAUDE.md only: current with its line" \
 check "current without its line fails" \
     "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current"}]}}' | head -1)" \
     "[FAIL] doc-sync: entry without its proof:"
+check "current with a line absent from the file fails" \
+    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"invented"}]}}' | head -1)" \
+    "[FAIL] doc-sync: entry without its proof:"
+check "current with the line, spaces around" \
+    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"  rules "}]}}')" \
+    "[PASS] doc-sync: all 1 existing CLAUDE.md on the touched paths accounted for"
 check "needs-update with a finding" \
     "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"needs-update","finding":"F-1"}]}}')" \
     "[PASS] doc-sync: all 1 existing CLAUDE.md on the touched paths accounted for"

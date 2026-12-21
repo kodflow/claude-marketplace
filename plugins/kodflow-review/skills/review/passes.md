@@ -208,7 +208,8 @@ DOC_DIRS="$(
 )"
 printf '%s\n' "$DOC_DIRS" | while IFS= read -r d; do
   [ "$d" = "." ] && p="CLAUDE.md" || p="$d/CLAUDE.md"
-  git cat-file -e "$HEAD_REV:$p" 2>/dev/null && echo "$p"   # WORKTREE: test -f "$p"
+  if [ "$HEAD" = "WORKTREE" ]; then test -f "$p" && echo "$p"
+  else git cat-file -e "$HEAD:$p" 2>/dev/null && echo "$p"; fi
 done | sort -u
 ```
 
