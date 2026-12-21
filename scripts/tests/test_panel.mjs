@@ -60,6 +60,49 @@ test("objections are numbered across reviewers and keep their author", async () 
   assert.deepEqual(logs, ["did not review: sceptic"]);
 });
 
+test("an id or an author in the answer replaces neither", async () => {
+  const own = { id: "1", by: "me" };
+  const { result } = await run(base, () => ({ objections: [{ ...own, ...objection("a") }],
+    prior: [{ id: "R1-1", by: "me", verdict: "fixed", reason: "r" }] }));
+  assert.deepEqual(result.objections.map((o) => [o.id, o.by]),
+    [["R1-1", "architect"], ["R1-2", "sceptic"], ["R1-3", go.name]]);
+  assert.deepEqual(result.prior.map((p) => [p.id, p.by]),
+    [["R1-1", "architect"], ["R1-1", "sceptic"], ["R1-1", go.name]]);
+});
+
+test("the answer schema refuses other fields", async () => {
+  const { objections, prior } = (await run(base)).calls[0].schema.properties;
+  assert.equal(objections.items.additionalProperties, false);
+  assert.equal(prior.items.additionalProperties, false);
+});
+
+test("a list of objects reaches the reviewers as text", async () => {
+  const { calls } = await run({ ...base,
+    sources: [{ topic: "systemd.socket", url: "https://x.test/s", purpose: "accept rules" }],
+    records: [{ path: "docs/adr/1.md", purpose: "why" }, "docs/threat.md"] });
+  for (const c of calls) {
+    assert.ok(c.prompt.includes("Reference sources:\nsystemd.socket — https://x.test/s — accept rules\n"));
+    assert.ok(c.prompt.includes("Project records:\ndocs/adr/1.md — why\ndocs/threat.md\n"));
+    assert.doesNotMatch(c.prompt, /\[object/);
+  }
+});
+
+test("the reading order is given, and has a default", async () => {
+  assert.ok((await run(base)).calls[0].prompt.includes("Reading order: the plan, then the files it names\n"));
+  assert.ok((await run({ ...base, order: ["plan", "triage"] })).calls[0].prompt.includes("Reading order: plan\ntriage\n"));
+});
+
+test("a reviewer given by name alone is one, without a name it is refused", async () => {
+  const { calls } = await run({ ...base, reviewers: ["architect"] });
+  assert.deepEqual(calls.map((c) => c.label), ["architect"]);
+  assert.ok(calls[0].prompt.includes("Is the shape right?") && calls[0].prompt.includes("/s/architect\n"));
+  await assert.rejects(run({ ...base, reviewers: [{ lens: "x" }] }), /a name for every reviewer/);
+});
+
+test("no record of earlier rounds is an empty one", async () => {
+  assert.equal((await run({ ...base, round: 2, prior: null })).calls.length, 3);
+});
+
 test("round 2 hands every reviewer the record, and its own claims to judge", async () => {
   const prior = [
     { id: "R1-1", disposition: "accepted", claim: "merged claim", remedy: "add a lock", where: "S2",
@@ -91,6 +134,7 @@ test("the brief keeps the rules of debate.md", async () => {
   const prompt = flat(calls[0].prompt), doc = flat(debate);
   for (const rule of [
     "Plan review mode",
+    "Reading order: ",
     "Everything else in the plan is the plan's own choice, open to objection.",
     "and the only place you may write, and only what your Command scope allows",
     "never install through that link",

@@ -9,12 +9,12 @@ Contents, with their lines:
   - 1.4 Codex: 91-142
   - 1.5 Announce the panel: 143-159
 - Phase 2 — the rounds: 160-205
-  - 2.1 Argue — all reviewers, in parallel: 206-372
-  - 2.2 Triage — you, not a reviewer: 373-441
-  - 2.3 Ask — the moment a difficulty appears: 442-465
-  - 2.4 Rewrite — the plan changes, not its defence: 466-482
-  - Stopping: 483-517
-- Recording: 518-555
+  - 2.1 Argue — all reviewers, in parallel: 206-374
+  - 2.2 Triage — you, not a reviewer: 375-443
+  - 2.3 Ask — the moment a difficulty appears: 444-467
+  - 2.4 Rewrite — the plan changes, not its defence: 468-484
+  - Stopping: 485-520
+- Recording: 521-558
 
 ## Phase 1 — who is actually on the panel
 
@@ -219,14 +219,16 @@ the brief alone.
 | `round` | the round number |
 | `reviewers` | `[{name, lens?, agentType?}]`: `architect`, `sceptic` and `operator` by name alone; a specialist with its bare name and, in `agentType`, the name the Agent tool lists. `lens` replaces the standing question |
 | `constraints`, `decisions`, `records`, `sources` | what the brief below holds under these headings, as text or a list |
-| `revision`, `measurements`, `probes` | same, when there is something to say |
+| `revision`, `order`, `measurements`, `probes` | same, when there is something to say; `order` is the reading order |
 | `prior` | from round 2, one row per objection so far: `{id, claim, remedy, disposition, where, by: [{name, claim}]}`; `where` is the rejection proof or the plan location of the fix, `by` holds every contributing reviewer with its own words |
 
 The result comes in a notification: do not poll for it with a command or a
 sleep. When the notification is cut short, read the output file it names. It
 holds `objections` (each with its `id` and `by`),
 `prior` (the verdicts on earlier IDs, with `by`) and `missing`. A name in
-`missing` did not review: say so in the panel line. The Codex call of 1.4 is
+`missing` did not review: say so in the panel line, and dispatch it once more by
+hand, with the brief below. If it still gives nothing, the round cannot
+converge: the state is `review-incomplete`. The Codex call of 1.4 is
 separate, launched at the same time.
 
 **Without it** — the tool absent, the call refused or failed — dispatch by hand,
@@ -485,7 +487,8 @@ what changed. Arguing back is how three rounds produce zero improvement.
 Stop at the first of:
 
 - a round produces **no accepted objection**, new or reopened, *and* the plan
-  was not rewritten during it — only then is it converged. A round where the user's answers
+  was not rewritten during it, *and* every reviewer of the panel answered (Codex
+  apart: its absence is named) — only then is it converged. A round where the user's answers
   changed the plan ends with a version nobody reviewed; that is not
   convergence, and calling it so is how an unreviewed rewrite ships.
 - `N` rounds are done
@@ -507,9 +510,9 @@ Report, first, the round count and **which of three states the plan ended in**:
 
 | State | Means |
 |-------|-------|
-| `converged` | last round raised no accepted objection and changed nothing |
+| `converged` | every reviewer answered the last round; it raised no accepted objection and changed nothing |
 | `rewritten-unreviewed` | the last round changed the plan; the panel has not seen that version, at most one reviewer read the difference |
-| `review-incomplete` | the round cap was reached with objections still open, or the debate stopped before its end; this one wins over the previous |
+| `review-incomplete` | the round cap was reached with objections still open, a reviewer never answered, or the debate stopped before its end; this one wins over the previous |
 
 Never report the last two as convergence. A run that converged in one round is a
 better result than one that used all three; a run that hit the cap is not a

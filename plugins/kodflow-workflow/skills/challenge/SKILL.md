@@ -167,10 +167,16 @@ is none, to the finder, with this command alone in its call.
 bash "${CLAUDE_PLUGIN_ROOT}"/skills/plan/scripts/artifacts.sh "<slug or path>"
 ```
 
-It prints ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE and GOAL_NEWER, one `KEY=VALUE`
-per line, and exits 3 when nothing is found. Hand CONTEXT to the reviewers as a
-project record. A front matter field or a section the plan lacks counts as empty:
-say so.
+It prints ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE and GOAL_NEWER, one `KEY: value`
+per line. Exit 3: nothing is found, and RECENT names the newest plans. Exit 2:
+the argument is neither a name nor a `.md` path; say so and stop.
+
+ROOT is only where the plan and the contract are. Read the code, and run every
+command and verifier, in the current work tree (`git rev-parse --show-toplevel`),
+even when ROOT is another folder.
+
+Hand CONTEXT to the reviewers as a project record. A front matter field or a
+section the plan lacks counts as empty: say so.
 
 Read the project's constraint ledger too
 (`CLAUDE.md` and `.claude/constraints.md`) — a plan that violates a recorded
@@ -187,8 +193,8 @@ on a normed topic that source is the clause text at its version, probed first
 (`../_shared/standards.md`), and an unavailable source is put to the user
 before round 1, not debated around.
 
-**If there is no plan**, do not invent one to have something to debate. Say so
-and point at `/kodflow-workflow:plan`. A description given inline is acceptable: structure it into
+**If there is no plan**, do not invent one to have something to debate. Say so,
+list the RECENT plans and point at `/kodflow-workflow:plan`. A description given inline is acceptable: structure it into
 a plan first, in the format of `../plan/plan-template.md`, write it to
 `.claude/plans/<slug>.md`, show it, and debate that.
 
@@ -201,7 +207,10 @@ subject — the debate outcome is worth a comment on that issue.
 
 ## Phase 2 — each round is one Workflow call
 
-Read `debate.md` first. Then each round calls the Workflow tool with name
+Read `debate.md` first. Before round 1, write the `## Debate record` section in
+the plan (state in progress, round, scratch path, panel); update it before you
+ask the user anything and at the end of each round. Under `--dry-run` it goes in
+the scratch copy. Then each round calls the Workflow tool with name
 `kodflow-workflow:panel` and the arguments listed in its section 2.1, as an
 object: it briefs every reviewer, runs them in parallel and numbers their
 objections. `/challenge` is the user's request for that workflow. Dispatch the

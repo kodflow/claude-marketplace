@@ -11,12 +11,16 @@ export const meta = {
 
 const input = typeof args === 'string' ? JSON.parse(args) : args || {}
 const {
-  plan, scratch, reviewers, round = 1, prior = [],
+  plan, scratch, round = 1, order = 'the plan, then the files it names',
   constraints = 'none', decisions = 'none', records = 'none', sources = 'none',
   revision = 'the WORKING TREE as it is on disk', measurements = 'none', probes = 'none',
 } = input
-if (!plan || !scratch || !Array.isArray(reviewers) || !reviewers.length)
+const prior = input.prior || []
+const reviewers = [].concat(input.reviewers || []).map(r => typeof r === 'string' ? { name: r } : r)
+if (!plan || !scratch || !reviewers.length)
   throw new Error('panel needs plan, scratch and reviewers')
+if (reviewers.some(r => !r || !r.name))
+  throw new Error('panel needs a name for every reviewer')
 
 const LENSES = {
   architect: 'Is the shape right? Boundaries, coupling, what this makes hard later.',
@@ -35,7 +39,7 @@ const ANSWER = {
     objections: {
       type: 'array', maxItems: 8,
       items: {
-        type: 'object',
+        type: 'object', additionalProperties: false,
         required: ['severity', 'claim', 'evidence', 'remedy', 'consulted', 'unverified'],
         properties: { severity: SEVERITY, claim: TEXT, evidence: TEXT, remedy: TEXT, consulted: TEXTS, unverified: TEXTS },
       },
@@ -43,7 +47,7 @@ const ANSWER = {
     prior: {
       type: 'array',
       items: {
-        type: 'object',
+        type: 'object', additionalProperties: false,
         required: ['id', 'verdict', 'reason'],
         properties: {
           id: TEXT, verdict: { enum: ['fixed', 'reopen'] }, reason: TEXT,
@@ -54,7 +58,9 @@ const ANSWER = {
   },
 }
 
-const text = v => Array.isArray(v) ? v.join('\n') || 'none' : typeof v === 'string' ? v : JSON.stringify(v)
+// A list item may be an object ({topic, url, purpose}): its values make the line.
+const line = v => v && typeof v === 'object' ? Object.values(v).join(' — ') : String(v)
+const text = v => Array.isArray(v) ? v.map(line).join('\n') || 'none' : typeof v === 'string' ? v : JSON.stringify(v)
 
 // `by` is a name, or a list of names or {name, claim}: an objection merged from
 // several reviewers keeps each one's own words.
@@ -115,6 +121,8 @@ The codex-* files beside it are not for you.
 Revision: ${text(revision)}
 When the working tree differs from HEAD, say which one each file:line cites (path@HEAD or path@worktree).
 
+Reading order: ${text(order)}
+
 Measurements: ${text(measurements)}
 A description of the code or of a file in the plan or this brief is a claim: compare each change it proposes with the
 current text before objecting.
@@ -146,11 +154,13 @@ const answers = await parallel(reviewers.map(r => () => r.agentType
 const missing = reviewers.filter((_, i) => !answers[i]).map(r => r.name)
 if (missing.length) log(`did not review: ${missing.join(', ')}`)
 
+// The author and the number come last: a reviewer that adds these fields to its
+// answer does not replace them.
 let n = 0
-const each = field => answers.flatMap((a, i) => ((a && a[field]) || []).map(x => ({ by: reviewers[i].name, ...x })))
+const each = field => answers.flatMap((a, i) => ((a && a[field]) || []).map(x => ({ ...x, by: reviewers[i].name })))
 return {
   round,
   missing,
-  objections: each('objections').map(o => ({ id: `R${round}-${++n}`, ...o })),
+  objections: each('objections').map(o => ({ ...o, id: `R${round}-${++n}` })),
   prior: each('prior'),
 }
