@@ -123,6 +123,8 @@ $open"
     fi
     . "$LIB/rules.sh" 2>/dev/null
     if [ "$SOURCE" = compact ]; then
+        # on-user.sh shows the plan and goal whatever their age on the next prompt.
+        mkdir -p "$STATE" 2>/dev/null && : > "$STATE/compacted" 2>/dev/null
         # Compaction keeps the summary and drops the instructions. These are
         # the rules that were lost, in the order they are usually needed.
         ctx="${ctx:+$ctx
@@ -133,7 +135,7 @@ $open"
 3. Commits: conventional messages, no AI attribution, no .claude/ path in a message. Enforced by this plugin on PreToolUse and by the repo commit-msg hook.
 4. Never commit on main/master — commit on a branch and open a PR. Never --no-verify, -n or core.hooksPath. A forced push (--force, -f, +refspec) is refused: use --force-with-lease. A subagent never merges and never pushes to the default branch; the main thread merges a PR as soon as its CI is green and it has reviewed it, without asking the user.
 5. Workflow: /search for facts, /kodflow-workflow:plan, then ONE of /challenge (approach arguable or risk high) or /refine (approach settled); each writes .claude/goals/<slug>.md and prints the text for /goal. /feature or /fix first when the work needs an issue, /kodflow-review:debug for a cause, /kodflow-review:review before merge.
-6. Before finishing: update the CLAUDE.md of every directory this session changed — warmup --update convention, only what changed, at most 200 lines. The Stop hook reminds you once per directory.
+6. Before finishing: update the CLAUDE.md of every directory this session changed — `/kodflow-workflow:warmup update` convention, only what changed, at most 200 lines. The Stop hook reminds you once per directory.
 7. Recover state from .claude/plans/*.md (latest = current task), .claude/goals/*.md (directives), .claude/contexts/*.md (research), .claude/issues/*.md (agreed scope; the one whose branch: is the current branch).
 8. Never delete anything under .claude/ or .devcontainer/ without explicit approval.
 Context was compacted: verify the task state before continuing.'

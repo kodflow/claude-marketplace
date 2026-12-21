@@ -57,12 +57,12 @@
     "fr": "Branche : {branch}"
   },
   "user.plan": {
-    "en": "Latest plan: .claude/plans/{file} (read it when resuming)",
-    "fr": "Dernier plan : .claude/plans/{file} (à relire en reprenant)"
+    "en": "Latest plan: .claude/plans/{file} ({age} d, {done}/{total} ticked; read it when resuming)",
+    "fr": "Dernier plan : .claude/plans/{file} ({age} j, {done}/{total} cochées ; à relire en reprenant)"
   },
   "user.goal": {
-    "en": "Latest goal: .claude/goals/{file}",
-    "fr": "Dernier objectif : .claude/goals/{file}"
+    "en": "Latest goal: .claude/goals/{file} ({age} d, {done}/{total} ticked)",
+    "fr": "Dernier objectif : .claude/goals/{file} ({age} j, {done}/{total} cochées)"
   },
   "user.epics": {
     "en": "Epics: ",
