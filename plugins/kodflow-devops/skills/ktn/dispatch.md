@@ -112,7 +112,8 @@ prompt: |
 subagent_type: kodflow-specialists:devops-executor-linux
 description: ".ktn-linter.yaml phase configuration"
 prompt: |
-  You manage /workspace/.ktn-linter.yaml. Upstream default active set is
+  You manage the phase file at PHASES_FILE (the resolved path of Phase 1,
+  beside the nearest go.mod). Upstream default active set is
   {1..7} (phase 8 = `tests` is opt-in). Don't touch the file unless a
   PHASES_SPEC was provided OR the file is invalid. When only
   .project-linter.yaml exists (the old name), read it, report it, and write

@@ -41,6 +41,9 @@ allowed-tools:
 - Bash(grep:*)
 - Bash(rg:*)
 - Bash(find:*)
+- Bash(git rev-parse:*)
+- Bash(pwd:*)
+- Bash(dirname:*)
 - Bash(ls:*)
 - Glob(**/*)
 - Grep(**/*)
@@ -117,9 +120,10 @@ $ARGUMENTS
     MCP scan accepts a per-request scope override from the same cached scan.
 
   PROJECT GATE (always first)
-    Detects Go via rtk grep (go.mod, *.go, BUILD.bazel rules, etc).
+    Detects Go from the project root (go.mod, *.go, BUILD.bazel rules, etc).
     If no signal: pauses with a Yes/No AskUserQuestion prompt.
     Cancel = abort, no writes. Confirm = continue.
+    With --check and no Go: no question; machine-level state only.
 
   AGENTS (after the gate)
     1. binary       Install / upgrade ktn-linter + ktn-hook
@@ -213,21 +217,30 @@ Restart prompt fires iff `hook uninstall` changed the user settings.
 
 ktn-linter only applies to Go repositories. Detect Go signals (go.mod/go.work,
 then any `*.go`, then ancillary markers) and **stop the skill** when none are
-found — do not heal a stack the project cannot use. Detection script and exit
-contract: read `gating.md`.
+found — do not heal a stack the project cannot use. With `--check` and no Go
+signal, ask nothing: report the machine-level state and mark phases and MCP
+"not applicable". Detection block and question: read `gating.md`.
 
 ## Phase 1 — Pre-flight (host, not an agent)
 
 Execute these checks before spawning any agent. They define the per-agent
-inputs:
+inputs. Each Bash call starts with empty variables: this block runs as one
+call, and the dispatch prompts receive the resolved paths, not variable names:
 
 ```bash
-# Target dirs
-WORKSPACE="${WORKSPACE_FOLDER:-/workspace}"
+# Target dirs: the project, then the phase file beside the nearest go.mod
+WORKSPACE=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+GOMOD_DIR="$WORKSPACE"
+d=$(pwd)
+while :; do
+    if [ -f "$d/go.mod" ] || [ -f "$d/go.work" ]; then GOMOD_DIR="$d"; break; fi
+    { [ -e "$d/.git" ] || [ "$d" = "/" ]; } && break
+    d=$(dirname "$d")
+done
 MCP_FILE="$WORKSPACE/mcp.json"
-PHASES_FILE="$WORKSPACE/.ktn-linter.yaml"
+PHASES_FILE="$GOMOD_DIR/.ktn-linter.yaml"
 # The old name, read only when the new one is absent
-[ -f "$PHASES_FILE" ] || { [ -f "$WORKSPACE/.project-linter.yaml" ] && PHASES_FILE="$WORKSPACE/.project-linter.yaml"; }
+[ -f "$PHASES_FILE" ] || { [ -f "$GOMOD_DIR/.project-linter.yaml" ] && PHASES_FILE="$GOMOD_DIR/.project-linter.yaml"; }
 
 # The binary: ktn-linter, else the old name as a detection fallback
 BIN=$(command -v ktn-linter || command -v project-linter || echo absent)
@@ -400,7 +413,6 @@ never touches the binary, the hooks or `mcp.json`, and `/ktn` draws nothing.
 
 ```bash
 # Schedules a daily health probe at 08:07 local time (avoids :00 spike).
-# CronCreate is gated by PR0's primitives.json.
 /ktn --schedule-daily
 
 # Equivalent:
