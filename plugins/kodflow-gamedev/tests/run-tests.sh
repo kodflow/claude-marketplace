@@ -35,7 +35,7 @@ done
 for f in $(ls "$PLUG"/agents/*.md | grep -v martial-specialist-); do
     sed -n '2,/^---$/p' "$f" | grep -q '^experimental:' && bad "$(basename "$f") is not experimental" || ok "$(basename "$f" .md) is not experimental"
 done
-for f in "$PLUG"/hooks/scripts/rules-digest.sh "$SH"/scripts/*.py "$SH"/scripts/sample-threejs.mjs "$HERE"/run-tests.sh; do
+for f in "$PLUG"/hooks/scripts/rules-digest.sh "$SH"/scripts/session-root.sh "$SH"/scripts/*.py "$SH"/scripts/sample-threejs.mjs "$HERE"/run-tests.sh; do
     [ -x "$f" ] && ok "executable: ${f#"$PLUG"/}" || bad "executable: ${f#"$PLUG"/}"
 done
 # Every reference to a shared file, in any skill or agent, resolves (any
@@ -102,6 +102,25 @@ grep -q "_shared/project-boundary.md" "$PLUG/agents/asset-specialist-meshy.md" &
 grep -qE "add_argument\(\"--(api-)?key" "$SH/scripts/meshy.py" && bad "meshy.py takes the key as an argument" || ok "meshy.py has no key option"
 out=$(cd "$T" && env -u MESHY_API_KEY $PY -I "$SH/scripts/meshy.py" create --endpoint text-to-3d --params - --dry-run <<<'{"mode":"preview","prompt":"a bronze kopis"}' 2>&1); rc=$?
 [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '"dry_run": true' && ok "meshy.py --dry-run runs with no key and no network" || bad "meshy dry run" "rc=$rc $out"
+
+echo "== session-root.sh"
+SR=$SH/scripts/session-root.sh
+G="$T/a project"; mkdir -p "$G/deep/er" "$T/tmp dir" "$T/plain"; git -C "$G" init -q 2>/dev/null
+G=$(cd "$G" && pwd -P)
+line() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
+o1=$(cd "$G/deep/er" && TMPDIR="$T/tmp dir/" bash "$SR" move); o2=$(cd "$G" && TMPDIR="$T/tmp dir" bash "$SR" move)
+s1=$(line "$o1" SCRATCH); s2=$(line "$o2" SCRATCH)
+[ "$(printf '%s\n' "$o1" | wc -l | tr -d ' ')" -eq 2 ] && [ "$(line "$o1" ROOT)" = "$G" ] \
+    && ok "the project is the top of the work tree, from a subfolder, spaces kept" || bad "ROOT" "$o1"
+[ -d "$s1" ] && [ -d "$s2" ] && [ "$s1" != "$s2" ] && [ -z "$(ls -A "$s1")" ] \
+    && case "$s1" in "$T/tmp dir/kodflow-move."*) true ;; *) false ;; esac \
+    && ok "each run gets its own new, empty directory" || bad "SCRATCH" "$s1 / $s2"
+o=$(cd "$T/plain" && GIT_CEILING_DIRECTORIES=$T TMPDIR=$T bash "$SR" '../x;y'); s=$(line "$o" SCRATCH)
+[ "$(line "$o" ROOT)" = "$(cd "$T/plain" && pwd)" ] && [ -d "$s" ] && case "$s" in "$T"/kodflow-run.*) true ;; *) false ;; esac \
+    && ok "outside a work tree the project is the current folder; an odd name is replaced" || bad "no git" "$o"
+o=$(cd "$G" && TMPDIR=$T/absent bash "$SR" move 2>&1); rc=$?
+[ "$rc" -eq 1 ] && printf '%s' "$o" | grep -q "^SCRATCH=none (cannot create" && ok "no directory: said on the line, exit 1" || bad "no scratch" "rc=$rc $o"
+[ -z "$(git -C "$G" status --porcelain)" ] && ok "nothing is written in the project" || bad "project written"
 
 echo "== Python scripts ($($PY --version 2>&1))"
 for f in "$SH"/scripts/*.py "$HERE"/test_scripts.py "$HERE"/fixtures/gen_tracks.py; do
