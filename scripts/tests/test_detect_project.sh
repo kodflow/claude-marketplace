@@ -3,7 +3,8 @@
 # test_detect_project.sh - the shared project detector on monorepo fixtures
 # ============================================================================
 # detect-project.sh is mirrored in three plugins; every copy is exercised on:
-# nested manifests, Makefile targets, an empty repository, a repository inside
+# nested manifests, several modules of one language, a root manifest that hides
+# another language, Makefile targets and those of an included makefile, an empty repository, a repository inside
 # a folder that holds a manifest, a relative path, and project-local tools.
 # ============================================================================
 
@@ -44,6 +45,38 @@ newrepo mk
 printf 'VAR := x\nbuild:\n\ttrue\ntest-e2e:\n\ttrue\nhost/setup:\n\ttrue\na b:\n\ttrue\n.PHONY: build\n' > "$tmp/mk/Makefile"
 track mk
 
+newrepo included
+# shellcheck disable=SC2016
+printf 'include Makefile.defs mk/rules.mk # both\n-include mk/*.mk $(D)/x.mk untracked.mk\nall::\nX ::= y\n' > "$tmp/included/Makefile"
+mkdir "$tmp/included/mk"
+printf 'CC = gcc\n' > "$tmp/included/Makefile.defs"
+printf 'include mk/deep.mk\nlint:\n\ttrue\n' > "$tmp/included/mk/rules.mk"
+printf 'include mk/third.mk\ndeep:\n\ttrue\n' > "$tmp/included/mk/deep.mk"
+printf 'third:\n\ttrue\n' > "$tmp/included/mk/third.mk"
+track included
+printf 'stray:\n\ttrue\n' > "$tmp/included/untracked.mk"
+
+newrepo modules
+mkdir -p "$tmp/modules/a" "$tmp/modules/libs/b"
+for m in a libs/b; do : > "$tmp/modules/$m/go.mod"; : > "$tmp/modules/$m/x.go"; done
+track modules
+
+newrepo hidden
+mkdir -p "$tmp/hidden/app/src" "$tmp/hidden/docs" "$tmp/hidden/web"
+echo '{}' > "$tmp/hidden/package.json"
+: > "$tmp/hidden/app/Cargo.toml"
+for i in 1 2 3 4 5 6; do : > "$tmp/hidden/app/src/f$i.rs"; done
+: > "$tmp/hidden/docs/pyproject.toml"
+echo '{}' > "$tmp/hidden/web/package.json"; echo '{}' > "$tmp/hidden/web/tsconfig.json"
+track hidden
+
+newrepo beside
+mkdir -p "$tmp/beside/web/node_modules/.bin" "$tmp/beside/api/.venv/bin"
+echo '{}' > "$tmp/beside/web/package.json"; : > "$tmp/beside/web/a.js"
+: > "$tmp/beside/api/pyproject.toml"; : > "$tmp/beside/api/a.py"
+track beside
+for t in web/node_modules/.bin/eslint api/.venv/bin/mypy; do printf '#!/bin/sh\n' > "$tmp/beside/$t"; chmod +x "$tmp/beside/$t"; done
+
 newrepo empty
 
 mkdir -p "$tmp/outer/inner"
@@ -78,6 +111,24 @@ for copy in kodflow-workflow kodflow-review kodflow-devops; do
     out=$(d "$tmp/mk")
     check "$copy makefile targets" "a b build host/setup test-e2e" \
         "$(echo "$out" | jq -r '.build_system.targets | sort | join(" ")')"
+
+    out=$(d "$tmp/included")
+    check "$copy targets of included makefiles, two levels, tracked ones" "all deep lint" \
+        "$(echo "$out" | jq -r '.build_system.targets | sort | join(" ")')"
+
+    out=$(d "$tmp/modules")
+    check "$copy every module of one language" "go a/go.mod a/go.mod,libs/b/go.mod" \
+        "$(echo "$out" | jq -r '.languages[] | "\(.name) \(.marker) \(.markers | join(","))"')"
+
+    out=$(d "$tmp/hidden")
+    check "$copy most source files first, whatever the root holds" \
+        "rust app/Cargo.toml true|nodejs package.json false|typescript web/tsconfig.json false" \
+        "$(echo "$out" | jq -r '[.languages[] | "\(.name) \(.marker) \(.primary)"] | join("|")')"
+    check "$copy the root marker first, then the nested ones" "package.json,web/package.json" \
+        "$(echo "$out" | jq -r '.languages[1].markers | join(",")')"
+
+    out=$(d "$tmp/beside")
+    check "$copy tools beside a nested manifest" "true true" "$(echo "$out" | jq -r '"\(.tools.eslint) \(.tools.mypy)"')"
 
     out=$(d "$tmp/empty")
     check "$copy empty repository has no language" "0" "$(echo "$out" | jq '.languages | length')"
