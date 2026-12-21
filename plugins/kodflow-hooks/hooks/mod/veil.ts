@@ -89,7 +89,8 @@ export const SHAPES: readonly Shape[] = [
   { kind: "url-credentials", re: /:\/\/[^/\s:@]+:([^/\s:@]{3,})@/g, group: 1 },
   {
     kind: "assignment",
-    re: /\b(pass(?:word|wd)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)(["']?\s*[:=]\s*["']?)([^\s"'`,;]{8,})/gi,
+    // Not the line `go test` prints for a test that passes: "--- PASS: TestName".
+    re: /\b(?<!--- (?=PASS: ))(pass(?:word|wd)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)(["']?\s*[:=]\s*["']?)([^\s"'`,;]{8,})/gi,
     group: 3,
   },
 ];
