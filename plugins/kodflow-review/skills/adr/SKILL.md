@@ -1,12 +1,12 @@
 ---
 name: adr
 description: Capture Architecture Decision Records. Detects decision moments, writes docs/adr/NNNN-title.md
-  from a MADR-style template, maintains the index, and links the decision back to the code/PR.
+  from a MADR-style template, and links the decision back to the code/PR.
   The template captures patterns and contracts but never the *why* — this fills that gap.
 when_to_use: Use the moment a decision is made that a future maintainer would ask 'why' about
   — a technology chosen over an alternative, a boundary drawn, a constraint accepted. Also
   when reviewing a change whose rationale is not in the code.
-argument-hint: '[--new "<title>"] [--list] [--link <id>]'
+argument-hint: '[<decision>] [--status <s>] [--supersede <NNNN>] [--amend <NNNN>] | --list [--status|--area|--need] | --find <topic>'
 model: inherit
 effort: medium
 allowed-tools:
@@ -16,6 +16,7 @@ allowed-tools:
 - Edit(docs/adr/**)
 - Write(docs/adr/**)
 - Bash(*)
+- mcp__kodflow-hooks__docs_search
 ---
 
 # /adr - Architecture Decision Records
@@ -32,35 +33,54 @@ six months later nobody re-litigates a settled trade-off or silently violates it
   ("we went with X instead of Y", a new dependency, a layering choice, a protocol
   pick) and propose an ADR for it.
 - **Free text**: the decision title/topic (e.g. `/adr use registry cache for buildkit`).
-- **`--list`**: list existing ADRs with status, from the document index: the
-  `docs_search` tool (or `kf_docs.py search "<topic>" --all --format md` from
-  kodflow-hooks' `hooks/scripts/lib/`) with the `--status`, `--area`, `--need` filters; read the
-  file itself only for what the hit does not say.
-- **`--supersede <NNNN>`**: create a new ADR that supersedes ADR NNNN (marks the
-  old one `Superseded by NNNN`).
-- **`--status <proposed|accepted|rejected|deprecated|superseded>`**: set status
-  (default `accepted` when recording a decision already made).
+- **`--list [--status S] [--area A] [--need N]`**: read the header of every
+  file, not the search index (which returns a few hits only):
+  ```bash
+  for f in docs/adr/[0-9]*.md; do printf '%s\t%s\n' "${f##*/}" "$(grep -m1 -iE '^[-*] +(\*\*)?Status' "$f")"; done
+  ```
+  Read Date, Area and Need with the same `grep`, then filter.
+- **`--find <topic>`**: `docs_search` with `all: true` and `limit: 20`, else the
+  CLI located as in `kodflow-workflow:search` (`local.md`), with `--all --limit 20`:
+  ```bash
+  KF=$(jq -r '.plugins | to_entries[] | select(.key | startswith("kodflow-hooks@")) | .value[0].installPath' \
+    "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json")/hooks/scripts/lib/kf_docs.py
+  python3 -I "$KF" search "<topic>" --all --limit 20
+  ```
+  Say how many hits were asked for.
+- **`--supersede <NNNN>`**: create a new ADR that supersedes ADR NNNN (the new
+  one carries `Supersedes: NNNN`, the old one takes `superseded by <new>`).
+- **`--amend <NNNN>`**: create a new ADR that amends ADR NNNN (the new one carries
+  `Amends: NNNN`, the old one takes `amended by <new>` and stays in force).
+- **`--status <proposed|accepted|rejected|deprecated|superseded|amended>`**: set
+  status (default `accepted` when recording a decision already made).
+
+An unknown flag prints this usage and stops.
 
 ## Location & numbering
 
 - ADRs live in `docs/adr/` as **NNNN-kebab-title.md** (zero-padded 4-digit, e.g.
   `docs/adr/0007-buildkit-registry-cache.md` (example)).
-- Next number = highest existing + 1 (start at `0001`). Resolve with:
+- Next number = highest number on any branch + 1 (start at `0001`), so two
+  branches do not take the same one. Resolve with the work tree and every local
+  and remote branch as of the last fetch:
   ```bash
-  ls docs/adr/[0-9]*.md 2>/dev/null | sed -E 's@.*/([0-9]+)-.*@\1@' | sort -n | tail -1
+  n=$({ ls docs/adr; git for-each-ref --format='%(refname)' refs/heads refs/remotes | while read -r r; do git ls-tree --name-only "$r" docs/adr/; done; } 2>/dev/null | sed -nE 's@^(.*/)?([0-9]{4})-.*@\2@p' | sort -n | tail -1)
+  printf '%04d\n' "$((10#${n:-0} + 1))"
   ```
-- `docs/adr/README.md` is the index (table of number, title, status, date).
-  Create it if absent.
+- `docs/adr/README.md` is updated only when the repository already has one;
+  otherwise `--list` and the decision map serve as the index.
 
 ## Template (MADR-derived)
 
 ```markdown
 # NNNN. <Title — the decision, not the problem>
 
-- Status: <proposed | accepted | rejected | deprecated | superseded by NNNN>
+- Status: <proposed | accepted | rejected | deprecated | superseded by NNNN | amended by NNNN>
 - Date: <YYYY-MM-DD>
 - Area: <tag[, tag]> (from docs/adr/areas.txt when it exists)
 - Need: <decision | constraint | incident | convention | record>
+- Supersedes: <NNNN[, NNNN]> (omit when none)
+- Amends: <NNNN[, NNNN]> (omit when none)
 - Deciders: <who>
 - Related: <PR/issue links, related ADRs>
 
@@ -84,6 +104,10 @@ The choice, stated in active voice: "We will …". Be specific and falsifiable.
 - Positive: what gets better / unlocked.
 - Negative / cost: what we accept (debt, lock-in, perf, complexity).
 - Follow-ups: migrations, fitness functions, things to revisit.
+
+## Revisit when
+
+<the measurable fact that would reopen this: a version, a volume, a date; omit for `record`>
 ```
 
 ## Header contract
@@ -92,10 +116,11 @@ The choice, stated in active voice: "We will …". Be specific and falsifiable.
 `- **Key**: value` bullets. `Need` is one of: `decision` (a choice between
 options), `constraint` (a rule to follow), `incident` (a defect and its rule),
 `convention` (process or tooling), `record` (history with no active effect).
-`Area` tags come from `docs/adr/areas.txt` when the repository has one. The
+`Supersedes` and `Amends` are what the decision map draws; a mention under
+`Related` is not read. `Area` tags come from `docs/adr/areas.txt` when the repository has one. The
 kodflow-hooks hook refuses a new ADR without a valid `Area` and `Need`
 (`KODFLOW_ADR_LINT=off|warn|strict`); check by hand with
-`python3 -I <plugin>/hooks/scripts/lib/adr_lint.py --check docs/adr`.
+`python3 -I "$(dirname "$KF")/adr_lint.py" --check docs/adr` (`KF` located as under `--find`).
 Existing ADRs are not backfilled by this skill.
 
 ## Workflow
@@ -103,13 +128,30 @@ Existing ADRs are not backfilled by this skill.
 1. **Resolve the decision.** From args or by scanning the session/diff. If
    nothing rises to the bar of "significant + not obvious from code", say so and
    stop — do not manufacture ADRs for trivia.
-2. **Pick the number**, create `docs/adr/NNNN-<slug>.md` from the template,
-   fill every section. Convert relative dates to absolute (today).
-3. **Update `docs/adr/README.md`** index (create if missing).
-4. **Cross-link**: reference the ADR number in the relevant PR/commit body where
-   appropriate (the decision's provenance).
-5. **Supersede** (`--supersede`): set the old ADR's status to
-   `superseded by NNNN` and add a `Superseded by` link; the new ADR links back.
+2. **Search before writing**: `--find` on the decision's nouns. An accepted ADR
+   that says otherwise means supersede or amend, never a second accepted ADR;
+   one that says the same means stop and cite it.
+3. **Pick the number** (see Location & numbering), create
+   `docs/adr/NNNN-<slug>.md` from the template, fill every section. Convert
+   relative dates to absolute (today).
+4. **Deliver.** Compose the full ADR here and show it. If the main thread may
+   not write in this repository (kodflow-hooks refuses with `[motif:root]`, or
+   the session context says that code in a repository goes to a subagent, in
+   whatever language), do not retry. Hand the exact text, the file name, the
+   header line to change in the superseded ADR and the branch to the running
+   subagent of the epic (SendMessage), or dispatch one mechanical worker
+   (`model: "sonnet"`, `effort: "low"`) with its own worktree. The ADR goes in
+   the pull request of the change it explains; only a decision with no change
+   under way gets its own. Otherwise write directly, on a branch.
+5. **Update `docs/adr/README.md`** only when the repository has one.
+6. **Cross-link**: reference the ADR number in the relevant PR/commit body where
+   appropriate (the decision's provenance). When `Need` is `constraint`, or the
+   Decision holds a MUST or MUST NOT, propose
+   `Skill(skill="kodflow-workflow:project", args="--constraint \"<rule>\"")` so
+   the ledger holds it with a verifier, and put its `C-NNN` under Related.
+7. **Supersede or amend** (`--supersede`, `--amend`): set the old ADR's status
+   to `superseded by NNNN` or `amended by NNNN`; the new ADR carries
+   `Supersedes: NNNN` or `Amends: NNNN`.
 
 ## Integration
 

@@ -240,11 +240,11 @@ architecture. After a compaction, kodflow-hooks shows the open log again.
 
 `kodflow-review` · **Record an architecture decision**
 
-**Type** `/adr [--new "<title>"] [--list] [--link <id>]`
+**Type** `/adr [<decision>] [--status <s>] [--supersede <NNNN>] [--amend <NNNN>] | --list [--status|--area|--need] | --find <topic>`
 
 | | |
 |---|---|
-| reads | the existing `docs/adr/` numbering and index |
+| reads | the existing `docs/adr/` decisions and numbering, on every branch |
 | writes | `docs/adr/NNNN-kebab-title.md` · `docs/adr/README.md` · the superseded ADR's status · the ADR number in the PR or commit body |
 | after | `/plan` · `/debug` — both only **suggest** it |
 | then | nothing. A leaf: two arrows in, none out. |
