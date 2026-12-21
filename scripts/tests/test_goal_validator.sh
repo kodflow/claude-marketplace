@@ -75,6 +75,20 @@ $OUT"; }
 # shellcheck disable=SC2016
 cmd() { VER='1. `'"$1"'` prints the expected result'; }
 
+echo "== the guide of verifiers and the validator agree"
+GUIDE=$ROOT/plugins/kodflow-workflow/skills/refine/verifiers.md
+printf '## Namespace\n' > "$T/other.md"; printf '## Name  \n' > "$T/name.md"
+HEAD=$(sed -n 's/.*`grep -cE\{0,1\} \(.*\) path`.*/\1/p' "$GUIDE" | tr -d "'")
+[ -n "$HEAD" ] && grep -q "$HEAD" "$T/name.md" && ! grep -q "$HEAD" "$T/other.md" \
+    && ok "the heading pattern stops at the end of the heading" || bad "heading pattern" "$HEAD"
+reset; ACC='1. the wording is clear to a new user'
+VER='1. AskUserQuestion: is the wording clear? expected: yes'
+invalid "a question to a person is no verifier" "no runnable check"
+! grep -E '^\|.*only a person' "$GUIDE" | grep -q 'AskUserQuestion' \
+    && ok "the guide offers no question as a verifier" || bad "guide" "$(grep 'only a person' "$GUIDE")"
+# shellcheck disable=SC2016
+reset; VER='1. internal/store/get.go:42 returns ErrMissing'; valid "a line of a file is a verifier"
+
 echo "== a correct contract passes"
 reset; valid "two tasks, one criterion, one verifier"
 reset; TASKS='- [ ] wrap the error returned by Get'; valid "one task"

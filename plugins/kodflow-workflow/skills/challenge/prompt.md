@@ -46,9 +46,9 @@ isolation where workers write concurrently.
 ## STOP
 Met only when, after the last file change, this conversation shows the
 ACCEPTANCE list and, for each number, the VERIFY command as run, its exit status
-and the lines that prove the result. A summary is not proof. If a criterion
-cannot be met or waits on the user, name it with the reason. Or stop after <N>
-turns.
+and the lines that prove the result; for a `file:line`, that line as read from
+the file. A summary is not proof. If a criterion cannot be met or waits on the
+user, name it with the reason. Or stop after <N> turns.
 ```
 
 ### The rules that make it executable
@@ -60,11 +60,13 @@ errors" is not a task, "wrap every returned error in `internal/store/` with
 `%w`" is.
 
 **ACCEPTANCE pairs 1:1 with VERIFY.** Criterion 3 is proved by verifier 3. A
-criterion with no verifier is a wish, and the validator rejects the file.
+criterion with no verifier is a wish, and the validator rejects the file. What
+only a person can judge is in neither list: the closest measurable check is, and
+the person's check is told to the user (section "Hand over").
 
 **Verifiers must be runnable.** A shell command in backticks, or a `file:line`
 someone can open. "Tests pass" is not a verifier;
-`go test ./internal/store -run '^TestStoreGet$' -v` shows `--- PASS: TestStoreGet` is. A
+`go test ./internal/store -run '^TestStoreGet$' -v` shows the `--- PASS` line of `TestStoreGet` is. A
 command stays on one line, the line of its number. `../refine/verifiers.md` gives
 the command to use for each kind of criterion: read it before writing VERIFY. A
 verifier only reads: replace any the validator notes, or say why it is safe.
@@ -155,11 +157,13 @@ in this order, the absolute path of the contract, the validator's output, then
 one line to type, in the user's language, with every `<…>` filled:
 
 ```
-/goal The contract in <absolute path>/.claude/goals/<slug>.md is fulfilled: read it, do its TASKS within its SCOPE and CONSTRAINTS, and after the last change print its ACCEPTANCE and VERIFY sections from the file, then run each VERIFY command and show its exit status and output, all as expected; or stop after <N> turns.
+/goal The contract in <absolute path>/.claude/goals/<slug>.md is fulfilled: read it, do its TASKS within its SCOPE and CONSTRAINTS, and after the last change print its ACCEPTANCE and VERIFY sections from the file, then run each VERIFY command and show its exit status and output, or for a file:line read it and show that line, all as expected; or stop after <N> turns.
 ```
 
 `<N>` is the number of STOP. Below it: "To paste the whole contract instead, it
-is under 4,000 characters."
+is under 4,000 characters." Then what only a person can judge, if anything: one
+line per check, with the question and the expected answer. Say that `/goal` does
+not wait for it.
 
 The line asks for the two sections to be printed from the file because the
 evaluator cannot open it: a list retyped from memory would prove nothing.
