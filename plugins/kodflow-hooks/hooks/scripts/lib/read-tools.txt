@@ -23,6 +23,7 @@ WebSearch
 ListMcpResourcesTool
 ReadMcpResourceTool
 ReadMcpResourceDirTool
+ListAgents
 mcp__context7__resolve-library-id
 mcp__context7__query-docs
 mcp__kodflow-hooks__task_*

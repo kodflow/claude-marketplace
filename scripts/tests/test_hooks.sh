@@ -906,7 +906,7 @@ beat; run PreToolUse mcp__github__mark_all_notifications_read '{"tool_input":{}}
 expect_rc "a forge write ending in _read is gated (exact names only)" 2
 beat; run PreToolUse mcp__someone__do_thing '{"tool_input":{}}' on-tool.sh; expect_rc "a tool nobody listed is a write" 2
 beat; KODFLOW_TRIAGE=off write_file;                                  expect_rc "KODFLOW_TRIAGE=off lifts the gate" 0
-for tool in mcp__context7__resolve-library-id mcp__context7__query-docs ListMcpResourcesTool ReadMcpResourceTool ReadMcpResourceDirTool; do
+for tool in mcp__context7__resolve-library-id mcp__context7__query-docs ListMcpResourcesTool ReadMcpResourceTool ReadMcpResourceDirTool ListAgents; do
     beat; run PreToolUse "$tool" '{"tool_input":{}}' on-tool.sh; expect_rc "a question's read-only $tool stays allowed" 0
 done
 # The shell reader trims a name as the mod does (blanks, a CR) and never takes a bare `*`
