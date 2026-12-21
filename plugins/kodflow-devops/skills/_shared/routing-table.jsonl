@@ -2,5 +2,3 @@
 {"id":"review-react","skill":"/review","phase":"review","agent":"developer-specialist-react","guard":".tools.react == true","fanout":true,"priority":10}
 {"id":"review-postgres","skill":"/review","phase":"review","agent":"data-specialist-postgres","guard":".tools.psql == true or .tools.postgres == true","fanout":true,"priority":10}
 {"id":"review-protobuf","skill":"/review","phase":"review","agent":"developer-specialist-protobuf","guard":"any(.languages // [] | .[]; (if type == \"object\" then .name else . end) == \"protobuf\")","fanout":true,"priority":10}
-{"id":"infra-apply","skill":"/infra","phase":"apply","agent":"devops-specialist-infrastructure","priority":10}
-{"id":"infra-apply-k8s","skill":"/infra","phase":"apply","agent":"devops-specialist-kubernetes","guard":".k8s == true","fanout":true,"priority":10}
