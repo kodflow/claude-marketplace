@@ -66,7 +66,7 @@ Planning mode with **RLM** patterns:
 | Flag | Chain after approval |
 |---|---|
 | none | None: name the next step, `/challenge <slug>` (approach arguable or risk high) or `/refine <slug>` (approach settled), never both |
-| `--goal` | `Skill(skill="kodflow-review:review", args="--plan <slug>")`, read the corrected plan again, then `Skill(skill="kodflow-workflow:refine", args="<slug>")` |
+| `--goal` | `Skill(skill="kodflow-review:review", args="--plan <slug>")`, read the corrected plan again; on `READY`, `Skill(skill="kodflow-workflow:refine", args="<slug>")`; on any other verdict stop and put the open findings to the user |
 | `--goal --fast` | `Skill(skill="kodflow-workflow:refine", args="<slug>")` |
 
 If `kodflow-review:review` is not in the skill list, say that the gate did not
