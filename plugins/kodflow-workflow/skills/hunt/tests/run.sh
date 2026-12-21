@@ -15,7 +15,7 @@ trap 'rm -rf "$T"' EXIT
 export HOME=$T/home
 mkdir -p "$HOME"
 unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY HUNT_TOKENS HUNT_SLUG HUNT_REPO \
-      CLAUDE_SESSION_ID HUNT_PUSH_TOKEN XDG_CONFIG_HOME
+      CLAUDE_SESSION_ID CLAUDE_CODE_SESSION_ID HUNT_PUSH_TOKEN XDG_CONFIG_HOME
 export HUNT_LOURD="" HUNT_NO_SYSTEMCTL=1 HUNT_WORKTREES=$T/wt HUNT_OWNER_PID=$$
 export GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid \
        GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
@@ -81,6 +81,16 @@ check "converged is refused when the token does not match" test $? -eq 1
 check "converged is accepted with hunt-push's token" env HUNT_PUSH_TOKEN=secret hunt-ledger append torn converged '{}'
 rm -f "$S/torn/.push-token"
 
+new_hunt wit
+rec='{"repo":"r","cell":"c1","cmd":"sh -c '"'"'exit 1'"'"'","n":3}'
+wh=$(hunt-ledger witness wit "$rec")
+check "witness stores a record under the hash it prints" \
+  test "$(sha256sum "$S/wit/witness/$wh.json" | cut -d' ' -f1)" = "$wh" -a "$(jq -r .cell "$S/wit/witness/$wh.json")" = c1
+check "the same witness twice is one file, nothing left behind" \
+  bash -c '[[ $(hunt-ledger witness wit "$0") == "$1" && $(ls -A "$2" | wc -l) -eq 1 ]]' "$rec" "$wh" "$S/wit/witness"
+hunt-ledger witness wit '["not","an","object"]' >/dev/null 2>&1
+check "a witness that is not an object is refused (exit 2)" test $? -eq 2
+
 echo "== slots and counter"
 new_hunt cap '{"matrix":["c1"],"thresholds":{"cap":2,"resume_at":1}}'
 for i in 1 2 3 4 5 6; do ( hunt-ledger append cap slot "{\"finding\":$i,\"repo\":\"r\"}" >/dev/null 2>&1 && echo "$i" >>"$T/slots.ok" ) & done
@@ -108,6 +118,10 @@ check "6 concurrent inits keep 6 entries" \
   test "$(jq '[.hunts[].slug | select(startswith("a"))] | length' "$S/active.json")" -eq 6
 check "an entry carries owner.proc and created" \
   test "$(jq '[.hunts[] | select(.slug == "a1") | (.owner.proc.pid > 0 and .created > 0)] == [true]' "$S/active.json")" = true
+mkdir -p "$S/a8"; echo '{"matrix":[]}' >"$S/a8/scope.json"
+CLAUDE_CODE_SESSION_ID=sess-1 hunt-ledger init a8 >/dev/null
+check "init records the session that owns the hunt" \
+  test "$(jq -r '.hunts[] | select(.slug == "a8") | .owner.session' "$S/active.json")" = sess-1
 mkdir -p "$S/a7"; echo '{"matrix":[]}' >"$S/a7/scope.json"
 sleep 30 & live=$!
 HUNT_OWNER_PID=$live hunt-ledger init a7 >/dev/null
@@ -417,6 +431,36 @@ for c in "hunt-forge sb r issue-list" "hunt-git sb r tip" "hunt-push sb" "env HU
 done
 hunt-ledger append sb scope-update "{\"scope_sha256\":\"$(sha256sum "$S/sb/scope.json" | cut -d' ' -f1)\"}" >/dev/null
 check "a scope-update with the new hash approves the edit" hunt-ledger scope-check sb
+
+echo "== hunt-ledger rules"
+P=$T/proj; mkdir -p "$P/.claude"; F=$P/.claude/settings.local.json
+new_hunt r1; new_hunt r2; approve r2
+hunt-ledger rules r1 --on --project "$P" >/dev/null 2>&1
+check "rules --on before the approval is refused and writes nothing" test $? -eq 1 -a ! -e "$F"
+approve r1
+printf '%s\n' '{"env":{"A":"1"},"permissions":{"allow":["Bash(ls:*)"],"deny":["Bash(git push:*)"]}}' >"$F"
+cp "$F" "$T/before.json"
+check "rules --on" hunt-ledger rules r1 --on --project "$P"
+check "it adds the missing deny and allow rules, once, and keeps the rest" test "$(jq -c '
+  [.env.A, (.permissions.deny | sort), (.permissions.allow | length), (.permissions.allow | index("Bash(hunt-queue:*)") != null)]' "$F")" \
+  = '["1",["Bash(git -C:*)","Bash(git -c:*)","Bash(git push:*)"],7,true]'
+cp "$F" "$T/on.json"
+check "a second --on changes nothing" bash -c 'hunt-ledger rules r1 --on --project "$0" && cmp "$1" "$2"' "$P" "$F" "$T/on.json"
+hunt-ledger rules r2 --on --project "$P" >/dev/null
+hunt-ledger rules r1 --off 2>/dev/null
+check "--off leaves the rules while another hunt uses the project" cmp "$F" "$T/on.json"
+hunt-ledger rules r2 --off
+check "the last --off gives back the user's file, their own deny rule included" \
+  test "$(jq -S . "$F")" = "$(jq -S . "$T/before.json")"
+check "--off with nothing recorded does nothing" hunt-ledger rules r2 --off
+printf '{"permissions":' >"$F"
+hunt-ledger rules r1 --on --project "$P" >/dev/null 2>&1
+check "an unreadable settings file is refused and left alone" test $? -eq 1 -a "$(cat "$F")" = '{"permissions":'
+rm -f "$F"
+hunt-ledger rules r1 --on --project "$P" >/dev/null
+check "--on creates the file when the project has none" test "$(jq '.permissions.deny | length' "$F")" -eq 3
+hunt-ledger rules r1 --off
+check "--off removes a file it created and nobody else filled" test ! -e "$F" -a ! -e "$S/r1/rules.json"
 
 echo "== hunt-status"
 check "the table renders" bash -c 'hunt-status g | grep -q "Compteur"'
