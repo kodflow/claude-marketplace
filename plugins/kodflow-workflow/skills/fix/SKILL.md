@@ -246,15 +246,17 @@ especially here, where the uncommitted work may be the very thing that broke it.
 
 ### 6 — Hand off
 
-Print: `/kodflow-review:debug "<observed>, steps in issue #<iid>, branch <branch>"`.
-On the user's go, invoke it with the Skill tool under that full name
-(`Skill(skill="kodflow-review:debug", args="…")`), passing the ledger path. If
+Print: `/kodflow-review:debug "<observed>, ledger .claude/issues/<slug>.md"`, with
+`, issue #<iid>` and `, branch <branch>` added only when they exist, and `, not yet
+reproduced: find the steps first` for a report without steps. On the user's go,
+invoke it with the Skill tool under that full name and the same text
+(`Skill(skill="kodflow-review:debug", args="…")`). If
 `kodflow-review` is not installed, say so and describe the first step: reproduce,
 then isolate. Once the cause is proven, run this skill again to record it.
 
 | State | Next |
 |-------|------|
-| cause proven, fix obvious | dispatch the subagent on `<branch>` |
+| cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>` |
 | cause proven, fix arguable | `/kodflow-workflow:plan`, then `/challenge` or `/refine` |
 
 `kodflow-review:debug` enforces no-fix-without-root-cause. Send it there rather
@@ -270,7 +272,7 @@ Everything in `../_shared/tracker.md` §5, plus:
 |--------|--------|
 | Invent reproduction steps | **FORBIDDEN** — mark `Not yet reproduced` |
 | Write a diagnosis as fact before `kodflow-review:debug` proved it | **FORBIDDEN** |
-| Start fixing | **FORBIDDEN** — this skill opens work |
+| Start a correction before the cause is proven and the user has said go | **FORBIDDEN** |
 | Drop a ruled-out hypothesis from the trail | **FORBIDDEN** — it has value |
 | Open a duplicate without searching | **FORBIDDEN** |
 | Publish an exploitable defect in a public issue | **FORBIDDEN** |
