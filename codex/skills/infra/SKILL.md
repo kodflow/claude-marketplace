@@ -113,8 +113,8 @@ Safety:
 
 ## Execution Mode Detection (Agent Teams)
 
-Before Phase 1.5 (agent dispatch), run `detect_runtime_mode` (made available by
-`source "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/team-mode-primitives.sh`).
+Before Phase 1.5 (agent dispatch), run
+`bash "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/team-mode-primitives.sh`: it prints the mode.
 Only when it answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, read `../_shared/team-mode.md`.
 Then branch:
 

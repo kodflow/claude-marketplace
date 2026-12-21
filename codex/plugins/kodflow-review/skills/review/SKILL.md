@@ -8,11 +8,11 @@ description: 'Evidence-bound review of a PR, an MR, a local diff or a plan: ever
   for vulnerabilities only, /security-review; to find the cause of one bug, /debug.'
 metadata:
   short-description: 'Evidence-bound review of a PR, an MR, a local diff or a plan: every
-    finding'
+    finding cite'
   generated-from: plugins/*/skills/review
   argument-hint: '[<PR#>|<branch>|<path>] [--loop] [--plan <slug>] [--comment] [--full [--merge]]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /review — Brutal, Evidence-Bound Code Review (RLM Architecture)
@@ -155,7 +155,7 @@ Findings come from TWO producer classes, both real agents on disk:
 layer rather than a hand-maintained table that drifts:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766"/skills/_shared/scripts/route-agent.sh --skill /review --phase review \
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a"/skills/_shared/scripts/route-agent.sh --skill /review --phase review \
   --profile "$SCRATCH/repo-profile.json"               # reads _shared/routing-table.jsonl
 # --phase review = the /review rules (language fanout + react, postgres, protobuf); --profile = the file
 # Phase 0.5 wrote (.languages). A missing --phase or an absent profile exits 2/20 every run.
@@ -180,10 +180,7 @@ Per-extension correctness for the common stacks (corrected names — verified on
 | `.yml` under `.github/workflows/` | `tooling-specialist-github-actions` (unpinned actions, token scope, injection via `${{ }}`) |
 | any other language | **no specialist installed** — review it directly and label the finding as unbacked |
 
-Dispatch in parallel. **Execution mode**: run
-`bash -c '. "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'`.
-On `TEAMS_TMUX` or `TEAMS_INPROCESS` (Agent Teams), read `../_shared/team-mode.md`; on
-`SUBAGENTS`, use the Task tool. Both paths MUST be schema- and severity-equivalent.
+Dispatch in parallel. **Execution mode**: run `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a"/skills/_shared/scripts/team-mode-primitives.sh`, which prints the mode. On `TEAMS_TMUX` or `TEAMS_INPROCESS` (Agent Teams), read `../_shared/team-mode.md`; on `SUBAGENTS`, use the Task tool. Both paths MUST be schema- and severity-equivalent.
 
 Each producer receives: the repo profile, the file's macro record, its changed
 functions/hunks, the blast-radius callers, the deterministic-tier hits for that file, the review
@@ -281,7 +278,7 @@ For high-stakes diffs run the ensemble: findings in >1 pass -> full confidence; 
 Write the coverage manifest, then hand it to the **non-LLM** verifier:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766"/skills/_shared/scripts/review-verify-manifest.sh --repo "$REPO" \
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a"/skills/_shared/scripts/review-verify-manifest.sh --repo "$REPO" \
      --base "$BASE" --head "$HEAD" --manifest "$MANIFEST"
 ```
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gate for the /goal directive that /challenge emits.
+# Gate for the /goal contract that /challenge and /refine write.
 #
 # The 4000-character ceiling is a hard tool limit, not a style preference: a
 # longer directive is rejected by /goal outright, and a prompt that never reaches
@@ -18,6 +18,11 @@ fail=0
 say() { printf '  %s %s\n' "$1" "$2"; }
 bad() { say "FAIL" "$1"; fail=1; }
 ok()  { say "ok  " "$1"; }
+
+# The lines of one section
+section() { awk -v s="$1" '$0 ~ "^##[[:space:]]+" s "([[:space:]]|$)" {f=1;next} /^##[[:space:]]/{f=0} f' "$F"; }
+# Prose without its code spans: a command is not judged as wording
+nocode() { sed -E 's/`[^`]*`//g'; }
 
 # --- size ---------------------------------------------------------------------
 # Characters, not bytes: the limit is on the prompt as /goal sees it, and an
@@ -40,20 +45,19 @@ done
 # --- the task list ------------------------------------------------------------
 # The whole point of the exercise: a checkable list, so a half-finished run is
 # visibly half-finished instead of being reported as done.
-TASKS=$(grep -cE '^[[:space:]]*-[[:space:]]\[[ x]\][[:space:]]+\S' "$F")
-if [ "$TASKS" -lt 2 ]; then
-  bad "task list has ${TASKS} entries — need at least 2 '- [ ] ' items under TASKS"
+TASKS=$(section TASKS | grep -cE '^[[:space:]]*-[[:space:]]\[[ xX]\][[:space:]]+\S')
+if [ "$TASKS" -lt 1 ]; then
+  bad "task list is empty — need a '- [ ] ' item under TASKS"
 else
   ok "task list: ${TASKS} checkbox items"
 fi
-if grep -qE '^[[:space:]]*-[[:space:]]\[x\]' "$F"; then
+if section TASKS | grep -qE '^[[:space:]]*-[[:space:]]\[[xX]\]'; then
   bad "a task is pre-ticked — the directive must start with everything unchecked"
 fi
 
 # --- verifiers ----------------------------------------------------------------
 # An acceptance criterion nobody can run is a wish. Each VERIFY line must carry
 # something executable: a command in backticks, or an explicit file:line.
-section() { awk -v s="$1" '$0 ~ "^##[[:space:]]+" s "([[:space:]]|$)" {f=1;next} /^##[[:space:]]/{f=0} f' "$F"; }
 VERIFY_BLOCK=$(section VERIFY)
 VCOUNT=$(printf '%s' "$VERIFY_BLOCK" | grep -cE '`[^`]+`|[A-Za-z0-9_./-]+:[0-9]+')
 # ACCEPTANCE pairs 1:1 with VERIFY: criterion N is proved by verifier N. A
@@ -76,16 +80,35 @@ else
   ok "VERIFY: ${VCOUNT} runnable check(s)"
 fi
 
+# A verifier only reads. This is a list of commands, not a shell parser: it
+# misses `make deploy` or `bash -c "rm x"`, and a cleanup of a temporary folder
+# is fine, hence a note for the author to answer and never a refusal.
+AT='(^|[|;&(])[[:space:]]*([A-Za-z_][A-Za-z_0-9]*=[^[:space:]]*[[:space:]]+)*'
+END='([[:space:];|&)]|$)'
+WRITES="${AT}(rm|mv|dd|truncate|shred|sudo)${END}"
+WRITES="$WRITES|${AT}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)*[[:space:]]+(push|commit|reset|clean|checkout|restore)${END}"
+WRITES="$WRITES|${AT}(gh|glab)[[:space:]]+[a-z-]+[[:space:]]+(create|merge|close|delete)${END}"
+WRITES="$WRITES|${AT}(kubectl|terraform)[[:space:]]([^|;&]*[[:space:]])?(apply|delete|destroy)${END}"
+WRITES="$WRITES|>"
+CMDS=$(printf '%s\n' "$VERIFY_BLOCK" | grep -oE '`[^`]+`' | tr -d '`')
+while IFS= read -r c; do
+  # Quoted strings and harmless redirections out, then what is left is judged
+  if printf '%s\n' "$c" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g; s,[0-9&]*>>?[[:space:]]*(/dev/null|&[0-9]),,g" | grep -qE "$WRITES"; then
+    say "note" "verifier may change state: ${c}"
+  fi
+done <<COMMANDS
+$CMDS
+COMMANDS
+
 # --- vague verbs --------------------------------------------------------------
 # These are how a directive reaches the goal state without anything being true.
-VAGUE=$(grep -oiE '\b(améliorer|improve|optimi[sz]e|refactor|clean up|handle|support|make (it )?better|as needed|if necessary|etc\.)\b' "$F" | sort -u | tr '\n' ' ')
+vague() { grep -oiE '\b(améliorer|improve|optimi[sz]e|refactor|clean up|handle|support|make (it )?better|as needed|if necessary|etc\.)\b' | sort -u | tr '\n' ' '; }
+VAGUE=$(section ACCEPTANCE | nocode | vague)
 if [ -n "$VAGUE" ]; then
-    ACC=$(section ACCEPTANCE)
-  if printf '%s' "$ACC" | grep -qiE '\b(améliorer|improve|optimi[sz]e|refactor|clean up|handle|support)\b'; then
-    bad "vague verb inside ACCEPTANCE: ${VAGUE}— acceptance must be binary"
-  else
-    say "note" "vague wording outside ACCEPTANCE (tolerated): ${VAGUE}"
-  fi
+  bad "vague verb inside ACCEPTANCE: ${VAGUE}— acceptance must be binary"
+else
+  VAGUE=$(nocode <"$F" | vague)
+  [ -n "$VAGUE" ] && say "note" "vague wording outside ACCEPTANCE (tolerated): ${VAGUE}"
 fi
 
 # --- model allocation ---------------------------------------------------------
@@ -106,13 +129,19 @@ else
 fi
 
 # --- unresolved placeholders --------------------------------------------------
-PH=$(grep -oE '<[A-Za-z_ -]{3,}>|\bTBD\b|\bTODO\b|\bXXX\b|\bFIXME\b|\.\.\.' "$F" | sort -u | tr '\n' ' ')
+# <name> is a gap anywhere; the others are legitimate inside a command
+# (`go test ./...`, `git grep -n TODO`), so only the prose is read for them.
+PH=$({ grep -oE '<[A-Za-z_ -]{3,}>' "$F"; nocode <"$F" | grep -oE '\bTBD\b|\bTODO\b|\bXXX\b|\bFIXME\b|\.\.\.'; } | sort -u | tr '\n' ' ')
 [ -n "$PH" ] && bad "unresolved placeholder(s): ${PH}" || ok "no placeholders"
 
 # --- STOP ---------------------------------------------------------------------
 STOP_BLOCK=$(section STOP)
 printf '%s' "$STOP_BLOCK" | grep -qE '\S' && ok "STOP is non-empty" \
   || bad "STOP is empty — the directive never says when it is finished"
+# A note: the clause is optional for /goal, and a contract in another language
+# than these words is as good.
+printf '%s' "$STOP_BLOCK" | grep -qiE '[0-9]+[[:space:]]+(turn|tour|turno|runde)' \
+  || say "note" "STOP names no limit of turns — end it with 'or stop after 20 turns'"
 
 echo
 if [ "$fail" -eq 0 ]; then

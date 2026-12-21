@@ -31,8 +31,10 @@ at.
 ### 1. Agents — frontmatter validity and reachability
 
 ```bash
-ls ~/.codex/agents/*.md | wc -l
+find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents" .claude/agents -path '*agents/*.md' 2>/dev/null | wc -l
 ```
+
+Agents come from the installed plugins (`plugins/cache/<marketplace>/<plugin>/<version>/agents/`), the user's `agents/` folder and the project's `.claude/agents/`. A plugin agent is named `<plugin>:<name>`.
 
 Per file, verify:
 

@@ -52,5 +52,6 @@ Print, and nothing else:
 - the verdict: `READY` when nothing is open or every finding is corrected in
   place, `FIX FIRST` when a finding needs the user's choice, `BLOCKED` when a
   source or a decision is missing;
+- on `READY`, set `review: review` in the front matter of the plan when it has one;
 - on `READY` only, `next: /refine <slug>`; otherwise the choice
   to make or what is missing.

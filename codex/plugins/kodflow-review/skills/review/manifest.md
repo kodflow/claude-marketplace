@@ -6,7 +6,7 @@
 > **The manifest is the proof-of-work.** It is written to
 > **`$SCRATCH/review-manifest-{ts}.json`** (`{ts}` = `$(date +%Y%m%dT%H%M%SZ)` UTC) — the
 > per-run scratchpad bound in Phase 0, never the worktree the run is reviewing. A
-> non-LLM script, `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766"/skills/_shared/scripts/review-verify-manifest.sh`, recomputes per-file hunks,
+> non-LLM script, `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a"/skills/_shared/scripts/review-verify-manifest.sh`, recomputes per-file hunks,
 > per-file symbols, `file_class`, and `diff_hash` from `git`, and READS the real canary
 > artifact, and **INVALIDATES the run on any mismatch**. The model
 > may NOT self-attest coverage: an APPROVE without a verifier-passed manifest is an invalid
@@ -236,10 +236,9 @@ coverage_manifest:                 # $SCRATCH/review-manifest-{ts}.json
                                    # repo root (repo root => the bare "CLAUDE.md"). A folder without one
                                    # has no entry. The verifier RECOMPUTES the set from the diff and
                                    # FAILS (exit 1, INVALID) if a file is absent here, lacks its proof,
-                                   # carries another status, is marked updated outside the diff, or when
-                                   # an entry names a file that does not exist (an ignored one included).
+                                   # carries another status, or is marked updated outside the diff.
                                    # No file on the touched paths: [] and the verifier says not applicable.
-      - {path: "<dir>/CLAUDE.md", status: "current", line: "<one whole line of that file, copied as it stands, list marker included; not its number>"}
+      - {path: "<dir>/CLAUDE.md", status: "current", line: "<the line checked>"}
       - {path: "CLAUDE.md",       status: "needs-update", finding: "<finding id>"}   # repo root
       - {path: "<dir>/CLAUDE.md", status: "updated"}                                  # must be in the diff
     docs:                          # human docs impacted/stale vs the diff (informational; not gated)
@@ -279,14 +278,14 @@ define the denominator of its own coverage metric.
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 MANIFEST="$SCRATCH/review-manifest-${TS}.json"
 # Step 0: copy canonical facts into $MANIFEST (RTK-safe; do NOT hand-compute):
-RTK_BYPASS=1 bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766"/skills/_shared/scripts/review-verify-manifest.sh \
+RTK_BYPASS=1 bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a"/skills/_shared/scripts/review-verify-manifest.sh \
   --repo "$PROJECT_DIR" --base "$BASE" --head "${HEAD:-WORKTREE}" --print-facts
 # Step 0.8: REAL canary self-test (C6) — seeds a defect into a scratch copy of a changed
 # code file, detects it, writes {seeded,detected,...}; capture the artifact path:
-CANARY=$(RTK_BYPASS=1 bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766"/skills/_shared/scripts/review-canary.sh \
+CANARY=$(RTK_BYPASS=1 bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a"/skills/_shared/scripts/review-canary.sh \
   --repo "$PROJECT_DIR" --base "$BASE" --head "${HEAD:-WORKTREE}" --out-dir "$SCRATCH")
 # ... write $MANIFEST (diff_hash + hunks_total verbatim; canary_artifact="$CANARY") ...
-RTK_BYPASS=1 bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766"/skills/_shared/scripts/review-verify-manifest.sh \
+RTK_BYPASS=1 bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a"/skills/_shared/scripts/review-verify-manifest.sh \
   --repo "$PROJECT_DIR" --base "$BASE" --head "${HEAD:-WORKTREE}" \
   --manifest "$MANIFEST" --det "$DET"
 echo "verifier exit=$?"           # NONZERO => run is INVALID, regardless of model output
@@ -331,15 +330,14 @@ verifier_checks:                   # review-verify-manifest.sh — mirror EXACTL
 
   6_doc_sync:                       # STRUCTURAL (exit 1, like checks 1-4)
     do:  "RECOMPUTE, from the pinned diff's changed file paths plus any untracked, non-ignored
-          WORKTREE additions (both sides of a rename), every touched directory
+          WORKTREE additions (name-status, new path for renames/copies), every touched directory
           + ALL ancestor directories up to the repo root (repo root => the bare \"CLAUDE.md\").
           Derive <dir>/CLAUDE.md, keep the files that EXIST at the reviewed revision (or in the
           working tree), and look each up in manifest.doc_sync.claude_md[]. None exists: not
           applicable, PASS."
     fail_if: "an existing CLAUDE.md is ABSENT from doc_sync.claude_md[], carries a status not in
-              {current,needs-update,updated}, lacks its proof (`line`, one whole line of the file,
-              for current; `finding` for needs-update), or is marked updated while its path is not in
-              the diff; or an entry names a file that does not exist."
+              {current,needs-update,updated}, lacks its proof (`line` for current, `finding` for
+              needs-update), or is marked updated while its path is not in the diff."
     catches: "a change that drifts a folder's CLAUDE.md and leaves it unsynced for the next
               iteration, or a status typed for a file that does not exist; scope is
               touched-folders+ancestors, not the whole repo."
@@ -413,7 +411,7 @@ INCONCLUSIVE. Ask the verifier for the canonical numbers and copy them verbatim:
 ```bash
 # For a PR/branch review use the real head sha; for a local dirty tree use the
 # sentinel HEAD=WORKTREE (reviews uncommitted tracked changes vs $BASE).
-RTK_BYPASS=1 bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766"/skills/_shared/scripts/review-verify-manifest.sh \
+RTK_BYPASS=1 bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a"/skills/_shared/scripts/review-verify-manifest.sh \
   --repo "$PROJECT_DIR" --base "$BASE" --head "${HEAD:-WORKTREE}" --print-facts
 # -> {"diff_hash":"…","hunks_total":N,"head":"…"}  copy both into the manifest
 ```
@@ -451,7 +449,7 @@ coverage_manifest:                # written to $SCRATCH/review-manifest-{ts}.jso
 Then invoke the external verifier (must pass):
 
 ```bash
-RTK_BYPASS=1 bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766"/skills/_shared/scripts/review-verify-manifest.sh \
+RTK_BYPASS=1 bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a"/skills/_shared/scripts/review-verify-manifest.sh \
   --repo "$PROJECT_DIR" --base "$BASE" --head "${HEAD:-WORKTREE}" \
   --manifest "$SCRATCH/review-manifest-${TS}.json" --det "$DET"
 VERIFIER_EXIT=$?                  # capture immediately (C8)

@@ -1,262 +1,159 @@
 ---
 name: refine
-description: Turn a plan, an existing contract or a one-line description into a /goal directive
-  of at most 4000 characters, each acceptance criterion paired with its verifier and vague
-  ones rejected, with the contract in .claude/goals/<slug>.md. A plan first goes through review
-  lenses; no debate, no rewriting of the plan. Use when the approach is settled and the work
-  goes to /goal, or, with --from-contract <slug>, to print the directive again from a contract
-  edited by hand. Not to question a plan (/challenge).
+description: 'Turn a settled plan, an existing contract or a short description into a contract
+  for /goal: `.claude/goals/<slug>.md`, checked by a program, each criterion paired with the
+  command that proves it, then the /goal line to type. One or two changes need no file, only
+  the line. Use when the approach is settled and the work goes to /goal, or to check a contract
+  edited by hand. Not to question a plan (kodflow-workflow:challenge), nor to make one (kodflow-workflow:plan).'
 metadata:
-  short-description: Turn a plan, an existing contract or a one-line description into a /goal
+  short-description: Turn a settled plan, an existing contract or a short description into
+    a contract
   generated-from: plugins/*/skills/refine
-  argument-hint: <slug> | "<description>" [--bare | --full <slug> | --from-contract <slug>]
-    [--slug <name>] [--lenses light|full] [--triplet | --square]
+  argument-hint: '[<slug> | <path> | <description>] [--from-plan] [--slug <name>]'
 ---
 
+# /refine — from a settled plan to the /goal line
+
+<request>
 the arguments
+</request>
 
-# /refine — Goal Contract Generator (v1.6 — Skills Architecture)
+`/goal` reads no file: its condition is the text typed after it. This skill
+writes the contract, proves its form with a program, and prints the line that
+makes the work start from it. It implements nothing and leaves the plan as it is.
 
-## Directive char-cap — ceiling, not target
-
-The `/goal` tool accepts a maximum **4000-character directive string**.
-This is a hard runtime limit of the tool — a **ceiling**, not a goal.
-
-`/refine` treats 4000 as the **ceiling** in every mode (FULL / BARE /
-FROM-CONTRACT) and regardless of LIGHT/FULL lens selection. The design
-**target is the minimum viable length** that still preserves the
-contract: enough chars to bind acceptance criteria, evidence, and
-scope; not a single char more. `/refine` decides the length from what
-it has to say, never from the input shape, and never pads to hit 4000.
-
-There is no separate LIGHT ceiling. LIGHT vs FULL only affects **how
-many lenses run** (4 critical vs all 10), not the directive ceiling —
-the 4000-char cap stays uniform across both lens depths.
-
-## Mode auto-detection (v1.6)
-
-`/refine <arg>` detects the mode from the argument shape + disk state:
-
-```
-arg contains spaces OR > 1 word
-  → BARE (free-form description)
-
-arg is a kebab-case-or-similar single token
-  ├─ plans/<arg>.md + contexts/<arg>.md both exist  → FULL
-  ├─ goals/<arg>.md exists, no plan/context         → FROM-CONTRACT
-  ├─ none exist                                     → BARE (arg is a short description)
-  └─ ambiguous (only plan OR only context)          → BARE with WARN
-```
-
-Explicit overrides for the edge cases:
-
-| Flag | Forces |
+| Plan | Skill |
 |---|---|
-| `--bare` | BARE mode even when files exist |
-| `--full <slug>` | FULL mode even if only the contract exists (re-analyze) |
-| `--from-contract <slug>` | FROM-CONTRACT even if plan/context still exist |
-| `--slug <name>` | Override the auto-derived slug in BARE mode |
-| `--lenses light` | Run only 4 critical lenses in FULL mode |
-| `--lenses full` | Run all 10 lenses in FULL mode (overrides AUTO) |
-| `--triplet` | Force proof-triplet CONTRACT form (overrides auto form-detection) |
-| `--square` | Force square-prompt form (overrides auto form-detection) |
-| `--auto` | Default: AUTO picks light/full lens depth + form-detection (proof-triplet vs square-prompt) |
+| approach still arguable, risk high or critical, or an earlier attempt failed | `kodflow-workflow:challenge`, which writes the contract itself |
+| approach settled, or the plan already has `review: review` or `review: challenge:converged` | this one |
+| contract edited by hand | this one, which checks it |
 
-## Phase 0: Mode + slug resolution
+## Step 1 — Mode
+
+One word or a path: pass it, quoted, to the finder. No argument: pass `-`. Run it with this command alone in its call.
 
 ```bash
-resolve_mode_and_slug() {
-  local arg="$1"
-  # Explicit override flags win
-  case "$EXPLICIT_MODE" in
-    bare)          MODE=BARE;          return ;;
-    full)          MODE=FULL;          return ;;
-    from-contract) MODE=FROM_CONTRACT; return ;;
-  esac
-
-  # Free-form description: spaces or >1 word
-  if [[ "$arg" == *" "* ]] || [[ $(echo "$arg" | wc -w) -gt 1 ]]; then
-    MODE=BARE
-    SLUG=${USER_SLUG:-$(derive_slug "$arg")}
-    DESCRIPTION="$arg"
-    return
-  fi
-
-  # Single-token slug: disk decides
-  SLUG="$arg"
-  local PLAN=".claude/plans/$SLUG.md"
-  local CTX=".claude/contexts/$SLUG.md"
-  # Without a repository, /search and /plan keep contexts in the configuration folder.
-  [[ -e "$CTX" ]] || git rev-parse --show-toplevel >/dev/null 2>&1 ||
-    CTX="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/contexts/$SLUG.md"
-  local CONTRACT=".claude/goals/$SLUG.md"
-  if [[ -r "$PLAN" && -r "$CTX" ]]; then
-    MODE=FULL
-  elif [[ -r "$CONTRACT" && ! -e "$PLAN" && ! -e "$CTX" ]]; then
-    MODE=FROM_CONTRACT
-  elif [[ ! -e "$PLAN" && ! -e "$CTX" && ! -e "$CONTRACT" ]]; then
-    MODE=BARE; DESCRIPTION="$arg"
-  else
-    MODE=BARE; DESCRIPTION="$arg"
-    echo "WARN: ambiguous state for '$SLUG' (only plan OR only context found) — defaulting to BARE" >&2
-  fi
-}
+bash "${CODEX_HOME:-$HOME/.codex}"/skills/plan/scripts/artifacts.sh "<slug or path>"
 ```
 
-### Project documents (all modes)
+It prints ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE and GOAL_NEWER, one
+`KEY=VALUE` per line, and exits 3 when nothing is found.
 
-Read the project's documents that concern the slug (the `ok` entries of
-`bash "${CODEX_HOME:-$HOME/.codex}"/skills/docs/scripts/docs.sh compute`)
-and its ADRs. A directive that contradicts one carries the contradiction in
-`# CONSTRAINTS`, with `fichier:ligne`, and the user is told before `/goal`.
+| Argument and state | Mode |
+|---|---|
+| several words | DESCRIBE |
+| PLAN found, and no GOAL or GOAL_NEWER=0 | COMPILE from the plan |
+| GOAL found, and no PLAN or GOAL_NEWER=1 | CHECK: validate the contract, repair only what fails, change nothing else |
+| only CONTEXT found | stop: "research without a plan: run `/plan --context=<slug>`" |
+| one word or a path, nothing found | stop: "No plan or contract named <argument>", then the five newest files of `.claude/plans/` |
+| no argument | the newest plan: name it, then the rows above |
 
-### Normed domain (all modes)
+- A stop is the end of the run: print the message and nothing else. A plan with a
+  close name is for the user to choose, never for you.
+- The context is read when there is one, never required.
+- `--from-plan`: COMPILE even when the contract is the newer file.
+- `--slug <name>`: the name of the contract in DESCRIBE. Without it, take three
+  to five words of the description, in lower case, joined by hyphens. Run the
+  finder on that name: when it is taken, choose another.
+- `--full` means `--from-plan`; `--bare` and `--from-contract` mean the argument
+  alone; `--lenses`, `--triplet`, `--square` and `--auto` do nothing. Say so in
+  one line and go on.
 
-When the work touches a normed domain (`../_shared/standards.md` §1), the
-conformance matrix feeds Phase 3: each `Missing` row becomes an acceptance
-criterion with its clause, or a stated non-goal; a BLOCKED row goes in
-`# CONSTRAINTS` with the clause it waits on, and the user is told before
-`/goal`. With no matrix and the source unavailable, refine stops at §3.
+## Step 2 — A small job: one line, no file
 
-## Phase 1: AUTO lens depth — FULL mode only
+DESCRIBE with one or two changes: write no file. Find the command that proves
+each change (`verifiers.md`), run it once and see it fail. Then print one line of
+600 characters at most, in the user's language, and stop:
 
-Read `auto.md`. AUTO picks 4-critical-lenses
-vs all-10 based on plan frontmatter:
+```
+/goal <end state>: after the last change this conversation shows `<command>` with <expected result> and `<command>` with <expected result>; <what must not change>; or stop after 20 turns
+```
 
-| Field | Type | Notes |
+Go on to the contract only for more than two changes, a normed domain
+(`../_shared/standards.md` §1), or a risk the line cannot carry.
+
+## Step 3 — Is it ready?
+
+COMPILE only. Read the review, risk and status fields of the plan's front matter.
+
+| Plan | Do |
+|---|---|
+| `review: review` or `review: challenge:converged` | compile |
+| no review, risk low, medium or missing | compile, and say in one line that nobody reviewed the plan; say nothing of a missing review for a `review-fixes-*` plan, which comes out of a review |
+| no review with risk high or critical, or `challenge:rewritten-unreviewed`, or `challenge:review-incomplete` | ask once: Debate it first, `kodflow-workflow:challenge` (recommended) / Review it first, `kodflow-review:review --plan <slug>` / Compile as it is |
+
+A plan with `status: draft` is not approved: say it in the same line or question.
+
+Compiling adds no criterion and no scope. A gap found while compiling is
+reported to the user, not filled.
+
+Two steps that contradict each other, or a step outside the Scope of the plan:
+ask which side holds before writing. The answer is a line of CONSTRAINTS,
+decided by the user.
+
+## Step 4 — What binds the work
+
+- `.claude/constraints.md`, if it exists: read it. The active C-NNN entries bind
+  the work; an entry marked superseded does not. Copy the MUST and MUST NOT
+  entries the work touches into CONSTRAINTS, with their ID. Same for the entries
+  of CLAUDE.md.
+- The project's documents that concern the subject (the `ok` entries of
+  `bash "${CODEX_HOME:-$HOME/.codex}"/skills/docs/scripts/docs.sh compute`) and its
+  ADRs. A contradiction goes in CONSTRAINTS with its `file:line`, and the user
+  is told.
+- Normed domain: each `Missing` row of the conformance matrix becomes a
+  criterion with its clause, or a stated non-goal under Out. A BLOCKED row goes
+  in CONSTRAINTS with the clause it waits on, and the user is told. No matrix
+  and no source: stop as `../_shared/standards.md` §3 says.
+
+## Step 5 — Write
+
+An existing contract is copied before any change to it, in every mode:
+
+```bash
+mkdir -p "<ROOT>/.claude/goals/.history"
+cp -n "<GOAL>" "<ROOT>/.claude/goals/.history/<slug>-<date -u +%Y%m%dT%H%M%SZ>.md"
+```
+
+Read `../challenge/prompt.md`, the one definition of the format, and
+`verifiers.md`. Write `<ROOT>/.claude/goals/<slug>.md`:
+
+| Section | COMPILE, from the plan | DESCRIBE, from the sentence and the repository |
 |---|---|---|
-| `risk` | string | `low` / `medium` / `high` / `critical` |
-| `loc_estimate_max` | number | numeric upper bound on LOC change |
-| `touches_public_api` | bool | true → all 10 |
-| `touches_security_surface` | bool | true → all 10 |
-| `touches_dev_infra` | bool | true → all 10 |
+| CONTEXT | Overview, absolute path of the plan | what the sentence says is wrong, checked in the code |
+| OBJECTIVE | the end state of the title | the end state, one sentence |
+| SCOPE | Scope, In and Out | In: files found by search. Out: everything else |
+| TASKS | one per step, with its S-label | the smallest set of named changes |
+| CONSTRAINTS | Constraints, Decisions taken by the user, BLOCKED rows, `Models:` line | rules of step 4, `Models:` line |
+| ACCEPTANCE, VERIFY | rows tagged [final-state] | from `verifiers.md` |
+| STOP | the fixed text | the fixed text |
 
-Any missing or non-numeric field defaults to **all 10**. The
-char-cap is 4000 in both cases; lens depth is the only thing that varies.
+- **`Models:` line**: copy it from the plan. Without one, write the whole line that
+  `../challenge/prompt.md` gives, with no bullet before it and the
+  CLAUDE_TOP_UNGATED that
+  `bash "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/detect-models.sh` prints.
+- **A `review-fixes-*` plan**: one TASK per finding with its `file:line`, grouped
+  by file when they do not fit. VERIFY comes from the Evidence line when it holds
+  a command, otherwise from the project's test command. The patches stay in the
+  plan, cited by path.
+- **A plan in another layout**: map its sections by meaning.
 
-BARE and FROM-CONTRACT skip this phase entirely (no lens analysis).
-
-## Phase 2: Dispatch lenses — FULL mode only
-
-Read `dispatch.md`. For each lens, call
-`route-agent.sh --skill /refine --phase lens-N-<name>`. On exit code
-20-31, fall back to the static lens map in `refine-static-fallback.sh`
-(fix #17 — critical lenses must run regardless of router state).
-
-## Phase 3: Synthesize (all modes)
-
-Read `synthesis.md`.
-
-- **FULL**: collect lens findings → dedup → rank → render → refine-pipeline → square-prompt-validate → compact-to-minimum → square-prompt-validate.
-- **BARE**: apply WHAT/WHY/WHERE/HOW/DONE template → render → refine-pipeline → square-prompt-validate → compact-to-minimum → square-prompt-validate.
-- **FROM-CONTRACT**: read contract → extract → render → refine-pipeline → square-prompt-validate → compact-to-minimum → square-prompt-validate.
-
-Every mode goes through `square-prompt-validate` TWICE — once before
-compaction (diagnostic) and once after (final guarantee). The directive
-is ALWAYS the same 7-section square-prompt shape. Vague verbs like
-"fix", "improve", or "make it work" are rejected **inside the
-`# ACCEPTANCE` section only** (CONTEXT / OBJECTIVE / SCOPE / etc. may
-freely use them in prose) and replaced with a visible
-`- [ ] <user-must-fill-acceptance>` sentinel so the user notices the
-gap before running `/goal`.
-
-Output is bounded by the **4000-char ceiling**; the natural target is
-the minimum viable length given the content. There is no padding.
-
-## Phase 4: Emit (all modes)
-
-Read `render.md`. Writes:
-
-- **FULL**: `.claude/goals/<slug>.md` (proof triplets) + runtime directive.
-- **BARE**: `.claude/goals/<slug>.md` skeleton (WHAT/WHY/WHERE/HOW/DONE) + runtime directive.
-- **FROM-CONTRACT**: runtime directive only (input file is never overwritten).
-
-The runtime directive is printed for the user to copy into `/goal`. There is no
-runtime state file (the `/goal` builtin loops on the directive condition directly).
-
-## Next step (manual, no auto-chain)
-
-`/refine` ends by printing a textual suggestion of the form:
-
-```
-Suggested next step:
-  /goal <slug>
-```
-
-There is **no auto-chain** into another skill — the user remains the
-trigger. Run `/goal <slug>` to enter goal iteration once the contract
-on disk has been reviewed.
-
-## Arguments
-
-| Pattern | Action |
-|---------|--------|
-| `<slug>` | Auto-detect mode from disk state (FULL / FROM-CONTRACT / BARE) |
-| `"<multi-word description>"` | Force BARE — text contains spaces |
-| `--bare` | Force BARE even when files exist |
-| `--full <slug>` | Force FULL — re-analyze from plan even if contract exists |
-| `--from-contract <slug>` | Force FROM-CONTRACT — re-compact contract |
-| `--slug <name>` | Override auto-derived slug in BARE mode |
-| `--lenses light` | FULL mode: only 4 critical lenses |
-| `--lenses full` | FULL mode: all 10 lenses |
-| `--triplet` | Force proof-triplet CONTRACT form (overrides auto form-detection) |
-| `--square` | Force square-prompt form (overrides auto form-detection) |
-| `--auto` | Default for FULL: pick lens depth + form-detection (proof-triplet vs square-prompt) |
-| `--help` | Display help |
-
-## Workflow patterns (v1.6)
-
-```
-quick    : /refine "fix race in worker.go pool init"        →  Suggested next: /goal fix-race-in-worker-go
-medium   : /plan ... --auto → /refine my-feature
-                                                            →  Suggested next: /goal my-feature
-full     : /search → /plan → /refine my-feature
-                                                            →  Suggested next: /goal my-feature
-edited   : (edit .claude/goals/my-feature.md) → /refine --from-contract my-feature
-                                                            →  Suggested next: /goal my-feature
-```
-
-When the approach of a plan is still arguable, or its risk high, `/challenge`
-takes the place of `/refine`; never run both.
-
-Every chain ends with a printed suggestion; `/goal <slug>` is typed
-by the user. No auto-chain, no magic. The 4000-char ceiling applies
-in every case; the actual directive length is the minimum viable.
-
-No explicit mode flag needed in normal usage — the skill detects from
-the argument shape + disk state. Flags exist only for edge cases where
-you want to override the default detection.
-
----
-
-## Model allocation (mandatory, not negotiable)
-
-Read `../_shared/model-policy.md` and resolve the tiers **before** writing the
-plan:
+Then run the validator:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
 ```
 
-Every plan carries the allocation, in one line under its constraints:
+Repair what the FAIL lines name and run it again, three passes at most. Never
+delete a criterion or a verifier to make it pass. Still failing: print the FAIL
+lines, print no `/goal` line, and say what the plan lacks.
 
-```
-Models: orchestrator <CLAUDE_TOP_UNGATED> @medium · code workers Sonnet @medium
-        (@medium on a defect or hook code, Opus @medium across modules) · review
-        workers Opus @high · mechanical workers Sonnet @low · workers never
-        inherit the orchestrator model · worktree isolation wherever workers
-        write concurrently.
-```
+## Step 6 — Hand over
 
-Four rules the plan may not weaken:
+Print what the user must know first: the gaps, the contradictions, the
+unreviewed plan, one line each. Then, last and in this order:
 
-- **Resolve, never hardcode.** A hardcoded top model is wrong the day a better
-  one ships.
-- **Never let a worker inherit.** On a top-tier orchestrator that silently runs
-  every worker at the top rate — the single most expensive mistake available.
-  Effort too: a worker with none runs at the session's.
-- **No gated model without the user's yes** (`gated-models.txt`, policy §6).
-- **The orchestrator never does the work.** If it is editing, the allocation has
-  collapsed.
-
-A plan that omits, reworders or weakens this is rejected and rewritten.
+1. the absolute path of the contract, and of the former one in `.history` if any;
+2. the output of the validator, verbatim;
+3. the `/goal` line, as the section "Hand over" of `../challenge/prompt.md`
+   gives it. The user types it: never start the work yourself.

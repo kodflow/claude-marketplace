@@ -8,11 +8,11 @@ description: One compact table, in French, of where the session's work stands �
   what to unblock. --loop keeps it fresh while you do something else.
 metadata:
   short-description: One compact table, in French, of where the session's work stands — open
-    epics
+    epics an
   generated-from: plugins/*/skills/recap
   argument-hint: '[--loop [N] | --stop | --help]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0535d77df1b6`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /recap — Where the Work Stands
@@ -50,7 +50,7 @@ conversation is how a finished task stays "en cours" on screen.
 ### 1. The session's work
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0535d77df1b6"/skills/recap/scripts/recap.sh state "${CLAUDE_SESSION_ID}"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/recap/scripts/recap.sh state "${CLAUDE_SESSION_ID}"
 ```
 
 One JSON document, read from `<config>/kodflow/sessions/<session>/`
@@ -165,7 +165,7 @@ If `CronCreate` is not available in this engine, schedule nothing and say:
 Gather, build the table, then pass it to `seen`:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0535d77df1b6"/skills/recap/scripts/recap.sh seen "${CLAUDE_SESSION_ID}" '<the table, exactly as it would be printed>'
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/recap/scripts/recap.sh seen "${CLAUDE_SESSION_ID}" '<the table, exactly as it would be printed>'
 ```
 
 The table goes in one single-quoted argument (a `'` in a cell written `'\''`),

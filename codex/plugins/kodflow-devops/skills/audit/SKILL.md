@@ -7,11 +7,11 @@ description: 'Check this Claude Code installation: every skill, agent, hook, scr
   or usage problems use /doctor.'
 metadata:
   short-description: 'Check this Claude Code installation: every skill, agent, hook, script
-    and MCP'
+    and MCP se'
   generated-from: plugins/*/skills/audit
   argument-hint: '[--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r1b90560aceee`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r1b842c34fa36`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /audit — installation health
@@ -33,8 +33,10 @@ at.
 ### 1. Agents — frontmatter validity and reachability
 
 ```bash
-ls ~/.codex/agents/*.md | wc -l
+find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents" .claude/agents -path '*agents/*.md' 2>/dev/null | wc -l
 ```
+
+Agents come from the installed plugins (`plugins/cache/<marketplace>/<plugin>/<version>/agents/`), the user's `agents/` folder and the project's `.claude/agents/`. A plugin agent is named `<plugin>:<name>`.
 
 Per file, verify:
 
@@ -81,12 +83,11 @@ improvisation without saying so.
 ### 3. Hooks and scripts
 
 ```bash
-python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r1b90560aceee"/skills/audit/scripts/hook_commands.py
+python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r1b842c34fa36"/skills/audit/scripts/hook_commands.py
 ```
 
 - each `MISSING` or `NOT-EXECUTABLE` line is one missing hook script; read a
-  `NOT-CHECKED` command yourself and never count it as missing; when the line
-  names an event, open that event in `settings.json` and report the malformed entry
+  `NOT-CHECKED` command yourself and never count it as missing
 - every hook command resolves to an executable file
 - `kodflow-hooks` is installed (`claude plugin list` names it) and its `hooks/scripts/on-*.sh` pass `bash -n`
 - no `hooks` entry in `settings.json` still points at a `~/.claude/scripts/*.sh` the plugin replaced (`git-guard.sh`, `rtk-rewrite.sh`, `log.sh`, `session-init.sh`, …) — that is a duplicate hook running in parallel
