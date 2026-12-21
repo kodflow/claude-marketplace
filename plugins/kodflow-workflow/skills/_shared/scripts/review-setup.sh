@@ -219,6 +219,7 @@ remote_of() {
 }
 
 PR="" THIRD_PARTY=0 TARGET_BRANCH="" TARGET_TIP=""
+ASKED=()            # the repository that the URL of the request names
 # forge SELECTOR: the open request of a branch, or request N. Sets PR,
 # TARGET_BRANCH, TARGET_TIP and THIRD_PARTY; fails when the forge does not answer.
 forge() {
@@ -226,12 +227,12 @@ forge() {
   case "$PLATFORM" in
     github)
       command -v gh >/dev/null 2>&1 || return 1
-      json="$(cd "$REPO" && net gh pr view "$1" --json number,url,state,author,baseRefName,mergeCommit)" || return 1
+      json="$(cd "$REPO" && net gh pr view "$1" --json number,url,state,author,baseRefName,mergeCommit ${ASKED[@]+"${ASKED[@]}"})" || return 1
       json="$(printf '%s' "$json" | jq -c '{n:.number, url, state, author:.author.login, base:.baseRefName, tip:(if .mergeCommit then .mergeCommit.oid + "^1" else "" end)}' 2>/dev/null)"
       ;;
     gitlab)
       command -v glab >/dev/null 2>&1 || return 1
-      json="$(cd "$REPO" && net glab mr view "$1" --output json)" || return 1
+      json="$(cd "$REPO" && net glab mr view "$1" --output json ${ASKED[@]+"${ASKED[@]}"})" || return 1
       json="$(printf '%s' "$json" | jq -c '{n:.iid, url:.web_url, state, author:.author.username, base:.target_branch, tip:.diff_refs.base_sha}' 2>/dev/null)"
       ;;
     *) return 1 ;;
@@ -435,11 +436,19 @@ commit_of() {
 
 if [ "$KIND" = url ]; then
   k="$(slug_of "$WORD")"
-  known=no
-  for r in $(g remote); do parse_url "$(g remote get-url "$r")"; [ "$OWNER/$NAME" != "$k" ] || known=yes; done
-  parse_url "$URL"
-  [ "$known" = yes ] || stop "$k is not a remote of this repository" 5
-  case "$WORD" in */pull/*) KIND="pr" ;; *) KIND="mr" ;; esac
+  parse_url "$WORD"; host=$HOST known="" same=""
+  # The remote of that host first; a host alias of ssh leaves only the path to compare.
+  for r in $(g remote); do
+    parse_url "$(g remote get-url "$r")"
+    [ "$OWNER/$NAME" = "$k" ] || continue
+    [ -n "$known" ] || known=$r
+    if [ -z "$same" ] && [ "$HOST" = "$host" ]; then same=$r; fi
+  done
+  [ -n "$known" ] || stop "$k is not a remote of this repository" 5
+  REMOTE=${same:-$known}
+  parse_url "$(g remote get-url "$REMOTE")"
+  ASKED=(-R "${WORD%%/"$k"/*}/$k")
+  case "$WORD" in */pull/*) KIND=pr PLATFORM=github ;; *) KIND=mr PLATFORM=gitlab ;; esac
   WORD="$(printf '%s' "$WORD" | sed -E 's#^.*/(pull|merge_requests)/([0-9]+).*$#\2#')"
 fi
 # path_of_words: the whole text as a path, else its first word.
@@ -482,7 +491,12 @@ if [ "$KIND" = word ] || [ "$KIND" = path ]; then
 fi
 
 # foreign RANGE: it holds a commit that another address signed.
-foreign() { g log --format=%ae "$1" | grep -Fqvx "$(g config --get user.email || echo -)"; }
+# No `grep -q`: it would end git by a signal, and pipefail would then say no.
+foreign() {
+  local others
+  others="$(g log --format=%ae "$1" | grep -Fvx "$(g config --get user.email || echo -)")"
+  [ -n "$others" ]
+}
 BASE_NOTE=""
 case "$KIND" in
   staged)
@@ -512,17 +526,17 @@ case "$KIND" in
     default_tip || true
     if [ -n "$BRANCH" ] && [ "$BRANCH" != "$DEFAULT" ]; then forge "$BRANCH" || true; fi
     target_tip; base_of "$TIP" "$HEAD"
-    if [ -z "$PR" ] && [ -n "$REMOTE" ] && foreign "$BASE..$CURRENT"; then
+    if [ -z "$PR" ] && foreign "$BASE..$CURRENT"; then
       THIRD_PARTY=1
       note "commits of another author, and the forge named no request for this branch: the author is unknown"
     fi ;;
 esac
-# Not checked out here: the address of a commit is what its author typed, so the
-# commit must also be in a local branch, unless the forge names the user as author.
+# The address of a commit is what its author typed, so the commit must also be in a
+# local branch, unless the forge names the user as author.
 case "$KIND" in range|ref)
   if [ -z "$PR" ]; then
     if [ -z "$(g for-each-ref --contains "$HEAD" refs/heads)" ]; then THIRD_PARTY=1
-    elif [ "$HEAD" != "$CURRENT" ] && foreign "$BASE..$HEAD"; then THIRD_PARTY=1; fi
+    elif foreign "$BASE..$HEAD"; then THIRD_PARTY=1; fi
   fi ;;
 esac
 [ "$PATHSPEC" = . ] || TARGET="$TARGET, limited to $PATHSPEC"

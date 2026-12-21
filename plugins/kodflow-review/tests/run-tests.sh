@@ -278,6 +278,17 @@ check "no ref, no FETCH_HEAD" "$(frozen "$C")" "$I0"
 ME=bob setup "$C" "#7"; check "another author: third party" "$RC $THIRD_PARTY" "0 1"; eval "$CLEANUP"
 setup "$C" "https://github.com/grp/sub/pro.j/pull/7/files"; check "a URL" "$RC $PR $HEAD" "0 7 $P7"; eval "$CLEANUP"
 setup "$C" "https://github.com/else/where/pull/7"; check "the URL of another repository is refused" "$RC" 5
+# origin is a fork that has its own requests 7 and 9; the URL names upstream.
+gt "$D" switch -q -c nine; echo n > "$D/nine.sh"; save "$D"; P9=$(git -C "$D" rev-parse HEAD); gt "$D" push -q "$SRV" "HEAD:refs/pull/9/head"
+mkdir -p "$R/srv/me"; git clone -q --bare "$D" "$R/srv/me/pro.j.git" 2>/dev/null
+gt "$D" push -q "$R/srv/me/pro.j.git" "$B1:refs/pull/7/head"
+echo fork > "$D/nine.sh"; save "$D"; gt "$D" push -q "$R/srv/me/pro.j.git" "HEAD:refs/pull/9/head"; gt "$D" switch -q main; gt "$D" branch -q -D nine
+gt "$C" remote set-url origin git@gitlab.example.com:me/pro.j.git; gt "$C" remote add upstream git@github.com:grp/sub/pro.j.git
+mv "$R/bin/gh" "$R/gh.kept"; printf '#!/bin/sh\nexit 1\n' > "$R/bin/gh"; chmod +x "$R/bin/gh"
+setup "$C" "https://github.com/grp/sub/pro.j/pull/9"; check "a URL is fetched from the remote it names, without a forge client" "$RC $PR $HEAD $PLATFORM $OWNER/$NAME" "0 9 $P9 github grp/sub/pro.j"; eval "$CLEANUP"
+printf '#!/bin/sh\necho "$*" >> "%s/asked"\nexec sh "%s/gh.kept" "$@"\n' "$R" "$R" > "$R/bin/gh"
+setup "$C" "https://github.com/grp/sub/pro.j/pull/7"; check "and the forge is asked about that repository" "$RC $HEAD $BASE $(grep -c -- '^pr view 7 .*-R https://github.com/grp/sub/pro.j$' "$R/asked")" "0 $P7 $B1 1"; eval "$CLEANUP"
+mv "$R/gh.kept" "$R/bin/gh"; gt "$C" remote remove upstream
 setup "$C" "9999"; check "an unknown request: exit 5" "$RC" 5
 gt "$C" remote set-url origin git@gitlab.example.com:grp/sub/pro.j.git
 cat > "$R/bin/glab" <<STUB
@@ -307,9 +318,17 @@ third "main~1..origin/evil" "a range of it too" 1
 gt "$C" switch -q -c mine origin/evil
 third "" "a checked-out branch of the user alone" 0
 third mine "the same by name" 0
+third "main~1..HEAD" "and as a range" 0
 echo q > "$C/q"; gt "$C" add q; git -C "$C" -c user.name=b -c user.email=bob@example.com commit -q -m bob
 third "" "a commit of another author, no answer from the forge: third party" 1
 check "and it is said" "$(printf '%s\n' "$OUT" | grep -cE 'the author is unknown|^Third-party code')" 2
+third "main~1..HEAD" "a range that ends at the checked-out commit: third party" 1
+third mine "the checked-out branch by name: third party" 1
+gt "$C" switch -q -c many; for i in 1 2 3 4 5 6 7 8 9; do git -C "$C" -c user.name=b -c user.email=bob@example.com commit -q --allow-empty -m "$i"; done
+third "main~1..HEAD" "a long range of another author: third party" 1
+newrepo alone; git -C "$R/alone" config user.email t@example.com; echo a > "$R/alone/a"; save "$R/alone"
+gt "$R/alone" switch -q -c given; echo b > "$R/alone/a"; git -C "$R/alone" -c user.name=b -c user.email=bob@example.com commit -qam bob
+setup "$R/alone" ""; check "another author in a repository without a remote: third party" "$RC $THIRD_PARTY" "0 1"
 git -C "$C" config --unset user.email
 
 echo "== review-setup: profile"
