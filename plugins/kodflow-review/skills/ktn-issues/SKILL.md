@@ -198,8 +198,9 @@ the ledger.
    Lazy closures belong to no train; list them in the first PR.
 3. **Never merge.** Watch CI and comments as section 4 of `../review/full.md`
    describes (`PROBE` is set in its section 1), with two differences:
-   - The watch ends when its "Ready to merge" conditions all hold. Leave the PR
-     open, go to the next train, then to the report; never open its section 5.
+   - The watch ends when its "Ready to merge" conditions all hold, or when
+     somebody merged or closed the PR. Then go to the next train, and to the
+     report after the last one. Leave an open PR open; never open its section 5.
    - On a conflict, rebase onto the base of that PR, not onto the default
      branch, rerun the local check and the size measurement of step 2, and push
      only when both pass.
