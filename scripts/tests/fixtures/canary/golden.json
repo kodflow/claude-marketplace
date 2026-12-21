@@ -1,24 +1,24 @@
 {
-  "commit": "7e9e16117cd8f35d690614c189073ddd8988c58d",
+  "commit": "a554d8099417c0030b78bdd8fb9c4a35087768bb",
   "plugins": {
     "kodflow-devops": {
       "agents": {},
       "skills": {
         "audit": {
           "body": "1c62224c50727d2c6d70b5f30a56accf95ac06dcb015887462df6a97a482fe6f",
-          "frontmatter": "cfb0bc03b50e05a7df5ca9c9828a5982aeb260d73e68001a2aa27b60001d6ea8"
+          "frontmatter": "3e07d0a322cee515f59e28784be91b38ad4dec7d3545887b3bdd22f940bdf467"
         },
         "infra": {
-          "body": "81f951ded942028c7d7e0f2c7eb1e80894a12f6def4f3d080493897280da16a1",
-          "frontmatter": "abbaf677cab3e1e350aff189c903dd3fbb5d4529ad9643efa677a0f8a1c83a6d"
+          "body": "4294930840c53e9959006cd29f98fc63865482b020dbb63255587056b9711be0",
+          "frontmatter": "240d8272f301532d973572307eab807c6709c5c4f73bc13d1bd92623ec8ee156"
         },
         "ktn": {
-          "body": "143cefff13b7df0c43140950a1b63bde1901b8332ccc0ebbc9a5f50ad510b2bb",
-          "frontmatter": "f62108e3263178f6892ec9f8baee01bc6eda8cc19c930d6d7de912d98c0eab69"
+          "body": "707a6b960686b7bebcf4e6a60ed47a65a89a70a8218770ffb01a4e6e70268c92",
+          "frontmatter": "c5933fb781370d12acb8396806d9a53b6f4e73a62c5b874e9692ad7085d8660a"
         },
         "update": {
-          "body": "6905723b04d3fdaeb3e4b9571bf61cf8cdeae39630f2c75501ca90f89d781791",
-          "frontmatter": "210318caee23fb334b79b4c4016ab4610009d92e804bfe71f4be4530a86a6e3d"
+          "body": "37ab30d604c422d187f9f7a0b1546e97552975839b3d63cc29ae4c8fb4421dea",
+          "frontmatter": "1223b8ba37aafd8bdd7b249975ae382b66593110e9e8afdaa0aae1b736445044"
         },
         "usage": {
           "body": "75807a83498f7b78b0cd05126857ce65541b1846b7806edaa2c90e23a8d11049",
@@ -136,15 +136,15 @@
           "frontmatter": "87385610ef83ba53492f0a40af939773b7b3207a2df1975f0bf5df44a05ab40d"
         },
         "ktn-issues": {
-          "body": "8e136a181602549413ca6b32c6dc6023b90ca80ba165ea689fb6c479f60da0bd",
-          "frontmatter": "ad4f078a2525f36eb6fe1161d4edaef47786804b2eee5bbb4022db68154b09d4"
+          "body": "ef0c0447e868a9cf8fed0f740052e172437e59dcf7892e0ac5511323817a371d",
+          "frontmatter": "a915f0d69d03bd96e4dd532a2ec4d8403129773ccff6657dfe5da97208aaeaab"
         },
         "learn": {
           "body": "0e509c4a1f0f64c4b3a51fc605b0be255a4d6bc90960cbf067b35fab7d389590",
           "frontmatter": "218596637a51ddb19408ac42de94a67097f5715c42c803ac4c450339be9bb7a4"
         },
         "lint": {
-          "body": "f78aae6995f2929741d3b4a6659d12f3bfa817651b8f65004d4be8854ea6dd55",
+          "body": "218b4da0182b0c87ab994f486babcf1e312e23e56aff2da5c7d59e91b9f15a45",
           "frontmatter": "2867f16279cb44de8b3c5f9feb74b3f53841f48b987f0a3fb5d4b07eaf98ff81"
         },
         "review": {
@@ -157,8 +157,8 @@
       "agents": {},
       "skills": {
         "shell": {
-          "body": "0fed9026b5a018f4558e4f5a2212acbad07a654b8bd11f1d20d54897fa77655e",
-          "frontmatter": "c38097130ef70bd0e1d788fd421b0faef0c20021b6aada5ec1bd0928a3d58a17"
+          "body": "72bacae977d39096f0c5c01499c7e2fe4108bedb3553000e2c68fb30dfa1d285",
+          "frontmatter": "8bb0b5dd78159262011bd29553166361bf7ec900e0cf4f35d20cb0be918c8cf9"
         }
       }
     },
@@ -189,7 +189,7 @@
           "frontmatter": "4e9bdff4e6e0bf78177ed6deb8d839ddfe38dc66767f43a7c5a47ebd6d901ee0"
         },
         "developer-executor-quality": {
-          "body": "03c842cc25f1999f6b36b67b226bd45dd0cb871be4ee67fefac1f42df9cf72ad",
+          "body": "f9d4eb6ca2e64ad029ea5630bfe1ce85f16d0c5eadf726ec54ded1a5ff36ea72",
           "frontmatter": "8576bd2f40a0c6f1c8fe707a98df260df355258551cfb08be1d288cbb8a582de"
         },
         "developer-executor-security": {
@@ -213,7 +213,7 @@
           "frontmatter": "635b1c6a4518941ec2986a9de419ff2797e336d7d0322269dc0a94bacf677454"
         },
         "developer-specialist-go": {
-          "body": "ed2a000b36bc094f5236106168060fad749361dd0f9fe8d12ad51e339fe7e089",
+          "body": "a07ec5f8725f3b66d6ffb0dbfefe3da823c1c409a2de65d358d0347f97062312",
           "frontmatter": "0fecc787228552a7ddddbd6abb5531554ca78488bc9675b8eb279139a3216c41"
         },
         "developer-specialist-nodejs": {
@@ -233,7 +233,7 @@
           "frontmatter": "d48fa33d6c0acb97bae21750d0afb4a14b298e9110ba4eeff12fc45dac32e661"
         },
         "developer-specialist-review": {
-          "body": "b73a0e6cfc0c778d3d35653df73b155fb936b220cd9e13f46602b6180e2d3065",
+          "body": "18798e84a6cd91ef5133f2bc07f35ec65dd34edbfbd7ecc1d41b5408e9966640",
           "frontmatter": "ee8b42c14a516c0d6a8078c799beefa7c104c44e1ebd005147a62cb45bf562a7"
         },
         "developer-specialist-rust": {
@@ -312,35 +312,35 @@
       "skills": {
         "challenge": {
           "body": "1ff3410992fb4e2eeb1e34abcc3b3f16985490ceff50b3db9ccd9416cdae754a",
-          "frontmatter": "5f5e04cb0f5aea340dd33b80cf84eee22aa6284f0ff8387d459bb901ad1caac4"
+          "frontmatter": "b4ad79d694ea8c8bb5646c3aab121e66437a75f9cca45b82ef5f4b6f70448c1d"
         },
         "docs": {
-          "body": "7d40c37166498b52ff0b2adf9ebd2e2cf59371f6b774f11740466d3475b3c551",
+          "body": "154d57ba6e31329d3e8885a1904f10f7595417336444538a38866a74cb353011",
           "frontmatter": "32bff0237d518744342c6ecc0d8b9d46203a22c8723c03405032e7e5771847a5"
         },
         "feature": {
-          "body": "380261bd7a8f65580a09b4c64164e69d564a631e36732a9e898f496e5f2e26fd",
-          "frontmatter": "39933a9210ff9dc6bb5464398ca718a1e508071fca0736f1a67b72a7ed2cb700"
+          "body": "75727cd3f2c2d0c934eba8acd826cff856b30984d5f20d6e74770e5fe4b7d04d",
+          "frontmatter": "4b160599c0927f4769c75a3dde3519cb0ed06fb940a883b1c0a2e7f8834621d4"
         },
         "fix": {
-          "body": "970e7602adb1557fb16b68a1ebd4b3818eb881329d8e11d74fa7eadac47f2186",
-          "frontmatter": "ae6e838b9259d81f22f2d1872b0479f4e8f2163f1e90df1d8f296684750dc2aa"
+          "body": "6e632d5469ed08bd13cd580b4afd8ec3cf860cf8d4f61b8ddb4d1361e48e62f7",
+          "frontmatter": "93964acc150b0878e3cde25f8bad283809d013260ae726edba78be6ac9078b8a"
         },
         "flow": {
           "body": "2185904e4a0efaa0ba18224869adb569f727f62613a334a61582b027a9ed92d0",
           "frontmatter": "8621eff487199c0edcd54ba0c553ccb732b45d346223e05e1f002351122ff35a"
         },
         "hunt": {
-          "body": "cce8e1435c6874da5f417537f3bd5c3735025b934e80c26b7862d10eb519837c",
+          "body": "f12e28d10cb4d16b694c9bdb6337f67b6c6aa5ebb253aaf9de70465d54bbef28",
           "frontmatter": "5a65fc772496f6636bf2aea3f0d887cdecdbd01beea420477beb989c085bcbc1"
         },
         "plan": {
-          "body": "6bc031eb485a320dc72b55085258f69e02379aa2ed8fc91e564aa1214d118256",
+          "body": "899fee4411c7e19697fb65fe318c9bd374c95efa48e5bb570f76cdd2d78bb247",
           "frontmatter": "9b66f2210a6decbeb44bd20edce3602465c3139da0065187629b8b4c554061f3"
         },
         "project": {
-          "body": "566ed31aa97a3796b85c7336edb77d0593aae12bc89cc2b26a0f312be60c6b60",
-          "frontmatter": "a3ad10775a428cb8d06d03a631a25a87fa920dbc52ddf30d99edadbd789677b4"
+          "body": "e528b5f1d61b18fa92a0e54ceb7eae08683ceddda7ae0039c73cc1f288574ff7",
+          "frontmatter": "7496d25da0af61247c018dccd363f3b1ead487bb09273775396f819a1761ce11"
         },
         "recap": {
           "body": "d35aa39c62bd5815a56eae0c2c1e7758c7016f5198f65b2b02fac2760ef63448",
