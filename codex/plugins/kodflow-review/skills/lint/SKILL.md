@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/lint
   argument-hint: '[path] [--fix] [--strict]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r42b69af60403`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /lint - Multi-Language Intelligent Linting (RLM Architecture)
@@ -27,7 +27,7 @@ Use the library-documentation tool and `query-docs` to:
 
 ## Contract
 
-1. Build and run the tests with the project's own command: before the first change (formatting included), then on the touched packages after each fix round and before the final lint. Build fails before any change: stop, no linter result can be trusted. Tests fail before any change: list them as already failing and go on; a fix is judged only by the checks that passed before it. A check that passed fails after a fix: revert that fix, report its finding under "Contested"; if it still fails, stop and say which. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
+1. Build and run the tests with the project's own command: before the first change (formatting included), on the touched packages after each fix round, in full before the final lint. Build fails before any change: stop, no linter result can be trusted. Tests fail before any change: list them as already failing and go on; a fix is judged only by the checks that passed before it. A check that passed fails after a fix: revert that fix, report its finding under "Contested"; if it still fails, stop and say which. Revert a lint fix that changes behaviour. Before deleting a function reported as unused, search for its name across the repository, build tags and generated code included.
 2. Never reach zero by suppression: no `//nolint`, `# noqa`, `eslint-disable`, `#[allow]`, rule disabled in config or excluded path, unless the user asks for that one.
 3. Safe autofixes only: `rubocop -a`, `ruff check --fix` without `--unsafe-fixes`. Review the diff after any autofix.
 4. Fix every other finding. One you can show to be wrong is not "fixed": see False positives.
@@ -44,7 +44,7 @@ Use the library-documentation tool and `query-docs` to:
 **Run `detect-project.sh` to get languages, tools, and build system in ONE call:**
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r42b69af60403"/skills/_shared/scripts/detect-project.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580"/skills/_shared/scripts/detect-project.sh
 ```
 
 This returns JSON with `languages[]`, `build_system.targets[]`, `tools{}`, `project_type`.
@@ -132,6 +132,7 @@ IF Makefile exists with "lint" target:
   → Build and run the tests once (Contract, item 1)
   → Run: make lint
   → Fix under the Contract, re-run until only contested findings are left
+  → Build and run all the tests (Contract, item 1), then make lint a last time
   → DONE (skip language-specific dispatch)
 ```
 
@@ -164,14 +165,14 @@ FOR each detected language:
 
 ```text
 IF multiple languages detected AND Agent Teams available:
-  → Lead handles Phase 0 detection
-  → Spawn one teammate per language (lint/generic.md each), with the Contract
-    and False positives sections and the already-failing list in its brief
-  → Wait for all teammates to complete
-  → Synthesize combined report
+  → Lead: Phase 0, then Step 0 once (build, all tests)
+  → One teammate per language (its module, as routed above), its brief holding the
+    Contract, False positives and the Step 0 result: it never reruns Step 0
+  → Wait for all, build and run all tests again (a new failure: Contract, item 1,
+    then lint again the languages where a fix was reverted), combine reports
 
 IF multiple languages detected AND no Agent Teams:
-  → Execute sequentially: primary language first, then secondary
+  → Step 0 once, then primary language, then secondary
 ```
 
 ---
