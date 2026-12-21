@@ -178,7 +178,8 @@ Used only when `detect-project.sh` reports an error or prints nothing. Look for 
 |--------|----------|
 | `go.mod` | go (also look for ktn-linter) |
 | `Cargo.toml` | rust |
-| `package.json` | nodejs (`tsconfig.json` adds typescript) |
+| `package.json` | nodejs (a `tsconfig.json` beside it adds typescript) |
+| `tsconfig.json` at the root, alone | typescript |
 | `pyproject.toml`, `setup.py`, `setup.cfg`, `requirements.txt` | python |
 | `pom.xml`, `build.gradle`, `build.gradle.kts` | java (kotlin with Kotlin sources) |
 | `*.csproj`, `*.sln` | csharp |
@@ -192,4 +193,4 @@ Used only when `detect-project.sh` reports an error or prints nothing. Look for 
 | `alire.toml` | ada |
 | `CMakeLists.txt` | c_cpp |
 
-Look below the root (`git ls-files`, vendor, node_modules and testdata left out) whether or not the root has a marker: a `package.json` at the root does not rule out a Go module in `services/api/`. Only when no marker exists anywhere, and with at least 5 tracked files of one extension, go by the extensions `.lua`, `.pl`, `.R`, `.pas`, `.vb`, `.cob`, `.f90`, `.adb`, `.scala`, `.kt`.
+Look below the root (`git ls-files --cached --others --exclude-standard`, vendor, node_modules and testdata left out) whether or not the root has a marker: a `package.json` at the root does not rule out a Go module in `services/api/`. A manifest below the root counts only when source files of its language exist. When no marker counts anywhere, and with at least 5 files of one extension, go by the extensions `.lua`, `.pl`, `.R`, `.pas`, `.vb`, `.cob`, `.f90`, `.adb`, `.scala`, `.kt`.
