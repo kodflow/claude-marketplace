@@ -216,14 +216,36 @@ function checkText(
   return v;
 }
 
-const checkSubject = (subject: unknown): string =>
-  checkText(
-    subject,
-    "subject",
-    MAX_SUBJECT,
-    "it is the title column of the task tree. " +
-      "Shorten it to an imperative title and move the detail to description.",
-  );
+/** A title as the task takes it, and the whole of it when it was cut. */
+type Subject = { subject: string; full?: string };
+
+/**
+ * A title over the limit is cut at its last whole word, not refused: a
+ * refusal costs the caller a round trip to lose a character or two. A first
+ * word longer than the limit is cut inside.
+ */
+function checkSubject(value: unknown): Subject {
+  const full = strip(pyStr(or(value, "")));
+  if (!full) throw new TaskError("subject is required");
+  const chars = [...full];
+  if (chars.length <= MAX_SUBJECT) return { subject: full };
+  const head = chars.slice(0, MAX_SUBJECT).join("");
+  const whole = /\s/.test(chars[MAX_SUBJECT]!) ? head : head.replace(/\s+\S*$/, "");
+  return { subject: whole.replace(/[\s,;:(–—-]+$/, "") || head, full };
+}
+
+/** The description with the whole title first, once. */
+function withFull(description: unknown, full: string): string {
+  const text = strip(pyStr(or(description, "")));
+  if (text === full || text.startsWith(`${full}\n`)) return text;
+  return text ? `${full}\n\n${text}` : full;
+}
+
+/** What the answer says of a title that was cut. */
+const cutNote = (title: Subject): string =>
+  title.full === undefined
+    ? ""
+    : `. Note: the title was cut to ${MAX_SUBJECT} characters at most; the whole of it is first in the description`;
 
 /** A ref given: the handle, or "" to clear it. */
 function checkRef(value: unknown): string {
@@ -641,7 +663,8 @@ function applyTree(data: Data, agent: string, task: Obj, tree: TreeArgs): void {
 export type Step = { mutates: boolean; run: (data: Data, ctx: Ctx) => string };
 
 function taskCreate(agent: string, args: Obj): Step {
-  const subject = checkSubject(args.subject);
+  const title = checkSubject(args.subject);
+  const { subject, full } = title;
   const tree = treeArgs(args);
   const wanted = args.epic;
   return {
@@ -672,7 +695,7 @@ function taskCreate(agent: string, args: Obj): Step {
         agent,
         epic: epicId,
         subject,
-        description: or(args.description, ""),
+        description: full === undefined ? or(args.description, "") : withFull(args.description, full),
         status: "pending",
         created: ctx.now,
         updated: ctx.now,
@@ -687,7 +710,7 @@ function taskCreate(agent: string, args: Obj): Step {
       } else if (epicId) {
         note = ` in epic #${epicId} ${findEpic(data, agent, epicId)!.title}`;
       }
-      return `Task #${task.id} created: ${subject}${note}${flowNote(data, agent, epicId)}`;
+      return `Task #${task.id} created: ${subject}${note}${cutNote(title)}${flowNote(data, agent, epicId)}`;
     },
   };
 }
@@ -726,7 +749,10 @@ function taskUpdate(agent: string, args: Obj): Step {
   // problem instead of a missing argument.
   if (!taskId) throw new TaskError('task_update needs the task id: id="36"');
   const status = args.status;
-  let subject = args.subject;
+  const title: Subject | undefined =
+    args.subject !== undefined && args.subject !== null
+      ? checkSubject(args.subject)
+      : undefined;
   if (
     status !== undefined &&
     status !== null &&
@@ -734,8 +760,6 @@ function taskUpdate(agent: string, args: Obj): Step {
   ) {
     throw new TaskError(`status must be one of ${STATUSES.join(", ")}`);
   }
-  if (subject !== undefined && subject !== null)
-    subject = checkSubject(subject);
   const tree = treeArgs(args);
   // worker only means something on a start; with any other status it is
   // ignored, and leaving in_progress drops the link anyway
@@ -825,12 +849,14 @@ function taskUpdate(agent: string, args: Obj): Step {
         delete task.worker_id;
       }
       if (truthy(status)) task.status = status;
-      if (truthy(subject)) task.subject = subject;
+      if (title) task.subject = title.subject;
       if (args.description !== undefined && args.description !== null)
         task.description = args.description;
+      if (title?.full !== undefined)
+        task.description = withFull(task.description, title.full);
       task.updated = ctx.now;
       const held = truthy(task.worker) ? ` on worker ${task.worker}` : "";
-      return `Task #${taskId} updated: ${task.subject} (${task.status}${held})`;
+      return `Task #${taskId} updated: ${task.subject} (${task.status}${held})${title ? cutNote(title) : ""}`;
     },
   };
 }
@@ -1057,7 +1083,8 @@ function taskAssignHuman(agent: string, args: Obj): Step {
     throw new TaskError(
       "task_assign_human is the main agent's: say in your answer what you need from the user, and the main agent assigns it.",
     );
-  const subject = checkSubject(args.subject);
+  const title = checkSubject(args.subject);
+  const { subject, full } = title;
   const wanted = args.epic;
   return {
     mutates: true,
@@ -1083,7 +1110,7 @@ function taskAssignHuman(agent: string, args: Obj): Step {
         agent,
         epic: epicId,
         subject,
-        description: or(args.description, ""),
+        description: full === undefined ? or(args.description, "") : withFull(args.description, full),
         status: "waiting",
         assignee: HUMAN,
         created: ctx.now,
@@ -1094,7 +1121,7 @@ function taskAssignHuman(agent: string, args: Obj): Step {
       touch(data, agent, epicId, ctx.now);
       return (
         `Task #${task.id} assigned to the user, waiting: ${subject} in epic #${epicId} ${findEpic(data, agent, epicId)!.title}. ` +
-        `Ask them for it in your reply; once they have answered, task_update(id="${task.id}", status="completed").`
+        `Ask them for it in your reply; once they have answered, task_update(id="${task.id}", status="completed")${cutNote(title)}.`
       );
     },
   };
@@ -1274,7 +1301,7 @@ export const TOOLS: readonly {
           type: "string",
           maxLength: MAX_SUBJECT,
           description:
-            "Short imperative title, 30 characters at most; the detail goes in description.",
+            "Short imperative title, 30 characters at most, cut beyond; the detail goes in description.",
         },
         description: { type: "string", description: "What needs to be done." },
         epic: {

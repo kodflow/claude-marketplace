@@ -899,9 +899,11 @@ files, proven by a corpus recorded from it (Tests, below).
   A deleted task's subtasks move up a level and the tasks waiting on it stop
   waiting. kodflow-hud draws the tree; nothing else reads these fields.
 - **Limits:** task subjects 30 characters (the tree of kodflow-hud cuts the title at 18
-  cells and shows it whole on the selected task's line; tasks.py allowed 40), refs 5, epic titles 20, refused beyond with the
-  limit and where the detail goes (`description`). A subject written longer
-  before the limit stays as written: it is never rewritten, the tree cuts it.
+  cells and shows it whole on the selected task's line; tasks.py allowed 40), refs 5, epic titles 20. A
+  longer subject is cut at its last whole word, the whole of it goes first in
+  `description`, and the answer says so; a longer ref or epic title is refused
+  with the limit. A subject already longer in the file stays as written: the
+  tree cuts it.
 - **Format version.** The tree's fields, an epic's `closed_at` and a task's
   `workers` and `worker_assignment_order` are additive fields in version 2.
   `upgrade()` keeps the fields it does not know, and every reader

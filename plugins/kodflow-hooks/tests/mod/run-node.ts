@@ -24,9 +24,9 @@ import { tmpdir } from "node:os";
 import { join, dirname, delimiter } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { conformance } from "./conformance.ts";
+import { call, conformance } from "./conformance.ts";
 import { lock, mutate, unlock, type Port } from "../../hooks/mod/store.ts";
-import { closed, idle, plan } from "../../hooks/mod/tasks.ts";
+import { MAIN, closed, idle, plan } from "../../hooks/mod/tasks.ts";
 import { docsTool, isReadTool, parseReadList } from "../../hooks/mod/calls.ts";
 import { docsArgv } from "../../hooks/mod/docs.ts";
 import { EPIC_PREDICATES_JSON } from "./epic-predicates.ts";
@@ -151,6 +151,16 @@ check(
   `${c.calls} calls answered and written as tasks.py did`,
   c.failures.slice(0, 5).join("\n       "),
 );
+
+console.log("== a title over 30 characters is cut, not refused");
+{
+  const full = "Check the marketplace canary golden";
+  const got = call(undefined, "task_create", MAIN, { subject: full, epic: 0, description: "On the tree." }, 1, []);
+  const task = got.file === undefined ? undefined : JSON.parse(got.file).tasks[0];
+  check(!got.answer.error && got.answer.text.includes("the title was cut"), "the answer says so", got.answer.text);
+  check(task?.subject === "Check the marketplace canary", "cut at the last whole word", task?.subject);
+  check(task?.description === `${full}\n\nOn the tree.`, "the whole title first in the description", task?.description);
+}
 
 console.log("== store on a real file system");
 const root = mkdtempSync(join(tmpdir(), "kf-mod-"));
