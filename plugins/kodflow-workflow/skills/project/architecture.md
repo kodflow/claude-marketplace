@@ -112,7 +112,7 @@ Once pinned:
   it touches.
 - `/review` cites the constraint ID when a diff violates one.
 - A change to a pinned pattern is an architectural decision — supersede the
-  constraint **and** write an ADR (`Skill(skill="adr")`).
+  constraint **and** write an ADR (`Skill(skill="kodflow-review:adr")`).
 
 ---
 

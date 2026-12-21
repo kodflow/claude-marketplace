@@ -9,7 +9,8 @@ is unavailable. Git operations on the working copy always use `git` itself.
 
 The repository name is asked, never inferred silently.
 
-1. If `$1` is present, use it.
+1. If the request gives a name (its first word that is neither a flag nor the
+   value of `--owner` or `--constraint`), use it.
 2. Otherwise call `AskUserQuestion` **once**:
    - header `Project`, question "What is this project called?"
    - options: any name already implied by the conversation, the current

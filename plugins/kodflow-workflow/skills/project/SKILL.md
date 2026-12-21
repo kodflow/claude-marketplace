@@ -1,13 +1,9 @@
 ---
 name: project
 description: >-
-  Open or create the workspace for a coding project, then turn the conversation
-  into enforceable constraints. Detects whether the current directory is already
-  a git work tree; if not, finds where this user keeps their code (~/Projects,
-  localized Documents off macOS, %USERPROFILE%\Documents, ...) and adopts, clones, or
-  creates the GitHub repository. Every decision, preference and idea exchanged
-  afterwards is recorded as a numbered, verifiable constraint in the project's
-  CLAUDE.md so later sessions inherit them instead of re-deriving them.
+  Open or create the workspace of a project: adopt the current repository, or
+  find where the user keeps code, then clone or create it on GitHub. Then record
+  each decision as a numbered, checkable constraint in the project's CLAUDE.md.
 when_to_use: >-
   Use at the very start of work on a project — "let's work on X", "start a new
   project", "clone X and set it up" — and again whenever a discussion settles a
@@ -45,7 +41,11 @@ allowed-tools:
 
 # /project — workspace resolution + constraint ledger
 
+Typed as `/kodflow-workflow:project`; the bare `/project` is a Claude Code command.
+
+<request>
 $ARGUMENTS
+</request>
 
 Two jobs, always in this order:
 
@@ -81,7 +81,7 @@ session and by `/warmup`, `/plan`, `/refine` and `/review`.
   /project — workspace resolution + constraint ledger
 ════════════════════════════════════════════════════════════════
 
-Usage: /project [name] [options]
+Usage: /kodflow-workflow:project [name] [options]
 
   (none)               Resolve workspace, then capture constraints
   <name>               Use <name>, do not ask
@@ -102,11 +102,12 @@ Constraints live in  CLAUDE.md  (spilling to .claude/constraints.md
 past 250 lines, the /project spill point).
 
 Workflow:
-  /project → /warmup → /search → /plan → /refine → /goal
+  /kodflow-workflow:project → /warmup → /search → /kodflow-workflow:plan
+  → /challenge (arguable) or /refine (settled) → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
-**If `$ARGUMENTS` contains `--help`:** print the block and STOP.
+**If the request is exactly `--help`:** print the block and STOP.
 
 ---
 
@@ -160,8 +161,9 @@ projects should live, and create that directory.
 
 Needed when `IN_REPO=0`, or when the Phase 0 decision was *create*.
 
-- Name: `$1` if given, else **ask with `AskUserQuestion`** (one question, header
-  `Project`, offering the derived candidates plus free text). Never guess a
+- Name: the first word of the request that is neither a flag nor the value of
+  `--owner` or `--constraint`. None: **ask with `AskUserQuestion`** (one question,
+  header `Project`, offering the derived candidates plus free text). Never guess a
   project name from the conversation without confirming it.
 - Owner and visibility: `github.md`.
 
@@ -188,7 +190,7 @@ Create only what is missing; never overwrite a file that already exists.
 └── .claude/
     ├── contexts/          # /search output
     ├── plans/             # /plan output
-    └── goals/             # /refine output   (gitignored)
+    └── goals/             # /challenge or /refine output   (gitignored)
 ```
 
 Then, on every case including ADOPT, the documents manifest (`docs/manifest.json`,
@@ -234,10 +236,11 @@ the project chose, instead of re-litigating it every session.
 Print the resolved workspace, the case taken, and the constraint count, then:
 
 ```
-/project → /warmup → /search <topic> → /plan → /refine → /goal
+/kodflow-workflow:project → /warmup → /search <topic> → /kodflow-workflow:plan
+  → /challenge (approach arguable or risk high) or /refine (approach settled) → /goal
 ```
 
-Invoke `Skill(skill="warmup")` when the workspace was ADOPTed or CLONEd (there
+Invoke `Skill(skill="kodflow-workflow:warmup")` when the workspace was ADOPTed or CLONEd (there
 is existing context to load). Skip it on CREATE — an empty repository has
 nothing to warm up.
 

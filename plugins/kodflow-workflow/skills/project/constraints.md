@@ -114,7 +114,7 @@ old one:
 The history is the value: it records *why* the project moved, which is exactly
 what a reviewer needs to avoid re-proposing the abandoned design. When a
 supersede reflects a genuine architectural decision, also write an ADR with
-`Skill(skill="adr")` and cross-reference it.
+`Skill(skill="kodflow-review:adr")` and cross-reference it.
 
 ---
 
