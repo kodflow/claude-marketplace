@@ -3,8 +3,11 @@
 # `Verdict:` line says APPROVE needs a verifier that passes on the open review.
 #
 # Reads the hook's JSON on stdin. Prints {"decision":"block","reason":...} or
-# nothing. Always exits 0. Silent without jq, without an open review, and after
-# two refusals in a row, so that a session never loops.
+# nothing. Always exits 0. Silent without jq, without an open review, after two
+# refusals in a row, and when these cannot be counted: a session never loops.
+#
+# The `Level:` line of a full report names the scratch folder of its review: that
+# one is checked. Without a name, it is the last one opened.
 set -uo pipefail
 command -v jq >/dev/null 2>&1 || exit 0
 INPUT="$(cat)"
@@ -15,7 +18,7 @@ SESSION="$(get '.session_id // ""' | tr -d '\n' | tr -c 'A-Za-z0-9_-' '_')"
 DIR=""
 for t in "${TMPDIR:-/tmp}" /tmp; do
   d="${t%/}/kodflow-review-$(id -u)"
-  if [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] && [ -f "$d/$SESSION/current" ]; then DIR="$d/$SESSION"; break; fi
+  if [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] && [ -d "$d/$SESSION" ]; then DIR="$d/$SESSION"; break; fi
 done
 [ -n "$DIR" ] || exit 0
 
@@ -31,7 +34,14 @@ if [ "$(get '.stop_hook_active // false')" = true ]; then
   [ "$COUNT" -lt 2 ] || exit 0
 fi
 
-RUN="$(head -1 "$DIR/current")"
+RUN=""
+for t in $(get '.last_assistant_message // ""' | grep -E '^[^[:alnum:]]*Level[*_` ]*:' | grep -Eo '[0-9]{8}T[0-9]{6}Z(-[0-9]+)?'); do
+  if [ -f "$DIR/$t/run.env" ]; then RUN="$DIR/$t/run.env"; break; fi
+done
+if [ -z "$RUN" ]; then
+  [ -f "$DIR/current" ] || exit 0
+  RUN="$(head -1 "$DIR/current")"
+fi
 VERIFY="$(cd "$(dirname "$0")" && pwd)/review-verify-manifest.sh"
 [ -f "$VERIFY" ] || exit 0
 if [ ! -f "$RUN" ]; then
@@ -49,7 +59,9 @@ else
       --manifest "$SCRATCH/manifest.json" --det "$DET" 2>&1
   )" && { rm -f "$DIR/refusals"; exit 0; }
 fi
-printf '%s\n' "$((COUNT + 1))" > "$DIR/refusals"
+COUNT=$((COUNT + 1))
+{ printf '%s\n' "$COUNT" > "$DIR/refusals"; } 2>/dev/null
+[ "$(cat "$DIR/refusals" 2>/dev/null)" = "$COUNT" ] || exit 0
 jq -n --arg why "$(printf '%s' "$WHY" | grep -v '^\[PASS\]' | head -c 4000)" '{decision: "block",
   reason: ("Verdict APPROVE without a verifier that passes.\n" + $why
     + "\nGive what is missing, or change the verdict to INCONCLUSIVE.")}'

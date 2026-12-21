@@ -137,7 +137,7 @@ SID=s1
 setup() {
     OUT=$(cd "$1" && printf '%s' "$2" | bash "$S/review-setup.sh" --session "$SID" --repo "$1" 2>&1); RC=$?
     RUN=$(printf '%s\n' "$OUT" | tail -1)
-    BASE="" HEAD="" TREE="" PATHSPEC="" SCRATCH="" DET="" PLATFORM="" OWNER="" NAME="" PR="" THIRD_PARTY="" CLEANUP=""
+    BASE="" HEAD="" TREE="" PATHSPEC="" SCRATCH="" DET="" TS="" PLATFORM="" OWNER="" NAME="" PR="" THIRD_PARTY="" CLEANUP=""
     # shellcheck disable=SC1090
     if [ "$RC" -eq 0 ] && [ -f "$RUN" ]; then . "$RUN"; fi
 }
@@ -192,6 +192,46 @@ newrepo clean; echo a > "$R/clean/a"; save "$R/clean"
 setup "$R/clean" ""; check "no change: exit 4, nothing left behind" "$RC $(ls "$R/tmp"/kodflow-review-*/s1 | grep -c current)" "4 0"
 setup "$R/home" ""; check "not a repository: exit 5" "$RC" 5
 bash "$S/review-setup.sh" </dev/null >/dev/null 2>&1; check "no session: usage" "$?" 2
+
+# A file edited in the second of its commit, with the same size.
+newrepo racy; Y=$R/racy; printf 'return 1\n' > "$Y/a.sh"; save "$Y"; printf 'return 2\n' > "$Y/a.sh"; sleep 2
+setup "$Y" ""; check "an edit in the second of the commit is seen" "$RC $(paths)" "0 a.sh"
+
+newrepo opts; Q=$R/opts; mkdir -p "$Q/src" "$Q/test"; echo a > "$Q/src/a.go"; echo a > "$Q/test/x.sh"; save "$Q"
+echo b > "$Q/test/x.sh"; gt "$Q" add -A; echo b > "$Q/src/a.go"
+for w in "--staged test/x.sh" "test/x.sh --staged" "--staged --file test/x.sh" "--file test/x.sh --staged"; do
+    setup "$Q" "$w"; check "$w: the index" "$RC $(printf '%s\n' "$OUT" | head -1) $(paths)" "0 Target: staged changes, limited to test/x.sh test/x.sh"
+    bash "$S/review-setup.sh" --close "$RUN"
+done
+setup "$Q" "src/a.go --staged"; check "a path without a staged change: nothing to review" "$RC" 4
+for w in "--staged 12" "main --staged" "--staged main..HEAD" "--pr 3 --staged"; do setup "$Q" "$w"; check "$w is refused" "$RC" 5; done
+for w in "--strictness chill" "--strictness=chill" "--tier external" "--loop 2" "--deep --security --no-poc" "src --strictness chill"; do
+    setup "$Q" "$w"; check "$w is an option, not a target" "$RC $(printf '%s\n' "$OUT" | head -1 | cut -c1-38)" "0 Target: main with its uncommitted work"
+done
+setup "$Q" "test the login flow"; check "a path taken from a sentence is said" "$RC $PATHSPEC $(printf '%s\n' "$OUT" | grep -c 'limited to test, from the first word')" "0 test 1"
+
+newrepo new; Q=$R/new; mkdir -p "$Q/.claude/logs/main" "$Q/.claude/worktrees"; echo a > "$Q/.claude/logs/kept.md"; save "$Q"
+echo b > "$Q/.claude/logs/kept.md"; : > "$Q/.claude/logs/main/.lock"; echo x > "$Q/.claude/worktrees/w"; echo a > "$Q/n.sh"
+dd if=/dev/zero of="$Q/big [1].bin" bs=1048576 count=6 2>/dev/null
+setup "$Q" ""; check "session files and a big new file are left out, a tracked log is not" "$RC $(paths)" "0 .claude/logs/kept.md n.sh"
+check "the big file is named, and not stored" "$(printf '%s\n' "$OUT" | grep -c 'left out: big \[1\].bin') $([ "$(du -sk "$Q/.git" | cut -f1)" -lt 3000 ] && echo small)" "1 small"
+
+newrepo glob; Q=$R/glob; mkdir -p "$Q/app/[id]" "$Q/app/i"; for f in 'app/[id]/p.ts' app/i/p.ts '*.go' b.go ':(top)z'; do echo a > "$Q/$f"; done; save "$Q"
+for f in 'app/[id]/p.ts' app/i/p.ts '*.go' b.go ':(top)z'; do echo b > "$Q/$f"; done
+for f in 'app/[id]/p.ts' '*.go' ':(top)z'; do setup "$Q" "'$f'"; check "$f is a path, not a pattern" "$RC $(paths)" "0 $f"; done
+
+setup "$D" "$B1"; check "a commit not in main: against main" "$RC $BASE" "0 $B0"; bash "$S/review-setup.sh" --close "$RUN"
+M1=$(git -C "$D" rev-parse main); setup "$D" "$M1"
+check "a commit that main holds: against its parent, and it is said" "$RC $BASE $(paths) $(printf '%s\n' "$OUT" | grep -c '^Base: .*first parent')" "0 $B0 main-only.txt 1"
+bash "$S/review-setup.sh" --close "$RUN"; check "--close removes the tree" "$? $(git -C "$D" worktree list | wc -l | tr -d ' ')" "0 1"
+bash "$S/review-setup.sh" --close "$RUN"; check "--close twice" "$?" 0
+setup "$D" main; check "a branch that holds nothing new stays so" "$RC" 4
+
+if [ "$(id -u)" -ne 0 ]; then
+    newrepo ro; Q=$R/ro; echo a > "$Q/a.go"; save "$Q"; echo b > "$Q/a.go"; chmod -R a-w "$Q/.git"
+    setup "$Q" ""; chmod -R u+w "$Q/.git"
+    check "git cannot write: refused, with the reason" "$RC $(printf '%s\n' "$OUT" | grep -c 'git cannot write its objects\|^- some files could not be read: .*permission')" "5 2"
+fi
 
 echo "== review-setup: remotes"
 mkdir -p "$R/srv/grp/sub"
@@ -253,6 +293,25 @@ printf '#!/bin/sh\nexit 1\n' > "$R/bin/glab"
 setup "$C" "!7"; check "!7 without a forge client: default base, third party" "$RC $PR $BASE $THIRD_PARTY" "0 7 $B0 1"
 eval "$CLEANUP"
 
+gt "$C" remote set-url origin "$R/gone.git"
+setup "$C" "12"; check "a remote that does not answer is no missing request" "$RC $(printf '%s\n' "$OUT" | grep -c 'origin did not answer: request 12')" "5 1"
+gt "$C" remote set-url origin git@gitlab.example.com:grp/sub/pro.j.git
+
+# Whose code it is. The address of a commit is what its author typed.
+git -C "$C" config user.email t@example.com
+gt "$D" switch -q -c evil; echo e > "$D/evil.sh"; save "$D"; gt "$D" push -q "$SRV" HEAD:refs/heads/evil; gt "$D" switch -q main; git -C "$C" fetch -q; gt "$C" switch -q main
+third() { setup "$C" "$1"; check "$2" "$RC $THIRD_PARTY" "0 $3"; bash "$S/review-setup.sh" --close "$RUN"; }
+git -C "$C" branch -q -D feat/x
+third origin/evil "a remote branch signed with the user's address: third party" 1
+third "main~1..origin/evil" "a range of it too" 1
+gt "$C" switch -q -c mine origin/evil
+third "" "a checked-out branch of the user alone" 0
+third mine "the same by name" 0
+echo q > "$C/q"; gt "$C" add q; git -C "$C" -c user.name=b -c user.email=bob@example.com commit -q -m bob
+third "" "a commit of another author, no answer from the forge: third party" 1
+check "and it is said" "$(printf '%s\n' "$OUT" | grep -c 'the author is unknown\|^Third-party code')" 2
+git -C "$C" config --unset user.email
+
 echo "== review-setup: profile"
 # Three agents of the user's, so that the router finds what the profile asks for.
 mkdir -p "$HOME/.claude/agents"
@@ -279,6 +338,9 @@ setup "$W" ""; TABLE=$DET/_table.tsv
 tiers() { OUT=$(bash "$S/review-tiers.sh" --env "$RUN" "$@" 2>&1); RC=$?; }
 cell() { awk -F'\t' -v t="$1" '$1 == t { print $2 ":" $3 }' "$TABLE"; }
 tiers; check "exit 0 whatever the tools answer" "$RC" 0
+check "an unchanged tree gives no warning" "$(printf '%s\n' "$OUT" | grep -c 'the tree changed')" 0
+printf '// more\n' >> "$W/m/p/a.go"; tiers
+check "a tree that changed since the setup is said" "$(printf '%s\n' "$OUT" | grep -c 'the tree changed since the setup (m/p/a.go)')" 1
 check "a Go diff gives a go vet row, in its module" "$(cell 'go vet ./... [m]')" "failed:1"
 check "a path with a space reaches the tool" "$(cell 'shellcheck (1 files)') $(cat "$DET/shellcheck__1_files_.out")" "ran:0 ./a b.sh"
 check "a missing tool is absent" "$(PATH=$R/bin:/usr/bin:/bin; cell semgrep)" "$(command -v semgrep >/dev/null || echo absent:)"
@@ -286,7 +348,7 @@ check "make lint runs beside the linters" "$(cell 'make lint')" "ran:0"
 printf 'lint:\n\tgolangci-lint run --fix\n' > "$W/Makefile"; tiers
 check "make lint that fixes files is left out, with the reason" "$(awk -F'\t' '$1 == "make lint" { print $2 ": " $5 }' "$TABLE")" "absent: not run: its recipe changes files (--fix)"
 check "one table per run" "$(grep -c '^make lint' "$TABLE")" 1
-: > "$R/ran"; tiers --no-exec
+: > "$R/ran"; rm -f "$DET"/*; tiers --no-exec
 check "--no-exec: build, tests and linters of the project stay out" "$(cell 'go vet ./... [m]') $(cell 'go test ./... [m]') $(cell 'shellcheck (1 files)') $(wc -l < "$R/ran" | tr -d ' ')" "absent: absent: ran:0 0"
 sed 's/^THIRD_PARTY=.*/THIRD_PARTY=1/' "$RUN" > "$R/third.env"; KEEP=$RUN; RUN=$R/third.env
 tiers; check "third-party code does not run" "$RC $(cell 'go test ./... [m]') $(wc -l < "$R/ran" | tr -d ' ')" "0 absent: 0"
@@ -297,6 +359,21 @@ if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; th
     REVIEW_TOOL_TIMEOUT=1 tiers; check "the time limit holds" "$(cell 'go vet ./... [m]')" "failed:124"
 fi
 printf '#!/bin/sh\nexit 0\n' > "$R/bin/go"
+printf '#!/bin/sh\necho "$@"\n' | tee "$R/bin/semgrep" "$R/bin/gitleaks" > "$R/bin/trufflehog"; chmod +x "$R/bin/semgrep" "$R/bin/gitleaks" "$R/bin/trufflehog"
+printf 'test:\n\t@echo RED; exit 1\n' > "$W/Makefile"; tiers
+check "the scanners send nothing, gitleaks reads the change alone" "$(cat "$DET/semgrep.out" "$DET/gitleaks_detect.out" "$DET/trufflehog_filesystem.out" | grep -c -- "--config p/default --metrics off\|--log-opts=$BASE..$HEAD\|--no-verification --no-update --fail")" 3
+rm "$R/bin/semgrep" "$R/bin/gitleaks" "$R/bin/trufflehog"
+check "a red test" "$(cell 'make test')" "failed:2"
+tiers --no-exec; check "stays red in a run that executes nothing" "$(cell 'make test') $(grep -c RED "$DET/make_test.out")" "failed:2 1"
+tiers --no-exec; check "and in a second one" "$(cell 'make test')" "failed:2"
+printf 'test:\n\t@sleep 4\n' > "$W/Makefile"; rm -f "$DET/make_test.out"
+bash "$S/review-tiers.sh" --env "$RUN" >/dev/null 2>&1 & K=$!
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ ! -f "$DET/make_test.out" ] || break; sleep 1; done
+kill -9 "$K"; wait "$K" 2>/dev/null
+check "a run cut short leaves no table" "$([ -f "$DET/make_test.out" ] && [ ! -e "$TABLE" ] && echo none)" none
+OUT=$(bash "$S/review-manifest.sh" --env "$RUN" 2>&1)
+check "and the manifest says so" "$(printf '%s\n' "$OUT" | grep -c '_table.tsv is missing or empty')" 1
+sleep 4
 
 echo "== review-manifest and the verifier"
 newrepo man; M=$R/man; mkdir -p "$M/p"
@@ -328,6 +405,15 @@ report '.reviewed[] |= (.checked = "read \(.symbol), it is fine")'; manifest; sa
 report '.reviewed[0:3] |= map(.checked = "same renamed call here")'; manifest; says "three symbols may share one" 0 .
 report '.reviewed[0].checked = ""'; manifest; says "an empty sentence" 1 'F1: `checked` is not a sentence'
 report '.reviewed[0].symbol = "Nope"'; manifest; says "a symbol that is not in the list" 1 'Nope: not a changed symbol'
+report '.reviewed[0].file = "'"$M"'/p/a.go" | .reviewed[1].file = "./p/a.go" | .claude_md[0].path = "'"$M"'/CLAUDE.md"'; manifest; says "absolute and dotted paths" 0 .
+report 'del(.claude_md) | del(.findings)'; jq -n '{status: "complete", claude_md: [{path: "CLAUDE.md", status: "current", line: "more"}]}' > "$SCRATCH/reports/claude-md.json"
+manifest; says "the CLAUDE.md files in a report of their own" 0 .; rm "$SCRATCH/reports/claude-md.json"
+report '.status = "incomplete" | .reviewed |= .[0:2]'; mv "$SCRATCH/reports/r1.json" "$SCRATCH/reports/r0.json"
+report '.reviewed |= .[2:]'; manifest; says "a second report beside an unfinished one" 1 'report r0: status is incomplete'
+report '.reviewed |= .[2:] | .replaces = "r0"'; manifest; says "one that replaces it: what both read counts" 0 .
+report '.reviewed |= .[2:] | .replaces = "r0" | .status = "incomplete"'; manifest; says "an unfinished one replaces nothing" 1 'report r0: status is incomplete'
+jq -n '{status: "complete", replaces: ["r1"]}' > "$SCRATCH/reports/r2.json"; manifest; says "a replacement of a replacement" 0 .
+rm "$SCRATCH/reports/r0.json" "$SCRATCH/reports/r2.json"
 report '.status = "partial"'; manifest; says "a report that did not finish" 1 'status is partial'
 verify; says "and it cannot be approved" 2 'FAIL (approval)'
 report '.claude_md = []'; manifest; says "an existing CLAUDE.md nobody read" 1 'CLAUDE.md: exists on a touched path'
@@ -339,6 +425,7 @@ report '.claude_md[0].status = "created"'; manifest; says "created is no status"
 report; manifest
 edit 'del(.tiers[0])'; verify; says "an omitted row" 1 'in the table, not in the manifest'; manifest
 edit '(.tiers[] | select(.tool == "go vet ./...")).status = "absent"'; verify; says "a false absent" 1 'the table says ran, the manifest absent'; manifest
+echo RED > "$DET/make_test.out"; verify; says "a tool said to be out while its output is there" 1 'make test: declared na, but make_test.out holds its output'; rm "$DET/make_test.out"
 edit '.tiers += [{tool: "magic", status: "ran", exit: 0, findings: 0}]'; verify; says "an invented tool" 1 'magic: in the manifest, not in the table'; manifest
 edit '.facts.files[0].class = "docs"'; verify; says "a class that git contradicts" 1 'class is "code"'; manifest
 edit '.facts.diff_hash = "0"'; verify; says "another diff" 1 'diff_hash'; manifest
@@ -367,6 +454,15 @@ mkdir "$R/nojq"; for f in bash cat dirname id; do ln -s "$(command -v "$f")" "$R
 check "without jq" "$(printf '{}' | PATH=$R/nojq bash "$S/review-stop-gate.sh"; echo $?)" 0
 mv "$SCRATCH/kept" "$SCRATCH/manifest.json"; report 'del(.reviewed[1])'; manifest
 check "APPROVE with a verifier that fails: its output is the reason" "$(gate 'Verdict: APPROVE') $(jq -r .reason "$R/g" | grep -c 'not reviewed: F2')" "0 block 1"
+if [ "$(id -u)" -ne 0 ]; then
+    rm -f "$SCRATCH/../refusals"; chmod a-w "$SCRATCH/.."; check "refusals that cannot be counted: silence, not a loop" "$(gate 'Verdict: APPROVE' true)" "0 "; chmod u+w "$SCRATCH/.."
+fi
+# Two reviews in one session: the one that the report names is checked.
+FIRST=$TS; report; manifest; mv "$SCRATCH/manifest.json" "$SCRATCH/kept"
+newrepo two; echo a > "$R/two/n.md"; save "$R/two"; echo b > "$R/two/n.md"; setup "$R/two" ""
+jq -n '{status: "complete"}' > "$SCRATCH/reports/r.json"; manifest; says "the second review is verified" 0 .
+check "APPROVE on the second" "$(gate "$(printf 'Level: full, run %s; not run: none\nVerdict: APPROVE\n' "$TS")")" "0 "
+check "APPROVE on the first, which has no manifest" "$(gate "$(printf 'Level: full, run %s; not run: none\nVerdict: APPROVE\n' "$FIRST")")" "0 block"
 setup "$M" "nowhere"; check "APPROVE after a target that was not found" "$RC $(gate 'Verdict: APPROVE')" "5 0 block"
 
 echo "== review-verify-manifest: CLAUDE.md"
