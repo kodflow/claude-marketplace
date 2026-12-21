@@ -51,16 +51,16 @@ The options combine. For Go, a path or `--changed` becomes the packages that hol
 2. Never reach zero by suppression: no `//nolint`, `# noqa`, `eslint-disable`, `#[allow]`, rule disabled in config or excluded path, unless the user asks for that one.
 3. Safe autofixes only: `rubocop -a`, `ruff check --fix` without `--unsafe-fixes`. Review the diff after any autofix.
 4. Fix every other finding. One you can show to be wrong is not "fixed": see False positives.
-5. At most 5 fix rounds per language. When the limit is reached, run all the tests, lint a last time and report what is left.
+5. At most 5 fix rounds per language (for ktn-linter, per phase). When the limit is reached, run all the tests, lint a last time and report what is left.
 
 ## Who fixes
 
-The main thread detects, runs the linter and its safe autofix, dispatches the manual fixes and verifies. When it may not edit in the repository (kodflow-hooks refuses with `[motif:root]`), one general-purpose worker does the manual fixes: `[general-purpose-ok]`, `model: "sonnet"`, `effort: "medium"`. Its brief holds the Contract, False positives, the resolved linter command and the list of checks that already failed.
+The main thread detects, runs the linter, dispatches the fixes and verifies. When it may not edit in the repository (kodflow-hooks refuses with `[motif:root]`), one general-purpose worker makes the changes: `[general-purpose-ok]`, `model: "sonnet"`, `effort: "medium"`. Its brief holds the Contract, False positives, the resolved linter command and the list of checks that already failed. Decide from `git status --porcelain` before the first change, formatting included:
 
-- Uncommitted changes in the tree: the worker edits in place in the user's checkout, commits nothing, and its brief says this is the lint of work in progress.
-- Clean tree: its own worktree and one PR `chore(lint): ...`.
+- Uncommitted changes in the tree: the worker edits in place in the user's checkout, commits nothing, and its brief says this is the lint of work in progress. Before a fix round, copy to the scratch folder each file the round may change (every file in scope for a formatter or an autofix) and revert from that copy. Never `git checkout`, `git restore`, `git reset` or `git stash` in this tree: they would take the user's lines too. The brief says so.
+- Clean tree: nothing changes in the user's checkout. The worker installs the dependencies in its own worktree from the lock file (`npm ci`, `uv sync --frozen`, ...), runs the formatter, the autofix, the manual fixes and `ktn-linter prompt` there, and opens one PR `chore(lint): ...`. The final check runs in that worktree.
 - Two workers in parallel only on disjoint packages.
-- Without the hooks, the main thread fixes in place.
+- Without the hooks, the main thread fixes in place, with the same copies and the same forbidden commands.
 
 ## False positives
 
@@ -77,10 +77,12 @@ First match wins:
 
 | Situation | Do |
 |-----------|----|
-| Makefile with a `lint` target | Build and test once, run `make lint`, fix under the Contract until only contested findings are left, run all the tests, `make lint` a last time. No language dispatch. |
+| Makefile with a `lint` target | Read the target first, then see "The `lint` target" below. No language dispatch, except where that paragraph says so. |
 | Go and (`tools.ktn_linter`, or `./builds/ktn-linter`, or a `cmd/ktn-linter/` folder, or, only when none of those, `tools.project_linter`) | Read `go.md` |
 | Go without ktn-linter | Read `generic.md`, with golangci-lint |
 | Any other language | Read `generic.md`, with the language's tools |
+
+**The `lint` target.** When CI lints with another command, use that command in its place, with the same steps. Build and test once, run it, fix under the Contract until only contested findings are left, run all the tests, run it a last time. It takes no path: with a path or `--changed`, keep and fix only the findings inside the scope, and the final check is "no finding left inside the scope". With `--check`, run it alone, without build, tests or fixes. When it fixes or formats, never run it with `--check`, a path or `--changed`: take the language's own route below.
 
 Several languages: build and test once for all, then one language after the other (primary first), each under its own file. After the last one, run all the tests again (a new failure: Contract, item 1, then lint again the languages where a fix was reverted) and write one report.
 

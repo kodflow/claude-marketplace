@@ -8,10 +8,12 @@ First match wins:
 
 1. The lint command CI runs (read the workflow file).
 2. The project's own entry: `make lint`, `just lint`, `task lint`, package.json `scripts.lint`, composer `scripts.lint`, `tox -e lint`, `pre-commit run --all-files`.
-3. The tool from the project's environment, with the project's config: `npx --no-install eslint .`, `uv run --no-sync ruff check .` or `.venv/bin/ruff`, `bundle exec rubocop`, `vendor/bin/phpstan analyse`, `./gradlew detekt`.
+3. The tool from the project's environment, with the project's config: `npx --no-install eslint .`, `.venv/bin/ruff check .` (`uv run --no-sync ruff check .` only when `.venv` exists: it creates one otherwise), `bundle exec rubocop`, `vendor/bin/phpstan analyse`, `./gradlew detekt`.
 4. The global tool, with the project's config.
 
-A path or `--changed` limits every command below to those files, the final check included. `--check` runs only the linter and the type checker in their read-only form (no `--fix`, no formatter, no build, no tests) and reports.
+A path or `--changed` limits every step below to those files, the final check included. Pass the files to the tools that accept them (ruff, eslint, prettier, rubocop, shellcheck). A tool that works on a whole project (`tsc`, which ignores `tsconfig.json` when given files, `cargo clippy`, `cargo fmt`, `dotnet build`) runs on the project without its autofix or formatting: keep, and fix by hand, only the findings inside the scope.
+
+`--check` runs only the linter and the type checker in their read-only form (no `--fix`, no formatter, no build, no tests) and reports. A project command that fixes or formats is not run with `--check`, a path or `--changed`: run the tool behind it in that form.
 
 The flags of the column "No config: propose" apply only when the project has no configuration for that tool; the report says so.
 
@@ -62,7 +64,8 @@ Note which checks fail: the Contract, item 1, says what to do with them.
 ### Step 1: Format first
 
 ```text
-Run formatter for detected language (see table above).
+Run the project's own formatter: its script, or the tool it configures.
+When the project configures none, skip this step and say so in the report.
 Formatting before linting avoids style-only lint noise.
 ```
 
@@ -72,6 +75,8 @@ Formatting before linting avoids style-only lint noise.
 # Example for Python:
 ruff check . 2>&1
 ```
+
+Run it in every folder of the language ("Routing" in `SKILL.md`); the report names any folder left out.
 
 Parse the output to count issues. If 0 issues, skip to Step 5.
 
@@ -97,10 +102,9 @@ rubocop -a
 
 ```text
 Build and run the tests of the touched packages.
-Run it in every folder the detection lists for the language and name in the report any folder left out.
 Compare with the checks that passed before this round and apply the Contract,
 item 1, to any new failure.
-Re-run the linter.
+Re-run the linter in the same folders.
 IF 0 issues, or only contested ones:
   → Continue to Step 5
 IF other issues AND iteration < 5:
@@ -124,7 +128,7 @@ IF type errors found:
 ```text
 Build and run every test of Step 0, untouched packages included (a new failure is
 handled as in Step 4).
-Re-run the linter.
+Re-run the linter in the same folders.
 IF other issues than contested ones AND iteration < 5 (the count of Step 4 goes on):
   → Go back to Step 3
 Report results: remaining issues, then contested findings with their reason.
@@ -134,7 +138,7 @@ Report results: remaining issues, then contested findings with their reason.
 
 ## Tool Availability Check
 
-Before running any tool, verify it exists, in the project's environment first (`detect-project.sh` reports it under `tools{}`):
+Before running a tool, verify that this one exists, in the project's environment or on the PATH. Make the same check for each tool of the row (`detect-project.sh` reports it under `tools{}`):
 
 ```bash
 # In the marker's folder, one check per tool
@@ -159,7 +163,7 @@ Do NOT fail the entire `/lint` run because one language's tool is missing.
 ## ABSOLUTE RULES
 
 1. **Contract** - The Contract and False positives sections of `SKILL.md` bind every fix
-2. **Format before lint** - Reduces style noise
+2. **Format before lint** - With the project's own formatter only
 3. **Iterate until convergence** - Max 5 iterations for lint, 3 for typecheck
 4. **Tool-missing = skip with warning** - Never block on missing tools; the report lists it under "Not run"
 5. **Report** - The Final Report of `SKILL.md`
