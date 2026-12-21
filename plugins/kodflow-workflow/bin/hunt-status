@@ -4,8 +4,10 @@
 #
 #   hunt-status SLUG             table, in French, from status.json
 #   hunt-status SLUG --json      status.json as is
-#   hunt-status SLUG --watch     for Monitor: one line per new ledger event, plus
-#                                one `stall` line when `beat` is older than
+#   hunt-status SLUG --watch [--all]
+#                                for Monitor: one line per new ledger event that
+#                                may need root (every kind but WATCH_SILENT;
+#                                --all prints them too), plus one `stall` line when `beat` is older than
 #                                scope.thresholds.stall_ms in an active state and
 #                                no queued job is live; silent otherwise. Ends
 #                                when the hunt directory disappears.
@@ -35,6 +37,8 @@ readonly ME=hunt-status
 readonly ROOT="$HOME/.local/state/hunt"
 readonly STATUS_V=1
 readonly ACTIVE='["hunting","frozen","final-pass","pushing"]'
+# Routine kinds --watch keeps quiet; a kind not listed here is printed.
+readonly WATCH_SILENT='["verdict","job","agent","agent-end","claim","tip-before","forge-intent","codex","slot","witness-run","bundle","start","pass-start"]'
 SELF_DIR=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 readonly SELF_DIR
 
@@ -130,8 +134,8 @@ render() { # SLUG
 
 ledger_size() { stat -c %s "$ROOT/$1/ledger.jsonl" 2>/dev/null || echo 0; }
 
-watch() { # SLUG
-  local slug=$1 d last size prev_size="" st lim stall_beat="" beat
+watch() { # SLUG SILENT_KINDS_JSON
+  local slug=$1 silent=$2 new d last size prev_size="" st lim stall_beat="" beat
   d="$ROOT/$slug"
   [[ -d $d ]] || die 1 "chasse inconnue: $slug"
   last=$("$SELF_DIR/hunt-ledger" read "$slug" | tail -n 1 | jq -r '.seq // 0')
@@ -141,14 +145,15 @@ watch() { # SLUG
     size=$(ledger_size "$slug")
     if [[ $size != "$prev_size" ]]; then
       prev_size=$size
-      while IFS= read -r line; do
-        [[ -n $line ]] || continue
-        jq -r '"#\(.seq) \(.kind) " + ([(.repo // empty | tostring), (if .issue != null then "#\(.issue)" else empty end),
+      new=$("$SELF_DIR/hunt-ledger" read "$slug" --since "$last" 2>/dev/null || true)
+      if [[ -n $new ]]; then
+        jq -r --argjson silent "$silent" 'select(.kind as $k | $silent | index($k) == null)
+          | "#\(.seq) \(.kind) " + ([(.repo // empty | tostring), (if .issue != null then "#\(.issue)" else empty end),
                (.text // .title // .summary // .question // .reason // .label // .to // .url // .outcome // "" | tostring),
                (.detail // empty | tostring)]
-               | map(select(. != "")) | join(" "))' <<<"$line"
-        last=$(jq -r .seq <<<"$line")
-      done < <("$SELF_DIR/hunt-ledger" read "$slug" --since "$last" 2>/dev/null || true)
+               | map(select(. != "")) | join(" "))' <<<"$new"
+        last=$(tail -n 1 <<<"$new" | jq -r .seq)
+      fi
     fi
     st=$(jq -c 'objects' "$d/status.json" 2>/dev/null || true)
     if [[ -n $st ]] && is_stalled "$st" "$lim" "$(now_ms)"; then
@@ -263,7 +268,12 @@ case ${1:-} in
     case ${2:-} in
       "") render "$slug" ;;
       --json) load_status "$slug" >/dev/null; cat "$ROOT/$slug/status.json" ;;
-      --watch) watch "$slug" ;;
+      --watch)
+        case ${3:-} in
+          "") watch "$slug" "$WATCH_SILENT" ;;
+          --all) watch "$slug" '[]' ;;
+          *) usage 2 ;;
+        esac ;;
       *) usage 2 ;;
     esac ;;
 esac

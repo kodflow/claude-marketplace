@@ -493,6 +493,21 @@ check "--off removes a file it created and nobody else filled" test ! -e "$F" -a
 echo "== hunt-status"
 check "the table renders" bash -c 'hunt-status g | grep -q "Compteur"'
 check "--json is status.json" test "$(hunt-status g --json | jq -S .)" = "$(jq -S . "$S/g/status.json")"
+watched() { # FILE [--all] — what --watch prints for one job, one finding, one tip-after
+  HUNT_WATCH_INTERVAL=0.2 hunt-status wit --watch ${2:+"$2"} >"$1" & local w=$!
+  sleep 1
+  hunt-ledger append wit job '{"label":"quiet","rc":0}' >/dev/null
+  hunt-ledger append wit finding '{"repo":"r","cell":"c1","summary":"loud"}' >/dev/null
+  hunt-ledger append wit verdict '{"cell":"c1","result":"clean"}' >/dev/null
+  hunt-ledger append wit tip-after '{"repo":"r","sha":"abc"}' >/dev/null
+  sleep 1.5; kill "$w"; wait "$w" 2>/dev/null
+}
+watched "$T/watch"
+check "--watch prints a finding and a tip-after, not the job nor the verdict" \
+  test "$(awk '{ print $2 }' "$T/watch" | paste -sd ' ' -)" = "finding tip-after"
+watched "$T/watch-all" --all
+check "--watch --all prints every event" \
+  test "$(awk '{ print $2 }' "$T/watch-all" | paste -sd ' ' -)" = "job finding verdict tip-after"
 mkdir -p "$S/v99"; echo '{"matrix":[]}' >"$S/v99/scope.json"
 cp "$HERE/fixtures/status-v99.json" "$S/v99/status.json"
 hunt-status v99 >/dev/null 2>&1
