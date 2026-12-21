@@ -1,13 +1,9 @@
 ---
 name: shell
-description: Install, verify or remove the shell integration this plugin ships — `super-claude`
-  as a real command on PATH, the TAB session picker that only offers conversations that still
-  exist, and `super-claude clean`. Reports what is wired, what drifted and what shadows what,
-  then repairs it. The SessionStart hook already does this at every launch; this skill is for
-  the first install, for a machine where the hook has not run yet, and for diagnosing.
-when_to_use: Use right after installing kodflow-shell, on a machine where `super-claude` is not
-  found or still resolves to an old alias, after changing shells, or to check what the plugin
-  wired before removing it.
+description: 'Install, check or remove what kodflow-shell puts on this machine: super-claude and
+  its TAB session picker, the status line, the shipped permission rules.'
+when_to_use: When super-claude is not found or runs an old version, after changing shells, or
+  before removing the plugin. The SessionStart hook already keeps it in sync.
 argument-hint: '[check|install|uninstall]'
 model: inherit
 effort: low
@@ -95,6 +91,9 @@ super-claude rm <TAB> [-y] [-n]
                               acceptés), choisie dans le même sélecteur ; [y/N], Entrée
                               = non, la session en cours refusée
 ```
+
+`clean` et `rm` demandent confirmation dans un terminal : donner la commande à l'utilisateur,
+et ne lancer soi-même que leur forme `-n`, qui ne supprime rien.
 
 Les titres ne sont pas inventés : Claude Code écrit lui-même des enregistrements
 `{"type":"ai-title"}` dans le transcript, et c'est ce que la liste affiche.
