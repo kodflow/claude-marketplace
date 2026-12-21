@@ -23,6 +23,7 @@ peek_workflow:
     tools: [Bash]
     use:
       - "Its Commands are the plan's verification steps"
+      - "On BRIEF=none, Glob the manifests and the top-level folders instead"
       - "An unfinished plan on the same subject is named to the user; never write a second one"
 
   3_pattern_grep:

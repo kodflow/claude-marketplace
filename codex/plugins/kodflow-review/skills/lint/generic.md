@@ -1,7 +1,6 @@
 # Generic Lint-Fix-Iterate (18+ Languages)
 
 > Invoked from lint.md for any language except Go-with-ktn-linter.
-> Follows the same Makefile-first pattern as lint.sh and on-stop-quality.sh.
 
 ## Which command
 
@@ -157,8 +156,13 @@ Report results: remaining issues, then contested findings with their reason.
 Before running any tool, verify it exists, in the project's environment first (`detect-project.sh` reports it under `tools{}`):
 
 ```bash
-command -v ruff &>/dev/null || [ -x .venv/bin/ruff ] || [ -x node_modules/.bin/eslint ] || [ -x vendor/bin/phpstan ]
+# In the marker's folder, one check per tool
+command -v ruff || [ -x .venv/bin/ruff ]
+command -v eslint || [ -x node_modules/.bin/eslint ]
+command -v phpstan || [ -x vendor/bin/phpstan ]
 ```
+
+A tool named in `Gemfile.lock` runs with `bundle exec`, one declared in Gradle with `./gradlew`; `tools{}` does not see them: try the command before skipping.
 
 If the primary tool is not available, skip with a clear message:
 

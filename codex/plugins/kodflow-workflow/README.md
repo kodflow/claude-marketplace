@@ -17,7 +17,7 @@ claude plugin install kodflow-workflow@kodflow
 | Skill | Ce qu'elle fait |
 |-------|-----------------|
 | `/kodflow-workflow:project` | trouve ou crée le dépôt, consigne les contraintes dans `CLAUDE.md`, crée `docs/manifest.json` |
-| `/warmup` | charge la hiérarchie des `CLAUDE.md` et le registre des contraintes |
+| `/kodflow-workflow:warmup` | résume le dépôt (état, commandes, plans en cours, contraintes) ; `update` rafraîchit, crée et découpe les `CLAUDE.md` |
 | `/docs` | rédige les documents du projet qui manquent |
 | `/search` | recherche une technologie et écrit un contexte pour `/kodflow-workflow:plan` |
 | `/kodflow-workflow:plan` | décompose et conçoit, sans rien construire |
