@@ -228,7 +228,7 @@ architecture. After a compaction, kodflow-hooks shows the open log again.
 | writes | edited source, until the linters are quiet |
 | after | — |
 | then | — |
-| gate | A `lint` target in the Makefile comes first and the language dispatch is skipped. Two exceptions: CI lints with another command, or the target fixes files while `--check`, a path or `--changed` was typed. |
+| gate | A `lint` target in the Makefile comes first, or the command CI lints with when it is another one, and the language dispatch is skipped. One exception: the target fixes files while `--check`, a path or `--changed` was typed. |
 
 ---
 
