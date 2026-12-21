@@ -43,7 +43,8 @@ cp "<folder of the plan>/<slug>.md" "<folder of the plan>/.history/<slug>/$(date
 # emit a diff-like summary of what changed and why
 ```
 
-All writes stay under that `.claude/plans/` (authorized dir — no path traversal).
+All writes stay on the plan that was given, wherever it stands, and in `.history/`
+beside it (no path traversal).
 
 ## Report
 
@@ -55,5 +56,7 @@ Print, and nothing else:
   place, `FIX FIRST` when a finding needs the user's choice, `BLOCKED` when a
   source or a decision is missing;
 - on `READY`, set `review: review` in the front matter of the plan when it has one;
-- on `READY` only, `next: /kodflow-workflow:refine <slug>`; otherwise the choice
-  to make or what is missing.
+- on `READY` only, `next: /kodflow-workflow:refine <slug>`, with the absolute path
+  of the reviewed plan in place of `<slug>` when the slug does not give that file
+  (`.claude/plans/<slug>.md` of the work tree, else of the main checkout);
+  otherwise the choice to make or what is missing.
