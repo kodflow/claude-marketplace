@@ -1,14 +1,13 @@
 ---
 name: audit
-description: Health check for this Claude Code installation. Verifies that every skill, agent,
-  hook, script and MCP server is present, well-formed and actually reachable — no skill pointing
-  at a module that does not exist, no agent with invalid frontmatter, no hook naming a missing
-  script, no dangling cross reference — and reports knowledge-base freshness. Scores seven
-  dimensions and prints a dashboard with the specific files at fault. Use when after upgrading
-  Claude Code, after editing settings/agents/skills, when a skill or hook misbehaves, or as
-  a pre-flight check at the start of a session in a fresh environment.
+description: 'Check this Claude Code installation: every skill, agent, hook, script and MCP
+  server is present, well-formed and reachable, and the knowledge base is fresh. Scores seven
+  dimensions and names the files at fault. Use when a kodflow skill, agent or hook misbehaves,
+  after updating the kodflow plugins, or when forge access fails. For installation, settings
+  or usage problems use /doctor.'
 metadata:
-  short-description: Health check for this Claude Code installation
+  short-description: 'Check this Claude Code installation: every skill, agent, hook, script
+    and MCP se'
   generated-from: plugins/*/skills/audit
   argument-hint: '[--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]'
 ---
@@ -80,11 +79,11 @@ improvisation without saying so.
 ### 3. Hooks and scripts
 
 ```bash
-jq -r '.hooks | to_entries[] | .value[] | (.hooks//[])[] | .command' \
-   ~/.claude/settings.json | tr '|' '\n' | awk '{print $1}' | sort -u |
-while read -r s; do test -x "$s" || echo "MISSING/NOT-EXECUTABLE $s"; done
+python3 -I "${CODEX_HOME:-$HOME/.codex}"/skills/audit/scripts/hook_commands.py
 ```
 
+- each `MISSING` or `NOT-EXECUTABLE` line is one missing hook script; read a
+  `NOT-CHECKED` command yourself and never count it as missing
 - every hook command resolves to an executable file
 - `kodflow-hooks` is installed (`claude plugin list` names it) and its `hooks/scripts/on-*.sh` pass `bash -n`
 - no `hooks` entry in `settings.json` still points at a `~/.claude/scripts/*.sh` the plugin replaced (`git-guard.sh`, `rtk-rewrite.sh`, `log.sh`, `session-init.sh`, …) — that is a duplicate hook running in parallel

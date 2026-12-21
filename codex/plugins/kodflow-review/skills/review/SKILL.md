@@ -1,31 +1,33 @@
 ---
 name: review
-description: 'Brutally rigorous, evidence-bound AI code review (RLM decomposition) for GitHub
-  PRs, GitLab MRs, or local diffs. Every FILE and every changed FUNCTION/HUNK gets a macro
-  (blast-radius / architecture / placement) and micro (line-level projection-simulation) pass.
-  No finding ships without file:line of real cited code + a category-appropriate counterexample
-  (repro / source->sink / interleaving / benchmark). Severity and confidence are DECOUPLED:
-  a high-severity low-confidence finding is NEVER dropped, only routed to a gating "Needs
-  Verification" tier. Deterministic tiers (linters/SAST/SCA/ secrets/IaC + build+test) run
-  for real with captured exit codes; the tier table is generated from captured output, not
-  narrated. An EXTERNAL, non-LLM manifest verifier recomputes hunks+symbols from git and INVALIDATES
-  the run on mismatch — this is what makes fake-pass mechanically detectable. Tool-absent
-  is distinct from N/A. Cyclic: /review --loop converges on correctness, not tone. Use when
-  to review a GitHub PR, a GitLab MR, or a local diff with evidence-bound findings — every
-  finding cites real code at file:line plus a counterexample, and the deterministic scanners
-  actually run.'
+description: 'Evidence-bound review of a PR, an MR, a local diff or a plan: every finding
+  cites file:line and a counterexample, linters, build and tests run for real, and a script
+  checks coverage before any approval. Use when a review must hold up before a merge: acceptance
+  criteria traced to a test, normed or cross-service code, a plan gate (--plan <slug>), or
+  a review-and-fix cycle (--loop, --full). For a quick bug pass use the built-in /code-review;
+  for vulnerabilities only, /security-review; to find the cause of one bug, /debug.'
 metadata:
-  short-description: 'Brutally rigorous, evidence-bound AI code review (RLM decomposition)
-    for GitHub '
+  short-description: 'Evidence-bound review of a PR, an MR, a local diff or a plan: every
+    finding cite'
   generated-from: plugins/*/skills/review
   argument-hint: '[<PR#>|<branch>|<path>] [--loop] [--plan <slug>] [--comment] [--full [--merge]]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r67d97377c60b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /review — Brutal, Evidence-Bound Code Review (RLM Architecture)
 
 the arguments
+
+**First route.** `--plan <slug>` or a path under `.claude/plans/`: read `scenarios/plan-gate.md` and
+stop there. No diff, no tiers, no manifest.
+
+| Need | Use |
+|---|---|
+| Fast bug pass on a diff, in the background | `/code-review` |
+| Vulnerabilities of the branch only | `/security-review` |
+| Open a PR, watch it, never merge | `/ship` (typed by the user) |
+| Tools really run, criteria traced to a test, coverage checked by a script, plan gate, merge on request | this skill |
 
 ---
 
@@ -153,7 +155,7 @@ Findings come from TWO producer classes, both real agents on disk:
 layer rather than a hand-maintained table that drifts:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580"/skills/_shared/scripts/route-agent.sh --skill /review --phase review \
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r67d97377c60b"/skills/_shared/scripts/route-agent.sh --skill /review --phase review \
   --profile "$SCRATCH/repo-profile.json"               # reads _shared/routing-table.jsonl
 # --phase review = the /review rules (language fanout + react, postgres, protobuf); --profile = the file
 # Phase 0.5 wrote (.languages). A missing --phase or an absent profile exits 2/20 every run.
@@ -178,10 +180,10 @@ Per-extension correctness for the common stacks (corrected names — verified on
 | `.yml` under `.github/workflows/` | `tooling-specialist-github-actions` (unpinned actions, token scope, injection via `${{ }}`) |
 | any other language | **no specialist installed** — review it directly and label the finding as unbacked |
 
-Dispatch in parallel. **Execution mode**: read
-`../_shared/team-mode.md`; branch on `detect_runtime_mode` (from
-`"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580"/skills/_shared/scripts/team-mode-primitives.sh`) -> `TEAMS_TMUX`/`TEAMS_INPROCESS` (Agent
-Teams) vs `SUBAGENTS` (Task tool). Both paths MUST be schema- and severity-equivalent.
+Dispatch in parallel. **Execution mode**: run
+`bash -c '. "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r67d97377c60b/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'`.
+On `TEAMS_TMUX` or `TEAMS_INPROCESS` (Agent Teams), read `../_shared/team-mode.md`; on
+`SUBAGENTS`, use the Task tool. Both paths MUST be schema- and severity-equivalent.
 
 Each producer receives: the repo profile, the file's macro record, its changed
 functions/hunks, the blast-radius callers, the deterministic-tier hits for that file, the review
@@ -216,7 +218,7 @@ Three more inputs, in every round:
 - **The acceptance criteria and the path pass** (Phase 1, `passes.md` Phase 5.3), so the
   testing owner judges proof by the production path, not test count.
 - **The project's convention documents** the repo profile found (`dispatch.md`, Phase 2.0),
-  by path: a rule they state is a finding even when no linter enforces it.
+  and REVIEW.md (root and touched folders, read from the default branch), by path: a rule they state is a finding even when no linter enforces it.
 - **Who actually runs this round.** Name as the owner of a dimension only a producer
   dispatched in this round; a dimension whose owner is not dispatched is given to a
   named producer that is, never left to "its owner".
@@ -279,7 +281,7 @@ For high-stakes diffs run the ensemble: findings in >1 pass -> full confidence; 
 Write the coverage manifest, then hand it to the **non-LLM** verifier:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580"/skills/_shared/scripts/review-verify-manifest.sh --repo "$REPO" \
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r67d97377c60b"/skills/_shared/scripts/review-verify-manifest.sh --repo "$REPO" \
      --base "$BASE" --head "$HEAD" --manifest "$MANIFEST"
 ```
 

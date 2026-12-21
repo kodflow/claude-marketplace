@@ -6,8 +6,8 @@ description: 'Hunt every defect of one topic across one or several repositories 
   a whole topic needs its defects found and fixed over several sessions. Use when a whole
   topic needs its defects found and fixed, not a single bug — "fix every defect in the consensus
   layer", "harden the payments state machine" — and the work will outlast one session. For
-  one known defect use /fix then /debug. Not for a topic you cannot express as a matrix of
-  cells with a runnable witness each.'
+  one known defect use kodflow-workflow:fix, then kodflow-review:debug. Not for a topic you
+  cannot express as a matrix of cells with a runnable witness each.'
 metadata:
   short-description: Hunt every defect of one topic across one or several repositories until
     a full p

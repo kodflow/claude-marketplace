@@ -6,7 +6,7 @@ description: Write the project documents that are missing — requirements, flow
   written, and a document that does not apply is ignored only on your word. Use when the documents
   panel shows missing documents, after /project adopts or creates a project, or before /plan
   on a project whose product, data or security has never been written down. Not for an ADR
-  on a single decision, which is /kodflow-review:adr.
+  on a single decision, which is /adr.
 metadata:
   short-description: Write the project documents that are missing — requirements, flows, data
     schema,
@@ -22,7 +22,7 @@ the arguments
 
 A project carries up to fifteen documents (the catalogue below). kodflow-hooks
 computes which exist and shows the missing ones in a panel; its « Créer »
-button drafts `/kodflow-workflow:docs <id>,… --mode both` in the prompt. This
+button drafts `/docs <id>,… --mode both` in the prompt. This
 skill writes them.
 
 **Principle**: a document says what is true of this project, and says how it
@@ -199,7 +199,7 @@ never propose it without evidence.
    `(déduit)` kept inline, `(à confirmer)` turned into `À confirmer :` lines
    at the end of their section.
 4. Directories: adr writes `docs/adr/NNNN-<slug>.md` per decision found
-   (suggest `/kodflow-review:adr` instead when kodflow-review is installed, one per
+   (suggest `/adr` instead when kodflow-review is installed, one per
    decision); `ops` writes `docs/ops/README.md` (the index) and one runbook
    per procedure found.
 5. A path outside the default (the user named another place): `docs.sh path
@@ -255,4 +255,4 @@ Nothing is committed: the documents are left in the work tree, uncommitted, for 
 - `../project/SKILL.md` — creates the manifest and proposes this skill
 - `../plan/SKILL.md`, `../challenge/SKILL.md`, `../refine/SKILL.md` — read the
   documents present before proposing
-- `/kodflow-review:adr` — one decision, one record
+- `/adr` — one decision, one record

@@ -10,7 +10,7 @@ metadata:
   generated-from: plugins/*/skills/debug
   argument-hint: <symptom> [--loop]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r67d97377c60b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /debug - Systematic Root-Cause Debugging
@@ -46,6 +46,7 @@ costs more later. This skill forces evidence before edits.
 
 ### Phase 1 — Reproduce
 
+- Read the `.claude/issues/*.md` whose `branch:` is the current branch: its scope is the scope.
 - Establish the smallest reliable reproduction (a failing test, a curl, a script).
 - Record the exact observed behaviour vs the expected behaviour. In a normed
   domain the expected behaviour is the clause at the version in force, quoted
@@ -114,6 +115,7 @@ conclusion is a design decision) before resuming.
 - The regression test added.
 - Verification result (reproduction passes, adjacent tests green).
 - If an architecture checkpoint fired: the design finding + suggested `/plan` or `/adr`.
+- If the symptom comes from a tracked defect, hand the chain back to `kodflow-workflow:fix`, which records it.
 
 ## Notes
 

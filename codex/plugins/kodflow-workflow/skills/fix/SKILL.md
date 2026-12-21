@@ -1,28 +1,25 @@
 ---
 name: fix
-description: 'Open a defect and keep its trail. Records the bug where the project tracks work
-  — a note store when one is grafted onto the session, otherwise a GitLab or GitHub issue
-  — then cuts a branch named after the issue so forges and external trackers link the two.
-  Refuses to open a bug with no reproduction: observed versus expected, and the steps that
-  show it. Re-running on the same defect appends what was learned as a comment, so the original
-  symptom and the investigation that followed stay readable side by side. Use when existing
-  behaviour is wrong — a crash, a wrong result, a regression, a flaky test. For something
-  the project does not do yet, use /feature. To actually find the cause once the bug is opened,
-  use /debug.'
+description: 'Open a defect as a tracked issue: observed, expected, steps and scope, plus
+  a branch named after it. Without steps it is filed as an unreproduced report, never with
+  invented ones. Run again to add what was learned. Use when existing behaviour is wrong:
+  a crash, a wrong result, a regression, a flaky test. For something new use kodflow-workflow:feature;
+  to find the cause use kodflow-review:debug.'
 metadata:
-  short-description: Open a defect and keep its trail
+  short-description: 'Open a defect as a tracked issue: observed, expected, steps and scope,
+    plus a br'
   generated-from: plugins/*/skills/fix
   argument-hint: <what is broken> [--no-branch] [--local] [--status]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r48c35eb6dbcf`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /fix — open a defect, keep the trail
 
 the arguments
 
-Same machinery as `/feature`, one hard difference: **a bug report without a
-reproduction is not a bug report.** Everything below enforces that.
+Same machinery as `/feature`, one hard difference: **steps are never
+invented.** A report without them is filed as "not yet reproduced".
 
 Read `../_shared/tracker.md` before acting — destination, ledger, comments and
 branches are defined there and shared with `/feature`.
@@ -54,14 +51,15 @@ Usage: /fix <what is broken> [options]
   --help        this help
 
 A defect needs: observed · expected · steps · scope.
-Missing steps is a blocker, not a formality — an unreproducible
-bug wastes whoever picks it up next, and that is often you.
+Missing steps are never invented: the report is filed as
+"not yet reproduced", with no fix branch until a later run adds them.
 
-Chain:  /fix → /debug → /challenge → /goal
+Chain:  /fix → /debug → the fix, or /plan
+        when the fix is arguable
 ════════════════════════════════════════════════════════════════
 ```
 
-**If `the arguments` contains `--help`:** print it and STOP.
+**If the arguments contain `--help`:** print it and STOP.
 
 ---
 
@@ -70,7 +68,7 @@ Chain:  /fix → /debug → /challenge → /goal
 ### 0 — Locate
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r48c35eb6dbcf"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Destination per `../_shared/tracker.md` §1; existing-subject check per §3.
@@ -102,7 +100,8 @@ with a multiple-choice question to the user, then:
 
 - Still nothing → open it anyway, titled as a **report**, with a
   `## Not yet reproduced` section naming exactly what is missing. Do **not**
-  fabricate steps, and do not silently drop the field.
+  fabricate steps, and do not silently drop the field. Cut no fix branch (phase 5)
+  until a later run adds the steps.
 - Intermittent → say so with the observed rate. "Fails about 1 run in 5 under
   `-race`" is a reproduction. "Sometimes fails" is not.
 
@@ -118,7 +117,7 @@ it either: use a neutral slug and title, keep only the link to the private
 report, and do not commit it before the fix is published. With `--local`, write
 the draft outside the repository, or check that git ignores it.
 
-**Do not diagnose here.** The cause belongs to `/debug`, which will not accept a
+**Do not diagnose here.** The cause belongs to `kodflow-review:debug`, which will not accept a
 fix without proving one. A guess written into the issue body reads as fact to
 everyone who comes after.
 
@@ -155,7 +154,7 @@ Answer:
 3. Does the expectation itself hold? Sometimes the expectation is the bug.
 
 Return `consulted` and `unverified`. Do not diagnose the cause — that is
-/debug's job and it will not accept a fix without proving one.
+`kodflow-review:debug`'s job and it will not accept a fix without proving one.
 ```
 
 Acting on the answer:
@@ -167,7 +166,7 @@ Acting on the answer:
   carrying the line it violates is one a maintainer can act on immediately.
 
 The specialist judges the *symptom*, never the cause. A diagnosis written into
-the body before `/debug` proved one reads as fact to everyone after.
+the body before `kodflow-review:debug` proved one reads as fact to everyone after.
 
 ### 2 — Show it before publishing
 
@@ -200,7 +199,7 @@ The defect is already tracked. Append what this run learned:
 - a narrower reproduction
 - a ruled-out hypothesis — **worth recording**; it stops the next person
   re-walking it
-- the root cause, once `/debug` has actually proven one
+- the root cause, once `kodflow-review:debug` has actually proven one
 - a related failure that turns out to be the same defect
 
 Show the comment and the issue it goes to, and wait for a yes, as in phase 2.
@@ -217,19 +216,27 @@ teaches nobody.
 
 ### 5 — Branch
 
-Per `../_shared/tracker.md` §4: `fix/<iid>-<slug>`. Refuse over a dirty tree —
+Per `../_shared/tracker.md` §4: `fix/<iid>-<slug>`. A report filed as "not yet
+reproduced" gets no branch until a later run adds the steps. Refuse over a dirty tree —
 especially here, where the uncommitted work may be the very thing that broke it.
 
 ### 6 — Hand off
 
-```
-/fix → /debug         reproduce, isolate, prove the cause
-     → /challenge     debate the fix, lock it into a /goal prompt
-     → /goal          execute
-```
+Print: `/debug "<observed>, ledger .claude/issues/<slug>.md"`, with
+`, issue #<iid>` and `, branch <branch>` added only when they exist, and `, not yet
+reproduced: find the steps first` for a report without steps. On the user's go,
+invoke it with the Skill tool under that full name and the same text
+(`the /debug skill`). If
+`kodflow-review` is not installed, say so and describe the first step: reproduce,
+then isolate. Once the cause is proven, run this skill again to record it.
 
-`/debug` enforces no-fix-without-root-cause. Send it there rather than patching
-the symptom from here.
+| State | Next |
+|-------|------|
+| cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>` |
+| cause proven, fix arguable | `/plan`, then `/challenge` or `/refine` |
+
+`kodflow-review:debug` enforces no-fix-without-root-cause. Send it there rather
+than patching the symptom from here.
 
 ---
 
@@ -240,8 +247,8 @@ Everything in `../_shared/tracker.md` §5, plus:
 | Action | Status |
 |--------|--------|
 | Invent reproduction steps | **FORBIDDEN** — mark `Not yet reproduced` |
-| Write a diagnosis as fact before `/debug` proved it | **FORBIDDEN** |
-| Start fixing | **FORBIDDEN** — this skill opens work |
+| Write a diagnosis as fact before `kodflow-review:debug` proved it | **FORBIDDEN** |
+| Start a correction before the cause is proven and the user has said go | **FORBIDDEN** |
 | Drop a ruled-out hypothesis from the trail | **FORBIDDEN** — it has value |
 | Open a duplicate without searching | **FORBIDDEN** |
 | Publish an exploitable defect in a public issue | **FORBIDDEN** |

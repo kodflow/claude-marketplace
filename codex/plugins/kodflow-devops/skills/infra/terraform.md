@@ -306,7 +306,7 @@ terragrunt_commands:
       tool: AskUserQuestion
       question: "Apply these plans to <N> units?"
     4_apply: "terragrunt run --all apply --out-dir <dir>"
-    5_cleanup: "Remove <dir>"
+    5_cleanup: "Remove <dir> on every way out: applied, refused, a plan or an apply that failed, a unit without a saved plan. Its plan files hold configuration values in clear text"
     rules:
       - "A saved plan keeps the inputs it was made with. When the plan of a unit changes an output that another unit reads, or when a plan was made with mock_outputs, apply the dependency first, then plan, review and apply the dependent unit again"
       - "When a unit still has mocked inputs, or still finds no outputs, after its dependencies were applied, stop and name the dependency block to correct: skip_outputs = true always returns the mocks"
@@ -321,7 +321,7 @@ terragrunt_commands:
     2_review: "Show what each unit would destroy"
     3_confirmation: "MANDATORY, --auto-approve included: AskUserQuestion with the number of units and resources"
     4_apply: "terragrunt run --all --out-dir <dir> -- apply"
-    5_cleanup: "Remove <dir>"
+    5_cleanup: "Remove <dir> on every way out: applied, refused, a plan or an apply that failed, a unit without a saved plan. Its plan files hold configuration values in clear text"
 ```
 
 ### Dependency Graph

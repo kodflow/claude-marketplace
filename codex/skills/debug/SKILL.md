@@ -44,6 +44,7 @@ costs more later. This skill forces evidence before edits.
 
 ### Phase 1 — Reproduce
 
+- Read the `.claude/issues/*.md` whose `branch:` is the current branch: its scope is the scope.
 - Establish the smallest reliable reproduction (a failing test, a curl, a script).
 - Record the exact observed behaviour vs the expected behaviour. In a normed
   domain the expected behaviour is the clause at the version in force, quoted
@@ -112,6 +113,7 @@ conclusion is a design decision) before resuming.
 - The regression test added.
 - Verification result (reproduction passes, adjacent tests green).
 - If an architecture checkpoint fired: the design finding + suggested `/plan` or `/adr`.
+- If the symptom comes from a tracked defect, hand the chain back to `kodflow-workflow:fix`, which records it.
 
 ## Notes
 

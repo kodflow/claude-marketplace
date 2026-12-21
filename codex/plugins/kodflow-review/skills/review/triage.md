@@ -251,14 +251,7 @@ question_handling:
 
 ## Phase 10.0: Parallel Analysis (5 AGENTS)
 
-@../_shared/team-mode.md
-
-**Branch on runtime mode** (from review.md Execution Mode Detection):
-
-```bash
-source "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580/skills/_shared/scripts/team-mode-primitives.sh"
-MODE=$(detect_runtime_mode)
-```
+**Branch on the runtime mode** found in `SKILL.md` ("Execution mode"):
 
 - `TEAMS_TMUX` or `TEAMS_INPROCESS` → run **Phase 10.0 TEAMS execution** below
 - `SUBAGENTS` → run **Phase 10.0 SUBAGENTS execution (fallback)** further down

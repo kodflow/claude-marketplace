@@ -1,23 +1,22 @@
 ---
 name: usage
-description: What this machine's Claude Code sessions cost, priced from the transcripts they
-  already wrote. Per ISO week, cost split into input, cache read, cache write and output;
-  main thread versus subagents by agent type; models and effort observed; context-size bands;
-  expired-cache re-primes; the priciest five-hour windows. Reads files; the only command it
-  runs is a read-only `rtk gain`, when rtk is installed. Use when a week felt expensive and
-  nobody can say why, before or after changing the default model or effort, to size what subagents
-  actually cost, or to find the sessions that keep reloading an expired cache. Local workstation
-  only — never in CI.
+description: 'Price this machine''s past Claude Code sessions from their transcripts: per
+  week, main thread versus subagents, model and effort, expired caches, costliest windows.
+  Local only. Use when a week felt expensive and nobody can say why, before or after changing
+  the default model or effort, to size what subagents actually cost, or to find the sessions
+  that keep reloading an expired cache. Local workstation only — never in CI.'
 metadata:
-  short-description: 'What this machine''s Claude Code sessions cost, priced from the transcripts
-    they '
+  short-description: 'Price this machine''s past Claude Code sessions from their transcripts:
+    per week,'
   generated-from: plugins/*/skills/usage
   argument-hint: '[--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project FRAGMENT] [--json]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9e6968496b0d`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r0115b432ad5b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /usage — what the sessions cost
+
+Claude Code's own /usage shows plan limits and this session; this one prices past weeks from the transcripts.
 
 the arguments
 
@@ -27,7 +26,7 @@ arithmetic over local files: no API key, no request, no upload, no account
 needed — and nothing it prints came from anywhere but this disk.
 
 ```bash
-python3 "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9e6968496b0d"/skills/usage/scripts/usage_report.py --since 2026-09-01
+python3 "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r0115b432ad5b"/skills/usage/scripts/usage_report.py --since 2026-09-01
 ```
 
 Options: `--since YYYY-MM-DD`, `--until YYYY-MM-DD` (inclusive), `--project

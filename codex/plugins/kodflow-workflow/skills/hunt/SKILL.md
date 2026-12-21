@@ -6,15 +6,15 @@ description: 'Hunt every defect of one topic across one or several repositories 
   a whole topic needs its defects found and fixed over several sessions. Use when a whole
   topic needs its defects found and fixed, not a single bug — "fix every defect in the consensus
   layer", "harden the payments state machine" — and the work will outlast one session. For
-  one known defect use /fix then /debug. Not for a topic you cannot express as a matrix of
-  cells with a runnable witness each.'
+  one known defect use kodflow-workflow:fix, then kodflow-review:debug. Not for a topic you
+  cannot express as a matrix of cells with a runnable witness each.'
 metadata:
   short-description: Hunt every defect of one topic across one or several repositories until
     a full p
   generated-from: plugins/*/skills/hunt
   argument-hint: '"<topic>" | --resume <slug> | --status <slug> | --teardown <slug> [--force]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r48c35eb6dbcf`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /hunt — hunt a topic's defects until a frozen pass finds none
@@ -226,7 +226,7 @@ language of each repository. Root reads the module before entering its phase.
   longer answers, a fresh agent gets a brief rebuilt from the ledger.
 - **Never use a fork** (`subagent_type: "fork"`) — preflight disables it; every
   role starts from a brief, not from root's context.
-- Resolve the plugin path once per session (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69`) and put it in
+- Resolve the plugin path once per session (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r48c35eb6dbcf`) and put it in
   every brief; never persist it — it changes with each plugin update.
 - Every brief sets `HUNT_SLUG=<slug>`, `HUNT_REPO=<repo>` and `HUNT_TOKENS` for
   the role's `hunt-queue` calls.

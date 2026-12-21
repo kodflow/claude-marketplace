@@ -1,25 +1,20 @@
 ---
 name: refine
-description: Skills Architecture v1.6 — proof-bearing goal contract generator with three entry
-  modes (auto-detected from arguments). FULL mode reads .claude/contexts/<slug>.md + .claude/plans/<slug>.md
-  and runs 4-10 review lenses. BARE mode skips lens dispatch and structures a free-form description.
-  FROM-CONTRACT mode re-compacts an existing goal contract. ALWAYS emits a predictable square-prompt
-  directive with the same 7-section shape (CONTEXT, OBJECTIVE, SCOPE, CONSTRAINTS, ACCEPTANCE,
-  VERIFY, STOP) so a vague input like "fix ca" never reaches the goal state — synthesis rejects
-  vague verbs and forces binary measurable acceptance criteria paired 1:1 with verifiers.
-  The /goal directive has a 4000-char ceiling (hard tool limit); /refine aims for the minimum
-  viable length that preserves the contract, never pads to fill the budget. Use when to turn
-  a plan or a loose description into a /goal contract with binary acceptance criteria paired
-  1:1 with verifiers, so the goal state cannot be reached by a vague claim of success.
+description: Turn a plan, an existing contract or a one-line description into a /goal directive
+  of at most 4000 characters, each acceptance criterion paired with its verifier and vague
+  ones rejected, with the contract in .claude/goals/<slug>.md. A plan first goes through review
+  lenses; no debate, no rewriting of the plan. Use when the approach is settled and the work
+  goes to /goal, or, with --from-contract <slug>, to print the directive again from a contract
+  edited by hand. Not to question a plan (kodflow-workflow:challenge).
 metadata:
-  short-description: Skills Architecture v1
+  short-description: Turn a plan, an existing contract or a one-line description into a /goal
+    directi
   generated-from: plugins/*/skills/refine
-  argument-hint: <slug> | "<description>" [--bare] [--full <slug>] [--lenses light|full]
+  argument-hint: <slug> | "<description>" [--bare | --full <slug> | --from-contract <slug>]
+    [--slug <name>] [--lenses light|full] [--triplet | --square]
 ---
 
 the arguments
-
-@../_shared/team-mode.md
 
 # /refine — Goal Contract Generator (v1.6 — Skills Architecture)
 
@@ -211,11 +206,16 @@ on disk has been reviewed.
 
 ```
 quick    : /refine "fix race in worker.go pool init"        →  Suggested next: /goal fix-race-in-worker-go
-medium   : /plan ... --auto → /refine my-feature            →  Suggested next: /goal my-feature
-full     : /search → /plan → /refine my-feature             →  Suggested next: /goal my-feature
-edited   : (edit .claude/goals/my-feature.md) → /refine my-feature
+medium   : /plan ... --auto → /refine my-feature
+                                                            →  Suggested next: /goal my-feature
+full     : /search → /plan → /refine my-feature
+                                                            →  Suggested next: /goal my-feature
+edited   : (edit .claude/goals/my-feature.md) → /refine --from-contract my-feature
                                                             →  Suggested next: /goal my-feature
 ```
+
+When the approach of a plan is still arguable, or its risk high, `/challenge`
+takes the place of `/refine`; never run both.
 
 Every chain ends with a printed suggestion; `/goal <slug>` is typed
 by the user. No auto-chain, no magic. The 4000-char ceiling applies

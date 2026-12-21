@@ -1,12 +1,11 @@
 ---
 name: warmup
 description: Pre-load a project's context before working on it. Maps the CLAUDE.md hierarchy
-  without re-reading what Claude Code already loaded, loads the constraint ledger written
-  by /project, explores only what the docs leave open, and emits one bounded briefing. `--update`
-  refreshes, creates and splits the CLAUDE.md files, enforcing the size thresholds. Use when
-  at the start of a session in an unfamiliar or long-idle repository, before a complex task,
-  after switching projects, and with --update after a structural change that made the documentation
-  stale.
+  without re-reading what Claude Code already loaded, loads the project's constraint ledger,
+  explores only what the docs leave open, and emits one bounded briefing. `--update` refreshes,
+  creates and splits the CLAUDE.md files, enforcing the size thresholds. Use when at the start
+  of a session in an unfamiliar or long-idle repository, before a complex task, after switching
+  projects, and with --update after a structural change that made the documentation stale.
 metadata:
   short-description: Pre-load a project's context before working on it
   generated-from: plugins/*/skills/warmup
@@ -104,7 +103,8 @@ Exclusions: .gitignore is authoritative, plus testdata/, vendor/, node_modules/,
 .git/, bin/, dist/, build/, target/, zig-out/, zig-cache/.
 
 Workflow:
-  /project → /warmup → /search → /plan → /refine → /goal
+  /project → /warmup → /search → /plan
+  → /challenge (arguable) or /refine (settled) → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
@@ -162,7 +162,7 @@ SHOULD rule with a verifier and an origin. When it exists:
    superseded ids, nothing more.
 2. Surface every `MUST` and `MUST NOT` in the briefing, by ID. These bound
    everything the session may propose.
-3. Note which verifiers are commands. `/plan` and `/kodflow-review:review` will
+3. Note which verifiers are commands. `/plan` and `/review` will
    run them.
 
 Where to read it: a ledger inside the root `CLAUDE.md` is already in context —
@@ -254,22 +254,24 @@ acceptable only when it says why.
 ## Chain
 
 ```
-/project        establish the workspace and the ledger
+/project   establish the workspace and the ledger
     ↓
-/warmup         load it                          ← you are here
+/warmup                     load it              ← you are here
     ↓
-/search <topic> research what the ledger does not answer
+/search <topic>             research what the ledger does not answer
     ↓
-/plan           design within the constraints
+/plan      design within the constraints
     ↓
-/refine → /goal contract, then execution
+/challenge or /refine       the contract: approach arguable, or settled
     ↓
-/warmup --update  fold what changed back into the docs
+/goal                       execution
+    ↓
+/warmup --update            fold what changed back into the docs
 ```
 
 | Before `/warmup` | After `/warmup` |
 |------------------|-----------------|
-| session or container start | `/plan`, `/kodflow-review:review`, `/goal` |
+| session or container start | `/plan`, `/review`, `/goal` |
 | `/project` | any non-trivial task |
 
 ---

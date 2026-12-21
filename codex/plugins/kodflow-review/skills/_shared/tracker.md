@@ -12,14 +12,14 @@ threads included.
 Run the detector first. It is the only source of truth for paths and forge:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r67d97377c60b"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Then resolve the destination in this order. **Stop at the first that answers.**
 
 | # | Destination | How you know it is available |
 |---|-------------|------------------------------|
-| 1 | **Note store (the note store)** | A note/knowledge MCP is present in *your own tool list* — look for `mcp__<note-store>__*`, or any MCP server exposing note create/append/search. The detector cannot see MCP servers and reports `NOTE_STORE=UNKNOWN`; resolving it is your job. |
+| 1 | **Note store (an MCP server that can create and search notes)** | A note/knowledge MCP is present in *your own tool list* — look for `mcp__<note-store>__*`, or any MCP server exposing note create/append/search. The detector cannot see MCP servers and reports `NOTE_STORE=UNKNOWN`; resolving it is your job. |
 | 2 | **GitLab issue** | `FORGE=gitlab` |
 | 3 | **GitHub issue** | `FORGE=github` |
 | 4 | **Local draft** | `FORGE=none/unknown` — no remote, or a forge nobody here can reach |

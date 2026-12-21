@@ -145,14 +145,15 @@ This skill writes none.
    `*/N` within each hour, so any other N would fire at uneven gaps (45 gives
    45 then 15 minutes). Otherwise refuse with the usage line and the nearest
    accepted value, schedule nothing.
-2. `CronList`; `CronDelete` every job whose prompt is `/recap --tick`. One
-   loop per session; a new N replaces the old one.
+2. `CronList`; `CronDelete` every job whose prompt is `/recap --tick`
+   or the old form `/recap --tick`. One loop per session; a new N replaces the old one.
 3. `CronCreate` with `cron: "*/N * * * *"` (`"* * * * *"` for 1,
    `"7 * * * *"` for 60, off the hour),
    `prompt: "/recap --tick"`, `recurring: true`.
 4. Print the table as for a plain `/recap` (it records the fingerprint), then
-   one line under it, the only time something goes there:
-   `Boucle toutes les N min, prochaine à <next run from the CronCreate result>. Arrêt : /recap --stop. Expire seule après 7 jours.`
+   one line under it, the only time something goes there. Take the expiry and
+   the next run from the CronCreate result, never from this file:
+   `Boucle toutes les N min, prochaine à <next run from the CronCreate result>. Arrêt : /recap --stop. Expire seule après <delay given by CronCreate>.`
 
 If `CronCreate` is not available in this engine, schedule nothing and say:
 `Planificateur absent. Tape /loop Nm /recap --tick, arrêt comme /loop l'indique.`
@@ -177,7 +178,8 @@ so the next tick compares against what the user last saw.
 
 ### `--stop`
 
-`CronList`, then `CronDelete` every job whose prompt is `/recap --tick`.
+`CronList`, then `CronDelete` every job whose prompt is `/recap --tick`
+or the old form `/recap --tick`.
 Print `Boucle arrêtée.` or `Aucune boucle active.`, nothing else.
 
 ---
@@ -192,7 +194,7 @@ Print `Boucle arrêtée.` or `Aucune boucle active.`, nothing else.
 | A cell that changes with the clock alone | FORBIDDEN |
 | Writing a scheduler, a sleep loop or a background shell | FORBIDDEN |
 | More than one `/recap --tick` job in a session | FORBIDDEN |
-| Changing a task, a PR or a job other than `/recap --tick` | FORBIDDEN |
+| Changing a task, a PR or a job other than the recap tick (either form) | FORBIDDEN |
 | Printing the table on a tick `seen` answered `same` | FORBIDDEN |
 
 The recap reads. It never closes a task, merges a PR or retries a CI run,

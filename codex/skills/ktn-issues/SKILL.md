@@ -6,8 +6,8 @@ description: 'Clear a linter''s whole open-issue queue (default kodflow/ktn-lint
   one pull request per train, then a review round that tries to break every new exemption.
   Use when the issue queue of ktn-linter, or of another linter run the same way, must be cleared
   as a batch — "triage and fix all open issues", "go through the false positives". Not for
-  one known defect (`kodflow-workflow:fix`, then `/debug`), nor for running the linter on
-  a project (`/lint`).'
+  one known defect (`kodflow-workflow:fix`, then `kodflow-review:debug`), nor for running
+  the linter on a project (`/lint`).'
 metadata:
   short-description: 'Clear a linter''s whole open-issue queue (default kodflow/ktn-linter):
     judge ever'
@@ -185,7 +185,8 @@ the ledger.
    (exemptions challenged, too wide, narrowed), the corpus diff per rule when
    the project has one, and the measured size against the soft ceiling (row 9).
    Lazy closures belong to no train; list them in the first PR.
-3. **Never merge.** Watch CI to its end; a red check is fixed by a new commit
+3. **Never merge.** Watch CI and comments to the end as section 4 of `../review/full.md`
+   describes (`PROBE` is set in its section 1), and stop before its section 5, "Merge"; a red check is fixed by a new commit
    on the branch, never by a force-push over a reviewed history unless the
    project allows it.
 4. Report: issues read, lazy closed (with precedent), fixed, obsolete, the PR
