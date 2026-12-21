@@ -53,24 +53,27 @@ The whole thing. Default view.
   │ for anything a version moved     restamped, so it stops rotting
   ▼
   /plan <what> [--goal]             .claude/plans/<slug>.md          /challenge
-  │ explore → decompose → design                                     or /refine
-  ◆ ends at ExitPlanMode. You approve. Nothing is built yet.
+  │ explore → decompose → design    the only file /plan writes       or /refine
+  ◆ ends at your approval. Nothing is built yet.
   │
   ├──────────────────────────┬─────────────────────────────────────────────────────
   ▼                          ▼
-  /challenge [slug]          /refine [slug]
-  │ three contradictory      │ plan + context → a contract
-  │ lenses, plus every       │ whose criteria are binary and
-  │ specialist the plan      │ paired 1:1 with a verifier
-  │ actually touches         │
-  │ ≤ 3 rounds               │  both write:  .claude/goals/<slug>.md
-  ( rewrites the plan        │               ≤ 4000 chars · gitignored
-  ( between rounds ─▶ /plan  │
+  /challenge [slug]          /refine [slug | "sentence"]
+  │ three contradictory      │ compiles a plan, or describes a
+  │ lenses, plus every       │ sentence, into a contract whose
+  │ specialist the plan      │ criteria are binary and paired
+  │ actually touches         │ 1:1 with a verifier · no agents
+  │ ≤ 3 rounds               │
+  ( rewrites the plan        │  both write:  .claude/goals/<slug>.md
+  ( between rounds ─▶ /plan  │               ≤ 4000 chars · gitignored
+                             │  both print:  the /goal line to type
   └────────────┬─────────────┘
                ▼
        ╭────────────────────────────────────────────────────╮
-       │  /goal    not a skill — the executor.              │
-       │           4000 characters, a hard runtime ceiling. │
+       │  /goal    not a skill. It reads only the condition │
+       │           you type after it, 4000 characters at    │
+       │           most. The line printed above has Claude  │
+       │           read the contract file and show proof.   │
        ╰────────────────────────────────────────────────────╯
                │
                ▼
@@ -161,24 +164,28 @@ The whole thing. Default view.
   | for anything a version moved    restamped, so it stops rotting
   v
   /plan <what> [--goal]            .claude/plans/<slug>.md         /challenge
-  | explore -> decompose -> design                                  or /refine
-  <> ends at ExitPlanMode. You approve. Nothing is built yet.
+  | explore -> decompose -> design   the only file /plan writes     or /refine
+  <> ends at your approval. Nothing is built yet.
   |
   +-------------------------+---------------------------------------------------
   v                         v
-  /challenge [slug]         /refine [slug]
-  | three contradictory     | plan + context -> a contract
-  | lenses, plus every      | whose criteria are binary and
-  | specialist the plan     | paired 1:1 with a verifier
-  | actually touches        |
-  | <= 3 rounds             |  both write: .claude/goals/<slug>.md
-  ( rewrites the plan       |              <= 4000 chars . gitignored
-  ( between rounds -> /plan |
+  /challenge [slug]         /refine [slug | "sentence"]
+  | three contradictory     | compiles a plan, or describes a
+  | lenses, plus every      | sentence, into a contract whose
+  | specialist the plan     | criteria are binary and paired
+  | actually touches        | 1:1 with a verifier . no agents
+  | <= 3 rounds             |
+  ( rewrites the plan       |  both write: .claude/goals/<slug>.md
+  ( between rounds -> /plan |              <= 4000 chars . gitignored
+                            |  both print: the /goal line to type
   +-----------+-------------+
               v
       +--------------------------------------------------+
-      |  /goal   not a skill -- the executor.            |
-      |          4000 characters, a hard runtime ceiling.|
+      |  /goal   not a skill. It reads only the          |
+      |          condition you type after it, 4000       |
+      |          characters at most. The printed line    |
+      |          has Claude read the contract file and   |
+      |          show its proof.                         |
       +--------------------------------------------------+
               |
               v
@@ -277,10 +284,10 @@ The nominal route, nothing else. For someone who wants the order and no detail.
 
   shorter routes that are still the workflow
   ─────────────────────────────────────────────────────────────────────────────
-     /plan --goal          plan ──▶ /review gate ──▶ /refine ──▶ suggests /goal
+     /plan --goal          plan ──▶ /review gate ──▶ /refine ──▶ the /goal line
      /plan --goal --fast   plan ──▶ /refine     (skips the gate; trivial plans)
-     /refine "<blurb>"     no plan at all — BARE mode structures the sentence
-     /challenge <slug>     argue the plan first, then straight to /goal
+     /refine "<blurb>"     no plan at all — DESCRIBE mode structures the sentence
+     /challenge <slug>     argue the plan first, then print the /goal line
 ```
 
 ### PATH [7bit]
@@ -308,10 +315,10 @@ The nominal route, nothing else. For someone who wants the order and no detail.
 
   shorter routes that are still the workflow
   -----------------------------------------------------------------------------
-     /plan --goal         plan -> /review gate -> /refine -> suggests /goal
+     /plan --goal         plan -> /review gate -> /refine -> the /goal line
      /plan --goal --fast  plan -> /refine     (skips the gate; trivial plans)
-     /refine "<blurb>"    no plan at all -- BARE mode structures the sentence
-     /challenge <slug>    argue the plan first, then straight to /goal
+     /refine "<blurb>"    no plan at all -- DESCRIBE mode structures the sentence
+     /challenge <slug>    argue the plan first, then print the /goal line
 ```
 
 ---
@@ -334,22 +341,22 @@ skills barely call each other, they hand each other files.
                      is marked superseded
 
   /search          .claude/contexts/<slug>.md            /plan
-                     ~/.claude/docs/ + INDEX.json        /refine  (FULL mode)
+                     ~/.claude/docs/ + INDEX.json        /refine  (via the plan)
                      verified: date + category TTL       every specialist
                      fresh:   citable
                      stale:   confirm first
                      expired: not evidence
 
   /plan            .claude/plans/<slug>.md               /challenge  /refine
-                     .claude/contexts/<slug>.md            /review  /goal
+                     one file: findings sit in it           /review
 
   /review          .claude/plans/review-fixes-<ts>.md    /refine ──▶ /goal
                      $SCRATCH/review-manifest-<ts>.json  an external non-LLM
                      edits the plan in place, keeping    verifier — it can VOID it
                      a backup under .history/
 
-  /refine          .claude/goals/<slug>.md               /goal
-  /challenge         <= 4000 chars, gitignored
+  /refine          .claude/goals/<slug>.md               you, with the /goal
+  /challenge         <= 4000 chars, gitignored           line they print
                      frontmatter joins the slug,
                      the plan and the context
 
@@ -381,22 +388,22 @@ skills barely call each other, they hand each other files.
                      is marked superseded
 
   /search          .claude/contexts/<slug>.md           /plan
-                     ~/.claude/docs/ + INDEX.json       /refine  (FULL mode)
+                     ~/.claude/docs/ + INDEX.json       /refine  (via the plan)
                      verified: date + category TTL      every specialist
                      fresh:   citable
                      stale:   confirm first
                      expired: not evidence
 
   /plan            .claude/plans/<slug>.md              /challenge  /refine
-                     .claude/contexts/<slug>.md           /review  /goal
+                     one file: findings sit in it          /review
 
   /review          .claude/plans/review-fixes-<ts>.md   /refine -> /goal
                      $SCRATCH/review-manifest-<ts>.json an external non-LLM
                      edits the plan in place, keeping   verifier can VOID it
                      a backup under .history/
 
-  /refine          .claude/goals/<slug>.md              /goal
-  /challenge         <= 4000 chars, gitignored
+  /refine          .claude/goals/<slug>.md              you, with the /goal
+  /challenge         <= 4000 chars, gitignored          line they print
                      frontmatter joins the slug,
                      the plan and the context
 
@@ -542,10 +549,10 @@ dispatched in one message.
   WHICH SKILL SENDS WORK DOWN HERE
   ─────────────────────────────────────────────────────────────────────────────
   /review      the five executors, always · a language specialist per extension
-  /refine      ten lenses, mapped onto executors and orchestrators
+  /refine      no agent: it compiles, and reports a gap instead of filling it
   /challenge   three fixed lenses + every specialist the plan's evidence matches
   /feature  /fix   every specialist the technology matches — mandatory
-  /plan        developer-orchestrator as lead, four explorers
+  /plan        one explorer per open question, four at most
   /infra       devops-orchestrator ──▶ infrastructure + security, always
   /ktn         devops-executor-linux ×5, in ONE wave
 
@@ -597,10 +604,10 @@ dispatched in one message.
   WHICH SKILL SENDS WORK DOWN HERE
   ------------------------------------------------------------------------------
   /review     the five executors, always . a language specialist per extension
-  /refine     ten lenses, mapped onto executors and orchestrators
+  /refine     no agent: it compiles, and reports a gap instead of filling it
   /challenge  three fixed lenses + every specialist the plan's evidence matches
   /feature /fix   every specialist the technology matches -- mandatory
-  /plan       developer-orchestrator as lead, four explorers
+  /plan       one explorer per open question, four at most
   /infra      devops-orchestrator --> infrastructure + security, always
   /ktn        devops-executor-linux x5, in ONE wave
 

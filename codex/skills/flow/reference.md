@@ -87,11 +87,11 @@ loop that stops the base rotting.
 
 | | |
 |---|---|
-| reads | `.claude/contexts/<slug>.md` · the constraint ledger · the codebase, through four parallel explorers |
-| writes | `.claude/plans/<slug>.md` **and** `.claude/contexts/<slug>.md` (Phase 5) — both survive a compaction, so `/challenge` and `/refine` can find them on disk |
+| reads | the context named by `--context` · the constraint ledger · the codebase, through one Explore agent per open question (four at most) |
+| writes | `.claude/plans/<slug>.md`, the only file `/plan` writes; what exploration found goes in its `## Planning notes` section. On normed work, the conformance matrix is appended to the context file. |
 | after | `/search` |
-| then | `/review` (the plan gate) · `/refine` · `/goal` · `/adr` · `/challenge` |
-| gate | **ExitPlanMode is terminal.** Every outgoing edge sits behind your approval, and `--auto` skips the four question checkpoints but never this one. `/plan` does not implement. |
+| then | `/review` (the plan gate) · `/refine` · `/adr` · `/challenge` |
+| gate | **Your approval is the end**: ExitPlanMode when plan mode is on, one question otherwise. `--auto` skips the design question, never the approval. `/plan` does not implement. |
 
 `--goal` chains the gate then the contract. `--goal --fast` skips the gate for a
 plan too small to argue about.
@@ -102,14 +102,14 @@ plan too small to argue about.
 
 `kodflow-workflow` · opus · **Debate a plan, emit a validated directive**
 
-**Type** `/challenge <slug|file|description> [--concurrency N] [--no-codex] [--dry-run]`
+**Type** `/challenge <slug|file|description> [--rounds N] [--no-codex] [--dry-run]`
 
 | | |
 |---|---|
 | reads | `.claude/plans/<slug>.md`, or the most recent plan when you name none |
 | writes | `.claude/goals/<slug>.md` · the plan, rewritten in place between rounds |
-| after | `/plan` |
-| then | `/goal` |
+| after | `/plan` · `/feature` · `/fix` |
+| then | type the `/goal` line it prints |
 | gate | a script validates the directive before you see it: length, an unticked task list, a runnable check per criterion, no vague verbs. A directive that would let a run claim success at 60% does not ship. |
 | loop | at most three rounds. The plan is **rewritten** between them, not defended. |
 
@@ -124,19 +124,19 @@ marked, not accepted.
 
 `kodflow-workflow` · opus · **Turn a plan or a sentence into a binary contract**
 
-**Type** `/refine <slug> | "<description>" [--bare] [--full <slug>] [--lenses light|full]`
+**Type** `/refine <slug> | "<description>"`
 
 | | |
 |---|---|
-| reads | FULL: the plan **and** the context. FROM-CONTRACT: an existing contract. BARE: your sentence and nothing else. |
-| writes | `.claude/goals/<slug>.md` — except FROM-CONTRACT, which writes no file |
+| reads | COMPILE: the plan, and the context its header names. DESCRIBE: your sentence and the repository. |
+| writes | `.claude/goals/<slug>.md`, in the format of `/challenge`, checked by the same validator |
 | after | `/plan` · `/search` · `/review` (via the review-fixes plan) |
-| then | `/goal` |
-| gate | synthesis rejects vague verbs. Acceptance criteria must be binary and paired one-to-one with a verifier, so "fix ça" cannot reach the goal state. |
+| then | type the `/goal` line it prints |
+| gate | the validator rejects vague verbs. Acceptance criteria must be binary and paired one-to-one with a verifier, so "fix ça" cannot reach the goal state. |
 
-The three modes are a branch, not three pipelines: only FULL runs the lens
-dispatch. The 4000-character ceiling is a hard tool limit, and `/refine` aims for
-the shortest contract that survives, never pads to fill it.
+Compiling adds no criterion and no scope: a gap found on the way is reported to
+you, not filled. No agent runs. The 4000-character ceiling is a hard tool limit,
+and `/refine` aims for the shortest contract that survives, never pads to fill it.
 
 ---
 
@@ -184,7 +184,7 @@ the shortest contract that survives, never pads to fill it.
 | reads | every changed file and every changed hunk · the constraint ledger · the real output of linters, SAST, SCA, secret, IaC and build/test runs |
 | writes | `.claude/plans/review-fixes-<ts>.md` · `$SCRATCH/review-manifest-<ts>.json` · edits a plan in place with a backup under `.claude/plans/.history/` |
 | after | `/plan` |
-| then | `/refine` then `/goal` — that is the cycle. `--plan <slug>` is a plan gate that stops there. |
+| then | `/refine`, then the `/goal` line it prints — that is the cycle. `--plan <slug>` is a plan gate that stops there. |
 | gate | an **external, non-LLM verifier** recomputes hunks and symbols from git and invalidates the run on a mismatch. That is what makes a fake pass mechanically detectable. |
 | gate | no finding ships without `file:line` of real cited code plus a counterexample. Severity and confidence are decoupled: a high-severity low-confidence finding is routed to "Needs Verification", never dropped. |
 
@@ -452,13 +452,13 @@ signals a process itself.
 ## /goal — not a skill
 
 `/goal` appears at the end of every design route and is **not** part of this
-marketplace. It is the executor: it takes the directive `/refine` or
-`/challenge` wrote and runs it.
+marketplace. It is the executor: it keeps working until the condition typed
+after it holds. `/refine` and `/challenge` print that line.
 
 | | |
 |---|---|
-| reads | `.claude/goals/<slug>.md`, and the plan it points at |
-| limit | 4000 characters, a hard runtime ceiling — which is why both writers validate length before you see the directive |
+| reads | the condition typed after it, nothing else; the printed line makes Claude read the contract file |
+| limit | 4000 characters for the condition, and the same for the contract file, so both writers validate length before you see it |
 
 If `/flow` is asked for a `/goal` card, say this and do not draw it as a node
 the marketplace owns.

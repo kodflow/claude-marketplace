@@ -844,6 +844,27 @@ OUT=$(jq -n -c --arg cwd "$T/repo" --arg sp "$T/tmp/sp" '{session_id:"sess-1",ho
 [ -z "$(sys_of)" ] && [ ! -f "$T/tmp/sp/mod-absent-said" ] && ok "KODFLOW_MOD=off: nothing said, no marker" || bad "mod off" "$OUT"
 rm -rf "$T/home/.claude/kodflow" "$T/tmp/sp/mod-absent-said"
 
+echo "== UserPromptSubmit · /goal with a free condition"
+# The prompt goes to jq on its standard input: Git Bash rewrites an argument
+# that starts with / into a Windows path before a native program reads it.
+goal_json() { printf '%s' "$1" | jq -R -s -c '{prompt:.}'; }
+goal_turn() { beat; run UserPromptSubmit "" "$(goal_json "$1")" on-user.sh; ctx_of; }
+GL='Goal set. Before the first change, state 2 to 5 checks'
+goal_json '/goal all tests pass' | grep -qF '"/goal all tests pass"' && ok "the prompt sent is the one written" || bad "goal prompt" "$(goal_json '/goal all tests pass')"
+for P in '/goal all tests pass' '/goal the file a.txt exists; or stop after 3 turns' '/goal   tidy the README  '; do
+    goal_turn "$P" | grep -qF "$GL" && ok "adds the proof line: $P" || bad "goal line" "$P"
+done
+for P in '/goal clear' '/goal stop' '/goal OFF' '/goal reset' '/goal none' '/goal cancel' '/goal' '/goal ' \
+         'The contract in /tmp/x/.claude/goals/a.md is fulfilled' '/goal The contract in /tmp/x/.claude/goals/a.md is fulfilled' \
+         'fix the goal parser' 'bonjour'; do
+    goal_turn "$P" | grep -qF "$GL" && bad "no goal line" "$P" || ok "no proof line: $P"
+done
+goal_turn '/goal read notes.md and finish' | grep -qF "$GL" && ok "adds the proof line: a prompt naming a .md file" || bad "goal line" "names a .md"
+goal_turn '/goal README.md lists the new flag' | grep -qF "$GL" && ok "adds the proof line: a free condition naming README.md" || bad "goal line" "README.md"
+C=$(goal_turn '/goal the build is green')
+printf '%s' "$C" | grep -qF "$GL" && printf '%s' "$C" | grep -qF 'Current branch' && printf '%s' "$C" | grep -qF 'TRIAGE' \
+    && ok "the line rides with the usual context" || bad "goal context" "$C"
+
 echo "== Triage gate · file the message before acting"
 TP=$SD/triage-pending
 beat; rm -f "$TP"

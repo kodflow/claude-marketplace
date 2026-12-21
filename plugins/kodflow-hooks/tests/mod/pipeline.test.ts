@@ -302,6 +302,49 @@ test("veil: an environment credential, every shape, a high-entropy token", () =>
   expect(v.masked).toBeGreaterThan(8);
 });
 
+test("veil: the name of a Go test that passes stays, a pass key's value does not", () => {
+  const go =
+    "--- PASS: TestStoreGetMissing (0.00s)\n    --- PASS: TestStoreGetMissing/unknown_key (0.00s)\n";
+  const kept = veil(go, ctx());
+  expect(kept === undefined || kept.masked === 0).toBe(true);
+  for (const [i, key] of ["pass: ", "PASS: ", "PASS=", "password=", "--- PASS=", "--- password: "].entries()) {
+    const value = "correcthorse" + i;
+    expect(String(veil(key + value, ctx())!.value)).not.toContain(value);
+  }
+});
+
+test("veil: only the whole line of a passing Go test is spared", () => {
+  const name = "correcthorse/battery_staple";
+  const read = (s: string) => String(veil(s, ctx())!.value);
+  for (const line of [
+    `--- PASS: ${name} (0.00s)`,
+    `    --- PASS: ${name} (12.34s)\r\nok`,
+    `=== RUN   x\n\t--- PASS: ${name} (0.00s)\nPASS`,
+  ])
+    expect(read(line)).toBe(line);
+  for (const line of [
+    // in the middle of a line, a second time on the line of a test
+    `diagnostic --- PASS: ${name} (0.00s)`,
+    `x\n> --- PASS: ${name} (0.00s)`,
+    `--- PASS: TestX (0.00s) --- PASS: ${name} (0.00s)`,
+    // another case, other blanks, another number of dashes
+    `--- pass: ${name} (0.00s)`,
+    `--- Pass: ${name} (0.00s)`,
+    `--- PASS:  ${name} (0.00s)`,
+    `--- PASS:${name} (0.00s)`,
+    `---- PASS: ${name} (0.00s)`,
+    // no duration right after the name
+    `--- PASS: ${name}`,
+    `--- PASS: ${name}\n(0.00s)`,
+    `--- PASS: ${name} (soon)`,
+    `--- PASS: ${name} and more (0.00s)`,
+    // the other keys, at the place of PASS
+    `--- PASSWORD: ${name} (0.00s)`,
+    `--- TOKEN: ${name} (0.00s)`,
+  ])
+    expect(read(line)).not.toContain("correcthorse");
+});
+
 test("veil: a URL's host and path stay, a webhook's secret and a query token do not", () => {
   const url =
     "https://services.example.org/data/downloads/archive/v2/DATASET_V2.7z";

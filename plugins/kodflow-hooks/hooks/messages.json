@@ -68,6 +68,10 @@
     "en": ", {done}/{total} ticked",
     "fr": ", {done}/{total} cochées"
   },
+  "user.goal_set": {
+    "en": "Goal set. Before the first change, state 2 to 5 checks, each with the command that proves it. After the last change, show each command, its exit status and its output: the evaluator sees only this conversation.",
+    "fr": "Objectif posé. Avant le premier changement, énonce 2 à 5 contrôles, chacun avec la commande qui le prouve. Après le dernier changement, montre chaque commande, son code de sortie et sa sortie : l'évaluateur ne voit que cette conversation."
+  },
   "user.epics": {
     "en": "Epics: ",
     "fr": "Épiques : "

@@ -1,5 +1,21 @@
 # /challenge — Phases 1-2: the panel and the rounds
 
+Contents, with their lines:
+
+- Phase 1 — who is actually on the panel: 19-24
+  - 1.1 What does the plan touch?: 25-48
+  - 1.2 The full panel: 49-68
+  - 1.3 Every specialist must cite what it checked: 69-90
+  - 1.4 Codex: 91-142
+  - 1.5 Announce the panel: 143-159
+- Phase 2 — the rounds: 160-205
+  - 2.1 Argue — all reviewers, in parallel: 206-375
+  - 2.2 Triage — you, not a reviewer: 376-444
+  - 2.3 Ask — the moment a difficulty appears: 445-468
+  - 2.4 Rewrite — the plan changes, not its defence: 469-485
+  - Stopping: 486-521
+- Recording: 522-559
+
 ## Phase 1 — who is actually on the panel
 
 The panel is **never three generic reviewers**. It is three lenses *plus every
@@ -11,9 +27,10 @@ half that catches the errors a generalist cannot see.
 Read the plan and the files it names. Do not guess from the prose alone — open
 what it points at.
 
-```bash
-ls ~/.codex/agents/*.md | xargs -n1 basename | sed 's/\.md$//'
-```
+Installed means listed by the Agent tool in this session:
+`kodflow-specialists:<name>` for the plugin, `<name>` alone for a project or
+user agent. Dispatch with the name exactly as listed. A row of the table whose
+agent is in neither form is reported as matched, not installed.
 
 Route on evidence using the shared table in `../_shared/specialists.md` — one
 specialist per matched domain. That file is the single source of truth for the
@@ -73,8 +90,7 @@ goes and checks.
 
 ### 1.4 Codex
 
-Verified working on this machine with CLI 0.153.4 and ChatGPT-token auth. Probe
-first — the panel must never claim a reviewer that did not run:
+Probe first: the panel never claims a reviewer that did not run.
 
 ```bash
 command -v codex >/dev/null 2>&1 && codex doctor 2>&1 | grep -q "auth is configured"
@@ -86,13 +102,17 @@ external CLI alone, and the other briefs say so.
 
 ```bash
 codex exec --skip-git-repo-check --ephemeral -s read-only \
-  -m "$CODEX_MODEL" \
   -c model_reasoning_effort="high" \
   --output-schema  "$SCHEMA"   \
   -o               "$OUT"      \
   "Follow the reviewer brief on stdin. Return objections only." \
-  < "$SCRATCH/codex-brief-r$ROUND.md"
+  < "$SCRATCH/codex-brief-r$ROUND.md" 2> "$SCRATCH/codex-log-r$ROUND.txt"
+grep -m1 '^model:' "$SCRATCH/codex-log-r$ROUND.txt"
 ```
+
+No `-m`: the CLI uses the model of the user's own configuration. Pass `-m` only
+when the user named one. The last line prints the model that answered: record it
+in the panel line.
 
 Why each flag earns its place:
 
@@ -103,7 +123,6 @@ Why each flag earns its place:
 | `-s read-only` | a reviewer has no business writing; the sandbox makes that structural rather than a request |
 | `--ephemeral` | no session state for a one-shot review |
 | `-c model_reasoning_effort=` | effort is a config key on this CLI, not a flag |
-| `-m <model>` | set it from `../_shared/model-policy.md`, resolved — never hardcoded |
 
 The **complete reviewer brief** goes in on **stdin**, never `plan.md` alone: the
 brief 2.1 builds for every reviewer, opening with `Plan review mode` like a
@@ -133,16 +152,17 @@ Panel (6): architect · sceptic · operator   [review-worker tier, resolved]
          codex: absent (CLI not installed)
 ```
 
+When Codex reviewed, its line names the model that answered: `codex: <model>`.
 If a domain matched but its specialist is not installed, say that too — it is a
 gap in the panel, and the user should know the plan went unreviewed from that
 angle rather than assume it passed.
 
 ## Phase 2 — the rounds
 
-`N = --concurrency` (default 3, hard max 6). Each round is four steps.
+`N = --rounds` (default 3, hard max 6). Each round is four steps.
 
 Before round 1, create one scratch directory for the whole run, outside the
-project, and name it in every brief:
+project, name it in every brief, and open the Debate record ("Recording" below):
 
 ```bash
 TS="$(date +%Y%m%d-%H%M%S)"
@@ -183,7 +203,38 @@ deploys, taken from its version pin (a lock file, a versions file), so the
 specialist reads that revision rather than looking it up. **A topic with no entry blocks dispatch**: fill the gap first, or a missing
 page (the `systemd.socket(5)` the plan relied on) surfaces only in round 2.
 
-### 2.1 Argue — all reviewers, one message, in parallel
+### 2.1 Argue — all reviewers, in parallel
+
+Before each round, write the plan it reviews to `$SCRATCH/plan-r$ROUND.md`,
+without its `## Debate record`: the reviewers get the earlier objections through
+the brief alone.
+
+**With the Workflow tool**, the round is one call: name
+`kodflow-workflow:panel`, and `args` as an object, not as a string.
+
+| Key | Value |
+|---|---|
+| `plan` | absolute path of `plan-r$ROUND.md` |
+| `scratch` | the scratch directory, absolute; each reviewer's subdirectory exists |
+| `round` | the round number |
+| `reviewers` | `[{name, lens?, agentType?}]`: `architect`, `sceptic` and `operator` by name alone; a specialist with its bare name and, in `agentType`, the name the Agent tool lists. `lens` replaces the standing question |
+| `constraints`, `decisions`, `records`, `sources` | what the brief below holds under these headings, as text or a list |
+| `revision`, `order`, `measurements`, `probes` | same, when there is something to say; `order` is the reading order |
+| `prior` | from round 2, one row per objection so far: `{id, claim, remedy, disposition, where, by: [{name, claim}]}`; `where` is the rejection proof or the plan location of the fix, `by` holds every contributing reviewer with its own words |
+
+The result comes in a notification: do not poll for it with a command or a
+sleep. When the notification is cut short, read the output file it names. It
+holds `objections` (each with its `id` and `by`),
+`prior` (the verdicts on earlier IDs, with `by`), `missing` and `unjudged`. A
+name in `missing` did not review, or left out the verdict on an ID of its own,
+which `unjudged` lists: say which in the panel line, and dispatch it once more by
+hand, with the brief below, on those IDs alone when it did answer. If a verdict
+or an answer is still missing, the round cannot converge: the state is
+`review-incomplete`. The Codex call of 1.4 is separate, launched at the same time.
+
+**Without it** — the tool absent, the call refused or failed — dispatch by hand,
+one message, one Agent call per reviewer, with the brief below. The Codex brief
+is always written from it.
 
 Each reviewer gets the **plan text inline**, not a path. A reviewer that has to
 go fetch the plan spends its turns fetching instead of judging.
@@ -324,10 +375,11 @@ each later round's new objections are mapped exactly like round 1's.
 
 ### 2.2 Triage — you, not a reviewer
 
-Give each objection a stable ID, `R<round>-<n>`, kept for the rest of the run,
+Give each objection a stable ID, `R<round>-<n>`, kept for the rest of the run
+(the workflow has already numbered its own; number Codex's after them),
 and record against it the reviewer, the round and that reviewer's local
 number. When objections from several reviewers are merged into one triage ID,
-the ID keeps every contributing reviewer and local number, and the claim text
+the lowest of theirs, the ID keeps every contributing reviewer and local number, and the claim text
 of each. That mapping is what each reviewer's table in the next brief is cut
 from, so no reviewer has to rebuild it from summaries.
 
@@ -419,11 +471,11 @@ settled question is answered with the decision, not re-argued.
 Apply every accepted objection and every answer to the plan text itself. The
 rewritten plan is what round N+1 argues with.
 
-Before the next round's briefs are built, write the plan this round reviewed to
-`$SCRATCH/plan-r$ROUND.md` and this round's triage (every ID with its claim,
-remedy, disposition and reviewers) to `$SCRATCH/triage-r$ROUND.md`: the
-"Previous round" line of the next brief names both, so no reviewer rebuilds the
-earlier state from its own history. Each plan file stands alone: every step
+Before the next round's briefs are built, write this round's triage (every ID
+with its claim, remedy, disposition and reviewers) to
+`$SCRATCH/triage-r$ROUND.md`: the "Previous round" line of the next brief names
+it beside `$SCRATCH/plan-r$ROUND.md`, so no reviewer rebuilds the earlier state
+from its own history. Each plan file stands alone: every step
 carries a stable label (S1, S2…, kept across rounds, a removed step's label
 never reused), and every label, abbreviation or ID it uses is defined in that
 file, so no reviewer needs an earlier revision to read it.
@@ -436,20 +488,32 @@ what changed. Arguing back is how three rounds produce zero improvement.
 Stop at the first of:
 
 - a round produces **no accepted objection**, new or reopened, *and* the plan
-  was not rewritten during it — only then is it converged. A round where the user's answers
+  was not rewritten during it, *and* every reviewer of the panel answered (Codex
+  apart: its absence is named) — only then is it converged. A round where the user's answers
   changed the plan ends with a version nobody reviewed; that is not
   convergence, and calling it so is how an unreviewed rewrite ships.
 - `N` rounds are done
 - the user answers a question in a way that invalidates the plan's premise —
-  stop and say the plan needs redoing, do not patch around it
+  stop and say the plan needs redoing, do not patch around it: `review-incomplete`,
+  and no contract
 
-Report the round count and **which of three states the plan ended in**:
+**When the last round changed the plan, the difference is read once.** Write the
+new version to `$SCRATCH/plan-r<N+1>.md`, take
+`git diff --no-index -- <plan-rN> <plan-rN+1>` (it exits 1 when they differ) and
+send that diff alone, inline, to one reviewer: the one with the most accepted
+objections. One Agent call, opening with the marker lines of 2.1; `model: "opus"`
+and `effort: "high"` for a lens. Its findings are listed under *What is still
+open*; they start no new round and no new rewrite, except a blocking one: it
+goes to the user as a question (2.3) and the answer is applied. This check is
+not a round, and the state stays `rewritten-unreviewed`.
+
+Report, first, the round count and **which of three states the plan ended in**:
 
 | State | Means |
 |-------|-------|
-| `converged` | last round raised no accepted objection and changed nothing |
-| `rewritten-unreviewed` | the last round changed the plan; no reviewer has seen that version |
-| `review-incomplete` | the round cap was reached with objections still open |
+| `converged` | every reviewer answered the last round; it raised no accepted objection and changed nothing |
+| `rewritten-unreviewed` | the last round changed the plan; the panel has not seen that version, at most one reviewer read the difference |
+| `review-incomplete` | the round cap was reached with objections still open, a reviewer never answered, or the debate stopped before its end; this one wins over the previous |
 
 Never report the last two as convergence. A run that converged in one round is a
 better result than one that used all three; a run that hit the cap is not a
@@ -457,28 +521,39 @@ result at all, it is a plan that needs another pass.
 
 ## Recording
 
-Per round, keep: objections raised, the triage ID ↔ reviewer local number
-mapping, verdict on each, the verdicts on prior objections and the IDs they
-reopened, questions asked and answered, what changed in the
-plan, and any source added to the reference sources. This becomes the *What
-changed* / *What you decided* / *What is still open* sections of the handover,
-and — when the plan belongs to a `/feature` or `/fix` subject — the comment posted on its issue.
+The plan file carries the record, in its last section. Create it before round 1
+and update it at the end of each round:
 
-## Guardrails
+```markdown
+## Debate record
+State: <in progress, or the final state> · Round: <n>/<N> · Scratch: <absolute path>
+Panel: <who reviewed, the model Codex reports, who did not run>
 
-| Action | Status |
-|--------|--------|
-| Name a reviewer that did not run | **FORBIDDEN** |
-| Fabricate a Codex verdict when the CLI is absent | **FORBIDDEN** |
-| Manufacture an objection to fill a round | **FORBIDDEN** |
-| Batch a difficulty to the end instead of asking when it appears | **FORBIDDEN** |
-| Ask without marking one option recommended | **FORBIDDEN** |
-| Ask more than 4 questions in a round | **FORBIDDEN** — send it back to `/plan` |
-| Drop a rejected objection from the record | **FORBIDDEN** |
-| Defend the plan instead of rewriting it | **FORBIDDEN** |
-| Re-argue a question the user already answered | **FORBIDDEN** |
-| Run past `--concurrency` | **FORBIDDEN** |
-| Dispatch a brief with a technology topic missing from its reference sources | **FORBIDDEN** |
-| Set a word or character limit on a reviewer's response | **FORBIDDEN** — the budget is at most 8 objections, each with the six fields |
-| Hand a reviewer prior objections without its own triage ID table | **FORBIDDEN** |
-| Dispatch a brief that still carries a placeholder path | **FORBIDDEN** — give the literal path |
+| ID | Claim, one line | By | Verdict | Where fixed, or proof |
+|---|---|---|---|---|
+
+Open: <accepted and not addressed, unverified, diff check findings; one line each, or none>
+```
+
+- A plan debated before keeps its former record under the new one, and the IDs
+  of the new run do not refer to it.
+- Every answer of the user is a row of the plan's `## Decisions` table, decided
+  by user. The settled decisions of the brief are filled from these rows. A plan
+  without that table gets one.
+- The scratch directory holds what a line cannot: each reviewer's own words
+  and local number (`triage-r$ROUND.md`), and the reference sources
+  (`sources.md`, updated when one is added).
+- At the end, set `review:` in the front matter to `challenge:converged`,
+  `challenge:rewritten-unreviewed` or `challenge:review-incomplete`, and finish
+  the record **before the contract is written, never after**:
+  `/refine` compares the two dates, and a plan touched later
+  makes it rebuild the contract.
+- Under `--dry-run` the plan file is not touched: the rewrites, the record and
+  the state go to `$SCRATCH/plan.md`.
+
+After a compaction, read this section of the plan, the scratch files it names,
+then this file, before anything else.
+
+The hand-over prints from the record, and so does the comment on the issue when
+the plan belongs to a `feature` or `fix`
+subject.

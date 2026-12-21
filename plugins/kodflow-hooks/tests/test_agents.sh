@@ -178,8 +178,8 @@ installed kodflow-specialists
 
 echo "== the routing gate · every deliberate general-purpose dispatch is marked"
 for f in kodflow-workflow/skills/challenge/debate.md kodflow-review/skills/debug/SKILL.md \
-         kodflow-workflow/skills/search/parallel.md kodflow-workflow/skills/plan/explore.md \
-         kodflow-workflow/skills/refine/dispatch.md kodflow-review/skills/review/triage.md \
+         kodflow-workflow/skills/search/parallel.md kodflow-workflow/skills/plan/SKILL.md \
+         kodflow-review/skills/review/triage.md \
          kodflow-devops/skills/infra/agents.md kodflow-devops/skills/ktn/dispatch.md \
          kodflow-workflow/skills/_shared/scripts/route-agent.sh; do
     grep -qF '[general-purpose-ok]' "$ROOT/plugins/$f" && ok "marker written in $f" || bad "marker in $f" ""

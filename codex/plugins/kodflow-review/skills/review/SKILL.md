@@ -12,14 +12,14 @@ metadata:
   generated-from: plugins/*/skills/review
   argument-hint: '[<PR#>|<branch>|<path>] [--loop] [--plan <slug>] [--comment] [--full [--merge]]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r2c23d03f88b3`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /review — Brutal, Evidence-Bound Code Review (RLM Architecture)
 
 the arguments
 
-**First route.** `--plan <slug>` or a path under `.claude/plans/`: read `scenarios/plan-gate.md` and
+**First route.** `--plan <slug>`, or the path, absolute or not, of a file of `.claude/plans/`: read `scenarios/plan-gate.md` and
 stop there. No diff, no tiers, no manifest.
 
 | Need | Use |
@@ -110,7 +110,7 @@ checked, or downgrade the finding to Needs Verification.
 | 8 | **Coverage Manifest** | Emit machine file; **run external verifier** (gates APPROVE) |
 | 9 | Synthesis | Decoupled verdict (0–5 / INCONCLUSIVE), tiers, Needs-Verification, LOCAL report |
 | 9.5 | Fix Patches | Per actionable finding: /refine→/goal-ready patch, validated in worktree when buildable |
-| 10 | Cyclic | --loop: review -> /refine -> /goal -> re-review until correctness-clear AND verifier-green |
+| 10 | Cyclic | --loop: review -> /refine -> the /goal line the user types; the pass stops there. Run `--loop` again after the goal to re-review, until correctness-clear AND verifier-green |
 | 11 | **Full lifecycle** | --full: commit, push, open PR/MR, review, fix via subagents, watch CI/conflicts/comments, merge on request (`full.md`) |
 
 **RLM:** Peek -> Decompose -> Parallelize -> Synthesize.
@@ -155,7 +155,7 @@ Findings come from TWO producer classes, both real agents on disk:
 layer rather than a hand-maintained table that drifts:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766"/skills/_shared/scripts/route-agent.sh --skill /review --phase review \
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r2c23d03f88b3"/skills/_shared/scripts/route-agent.sh --skill /review --phase review \
   --profile "$SCRATCH/repo-profile.json"               # reads _shared/routing-table.jsonl
 # --phase review = the /review rules (language fanout + react, postgres, protobuf); --profile = the file
 # Phase 0.5 wrote (.languages). A missing --phase or an absent profile exits 2/20 every run.
@@ -180,10 +180,7 @@ Per-extension correctness for the common stacks (corrected names — verified on
 | `.yml` under `.github/workflows/` | `tooling-specialist-github-actions` (unpinned actions, token scope, injection via `${{ }}`) |
 | any other language | **no specialist installed** — review it directly and label the finding as unbacked |
 
-Dispatch in parallel. **Execution mode**: run
-`bash -c '. "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'`.
-On `TEAMS_TMUX` or `TEAMS_INPROCESS` (Agent Teams), read `../_shared/team-mode.md`; on
-`SUBAGENTS`, use the Task tool. Both paths MUST be schema- and severity-equivalent.
+Dispatch in parallel. **Execution mode**: run `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r2c23d03f88b3"/skills/_shared/scripts/team-mode-primitives.sh`, which prints the mode. On `TEAMS_TMUX` or `TEAMS_INPROCESS` (Agent Teams), read `../_shared/team-mode.md`; on `SUBAGENTS`, use the Task tool. Both paths MUST be schema- and severity-equivalent.
 
 Each producer receives: the repo profile, the file's macro record, its changed
 functions/hunks, the blast-radius callers, the deterministic-tier hits for that file, the review
@@ -281,7 +278,7 @@ For high-stakes diffs run the ensemble: findings in >1 pass -> full confidence; 
 Write the coverage manifest, then hand it to the **non-LLM** verifier:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfa4c5d061766"/skills/_shared/scripts/review-verify-manifest.sh --repo "$REPO" \
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r2c23d03f88b3"/skills/_shared/scripts/review-verify-manifest.sh --repo "$REPO" \
      --base "$BASE" --head "$HEAD" --manifest "$MANIFEST"
 ```
 
@@ -310,11 +307,13 @@ marked "proposed (unverified)". A stable **patch-ID** per finding tracks resolut
 /review --loop
   - Phases 0–8: full review + manifest + EXTERNAL verifier
   - Phase 9.5: emit verified fix patches -> .claude/plans/review-fixes-{ts}.md
-  - /refine -> /goal applies fixes (incl. doc & CLAUDE.md re-sync) via specialists
+  - /refine prints the /goal line (fixes incl. doc & CLAUDE.md re-sync): the pass stops there
+
+The user types the line, then runs --loop again once the goal is met:
   - re-review (patch-ID aware: skip resolved)
 ```
 
-**Exit ONLY when ALL hold:**
+**No further pass is needed ONLY when ALL hold:**
 1. No CRITICAL/HIGH Confirmed remaining, AND
 2. No CRITICAL/HIGH in Needs-Verification (the gate), AND
 3. External manifest verifier passes (0 uninspected, symbol set matched, canary

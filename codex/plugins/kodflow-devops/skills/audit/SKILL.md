@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/audit
   argument-hint: '[--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r1b90560aceee`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8c52a79604b0`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /audit — installation health
@@ -33,8 +33,12 @@ at.
 ### 1. Agents — frontmatter validity and reachability
 
 ```bash
-ls ~/.codex/agents/*.md | wc -l
+jq -r '.plugins[]?[]?.installPath // empty' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json" 2>/dev/null | sort -u |
+  while IFS= read -r p; do find "$p/agents" -name '*.md' 2>/dev/null; done
+find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents" .claude/agents -name '*.md' 2>/dev/null
 ```
+
+Agents come from the `agents/` folder of each installed plugin (`installed_plugins.json` names the version in use; the cache also keeps older ones, which are not checked), the user's `agents/` folder and the project's `.claude/agents/`. A plugin agent is named `<plugin>:<name>`.
 
 Per file, verify:
 
@@ -81,7 +85,7 @@ improvisation without saying so.
 ### 3. Hooks and scripts
 
 ```bash
-python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r1b90560aceee"/skills/audit/scripts/hook_commands.py
+python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8c52a79604b0"/skills/audit/scripts/hook_commands.py
 ```
 
 - each `MISSING` or `NOT-EXECUTABLE` line is one missing hook script; read a

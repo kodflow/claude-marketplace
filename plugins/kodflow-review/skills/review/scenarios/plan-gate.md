@@ -12,6 +12,10 @@ Reviews a **plan/contract before `/goal`**, applying the durable authoring lense
 (skills-cleanup C7 / D9). Selected when the argument is a plan slug or a path under
 the plans directory.
 
+The argument may be the absolute path of the plan: take it as it is. A slug is looked
+for in `.claude/plans/` of the work tree (`git rev-parse --show-toplevel`), then of the
+main checkout (the first line of `git worktree list`).
+
 The main thread runs it: one message sends the lenses to read-only subagents
 (the review worker of `../../_shared/model-policy.md`, model and effort stated),
 then it verifies each finding against the plan and is the only one to write.
@@ -31,17 +35,17 @@ then it verifies each finding against the plan and is the only one to write.
 
 ## Write contract (single-writer + backup, GI7)
 
-The `plan-gate` scenario edits `.claude/plans/<slug>.md` **IN PLACE** (single-writer = `/review`).
-Before any write:
+The `plan-gate` scenario edits the plan **IN PLACE** (single-writer = `/review`).
+Before any write, back it up in the folder that holds it:
 
 ```bash
-mkdir -p .claude/plans/.history/<slug>/
-cp .claude/plans/<slug>.md .claude/plans/.history/<slug>/$(date -u +%Y%m%dT%H%M%SZ).md
+mkdir -p "<folder of the plan>/.history/<slug>"
+cp "<folder of the plan>/<slug>.md" "<folder of the plan>/.history/<slug>/$(date -u +%Y%m%dT%H%M%SZ).md"
 # … apply corrections …
 # emit a diff-like summary of what changed and why
 ```
 
-All writes stay under `.claude/plans/` (authorized dir — no path traversal).
+All writes stay under that `.claude/plans/` (authorized dir — no path traversal).
 
 ## Report
 
@@ -52,5 +56,6 @@ Print, and nothing else:
 - the verdict: `READY` when nothing is open or every finding is corrected in
   place, `FIX FIRST` when a finding needs the user's choice, `BLOCKED` when a
   source or a decision is missing;
+- on `READY`, set `review: review` in the front matter of the plan when it has one;
 - on `READY` only, `next: /kodflow-workflow:refine <slug>`; otherwise the choice
   to make or what is missing.

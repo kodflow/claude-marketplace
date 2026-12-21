@@ -105,6 +105,15 @@ def render_skill(fm: dict, body: str, name: str) -> str:
             + "\n---\n" + body)
 
 
+_SKILL_DIR_FORMS = re.compile(r"\$\{CLAUDE_SKILL_DIR(?:[-=?+]|:[-=?+])?[^}]*\}|\$CLAUDE_SKILL_DIR\b")
+
+
+def rewrite_skill_dir(text, directory):
+    """Write every form of the skill's own folder as `directory`: Codex neither
+    sets nor replaces that variable."""
+    return _SKILL_DIR_FORMS.sub(lambda _: directory, text)
+
+
 def neutralise(t):
     for pat, rep in NEUTRALISE:
         t = re.sub(pat, rep, t)

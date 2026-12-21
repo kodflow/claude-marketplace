@@ -306,6 +306,7 @@ jobs:
         run: |
           set -e
           bash scripts/tests/test_sync_shared.sh
+          bash scripts/tests/test_team_mode_primitives.sh
           for p in plugins/kodflow-review plugins/kodflow-devops; do
             diff -r plugins/kodflow-workflow/skills/_shared "$p/skills/_shared" \
               || { echo "::error::$p/skills/_shared differs from plugins/kodflow-workflow/skills/_shared — edit that one, then run: make sync-shared"; exit 1; }
@@ -418,11 +419,27 @@ jobs:
       - name: The search base is listed with today's freshness
         run: bash scripts/tests/test_search_base.sh
 
+      # /plan, /challenge and /refine find a subject's plan, research, contract
+      # and issue with artifacts.sh: the same files from a subfolder, a linked
+      # work tree and a folder without git.
+      - name: The files of a subject are found from any folder
+        run: bash scripts/tests/test_artifacts.sh
+
       # /docs writes what docs.sh says is missing, and the documents panel
       # reads the manifest it rewrites: the state per document, unknown keys
       # kept, the catalogue's order, and its refusals.
       - name: The documents state and manifest are what /docs relies on
         run: bash scripts/tests/test_docs.sh
+
+      # The gate of the /goal contract refuses what makes one unusable and
+      # nothing else: each rule and each false refusal has its case.
+      - name: The /goal contract gate accepts correct commands
+        run: bash scripts/tests/test_goal_validator.sh
+
+      # One debate round of /challenge runs as a workflow script: who is asked
+      # what, on which model, and the numbering, with the agents faked.
+      - name: The debate round briefs and numbers as /challenge needs
+        run: node --test scripts/tests/test_panel.mjs
 
       # /project creates every new checkout under the CODE_HOME this prints.
       # A wrong pick scatters code into a folder macOS may lock the shell out
@@ -495,8 +512,12 @@ jobs:
         run: BRIEF_BASH=/bin/bash /bin/bash scripts/tests/test_warmup_brief.sh
       - name: Search base under /bin/bash 3.2
         run: BASE_BASH=/bin/bash /bin/bash scripts/tests/test_search_base.sh
+      - name: Files of a subject under /bin/bash 3.2
+        run: ARTIFACTS_BASH=/bin/bash /bin/bash scripts/tests/test_artifacts.sh
       - name: Documents state under /bin/bash 3.2
         run: DOCS_BASH=/bin/bash /bin/bash scripts/tests/test_docs.sh
+      - name: Goal contract gate under /bin/bash 3.2
+        run: TEST_BASH=/bin/bash /bin/bash scripts/tests/test_goal_validator.sh
       - name: CLAUDE.md measures under /bin/bash 3.2
         run: TEST_BASH=/bin/bash /bin/bash scripts/tests/test_warmup_update.sh
       # kodflow-gamedev's SubagentStart hook (rules-digest.sh) and the rest of

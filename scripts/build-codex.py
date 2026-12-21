@@ -9,7 +9,7 @@ from drifting — a hand port is correct once.
 """
 import pathlib, sys
 
-from pluginlib.codex_text import flat_names, neutralise, neutralise_entry, render_agent, render_skill
+from pluginlib.codex_text import flat_names, neutralise, neutralise_entry, render_agent, render_skill, rewrite_skill_dir
 from pluginlib.codex_text import split_frontmatter as split
 
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
@@ -47,6 +47,8 @@ for src in sorted(ROOT.glob("plugins/*/skills/*")):
     name = src.name
     dst = skills_out / name
     dst.mkdir(parents=True, exist_ok=True)
+    # Where install.sh puts this skill, for the paths rooted at its own folder
+    installed = f"${{CODEX_HOME:-$HOME/.codex}}/skills/{name}"
     entry = src / "SKILL.md"
     if entry.exists():
         fm, body = split(entry.read_text(encoding="utf-8"))
@@ -65,7 +67,7 @@ for src in sorted(ROOT.glob("plugins/*/skills/*")):
             written.add(target)
             body = body.replace(f"../../{companions.as_posix()}/{source.name}", target.name)
         fm = {key: flat_names(value, full_names) if isinstance(value, str) else value for key, value in fm.items()}
-        entry_text = render_skill(fm, flat_names(neutralise_entry(body), full_names), name)
+        entry_text = render_skill(fm, flat_names(neutralise_entry(rewrite_skill_dir(body, installed)), full_names), name)
         (dst / "SKILL.md").write_text(entry_text, encoding="utf-8", newline="\n")
         written.add(dst / "SKILL.md")
         n_sk += 1
@@ -73,7 +75,7 @@ for src in sorted(ROOT.glob("plugins/*/skills/*")):
         if f.is_file() and f.name != "SKILL.md":
             tgt = dst / f.relative_to(src)
             tgt.parent.mkdir(parents=True, exist_ok=True)
-            try: tgt.write_text(flat_names(neutralise(f.read_text(encoding="utf-8")), full_names),
+            try: tgt.write_text(flat_names(neutralise(rewrite_skill_dir(f.read_text(encoding="utf-8"), installed)), full_names),
                                 encoding="utf-8", newline="\n")
             except UnicodeDecodeError: tgt.write_bytes(f.read_bytes())
             if f.suffix == ".sh": tgt.chmod(0o755)

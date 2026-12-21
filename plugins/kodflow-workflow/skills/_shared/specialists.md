@@ -21,9 +21,7 @@ What is still not evidence: the prose of a description with no technology named,
 and a passing mention ("could use Redis later"). A proposal must name the thing
 and commit to it.
 
-```bash
-ls ~/.claude/agents/*.md | xargs -n1 basename | sed 's/\.md$//'
-```
+Installed means listed by the Agent tool in this session: `kodflow-specialists:<name>` for the plugin, `<name>` alone for a project or user agent. Dispatch with the name exactly as listed. A row of the table whose agent is in neither form is reported as matched, not installed.
 
 | Evidence | Specialist | Keywords |
 |---|---|---|

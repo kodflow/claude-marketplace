@@ -141,7 +141,8 @@ variable of the session (`SECRET_VARS`), a credential by its shape (provider
 prefixes, `Bearer`, private key blocks, `user:password@`, `password=…`), and a
 token of 20 characters or more, letters and digits mixed, above 4.3 bits per
 character, unless it is a hash, a UUID, a path, an integrity digest or base64
-of plain text. A masked value is gone, nothing keeps it. An errored result
+of plain text. The line `go test` prints for a test that passes (at the
+start of a line, `--- PASS: `, the name, the duration) stays. A masked value is gone, nothing keeps it. An errored result
 with a secret is withheld with the masked text. Past 2 000 000 characters or
 1.5 s, the result comes back as it was (fail open). A `{type:"image"}`
 block is left whole, not read as text: its `data` is base64 pixels, which the
@@ -245,7 +246,7 @@ fails by accident blocks every shell call of the session.
 | `SessionEnd` | `on-session.sh` | — | — | — | one log line, appended in the background (1.5 s budget) |
 | `PreCompact` | `on-session.sh` | — | — | — | log |
 | `ConfigChange` | `on-session.sh` | — | — | — | log · `bypassPermissions` flagged in `security-events.jsonl` |
-| `UserPromptSubmit` | `on-user.sh` | — | — | branch, latest plan and latest goal with their age and ticked boxes (left out past 30 days, except on the first prompt after a compaction) · the cleanup notices (`cleanup-notices`, consumed) · while the mod beats: the main agent's epics (active one with its task in progress, other open ones with done/total) when `tasks.json` exists, and the triage directive with the epic mandatory on `task_create` · the delegation line (code in a repository: dispatch or message the epic's subagent) unless `KODFLOW_ROOT=off` · no triage directive on a turn the user did not type · a `systemMessage` when the mod is gone | raise the triage gate (mod beating) and reset the Stop loop counter, except on a turn the user did not type · log |
+| `UserPromptSubmit` | `on-user.sh` | — | — | branch, latest plan and latest goal with their age and ticked boxes (left out past 30 days, except on the first prompt after a compaction) · the cleanup notices (`cleanup-notices`, consumed) · while the mod beats: the main agent's epics (active one with its task in progress, other open ones with done/total) when `tasks.json` exists, and the triage directive with the epic mandatory on `task_create` · the delegation line (code in a repository: dispatch or message the epic's subagent) unless `KODFLOW_ROOT=off` · on `/goal` with a free condition, one line asking for the checks and their output (not on a clearing word, nor when a file of `.claude/goals/` is named) · no triage directive on a turn the user did not type · a `systemMessage` when the mod is gone | raise the triage gate (mod beating) and reset the Stop loop counter, except on a turn the user did not type · log |
 | `Notification` | `on-user.sh` | — | — | bell (`terminalSequence`) on idle, permission and elicitation prompts | log |
 | `SubagentStart` | `on-agent.sh` | — | — | the standing rules, injected into the subagent (forge and CI-watch rules from `lib/rules.sh`, `--force-with-lease` only, own worktree and never one it did not create, deliver through a PR, and rule 6: end with `## Agent feedback`) | running-agents registry, with the main agent's active epic at start · log |
 | `SubagentStop` | `on-agent.sh` | `stop_hook_active` | — | — | running-agents registry · its whole last message in `<session>/agents/<agent id>.md` · its agent feedback in `agent-feedback.jsonl` · log |

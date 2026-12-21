@@ -75,7 +75,8 @@ for k in contexts plans goals; do
     run "$(file "$T/repo/.claude/$k/a.md" Edit)";           expect_rc "Edit of $k/a.md passes" 0
 done
 run "$(file "$T/repo/.claude/plans/.history/x.md")";        expect_rc "a subfolder of plans/ passes" 0
-run "$(file "src/../.claude/contexts/rel.md")";             expect_rc "a relative note path passes" 0
+run "$(file ".claude/contexts/rel.md")";                    expect_rc "a relative note path passes" 0
+run "$(file "src/../.claude/contexts/rel.md")";             expect_rc "a note path holding .. refused" 2
 run "$(file "$T/repo/.claude/contexts/../../src/a.md")";    expect_rc "contexts/../../src/a.md refused" 2
 run "$(file "$T/repo/.claude/contexts/a.go")";              expect_rc "contexts/a.go refused" 2
 run "$(file "$T/repo/.claude/issues/a.md")";                expect_rc ".claude/issues/a.md refused" 2
@@ -89,7 +90,10 @@ mkdir -p "$T/repo/.claude" "$T/repo/src"
 rm -rf "$T/repo/.claude/contexts" "$T/repo/.claude/plans"
 ln -s "$T/repo/src" "$T/repo/.claude/contexts"
 run "$(file "$T/repo/.claude/contexts/a.md")";              expect_rc "a linked notes folder leading to src/ refused" 2
-rm -f "$T/repo/.claude/contexts"; mkdir -p "$T/repo/.claude/plans"
+rm -f "$T/repo/.claude/contexts"; mkdir -p "$T/repo/.claude/plans" "$T/elsewhere/sub"
+ln -s "$T/elsewhere/sub" "$T/repo/.claude/plans/link"
+run "$(file "$T/repo/.claude/plans/link/../README.md")";      expect_rc "link/.. under plans/ refused" 2
+rm -f "$T/repo/.claude/plans/link"
 printf 'x\n' > "$T/repo/src/real.go"
 ln -s "$T/repo/src/real.go" "$T/repo/.claude/plans/b.md"
 run "$(file "$T/repo/.claude/plans/b.md")";                 expect_rc "a linked note file leading to code refused" 2
