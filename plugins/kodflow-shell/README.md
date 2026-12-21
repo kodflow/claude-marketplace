@@ -199,11 +199,16 @@ configuration jetables : la suite ne peut pas voir une vraie session, encore moi
 
 ```bash
 claude-sessions --help          # ce que ça fait
-~/.claude/kodflow-shell/bin/kodflow-shell-setup --uninstall # retire liens, copie et ligne de .zshrc
-~/.claude/kodflow-shell/bin/kodflow-statusline-setup --uninstall   # status line : binaire et réglage s'il est à nous
-~/.claude/kodflow-shell/bin/kodflow-permissions-setup --uninstall  # règles de permission livrées
-claude plugin uninstall kodflow-shell@kodflow                      # sans cela, le prochain lancement repose tout
+P=$(jq -r '.plugins["kodflow-shell@kodflow"][0].installPath' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json")
+"$P/bin/kodflow-shell-setup" --uninstall &&       # liens, copie et ligne de .zshrc
+"$P/bin/kodflow-statusline-setup" --uninstall &&  # status line : binaire et réglage s'il est à nous
+"$P/bin/kodflow-permissions-setup" --uninstall && # règles de permission livrées
+claude plugin uninstall kodflow-shell@kodflow     # sans cela, le prochain lancement repose tout
 ```
+
+Les commandes partent du plugin installé, pas de la copie : la première supprime la copie. Si
+elle refuse (code 3, `HOME` et `CLAUDE_CONFIG_DIR` ne vont pas ensemble), les autres ne sont
+pas lancées.
 
 `/shell uninstall` enchaîne les trois, après avoir montré tout ce qui serait retiré et demandé,
 puis donne la commande qui retire le plugin. Ce qui part : les liens, la copie dans

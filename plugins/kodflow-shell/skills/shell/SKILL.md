@@ -55,7 +55,9 @@ le marketplace suffit à mettre à jour le shell, sans rien retaper.
    `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-permissions-setup --uninstall --check`. Montrer les
    trois sorties en entier (liens, copie, ligne de `.zshrc`, status line, règles) et
    **demander avant de retirer** : une règle que l'utilisateur voulait aussi à la main
-   partirait avec les autres. Après accord, lancer les trois mêmes commandes, dans cet
+   partirait avec les autres. Si l'aperçu affiche « HOME et CLAUDE_CONFIG_DIR vont-ils
+   ensemble ? », ou si la première commande sort en code 3, s'arrêter là : ne pas lancer les
+   deux autres, montrer les deux chemins et demander. Après accord, lancer les trois mêmes commandes, dans cet
    ordre, sans `--check` (les deux dernières sauvegardent `settings.json` en
    `settings.json.kodflow-bak.<horodatage>` avant de l'écrire). Dire ce qui part : les
    liens, la copie dans `<dossier de configuration>/kodflow-shell`, la ligne marquée de
@@ -88,12 +90,12 @@ le marketplace suffit à mettre à jour le shell, sans rien retaper.
 | Symptôme | Geste |
 |---|---|
 | `synchronisation incomplète au démarrage` | relancer les trois scripts sans `--quiet`, lire la ligne en erreur |
-| `super-claude: command not found` | `ls -l ~/.local/bin/super-claude` ; lien absent : `install` ; lien présent : le PATH |
+| `super-claude: command not found` | `ls -lL ~/.local/bin/super-claude` ; erreur (lien absent ou cible disparue) : `install` ; fichier affiché : le PATH |
 | `is a shell function` | `grep -n super-claude` dans les fichiers du shell ; `install` ne migre que `~/.shell-functions.sh`, le reste est à l'utilisateur |
 | `existe et n'est pas un lien — laissé tel quel` | fichier étranger : le montrer, ne pas l'écraser |
 | `non relié vers` ou `copie bin échouée` | droits ou disque de `~/.local/bin` et du dossier de la copie ; corriger, relancer `install` |
 | TAB ne propose rien | `exec zsh`, puis lien `$ZSH_CUSTOM/kodflow-shell.zsh` ou ligne marquée de `.zshrc` |
-| ancienne version exécutée | comparer `<dossier>/kodflow-shell/.source` avec le chemin installé |
+| ancienne version exécutée | lancer `--check` : « à resynchroniser » : `install` ; « à jour » : la copie est la bonne, chercher un autre `super-claude` avec `type -a super-claude` |
 
 Chaque diagnostic finit par `--check` et `type super-claude`.
 

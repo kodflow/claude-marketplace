@@ -124,6 +124,22 @@ points_into_dest() {
     return 1
 }
 
+# rewrite_zshrc <awk program>: filter .zshrc in place and keep its mode, even
+# read-only. Non-zero: the file is as it was.
+rewrite_zshrc() {
+    tmp=$ZSHRC_FILE.kodflow-shell.$$
+    cp -p "$ZSHRC_FILE" "$tmp" 2>/dev/null
+    ro=0
+    if [ -e "$tmp" ] && [ ! -w "$tmp" ]; then ro=1; chmod u+w "$tmp" 2>/dev/null; fi
+    # The C locale: a byte that is no valid UTF-8 stops the awk of macOS.
+    if LC_ALL=C awk -v marker="$MARKER" "$1" "$ZSHRC_FILE" 2>/dev/null > "$tmp" \
+       && { [ "$ro" -eq 0 ] || chmod u-w "$tmp"; } && mv -f "$tmp" "$ZSHRC_FILE"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
 if [ "$UNINSTALL" -eq 1 ]; then
     # Neither command links into this mirror: the environment may be mixed (a
     # throwaway HOME with the real CLAUDE_CONFIG_DIR). Refuse only when the
@@ -145,14 +161,17 @@ if [ "$UNINSTALL" -eq 1 ]; then
         if [ "$CHECK" -eq 1 ]; then
             say "à nettoyer $ZSHRC"
         else
-            tmp=$ZSHRC_FILE.kodflow-shell.$$
-            cp -p "$ZSHRC_FILE" "$tmp" 2>/dev/null
-            # grep answers 1 when no line is left to keep: that is a success.
-            grep -v "$MARKER" "$ZSHRC_FILE" > "$tmp"; rc=$?
-            if [ "$rc" -le 1 ] && mv "$tmp" "$ZSHRC_FILE"; then
+            # The install wrote one empty line above our comment: it goes too.
+            # shellcheck disable=SC2016  # an awk program
+            if rewrite_zshrc '
+                index($0, marker) { if (index($0, marker) == 1) held = 0; next }
+                held              { print ""; held = 0 }
+                $0 == ""          { held = 1; next }
+                                  { print }
+                END               { if (held) print "" }
+            '; then
                 say "nettoyé $ZSHRC"
             else
-                rm -f "$tmp"
                 warn "kodflow-shell: ligne non retirée de $ZSHRC"
             fi
         fi
@@ -170,7 +189,9 @@ fi
 # ---------------------------------------------------------------- mirror ----
 src_stamp=$(stamp_of "$SRC")
 dst_stamp=$(cat "$DEST/.stamp" 2>/dev/null || echo none)
-if [ "$src_stamp" = "$dst_stamp" ]; then
+# The stamp alone does not tell that a file of the copy was removed or changed.
+if [ "$src_stamp" = "$dst_stamp" ] && [ "$(stamp_of "$DEST")" = "$src_stamp" ] \
+   && [ -x "$DEST/bin/super-claude" ] && [ -x "$DEST/bin/claude-sessions" ]; then
     synced=0
 else
     if [ "$CHECK" -eq 1 ]; then
@@ -293,18 +314,19 @@ if [ -f "$ZSHRC" ] && grep -q '\.zsh/claude-sessions\.zsh' "$ZSHRC" 2>/dev/null;
     if [ "$CHECK" -eq 1 ]; then
         say "à retirer $ZSHRC (ancienne ligne ~/.zsh/claude-sessions.zsh)"
     else
-        tmp=$ZSHRC_FILE.kodflow-shell.$$
-        cp -p "$ZSHRC_FILE" "$tmp" 2>/dev/null
         # The comment block directly above the line belongs to it: drop both,
         # or every reinstall leaves another orphan paragraph behind.
-        awk '
+        # shellcheck disable=SC2016  # an awk program
+        if rewrite_zshrc '
             /\.zsh\/claude-sessions\.zsh/ { buf=""; next }
             /^[[:space:]]*#/               { buf = buf $0 "\n"; next }
             { printf "%s", buf; buf=""; print }
             END { printf "%s", buf }
-        ' "$ZSHRC_FILE" > "$tmp" && mv "$tmp" "$ZSHRC_FILE"
-        [ -e "$tmp" ] && rm -f "$tmp"
-        say "retiré  ancienne ligne dans $ZSHRC"
+        '; then
+            say "retiré  ancienne ligne dans $ZSHRC"
+        else
+            warn "kodflow-shell: ancienne ligne non retirée de $ZSHRC"
+        fi
     fi
 fi
 

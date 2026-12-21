@@ -394,6 +394,16 @@ is "--uninstall : second dossier sous le même HOME, code 0" "$rc" "0"
 rm -rf $fakehome/.claude/kodflow-shell
 out=$(run_setup $fakehome --check 2>&1)
 hasnt "--check : lien cassé non déclaré ok" "$out" "ok      $fakehome/.local/bin/super-claude"
+# un fichier de la copie disparu ou changé, .stamp en place : la copie est refaite
+run_setup $fakehome --quiet >/dev/null 2>&1 || true
+rm -f $fakehome/.claude/kodflow-shell/bin/super-claude
+print -r -- '# x' >> $fakehome/.claude/kodflow-shell/shell/claude-sessions.zsh
+has "--check : copie incomplète annoncée" "$(run_setup $fakehome --check 2>&1)" "à resynchroniser"
+run_setup $fakehome --quiet >/dev/null 2>&1 || true
+[[ -x $fakehome/.local/bin/super-claude ]] && ok "install : fichier manquant de la copie reposé" || ko "install : fichier manquant de la copie reposé" "absent"
+has "--check : à jour ensuite" "$(run_setup $fakehome --check 2>&1)" "à jour"
+cmp -s $ROOT/shell/claude-sessions.zsh $fakehome/.claude/kodflow-shell/shell/claude-sessions.zsh \
+  && ok "install : fichier changé de la copie reposé" || ko "install : fichier changé de la copie reposé" "différent"
 
 # --- 13d. .zshrc lien symbolique : reste un lien --------------------------------
 box=$(new_sandbox zshlink)
@@ -414,6 +424,42 @@ print -r -- '[ -r ~/.zsh/claude-sessions.zsh ] && source ~/.zsh/claude-sessions.
 run_setup $fakehome --quiet >/dev/null 2>&1 || true
 [[ -L $fakehome/.zshrc ]] && ok "migration : .zshrc reste un lien" || ko "migration : .zshrc reste un lien" "fichier ordinaire"
 hasnt "migration : ancienne ligne retirée à travers le lien" "$(<$fakehome/dot/zshrc)" ".zsh/claude-sessions.zsh"
+
+# --- 13e. .zshrc : octet pour octet après un cycle, lecture seule comprise ------
+# cmp, because $(<file) would drop the trailing newlines this looks for.
+for shell in sh bash; do
+  box=$(new_sandbox zshro-$shell)
+  fakehome=$box/home; mkdir -p $fakehome
+  setup_with() { HOME=$fakehome CLAUDE_CONFIG_DIR=$fakehome/.claude ZSH_CUSTOM=$fakehome/omz ZDOTDIR=$fakehome \
+    XDG_CACHE_HOME=$fakehome/cache $shell $ROOT/bin/kodflow-shell-setup "$@" 2>&1; }
+  print -r -- $'export A=1\n\n\nexport B=2\n' > $fakehome/.zshrc
+  cp $fakehome/.zshrc $box/before
+  setup_with >/dev/null; setup_with --uninstall >/dev/null
+  setup_with >/dev/null; chmod 400 $fakehome/.zshrc
+  out=$(setup_with --uninstall)
+  has "$shell, .zshrc en lecture seule : nettoyé" "$out" "nettoyé"
+  cmp -s $box/before $fakehome/.zshrc && ok "$shell : .zshrc rendu octet pour octet" \
+    || ko "$shell : .zshrc rendu octet pour octet" "$(od -c $fakehome/.zshrc | tail -5)"
+  has "$shell : mode du .zshrc gardé" "$(ls -l $fakehome/.zshrc)" "-r--------"
+  chmod 600 $fakehome/.zshrc
+  setup_with >/dev/null
+  print -r -- 'source ~/.zsh/claude-sessions.zsh' >> $fakehome/.zshrc
+  chmod 400 $fakehome/.zshrc
+  out=$(setup_with)
+  has "$shell, migration en lecture seule : le dit" "$out" "retiré  ancienne ligne"
+  hasnt "$shell, migration en lecture seule : ligne retirée" "$(<$fakehome/.zshrc)" ".zsh/claude-sessions.zsh"
+  # Folder not writable: the line stays, and the script says so.
+  if [[ $EUID -ne 0 ]]; then
+    chmod u+w $fakehome/.zshrc; print -r -- 'source ~/.zsh/claude-sessions.zsh' >> $fakehome/.zshrc
+    chmod a-w $fakehome
+    out=$(setup_with)
+    has "$shell, migration impossible : le dit" "$out" "ancienne ligne non retirée"
+    hasnt "$shell, migration impossible : pas de « retiré »" "$out" "retiré  ancienne"
+    out=$(setup_with --uninstall)
+    has "$shell, retrait impossible : le dit" "$out" "ligne non retirée"
+    chmod u+w $fakehome
+  fi
+done
 
 # --- 14. mise à jour : un fichier retiré en amont disparaît -----------------
 box=$(new_sandbox stale)
