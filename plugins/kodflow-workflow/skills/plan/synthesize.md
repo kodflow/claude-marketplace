@@ -22,10 +22,7 @@ If the check fails:
 2. Print a `[plan] ExitPlanMode unavailable — wrote plan to <path>` notice.
 3. Suggest `/goal "Read <path>, execute its CONTRACT, stop when all gates pass"` as the manual hand-off.
 
-After the call, if `--goal` flag was present, chain `Skill(skill="review", args="--plan <slug>")`
-(the plan gate, DD1) then `Skill(skill="refine", args="<slug>")` (PR5a). `--goal --fast`
-skips the review gate. If `/refine` is absent, the plan is usable directly via
-`/goal` with an explicit condition (`/goal "Read the plan, execute its CONTRACT…"`).
+Once the plan is approved, follow the "Next skill" table of `SKILL.md`: `--goal` chains `Skill(skill="kodflow-review:review", args="--plan <slug>")`, a second reading of the corrected plan, then `Skill(skill="kodflow-workflow:refine", args="<slug>")`; `--goal --fast` runs only the last call.
 
 
 
@@ -306,7 +303,9 @@ risk_review:
 
   Actions:
     → Review the plan above
-    → Run /goal to execute (auto-detects plan)
+    → Then ONE of: /challenge <slug> (approach arguable or risk high)
+                   /refine <slug>    (approach settled)
+    → Paste the directive it prints into /goal
     → Or modify the plan manually
 
 ═══════════════════════════════════════════════════════════════
@@ -318,8 +317,8 @@ risk_review:
 
 | Before /plan | After /plan |
 |-------------|-------------|
-| `/search <topic>` | `/goal` |
-| Generates `.claude/contexts/{slug}.md` | Executes the plan (auto-detected from conversation or `.claude/plans/`) |
+| `/search <topic>` | `/challenge <slug>` or `/refine <slug>`, then `/goal` |
+| Generates `.claude/contexts/{slug}.md` | Turns the plan into `.claude/goals/{slug}.md`, whose directive `/goal` executes |
 
 **Full workflow:**
 
@@ -328,17 +327,19 @@ risk_review:
     ↓
 .claude/contexts/jwt-auth-best-practices.md generated
     ↓
-/plan "Add JWT auth to API" --context
+/kodflow-workflow:plan --context=jwt-auth-best-practices "Add JWT auth to API"
     ↓
 Plan created, displayed, AND persisted to .claude/plans/add-jwt-auth-api.md
     ↓
 User: "OK, go ahead"
     ↓
-/goal                          # Detects plan from conversation OR .claude/plans/
+/refine add-jwt-auth-api       # or /challenge add-jwt-auth-api when the approach is arguable
+    ↓
+.claude/goals/add-jwt-auth-api.md written, directive printed
+    ↓
+/goal <the printed directive>
     ↓
 Implementation executed
 ```
 
-**Note**: `/goal` automatically detects the approved plan from conversation context
-or from `.claude/plans/*.md` on disk (conversation takes priority).
-Plans persist across context compaction.
+**Note**: plans persist across context compaction.
