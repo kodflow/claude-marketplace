@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/project
   argument-hint: '[name] | --constraint "<rule>" | --sync | --status | --owner <org>'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r007e206560e1`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rad4ca36b500f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /project — workspace resolution + constraint ledger
@@ -106,7 +106,7 @@ Run the locator once and keep its output; it answers both questions in one shot
 and is the only source of truth for paths.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r007e206560e1"/skills/project/scripts/locate-code-home.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rad4ca36b500f"/skills/project/scripts/locate-code-home.sh
 ```
 
 - `IN_REPO=1` and `REPO_CWD_IS_ROOT=1` → the workspace is `REPO_ROOT`. Go to
@@ -170,8 +170,8 @@ Then, on every case including ADOPT, the documents manifest (`docs/manifest.json
 the list of the project's documents, which ones live elsewhere or are ignored):
 
 ```bash
-(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r007e206560e1"/skills/docs/scripts/docs.sh init)
-(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r007e206560e1"/skills/docs/scripts/docs.sh compute)
+(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rad4ca36b500f"/skills/docs/scripts/docs.sh init)
+(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rad4ca36b500f"/skills/docs/scripts/docs.sh compute)
 ```
 
 Every file of this phase is written by its absolute path in the workspace.

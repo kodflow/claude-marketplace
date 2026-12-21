@@ -10,8 +10,8 @@ nothing to do. A new document is written only when the user asks for one.
 The confidence and conflict tables of step 4 in `SKILL.md` decide which one
 applies.
 
-**Confirmed.** The web agrees. Change the date, and add a line under
-`## Sources` (create the section if it is missing):
+**Confirmed.** The web agrees. Change the date if step 1 below allows it, and
+add a line under `## Sources` (create the section if it is missing):
 
 ```markdown
 - Confirmed <date> against <url> (tier 1)
@@ -19,7 +19,7 @@ applies.
 
 **Corrected.** A tier 1 text at its version, or the maintainer's own page about
 its own product, contradicts the document. Edit only the contradicted claim,
-change the date, and record it:
+change the date if step 1 below allows it, and record it:
 
 ```markdown
 ## Changelog
@@ -30,8 +30,8 @@ change the date, and record it:
 The old claim stays readable there: someone may have followed it.
 
 **Contested.** Any other single tier-2 page contradicts the document, or two
-tier 1-2 sources disagree and no row settles it. Keep the date, so that the
-document stays marked as old, and add under the claim:
+tier 1-2 sources disagree and no row settles it. Keep the date: nothing was
+confirmed. Add under the claim:
 
 ```markdown
 > **Contested (<date>):** <source A> says X, <source B> says Y. Not settled.
@@ -43,6 +43,7 @@ A tier 3 or tier 4 source alone changes nothing in a document.
 
 1. List, per document, the claims the web touched. Renew the date only when what
    can age in the document (libraries, versions, defaults, advice) was checked.
+   Otherwise write the source or changelog line and keep the date.
 2. Show the user one line per change before writing.
 3. Apply with `Edit`, never `Write`. The date is `verified:` in the front matter.
    No private name goes into the base.

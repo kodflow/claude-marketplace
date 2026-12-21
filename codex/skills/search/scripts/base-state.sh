@@ -42,7 +42,8 @@ knowledge() {
     [ -f "$index" ] || { echo "BASE=no-index"; return; }
     command -v jq >/dev/null 2>&1 || { echo "BASE=unreadable reason=jq-is-missing"; return; }
     if ! docs=$(documents) || [ -z "$docs" ]; then echo "BASE=unreadable reason=INDEX.json-is-not-valid"; return; fi
-    [ -z "$(find "$base" -mindepth 2 -name '*.md' -newer "$index" 2>/dev/null | head -n 1)" ] || behind=' index=older-than-a-document'
+    # The trailing slash follows a base that is a symbolic link.
+    [ -z "$(find "$base/" -mindepth 2 -name '*.md' -newer "$index" 2>/dev/null | head -n 1)" ] || behind=' index=older-than-a-document'
     printf '%s\n' "$docs" | listing "$behind"
 }
 contexts() {

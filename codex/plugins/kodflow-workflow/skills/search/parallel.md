@@ -37,8 +37,10 @@ Add a line for each contradiction between two sources, both quoted.
 "Not found" is a valid answer: list what you opened. Never answer from memory.
 ```
 
-A point of a standard goes to the domain specialist with the block of
+Read the clause text of a standard first. When `../_shared/specialists.md` has a
+row for that standard, the point goes to that specialist with the block of
 `../_shared/standards.md` §7 instead of this brief, and the clause text pasted.
+Otherwise answer from the clause yourself.
 
 When an answer comes back without a quoted sentence or without a URL, the task is
 not done: open the page yourself, or send the task again once, narrower.

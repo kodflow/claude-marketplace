@@ -72,7 +72,7 @@ Output JSON Schema:
 Assign role `kodflow-specialists:developer-executor-correctness` with `read` access. Prerequisites: none.
 Timeout: 240 seconds. Retries: 1.
 
-Investigate the query using authoritative primary sources. Record source URLs, release or protocol versions and checked facts. Preserve source provenance and keep unsupported interpretations separate from verified claims.
+Investigate the query using authoritative primary sources. Start from the addresses listed in sources.md, beside the skill's SKILL.md, and from the maintainer's or the standards body's site, and fetch them: a role without a search tool can still open a page. Record source URLs, release or protocol versions and checked facts. Preserve source provenance and keep unsupported interpretations separate from verified claims.
 
 Input JSON Schema:
 
@@ -130,7 +130,7 @@ Output JSON Schema:
 Assign role `kodflow-specialists:developer-executor-correctness` with `read` access. Prerequisites: none.
 Timeout: 240 seconds. Retries: 1.
 
-Independently verify the query's likely assumptions against primary sources. Focus on boundary conditions, disagreements, and platform or version drift. Return each claim with its evidence and whether the source was checked.
+Independently verify the query's likely assumptions against primary sources. Start from the addresses listed in sources.md, beside the skill's SKILL.md, and from the maintainer's or the standards body's site, and fetch them: a role without a search tool can still open a page. Focus on boundary conditions, disagreements, and platform or version drift. Return each claim with its evidence and whether the source was checked.
 
 Input JSON Schema:
 

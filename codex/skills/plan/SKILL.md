@@ -34,11 +34,15 @@ Planning mode with **RLM** patterns:
 |---------|--------|
 | `<description>` | Plans the implementation of the feature/fix |
 | `--auto` | Auto mode: no questions, AI reasons internally and presents final plan |
-| `--context` | Auto-detect most recent `.claude/contexts/*.md` |
-| `--context=<name>` | Load specific `.claude/contexts/{name}.md` |
+| `--context` | Load the most recent context file |
+| `--context=<name>` | Load that context file, `{name}.md` |
 | `--goal` | After approval, chain the plan review (gate) → `/refine` (contract) → suggest `/goal` |
 | `--goal --fast` | Skip the review gate — chain straight to `/refine` (trivial plans) |
 | `--help` | Show help |
+
+Context files are in `.claude/contexts/` at the git top level; without a
+repository, or when `{name}.md` is not there, in
+`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/contexts/`.
 
 ## Next skill
 
@@ -68,8 +72,9 @@ Options:
   --goal            After approval, chain /review (gate)
                     → /refine → /goal
   --goal --fast     Skip the review gate, chain straight to /refine
-  --context         Load most recent .claude/contexts/*.md
-  --context=<name>  Load specific .claude/contexts/{name}.md
+  --context         Load the most recent context file
+  --context=<name>  Load {name}.md, from .claude/contexts/ at the git top
+                    level, else from the contexts/ of the configuration folder
   --help            Show this help
 
 RLM Patterns:
@@ -202,7 +207,7 @@ Phase 0.5: Normative source (normed domain only, ../_shared/standards.md)
   → Probe the source at the version in force; unavailable → ask the user, BLOCKED
 
 Phase 1.0: Peek (RLM Pattern)
-  → Recover context from .claude/contexts/
+  → Recover context from the contexts folder (see Arguments)
   → Scan project structure
   → Identify relevant patterns
 
@@ -223,7 +228,7 @@ Phase 4.0: Pattern Consultation
 Phase 5.0: Synthesize (RLM Pattern)
   → Generate structured plan document
   → Persist to .claude/plans/{slug}.md
-  → Persist context to .claude/contexts/{slug}.md
+  → Persist context to {slug}.md in the contexts folder (synthesize.md)
   → Add worktree parallelization table (if applicable)
   → Each exploration agent MUST return 5-10 essential files list
 

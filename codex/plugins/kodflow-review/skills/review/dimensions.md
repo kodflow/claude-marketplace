@@ -111,7 +111,7 @@ clean_template: 'clean: "no tainted source reaches a sink; secrets/crypto/authZ 
 
 ```yaml
 dimension: idioms
-owner: developer-specialist-{lang}    # routed via "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r46df7bf76d2c"/skills/_shared/scripts/route-agent.sh (review.md Phase 6)
+owner: developer-specialist-{lang}    # routed via "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rf394793f55e1"/skills/_shared/scripts/route-agent.sh (review.md Phase 6)
 counterexample: repro                  # idiom footgun -> wrong output; PURE style -> nitpick bucket, no CE
 gate: always (fire only on matching file extensions)
 why: |
@@ -421,7 +421,7 @@ micro:                                 # CLAUDE.md re-sync — touched folders +
   - "Compute the set = the CLAUDE.md files that EXIST (at the reviewed revision, or in the working tree) in every directory touched by the change and all its ANCESTOR directories up to the repo root (the repo root maps to the bare top-level CLAUDE.md). Scope is touched-folders+ancestors ONLY — NOT the whole repo."
   - "For each file, check it by the rules of `/warmup update`: correct a line the change made false; add a rule or a pitfall the change introduces when Claude would get it wrong without the line and could not find it by reading the code. Never add a tree or a list of files."
   - "Create no CLAUDE.md. A touched folder without one is counted, and the report ends with one line: 'N touched folders have no CLAUDE.md; run /warmup update'. No severity, no effect on the verdict. None on the touched paths: nothing to record."
-  - "Emit each file into manifest.doc_sync.claude_md[] as {path, status: current|needs-update|updated}: current carries the `line` checked, needs-update the `finding` id, updated must be in the diff. The verifier FAILS the run if a path is missing, lacks its proof, carries another status or is marked updated outside the diff."
+  - "Emit each file into manifest.doc_sync.claude_md[] as {path, status: current|needs-update|updated}: current carries the `line` checked (one whole line of that file, copied as it stands, list marker included; not its number), needs-update the `finding` id, updated must be in the diff. The verifier FAILS the run if a path is missing, lacks its proof, carries another status, is marked updated outside the diff or names a file that does not exist."
 emit: |
   The concrete doc + CLAUDE.md edits are written into .claude/plans/review-fixes-{ts}.md
   (applied by /refine -> /goal), and summarized in manifest.doc_sync. Nothing is written to

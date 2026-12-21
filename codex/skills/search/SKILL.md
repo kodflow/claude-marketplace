@@ -28,11 +28,11 @@ exactly `--help`, print this table and stop.
 | Request | Action |
 |---------|--------|
 | `<query>` | Research it and answer |
-| `--append <query>` | Read the existing context file, research only what it lacks, merge without duplicates |
+| `--append <query>` | Read the context file on the same subject, chosen by name in the `CONTEXTS:` folder (none: write a new one), research only what it lacks, merge without duplicates |
 | `--refresh <topic>` | Check the matching local documents against the web: read `refresh.md` and follow it |
 | `--status [<slug>]` | Print that context file, or the newest one |
 | `--list` | List the context files, newest first (`ls -t`) |
-| `--clear [<slug>]`, `--clear --all` | Show the context files concerned, ask, then delete them |
+| `--clear [<slug>]`, `--clear --all` | That context file, the newest one without a slug, or all of them: show the paths, ask, then delete |
 | `--help` | This table |
 
 ## Step 0 — split the request
@@ -62,6 +62,8 @@ context file, and do the rest. Do not print the list unless a part is ambiguous.
 1. **No private name leaves.** No customer, host, person, internal project or
    address in a query, a URL, an agent's brief, the context file or the local
    base. Write its generic kind instead ("a Linux host", "a billing service").
+   When the fact cannot be found without the name, stop on that point and ask
+   the user before it leaves.
 2. Never answer a VERSIONED question without a web page opened in this run.
 3. Never cite a `stale` or `expired` local document as valid.
 4. Never say the local base covers a point without naming the file and its date.
@@ -82,7 +84,8 @@ If a command is shown above instead of its output, run it once, exactly as
 written.
 
 The list holds the documents of `~/.claude/docs/`, one line per folder. A name
-alone is `fresh`: citable. `(stale)` is a hypothesis to confirm. `(expired)` is
+alone is `fresh`: citable, unless it carries a `Contested` note on the point: then
+it is a hypothesis too. `(stale)` is a hypothesis to confirm. `(expired)` is
 not evidence. Choose the documents by name, whatever the language of the
 request, and read those only, at `~/.claude/docs/<folder>/<name>.md`; the
 `verified` date is in their front matter.
@@ -94,7 +97,9 @@ request, and read those only, at `~/.claude/docs/<folder>/<name>.md`; the
 | `BASE=absent` | Say in one line that no local base is installed, take the whole question as the gap, skip step 6, never create the folder |
 
 `CONTEXTS:` gives the folder of the context files and the five newest. When one
-is on the same subject, read it and research only what it lacks.
+is on the same subject, read it and research only what it lacks. When the question
+is about another repository, the folder is `.claude/contexts/` at that
+repository's top level: list it with `ls -t` before researching.
 
 ## Step 2 — how deep
 
@@ -105,7 +110,8 @@ is on the same subject, read it and research only what it lacks.
 
 When unsure, it is VERSIONED. In a git repository, find the version in use
 before searching:
-`git grep -n "<library>" -- '*go.mod' '*package.json' '*Cargo.toml' '*pyproject.toml' '*requirements*.txt'`.
+`git grep -n "<library>" -- '*go.mod' '*package.json' '*Cargo.toml' '*pyproject.toml' '*requirements*.txt'`
+(`git -C <path> grep …` when the question is about another repository).
 It goes into the query and into the Versions table as "in use here".
 
 Split the question into independent tasks: one per gap, plus one per stale
@@ -126,7 +132,8 @@ manual and accept-edits modes unless the user chose not to be asked again. The
 run is asynchronous: wait for its notification. If Workflow is absent, refused or
 fails, run Standard and say so in the answer.
 
-On Codex or Perplexity, use the generated schedule instead of this table:
+On Codex or Perplexity, None and Quick apply as above. For Standard and Deep, use
+the generated schedule:
 [Codex](workflow-openai.md),
 [Perplexity](workflow-perplexity.md).
 
@@ -137,7 +144,7 @@ On Codex or Perplexity, use the generated schedule instead of this table:
 | One narrow fact | You: WebSearch, then fetch the page | the session's |
 | Read several named pages | `general-purpose` agent | `model: "haiku"`, `effort: "low"` |
 | Find and compare several sources | `general-purpose` agent | `model: "sonnet"`, `effort: "low"` |
-| A point of a standard | The domain specialist, with the clause text pasted (`../_shared/standards.md` §7) | pinned in its definition |
+| A point of a standard | You read the clause text first. When `../_shared/specialists.md` has a row for that standard, send the point to that specialist with the clause text pasted (`../_shared/standards.md` §7); otherwise answer from the clause yourself | pinned in its definition / the session's |
 
 **To fetch a page**: WebFetch when you have it, otherwise the built-in `web-fetch`
 agent with the address and the same question.
@@ -154,7 +161,7 @@ page, read `sources.md` first: it gives the address that answers in one call.
 | Tier | Sources |
 |------|---------|
 | 1, normative | the source the project declares (`../_shared/standards.md` §2), the published text of a specification at a named version, an RFC, a standards body |
-| 2, first-party | the maintainer's site, repository, changelog, release notes, migration guide, package documentation |
+| 2, first-party | the maintainer's site, repository, changelog, release notes, migration guide, package documentation; the official package registry's record of a release |
 | 3, corroborating | the maintainer's issue tracker, a CVE record, a benchmark with its method |
 | 4, orientation | blogs, forums, tutorials, generated pages: they help find a fact, never support one |
 
@@ -173,7 +180,7 @@ Then give each claim one confidence, from this table and no other:
 | What supports it | Confidence |
 |------------------|------------|
 | Two or more independent tier 1-2 sources | `confirmed` |
-| One tier 1 text at its version, or the maintainer's own page about its own product | `single-source (normative)`: enough to plan on |
+| One tier 1 text at its version, or the maintainer's own page or the official registry about its own product or release | `single-source (normative)`: enough to plan on |
 | One other tier 1-2 source | `single-source` |
 | A fresh local document, on a CONCEPTUAL question | `local, verified <date>` |
 | A fresh local document alone on a VERSIONED question, or any stale or expired document alone | `unverified`: do the web pass |
@@ -192,17 +199,21 @@ Ask the user only when both readings change the plan and no row settles it.
 
 ## Step 5 — what the user reads
 
-Answer in the chat first, in the language of the request: the direct answer; the
-facts that carry it, with their links and their confidence; what is unverified
-or BLOCKED; the decision left to the user; the path of the context file.
+Do the ordered action now, once the facts it depends on are confirmed. A point
+still BLOCKED holds back only the part that depends on it.
+
+Then answer in the chat, before any file of this skill, in the language of the
+request: the direct answer; what our side showed (ticket, code); what was done,
+with the files or links, and what was not; the facts that carry the answer, with
+their links and their confidence; what is unverified or BLOCKED; the decision
+left to the user; the path of the context file. Leave out what does not apply.
 
 Write the context file for a plan, or when three or more facts are worth
 keeping. Otherwise the chat answer is enough: say that no file was written.
 
 To write it, read `generate.md` and fill its template. The file is
-`<folder>/<slug>.md`, where the folder is the one `CONTEXTS:` names (the git top
-level of the repository the question is about, or the configuration folder when
-there is none) and the slug is three to five keywords, lowercase, hyphens, 40
+`<folder>/<slug>.md`, where the folder is the one of step 1 (`CONTEXTS:`, or the
+other repository's) and the slug is three to five keywords, lowercase, hyphens, 40
 characters at most. Every section stays, with `none` when it is empty: Answer,
 Facts, Versions, Decisions open, Pitfalls, Conflicts, Open questions, Local
 base, Sources. Print its absolute path.
@@ -213,12 +224,13 @@ without one, call
 When the request only announces an implementation, in any language, print the
 line to type:
 `/plan --context=<slug> <the request in one sentence>`.
-Keep the `=`: without it the plan takes the most recent context file.
+Keep the `=`: without it the plan takes the most recent context file. When the
+file is in another repository, give its absolute path in the request instead of
+`--context`.
 
 ## Step 6 — write back to the base
 
-Do it after the answer, when a base is installed and the web confirmed,
-corrected or contested a stale or expired document you read, or corrected a
-fresh one. Read `refresh.md` and follow it: it is the only way to change
-`~/.claude/docs/`. Name the documents you changed. A document you did not check
-keeps its date.
+Do it after the answer, when a base is installed and the web confirmed a stale or
+expired document you read, or corrected or contested any document you read. Read
+`refresh.md` and follow it: it is the only way to change `~/.claude/docs/`. Name
+the documents you changed. A document you did not check keeps its date.
