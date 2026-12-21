@@ -415,6 +415,34 @@ check "the pushed consumer pins the merge SHA" test "$(git -C "$T/app.git" show 
 check "repin and push events are in the ledger" \
   test "$(hunt-ledger read m | jq -rs '[.[] | select(.kind == "repin" or (.kind == "push" and .repin == true)) | .kind] | join(",")')" = repin,push
 
+echo "== hunt-push (a waived cell, a ledger over 128 KiB)"
+mkdir -p "$S/w"
+jq -n --arg p "$R" '{topic:"waived", matrix:[{id:"c1", repo:"r"}, {id:"c2", repo:"r"}], thresholds:{cap:3},
+  repos:{r:{path:$p, forge:"local", owned:true, base:"main", mr_target:"main"}}}' >"$S/w/scope.json"
+hunt-ledger init w >/dev/null; approve w
+hunt-git w r integ-init main >/dev/null
+hunt-ledger append w pass-start "{\"n\":1,\"sha\":\"$(hunt-git w r tip)\",\"cells_total\":2}" >/dev/null
+hunt-ledger append w verdict '{"pass":1,"cell":"c1","repo":"r","result":"clean"}' >/dev/null
+hunt-ledger append w verdict '{"pass":1,"cell":"c2","repo":"r","result":"waived","issue":5}' >/dev/null
+hunt-push w >/dev/null 2>"$T/w.err"
+check "a waived cell whose issue waits for nothing is refused" test $? -eq 1
+check "the refusal names the cell" grep -q 'c2.*waived' "$T/w.err"
+hunt-ledger append w decision '{"repo":"r","issue":5,"title":"keep or drop","question":"?"}' >/dev/null
+hunt-ledger append w label '{"repo":"r","issue":5,"label":"reopened"}' >/dev/null
+hunt-ledger append w label '{"repo":"r","issue":5,"label":"fixed-local"}' >/dev/null
+hunt-push w >/dev/null 2>&1
+check "a decision taken since no longer waives the cell" test $? -eq 1
+hunt-ledger append w decision '{"repo":"r","issue":5,"title":"keep or drop","question":"?"}' >/dev/null
+hunt-ledger append w label '{"repo":"r","issue":5,"label":"hunt:needs-decision"}' >/dev/null
+from=$(hunt-ledger read w | tail -n 1 | jq .seq)
+jq -cn --argjson f "$from" '$f + range(1; 1201) | {seq:., ts:1, kind:"job", label:"witness c1 with a label of a usual length",
+  rc:0, exclusive:false, waited_ms:0, run_ms:10, concurrency:1}' >>"$S/w/ledger.jsonl"
+hunt-ledger rebuild w >/dev/null
+check "the ledger is larger than one argument may be" test "$(wc -c <"$S/w/ledger.jsonl")" -gt 131072
+check "hunt-push pushes with a waived cell and a long ledger" hunt-push w
+check "the MR lists the waived issue as not fixed, and does not close it" \
+  bash -c 'b=$(jq -r .body "$0"); grep -q "Not fixed" <<<"$b" && grep -q "Issue #5:" <<<"$b" && ! grep -qiE "(clos|fix|resolv)[a-z]*:? +#5" <<<"$b"' "$S/w/forge-local/r/mrs/1.json"
+
 echo "== scope bound to its approval"
 mkdir -p "$S/sb"
 jq -n --arg p "$R" '{matrix:["c1"], repos:{r:{path:$p, forge:"local", owned:true, base:"main",
