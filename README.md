@@ -37,9 +37,9 @@ writes a two-line launcher into `~/.local/bin` that runs the mirrored script.
 
 | Plugin | Skills |
 |--------|--------|
-| `kodflow-workflow` | `/project` `/warmup` `/search` `/plan` `/challenge` `/refine` `/feature` `/fix` `/flow` `/recap` `/docs` `/hunt` |
-| `kodflow-review` | `/review` `/debug` `/adr` `/learn` `/lint` `/ktn-issues` `/improve` |
-| `kodflow-devops` | `/infra` `/audit` `/update` `/ktn` |
+| `kodflow-workflow` | `/kodflow-workflow:project` `/warmup` `/search` `/kodflow-workflow:plan` `/challenge` `/refine` `/feature` `/fix` `/flow` `/kodflow-workflow:recap` `/docs` `/hunt` |
+| `kodflow-review` | `/kodflow-review:review` `/kodflow-review:debug` `/adr` `/learn` `/lint` `/ktn-issues` `/improve` |
+| `kodflow-devops` | `/infra` `/audit` `/kodflow-devops:update` `/kodflow-devops:usage` `/ktn` |
 | `kodflow-shell` | `/shell` — and `super-claude` on your PATH |
 | `kodflow-specialists` | 35 language, platform and concern agents |
 | `kodflow-hud` (optional) | `/hud` — a Tasks pane beside the status line (a mod, Claude Code 2.1.293+) |
