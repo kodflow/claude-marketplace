@@ -96,8 +96,10 @@ for s in move anim-review anim-feedback reference meshy; do
     v=$(sed -n '2,/^---$/p' "$f" | grep -xE -e '- (Skill|Bash|Bash\((bash|sh):\*\))')
     [ -z "$v" ] && ok "/$s allows no skill and no shell script but its own" || bad "$s allowed-tools" "$v"
 done
-sed -n '2,/^---$/p' "$PLUG/skills/meshy/SKILL.md" | grep -qE 'python3 -I:\*|python3:\*' && bad "/meshy approves any Python" \
-    || ok "/meshy approves its own Python script only"
+for s in meshy reference; do
+    sed -n '2,/^---$/p' "$PLUG/skills/$s/SKILL.md" | grep -qE 'python3 -I:\*|python3:\*' && bad "/$s approves any Python" \
+        || ok "/$s approves its own Python script only"
+done
 grep -q "coverage" "$PLUG/agents/gamedev-animation-director.md" && ok "the director names the coverage rule" || bad "director coverage"
 
 # Meshy: the API facts live in meshy-api.md, the licence rule in

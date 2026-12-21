@@ -12,7 +12,7 @@ allowed-tools:
 - Agent
 - AskUserQuestion
 - WebFetch(domain:commons.wikimedia.org)
-- Bash(python3 -I:*)
+- Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py":*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)
 ---
 
