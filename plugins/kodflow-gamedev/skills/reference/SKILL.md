@@ -12,7 +12,7 @@ allowed-tools:
 - Agent
 - AskUserQuestion
 - Bash(python3 -I:*)
-- Bash(git rev-parse:*)
+- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)
 ---
 
 # /reference — images, with the right to use them
@@ -23,6 +23,17 @@ A reference that cannot be shipped can still be studied; it must never end
 up in the game's repository by accident. Licences come from the source
 itself, never from memory: `../_shared/licence-policy.md` is the policy and
 its dated table of sources.
+
+## Paths of this run
+
+!`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh reference 2>&1 || true`
+
+`ROOT` is the project, `SCRATCH` a new, empty directory for this run only.
+Without these two lines above, run
+`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh reference` once.
+Shell variables do not survive to the next command: below, `<root>` and
+`<scratch>` stand for these two values. Write them out in every command and
+file path, and `${CLAUDE_PLUGIN_ROOT}` as it stands.
 
 ## 1. Candidates
 
@@ -48,9 +59,7 @@ licence is offered as **study only**.
 Run the command once per kept image, with that image's own URL and page.
 
 ```bash
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-P="${CLAUDE_PLUGIN_ROOT}"
-python3 -I "$P/skills/_shared/scripts/fetch-reference.py" --root "$ROOT" \
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root <root> \
   --url <image url> --page <description page> --move <slug> \
   [--licence-id <id> --author "<author>"] [--private]
 ```
@@ -62,7 +71,7 @@ python3 -I "$P/skills/_shared/scripts/fetch-reference.py" --root "$ROOT" \
   owner the licence sentence of the page and ask them to confirm it; on yes:
 
   ```bash
-  python3 -I "$P/skills/_shared/scripts/fetch-reference.py" --root "$ROOT" \
+  python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root <root> \
     --confirm <sha256 of the entry> --excerpt "<the sentence, as on the page>"
   ```
 

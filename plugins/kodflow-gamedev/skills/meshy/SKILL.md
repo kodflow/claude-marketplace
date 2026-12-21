@@ -13,7 +13,7 @@ allowed-tools:
 - Write(docs/anim/**)
 - AskUserQuestion
 - Bash(python3 -I:*)
-- Bash(git rev-parse:*)
+- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)
 - Bash(mktemp:*)
 - Skill
 ---
@@ -28,6 +28,17 @@ writes the request and judges the result; `meshy.py` is the only thing that
 talks to the API; the main thread writes the files. The API facts are in
 `../_shared/meshy-api.md`, the licence rule in `../_shared/licence-policy.md`
 (section *Meshy outputs*): read them, do not restate them.
+
+## Paths of this run
+
+!`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh meshy 2>&1 || true`
+
+`ROOT` is the project, `SCRATCH` a new, empty directory for this run only.
+Without these two lines above, run
+`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh meshy` once.
+Shell variables do not survive to the next command: below, `<root>` and
+`<scratch>` stand for these two values. Write them out in every command and
+file path, and `${CLAUDE_PLUGIN_ROOT}` as it stands.
 
 ## 0. Arguments
 
@@ -44,9 +55,6 @@ talks to the API; the main thread writes the files. The API facts are in
 ## 1. Preconditions
 
 ```bash
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-P="${CLAUDE_PLUGIN_ROOT}"
-M="$P/skills/_shared/scripts/meshy.py"
 python3 -I -c 'import os,sys; sys.exit(0 if os.environ.get("MESHY_API_KEY") else 1)' \
   && echo "key: set" || echo "key: missing"
 ```
@@ -76,8 +84,8 @@ Write `meshy_request.params` as is to
 ## 3. Dry run and the owner's go
 
 ```bash
-python3 -I "$M" run --dry-run --endpoint <endpoint> --params "$ROOT/docs/anim/assets/<slug>.request.json" \
-  --plan <plan> --asset <slug> --root "$ROOT"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" run --dry-run --endpoint <endpoint> --params "<root>/docs/anim/assets/<slug>.request.json" \
+  --plan <plan> --asset <slug> --root <root>
 ```
 
 Show the owner: the endpoint, the prompt, the parameters that matter
@@ -86,7 +94,7 @@ the licence the dry run prints. With the key set, run `balance` and show the cre
 next to the credits asked; not enough: stop.
 
 ```bash
-python3 -I "$M" balance
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" balance
 ```
 
 When `then` holds a paid step, say that the chain pauses after the first
@@ -97,9 +105,9 @@ non-interactive run, stop here.
 ## 4. Create, wait, fetch
 
 ```bash
-python3 -I "$M" create --endpoint <endpoint> --params <request file> --root "$ROOT"
-python3 -I "$M" wait   --endpoint <endpoint> --task-id <id> --max-wait 3600 --root "$ROOT"
-python3 -I "$M" fetch  --endpoint <endpoint> --task-id <id> --plan <plan> --asset <slug> --root "$ROOT"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" create --endpoint <endpoint> --params <request file> --root <root>
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" wait   --endpoint <endpoint> --task-id <id> --max-wait 3600 --root <root>
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" fetch  --endpoint <endpoint> --task-id <id> --plan <plan> --asset <slug> --root <root>
 ```
 
 - Run `wait` with `run_in_background: true`: the session is told when it
@@ -125,7 +133,7 @@ python3 -I "$M" fetch  --endpoint <endpoint> --task-id <id> --plan <plan> --asse
 ## 5. Judge
 
 ```bash
-python3 -I "$M" inspect "$ROOT/art/meshy/<sha256>.glb"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" inspect "<root>/art/meshy/<sha256>.glb"
 ```
 
 In one message, in parallel:
