@@ -27,6 +27,7 @@ allowed-tools:
 - Skill(*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/detect-models.sh:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh:*)
+- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/warmup/scripts/brief.sh:*)
 - Bash(jq:*)
 ---
 
@@ -167,6 +168,16 @@ When `--auto` is passed, ALL interactive checkpoints are skipped:
 The plan file gives a short rationale for each choice, one or two lines, under a "## Rationale" section so the user can review why choices were made. A rationale, not a transcript of the reasoning.
 
 **When to use `--auto`:** When you trust the AI's judgment and want speed over interaction. You always review the final plan before `/challenge` or `/refine`.
+
+---
+
+## Project brief
+
+What `explore.md` calls the brief command (read-only, under a second):
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}"/skills/warmup/scripts/brief.sh
+```
 
 ---
 

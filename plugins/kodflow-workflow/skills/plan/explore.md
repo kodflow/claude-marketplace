@@ -19,12 +19,11 @@ peek_workflow:
       "no flag": "Check if any .claude/contexts/*.md matches description keywords"
 
   2_structure_scan:
-    action: "Scan project structure"
-    tools: [Glob]
-    patterns:
-      - "src/**/*"
-      - "tests/**/*"
-      - "package.json | go.mod | Cargo.toml"
+    action: "Run the brief command given in SKILL.md, unless its output is already in this conversation"
+    tools: [Bash]
+    use:
+      - "Its Commands are the plan's verification steps"
+      - "An unfinished plan on the same subject is named to the user; never write a second one"
 
   3_pattern_grep:
     action: "Identify relevant patterns"
