@@ -40,6 +40,8 @@
 #                                             (its objects are fetched: then
 #                                             reset-tip to an ancestor)
 #   hunt-git SLUG REPO tip                    SHA of hunt/SLUG
+#   hunt-git SLUG REPO files BEFORE AFTER     paths that differ between two
+#                                             commits, one per line
 #
 # REPO is a key of scope.json .repos; its .path is the main checkout. Worktrees
 # live in $HUNT_WORKTREES (default ~/Projects/.worktrees) as
@@ -309,6 +311,11 @@ case $op in
   tip)
     [[ $# -eq 0 ]] || usage 2
     tip_sha ;;
+
+  files)
+    [[ $# -eq 2 ]] || usage 2
+    from=$(commit_of "$1"); to=$(commit_of "$2")
+    g -c core.quotePath=false diff --name-only --no-renames "$from" "$to" -- ;;
 
   *) usage 2 ;;
 esac

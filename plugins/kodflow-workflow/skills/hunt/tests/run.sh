@@ -259,6 +259,11 @@ hunt-git g r commit fix-2 "fix: b differently (#2)" >/dev/null
 check "integrate fast-forwards the tip" hunt-git g r integrate hunt-fix/g/1
 tip1=$(hunt-git g r tip)
 check "the tip moved" test "$tip1" != "$base_tip"
+check "files names what changed between two tips" test "$(hunt-git g r files "$base_tip" "$tip1")" = f
+hunt-git g r files "$base_tip" no-such-commit >/dev/null 2>&1
+check "files refuses an unknown revision (exit 1)" test $? -eq 1
+hunt-git g r files "$base_tip" >/dev/null 2>&1
+check "files needs both commits (exit 2)" test $? -eq 2
 hunt-git g r integrate hunt-fix/g/2 >/dev/null 2>&1
 check "a conflicting integration fails (exit 1)" test $? -eq 1
 check "after it, the tip is unchanged (all or nothing)" test "$(hunt-git g r tip)" = "$tip1"

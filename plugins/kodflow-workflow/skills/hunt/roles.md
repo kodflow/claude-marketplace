@@ -195,8 +195,8 @@ main checkout. Integrates in series, **all or nothing**:
    ("rare defect, not verifiable within the budget").
 4. Failure → `hunt-git … reset-tip <tip-before>`, `integrate-fail` with the
    failing witness; back to the fixer.
-5. Success → `tip-after` (new SHA, `files` = `git diff --name-only` between
-   the two tips), `hunt-forge … issue-label <N> --add hunt:fixed-local` and
+5. Success → `tip-after` (new SHA, `files` = the lines of
+   `hunt-git … files <tip-before> <tip-after>`), `hunt-forge … issue-label <N> --add hunt:fixed-local` and
    the `label` event `fixed-local` (the issue leaves the counter; `hunt-push`
    closes exactly the issues whose last `label` is `fixed-local`),
    `issue-comment <N> --body …` (local SHA, k/N before and after; in its text,
