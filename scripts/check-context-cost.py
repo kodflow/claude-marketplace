@@ -61,6 +61,7 @@ BARE_HOST_NAME = re.compile(r"(?<![\w:/.}~*-])(?<![^=-]>)/(" + "|".join(HOST_NAM
 TYPED_LABEL = re.compile(r"^\W*(?:Usage|Chain|Workflow)\**:|^[\s*>-]*Next(?: steps?)?\b\**\s*(?=[:→/`-]|$)"
                          r"|\bNext(?: steps?)?\**:|\bSuggested next(?: steps?)?\b"
                          r"|\b(?:Run|Print)\**:|\b[Ss]uggest\b")
+LIST_ITEM = re.compile(r"\s*(?:[-*>]|\d+\.)\s")
 SESSION_TEXT = "plugins/kodflow-hooks/hooks/scripts/on-session.sh"
 
 # Skill(skill="x"), Skill(skill: x), Skill({"skill": "x"}) and Skill("x"). A
@@ -235,8 +236,9 @@ def typed_lines(text):
     """Yield (line number, the part of the line the user is told to type).
 
     After a label that ends its line: the lines below it up to a blank one, or
-    the whole fenced block, or the list, that opens there. After a label with
-    text: the lines indented deeper than it.
+    the whole fenced block, or the list, blank lines between its items
+    included, that opens there. After a label with text: the lines indented
+    deeper than it.
     """
     fenced, block, indent, above = False, None, 0, ""
     for n, line in enumerate(text.split("\n"), 1):
@@ -250,12 +252,15 @@ def typed_lines(text):
             yield n, rest
         elif block == "waiting" and not blank:
             # A blank line, then plain prose: the label announced nothing here
-            if above.strip() or depth or re.match(r"(?:[-*>]|\d+\.)\s", line):
-                block = "lines"
+            item = LIST_ITEM.match(line)
+            if above.strip() or depth or item:
+                block, indent = ("list" if item else "lines"), depth
                 yield n, line
             else:
                 block = None
         elif block == "under" and (blank or depth <= indent) or block == "lines" and blank:
+            block = None
+        elif block == "list" and not blank and not above.strip() and depth <= indent and not LIST_ITEM.match(line):
             block = None
         elif block:
             yield n, line
@@ -328,7 +333,7 @@ def chain_faults(text):
 def names_file(text, rel):
     """Whether a SKILL.md names a supporting file: by its path or its name, or
     by a pattern in angle brackets (`adapters/<lang>.md`)."""
-    if rel.name in text:
+    if re.search(rf"(?<![\w.-]){re.escape(rel.name)}", text):
         return True
     for pattern in re.findall(r"[\w./-]*<[^<>\s]+>[\w./<>-]*", text):
         regex = "".join(r"[^/]+" if p.startswith("<") else re.escape(p)

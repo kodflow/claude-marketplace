@@ -153,6 +153,10 @@ def lines_fixture():
     add(tn, True, "Usage:\n```\n/plan <x>\n```")
     add(tn, True, "Usage:\n\n```bash\n/feature x\n\n/plan <x>\n```")
     add(tn, True, "Next steps:\n\n- read it\n- `/plan <x>`")
+    add(tn, True, "Next steps:\n\n- read it\n\n- `/plan <x>`")
+    add(tn, True, "Next steps:\n1. read it\n\n\n2. `/plan <x>`")
+    add(tn, True, "Next steps:\n\n- read it\n\n  then `/plan <x>`\n")
+    add(tn, True, "Next steps:\n\n  - read it\n\n  - `/plan <x>`")
     add(tn, True, 'echo "  → Run: /update --component hooks"')
     add(tn, True, 'Print: `/debug "x"`')
     add(tn, True, "absent: \"Report 'no ledger' and suggest /project.\"")
@@ -166,6 +170,8 @@ def lines_fixture():
     add(tn, False, "Usage: /feature x\n`/plan` reads it.")
     add(tn, False, "```\nUsage:\n```\n\n- `/plan` reads it.")
     add(tn, False, "Next steps:\n\nThe `/plan` skill reads it.")
+    add(tn, False, "Next steps:\n\n- read it\n\nThe `/plan` skill reads it.")
+    add(tn, False, "Next steps:\n\n- read it\n\nThe skill reads it.\n\n- `/plan` too.")
     add(tn, False, "Usage: /kodflow-workflow:plan <description>")
     add(tn, False, "Usage: /feature <what>, writes docs/plan and /plan-b and /plan/x and /plan.md")
     add(tn, False, "`/plan` reads the context, and the next `/review` too.")
@@ -239,8 +245,9 @@ def lines_fixture():
             write(root / path, text)
     # A skill that names its files, by path and by pattern, and one it forgets
     write(root / "plugins/kodflow-beta/skills/named/SKILL.md",
-          skill + "Read `one.md`, then `adapters/<lang>.md`.\n")
-    for extra in ("one.md", "adapters/go.md", "adapters/deep/go.md", "forgotten.md"):
+          skill + "Read `one.md`, then `adapters/<lang>.md`, `x/two.md`,"
+          " `plan-gate.md`, `_gate.md`, `a.gate.md`.\n")
+    for extra in ("one.md", "two.md", "gate.md", "adapters/go.md", "adapters/deep/go.md", "forgotten.md"):
         write(root / "plugins/kodflow-beta/skills/named" / extra, "Text.\n")
     # A copy of _shared is held equal to its source: one finding, in the source
     for plugin in ("kodflow-workflow", "kodflow-review"):
@@ -355,7 +362,7 @@ def main():
         case(f"{check} {'fires' if fires else 'is silent'} on {text.split('---')[-1].strip()!r}", hit == fires)
     unnamed = {m for c, p, m in lines_found if c == "missing_file" and p.startswith("plugins/kodflow-beta/")}
     case("only the files a SKILL.md never names are flagged",
-         sorted(m.split()[4].strip(",") for m in unnamed) == ["adapters/deep/go.md", "forgotten.md"])
+         sorted(m.split()[4].strip(",") for m in unnamed) == ["adapters/deep/go.md", "forgotten.md", "gate.md"])
     case("a copy of _shared is not reported beside its source",
          {p for c, p, _ in lines_found if c == "dead_include" and "_shared" in p}
          == {"plugins/kodflow-workflow/skills/_shared/team.md"})
