@@ -33,6 +33,7 @@ newhome() { local d; d="$(mktemp -d "$homes/home.XXXXXX")"; (cd "$d" && pwd -P);
 repo() { mkdir -p "$1/.git"; }
 
 # locate HOME PLATFORM [VAR=VALUE ...] - run the locator, print its output.
+# It runs in $LOCATE_IN when that is set, else in a folder that is no repository.
 locate() {
     local home="$1" platform="$2"; shift 2
     local bin="$home/.stub-bin"
@@ -42,7 +43,7 @@ locate() {
     # What xdg-user-dir prints when no Documents folder is configured: $HOME.
     printf '#!/bin/sh\necho "$HOME"\n' > "$bin/xdg-user-dir"
     chmod +x "$bin/uname" "$bin/gh" "$bin/xdg-user-dir"
-    (cd "$home/.stub-bin" && env -u CLAUDE_CODE_HOME -u USERPROFILE -u OneDrive \
+    (cd "${LOCATE_IN:-$bin}" && env -u CLAUDE_CODE_HOME -u USERPROFILE -u OneDrive \
         HOME="$home" XDG_CONFIG_HOME="$home/.config" PATH="$bin:$PATH" "$@" "${TEST_BASH:-bash}" "$SRC")
 }
 
@@ -172,7 +173,7 @@ remote_case() { # name user url expected-flag expected-remote
     url="${3/USER@/$2@}"
     h="$(newhome)"; r="$h/work"
     git init -q "$r" && git -C "$r" remote add origin "$url"
-    out="$(cd "$r" && HOME="$h" PATH="$h:$PATH" bash "$SRC")"
+    out="$(LOCATE_IN="$r" locate "$h" Linux)"
     check "(e) $1: flag" "$4" "$(key REPO_REMOTE_HAS_CREDENTIAL "$out")"
     check "(e) $1: remote" "$5" "$(key REPO_REMOTE "$out")"
     case "$out" in *s3cr3t*) check "(e) $1: secret not printed" clean leaked ;; *) check "(e) $1: secret not printed" clean clean ;; esac
