@@ -32,6 +32,7 @@ case "$arg" in ''|*[[:cntrl:]]*|-?*) usage ;; esac
 
 top=$(git rev-parse --show-toplevel 2>/dev/null) || top=''
 main=''
+repo=1
 if [ -n "$top" ]; then
     # Empty on a git too old for --path-format: the work tree is then the only place
     common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || common=''
@@ -39,6 +40,7 @@ if [ -n "$top" ]; then
     [ "$main" != "$top" ] || main=''
 else
     top=$(pwd -P)
+    repo=0
 fi
 
 newest() { # the most recent of the files given, nothing when none exists
@@ -110,14 +112,17 @@ if [ -n "$slug" ] && [ "$lookup" = 1 ]; then
     [ -n "$root" ] || root=$top
     [ -n "$plan" ] || [ ! -f "$root/.claude/plans/$slug.md" ] || plan=$root/.claude/plans/$slug.md
     [ ! -f "$root/.claude/goals/$slug.md" ] || goal=$root/.claude/goals/$slug.md
-    # /search writes in the configuration folder when it has no repository
+    # /search writes in the configuration folder when it has no repository:
+    # there, it comes before a .claude/contexts of the current folder
+    conf=${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/contexts/$slug.md
+    [ "$repo" = 1 ] || [ -n "$context" ] || [ ! -f "$conf" ] || context=$conf
     while IFS= read -r file; do
         [ -z "$context" ] || break
         [ ! -f "$file" ] || context=$file
     done <<LIST
 $root/.claude/contexts/$slug.md
 $(places | while IFS= read -r place; do printf '%s\n' "$place/.claude/contexts/$slug.md"; done)
-${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/contexts/$slug.md
+$conf
 LIST
 fi
 

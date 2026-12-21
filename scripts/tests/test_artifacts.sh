@@ -127,6 +127,9 @@ export CLAUDE_CONFIG_DIR="$T/config"
 find_files "no repository, a plan in the folder" 0 "$T/plain" tls
 is "no repository, a plan in the folder" PLAN "$T/plain/.claude/plans/tls.md"
 is "no repository, another configuration folder" CONTEXT "$T/config/contexts/tls.md"
+mkdir -p "$T/plain/.claude/contexts"; printf '# old\n' > "$T/plain/.claude/contexts/tls.md"
+find_files "no repository, an old research file in the folder" 0 "$T/plain" tls
+is "no repository, the configuration folder comes first" CONTEXT "$T/config/contexts/tls.md"
 unset CLAUDE_CONFIG_DIR
 
 # --- usage, and an argument that is never run --------------------------------
