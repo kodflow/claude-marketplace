@@ -291,12 +291,15 @@ jobs:
 
       # _shared is copied into every plugin that references it, because a
       # plugin is installed alone and a link into a sibling plugin is broken
-      # for every consumer. The copies must be identical.
+      # for every consumer. The copies must be identical: `make sync-shared`
+      # writes them, tested on a throwaway tree first.
       - name: Shared modules are identical across plugins
         run: |
           set -e
+          bash scripts/tests/test_sync_shared.sh
           for p in plugins/kodflow-review plugins/kodflow-devops; do
-            diff -r plugins/kodflow-workflow/skills/_shared "$p/skills/_shared"
+            diff -r plugins/kodflow-workflow/skills/_shared "$p/skills/_shared" \
+              || { echo "::error::$p/skills/_shared differs from plugins/kodflow-workflow/skills/_shared — edit that one, then run: make sync-shared"; exit 1; }
           done
           echo "_shared mirrors in sync"
 

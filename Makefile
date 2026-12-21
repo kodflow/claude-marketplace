@@ -1,6 +1,7 @@
 # The mod lanes of kodflow-ktn (kodflow/ktn-linter#788). Every other check of
 # this repository is a step of .github/workflows/ci.yml; these are targets so a
-# person runs locally exactly what CI runs.
+# person runs locally exactly what CI runs. sync-shared is the exception: it
+# writes files, and CI only compares them.
 #
 # GATES: the targets a blocking job of ci.yml must run as `make <target>`.
 # ADVISORY: the workflows that block nothing — never on a push or a pull
@@ -12,7 +13,21 @@ ADVISORY := mod-latest.yml plugins-latest.yml
 
 KTN := plugins/kodflow-ktn
 
-.PHONY: mod-check mod-pure mod-validate mod-engine ci-gates-check mod-lane-check
+# _shared has one source; a plugin is installed alone, so each other plugin that
+# reads it ships a copy.
+SHARED := plugins/kodflow-workflow/skills/_shared
+SHARED_COPIES := plugins/kodflow-review/skills/_shared plugins/kodflow-devops/skills/_shared
+
+.PHONY: mod-check mod-pure mod-validate mod-engine ci-gates-check mod-lane-check sync-shared
+
+## sync-shared: write the copies of _shared from their source, a file deleted
+## there deleted in them too. Without a source, nothing is touched.
+sync-shared:
+	@test -d $(SHARED) || { echo "sync-shared: no $(SHARED)" >&2; exit 1; }
+	@for copy in $(SHARED_COPIES); do \
+	  rm -rf "$$copy" && cp -Rp $(SHARED) "$$copy" || exit 1; \
+	  echo "$$copy"; \
+	done
 
 ## mod-check: kodflow-ktn's lanes — the pure modules under node (always a
 ## verdict), the validator against the committed surface, the engine suite
