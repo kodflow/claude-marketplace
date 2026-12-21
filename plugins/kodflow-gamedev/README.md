@@ -24,8 +24,8 @@ bad, as a rule the next run reads first.
 | Skill | What it does | Writes |
 |---|---|---|
 | `/move <slug> --tradition <area> --weapon <w>` | Briefs the panel in parallel, checks every quoted excerpt against its page, has the director keep the governing technique whole, writes the spec and its constraints. Ends **pending verdict**. | `docs/anim/<slug>.md`, `docs/anim/<slug>.constraints.json`, `docs/anim/sources/`, `docs/anim/runs/` |
-| `/anim-review <slug>` | Samples the clip (three.js adapter or GLB, Godot scene) into pose tracks, measures the move's constraints and every owner-confirmed one, then asks the owner's verdict. | nothing itself; hands over to `/anim-feedback` |
-| `/anim-feedback <slug> --verdict good\|bad "<words>"` | Records the verdict as an ADR (JSON header, the owner's words verbatim), written once, superseded never edited. | `docs/adr/feedback/<YYYYMMDD-HHMMSS>-<slug>-<4hex>.md` |
+| `/anim-review <slug>` | Samples the clip (three.js adapter or GLB, Godot scene) into pose tracks, measures the move's constraints and every owner-confirmed one, compares with the previous review of the same clip, then asks the owner's verdict. | `docs/anim/runs/` (the measured values); hands over to `/anim-feedback` |
+| `/anim-feedback <slug> --verdict good\|bad "<words>"`, `/anim-feedback --confirm <adr-file>` | Has the rule and its threshold confirmed in one question, then records the verdict as an ADR (JSON header, the owner's words verbatim), written once, superseded never edited. | `docs/adr/feedback/<YYYYMMDD-HHMMSS>-<slug>-<4hex>.md`, `docs/anim/runs/` |
 | `/reference <slug>` | Finds reference images with their licence; fetches the ones kept — committable ones with a manifest, non-commercial ones into an ignored study cache. | `art/reference/`, `.cache/anim-ref/` |
 | `/meshy <asset> --kind character\|weapon\|prop` | Has the asset agent write the Meshy request, shows its credits and licence in a dry run, and after the owner's go creates, polls and fetches the GLB; then the asset agent and the rig specialist judge it (polycount, scale, orientation, pivot, grip axis) and prepare the retarget of Meshy's skeleton. | `art/meshy/`, `docs/anim/assets/`, `.cache/meshy/` |
 
@@ -77,7 +77,9 @@ dated, with its gaps marked as gaps.
   props and world points of mesh landmarks, per frame, under the rig map's
   logical names (`rig-map.example.json`).
 - `check-constraints.py` exits non-zero when a hard constraint fails, when
-  nothing applies, or when fewer were evaluated than apply.
+  nothing applies, or when fewer were evaluated than apply. With `--baseline`
+  (the record of an earlier review) it also names what fails or passes since;
+  the verdict does not depend on it.
 
 Samplers: `sample-threejs.mjs` (Node; a project adapter exporting `clips()`,
 `meta(clip)`, `rest()`, `sampleWorld(clip, t)`, or a GLB with baked clips) and
@@ -110,5 +112,7 @@ in `skills/_shared/meshy-api.md`.
 
 Python 3.9+, standard library only, run as `python3 -I`: `check-constraints.py`,
 `feedback-rules.py`, `cache-source.py`, `fetch-reference.py`, `meshy.py`.
+`session-root.sh` prints the project and a new scratch directory when a skill
+starts; the skill writes these two paths out in every later command.
 Tests: `tests/run-tests.sh` (no claude CLI, no network, no key, synthetic
 fixtures only).

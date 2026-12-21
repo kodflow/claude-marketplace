@@ -84,7 +84,16 @@ EOF
 [ -z "$leaks" ] && ok "no commit hash in an agent or a skill" || bad "commit hash in an agent or a skill" "$leaks"
 n=$(grep -rliwE "wren|lucky" "$PLUG/agents" "$PLUG/skills" "$PLUG/hooks" "$PLUG/README.md" | wc -l | tr -d ' ')
 [ "$n" -eq 0 ] && ok "no name of an evaluated project in the plugin" || bad "evaluated project named" "$n file(s)"
-grep -q 'mktemp -d "${TMPDIR:-/tmp}/move-<slug>.XXXXXX")' "$PLUG/skills/move/SKILL.md" && ok "/move works in a scratch directory unique to the run" || bad "move scratch"
+# A shell variable set in one Bash call is empty in the next: a skill has its
+# paths printed at launch (session-root.sh) and writes them out afterwards.
+for s in move anim-review anim-feedback; do
+    f=$PLUG/skills/$s/SKILL.md
+    grep -qF '!`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh '"$s"' 2>&1 || true`' "$f" \
+        && sed -n '2,/^---$/p' "$f" | grep -qxF -e '- Bash(bash:*)' -e '- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)' \
+        && ok "/$s has its paths printed at launch, by a command it allows" || bad "$s paths at launch"
+    v=$(grep -nE '\$\{?(ROOT|SCRATCH|P|M)([^A-Za-z_]|$)|^(ROOT|SCRATCH|P|M)=' "$f")
+    [ -z "$v" ] && ok "/$s counts on no shell variable" || bad "$s shell variable" "$v"
+done
 grep -q "coverage" "$PLUG/agents/gamedev-animation-director.md" && ok "the director names the coverage rule" || bad "director coverage"
 
 # Meshy: the API facts live in meshy-api.md, the licence rule in
