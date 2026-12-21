@@ -229,6 +229,10 @@ kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
 sed 's/"waiting"/"pending"/' "$g/tasks.json" > "$g/t" && mv "$g/t" "$g/tasks.json"
 CLAUDE_CONFIG_DIR="$cfg" "$RUN" "$SRC" state lab >/dev/null
 check "state: with the watch stopped it is the reference" "pending" "$(jq -r '.tasks[0].state' "$g/recap-rows")"
+printf '%s\n' "$$" > "$g/recap-watch"
+sed 's/"pending"/"waiting"/' "$g/tasks.json" > "$g/t" && mv "$g/t" "$g/tasks.json"
+CLAUDE_CONFIG_DIR="$cfg" bash "$SRC" state lab >/dev/null
+check "state: a number taken over by another process is no watch" "waiting" "$(jq -r '.tasks[0].state' "$g/recap-rows")"
 check "watch: every line fits 300 characters" "0" "$(awk 'length > 300' "$wout" | grep -c .)"
 
 # No session id, or one the engine did not substitute: the newest task list.

@@ -213,9 +213,13 @@ compact() {
 }
 
 watching() { # 0 when a watch of this session runs
-    local p; p="$(cat "$dir/recap-watch" 2>/dev/null)"
+    local p args; p="$(cat "$dir/recap-watch" 2>/dev/null)"
     case "$p" in ''|*[!0-9]*) return 1 ;; esac
-    kill -0 "$p" 2>/dev/null
+    kill -0 "$p" 2>/dev/null || return 1
+    # The number may have gone to another process since; without a ps that
+    # takes these options, believe it.
+    args="$(ps -p "$p" -o args= 2>/dev/null)" || return 0
+    case "$args" in ''|*'recap.sh watch'*) return 0 ;; *) return 1 ;; esac
 }
 
 state() {
@@ -370,10 +374,8 @@ watch_state() {
     case "$every" in ''|*[!0-9]*|0) every=30 ;; esac
     local forge_every="${RECAP_FORGE_EVERY:-300}"
     old_req=""
-    if [ -d "$dir" ]; then
-        printf '%s\n' "$$" > "$dir/recap-watch" 2>/dev/null
-        trap '[ "$(cat "$dir/recap-watch" 2>/dev/null)" != "$$" ] || rm -f "$dir/recap-watch"' EXIT
-    fi
+    # No trap to remove it: bash then prints a line when the watch is stopped.
+    [ -d "$dir" ] && printf '%s\n' "$$" > "$dir/recap-watch" 2>/dev/null
     while :; do
         st="$(state_json 2>/dev/null)"
         new="$(printf '%s' "$st" | rows 2>/dev/null)"
