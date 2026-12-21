@@ -33,7 +33,8 @@ Once ktn-linter is confirmed available, execute the full 8-phase workflow:
 
 ## Structs, files and DTOs
 
-- Never add a struct tag to satisfy a linter: tags describe the wire format.
+- Never invent a struct tag to satisfy a linter: tags describe the wire format.
+- KTN-STRUCT-JSONTAG on a wire type: add the codec tag its other fields already use, with the name the field has on the wire today (`json:"Email"` for an untagged `Email`). KTN-STRUCT-PRIVTAG: remove the tag from the private field.
 - File layout is judged by KTN-STRUCT-PARTITION and KTN-STRUCT-COHESION, not by counting structs. Run `ktn-linter structure <dir>`, follow its groups, and never split a group.
 - A request and its response stay in one file: `user.go` holds the domain type, `user_wire.go` the DTOs, `user_mapper.go` the conversion when it is non-trivial.
 - KTN-STRUCT-CTOR on a wire type: json and xml tags are recognised by default. For another codec (yaml, bson, ...), check that `codec_tags` in `.ktn-linter.yaml` names its tag key before writing a constructor.
