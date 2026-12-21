@@ -3,9 +3,7 @@
 Against main at `847a1a4b`, #168 rewraps the frontmatter of most agents (the
 parsed values are unchanged) and changes the body, the instructions the model
 reads, of these 15. Listed by a diff of `plugins/*/agents/*.md` outside the
-frontmatter. The marketplace canary holds the same list in
-`scripts/tests/fixtures/canary/deviations.json`, with two skills whose body
-also changed (`review`, `search`: links to the generated workflows).
+frontmatter.
 
 | Plugin | Agent | What changed |
 |---|---|---|
