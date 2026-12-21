@@ -48,7 +48,7 @@ language_specialist_dispatch:
       2: "/refine compacts the review-fixes plan into a goal contract (.claude/goals/<slug>.md)"
       3: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
       4: "language-specialist agents apply fixes until the stop condition holds"
-      5: "the user runs --loop again: the new pass confirms 0 CRITICAL/HIGH"
+      5: "the user runs --loop again: the new pass checks the six conditions of SKILL.md Phase 10"
 ```
 
 ---
