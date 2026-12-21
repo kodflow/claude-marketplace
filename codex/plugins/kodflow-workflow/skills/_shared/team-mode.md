@@ -2,7 +2,7 @@
 
 > **Single source of truth** for Agent Teams behavior across all skills.
 > Skills name this file and read it only when `detect_runtime_mode` answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, instead of duplicating the detection logic.
-> Implementation: `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/_shared/scripts/team-mode-primitives.sh`
+> Implementation: `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/_shared/scripts/team-mode-primitives.sh`
 > Reference: <https://code.claude.com/docs/en/agent-teams>
 
 ---
@@ -31,7 +31,7 @@ Source of truth — overrides the cache on divergence.
 | `TEAMS_INPROCESS` | Live probe PASS: teams usable but tmux absent or terminal incompatible/unknown |
 | `SUBAGENTS` | Live probe FAIL on any team prerequisite — legacy `Task`-tool dispatching |
 
-### Terminal classification (heuristic, maintained by tests)
+### Terminal classification (heuristic)
 
 | Class | Signals | Action |
 |---|---|---|
@@ -60,7 +60,7 @@ Notice: persistent `TMUX` capability can downgrade to `TEAMS_INPROCESS` runtime 
 
 ## 3. Runtime detection (canonical block)
 
-The `SKILL.md` of each skill that needs the mode holds the command that prints it (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f` is replaced in a `SKILL.md` only, so this file and the files beside it cannot run it). The script prints one of three answers:
+The `SKILL.md` of each skill that needs the mode holds the command that prints it (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3` is replaced in a `SKILL.md` only, so this file and the files beside it cannot run it). The script prints one of three answers:
 
 - `TEAMS_TMUX` or `TEAMS_INPROCESS`: Agent Teams are available; go to the TEAMS execution.
 - `SUBAGENTS`: go to the SUBAGENTS fallback.
@@ -210,7 +210,7 @@ Predictable names so users can reference them and `/audit` can track them.
 |---|---|
 | `/review` | `reviewer-correctness`, `reviewer-security`, `reviewer-design`, `reviewer-quality`, `reviewer-shell` |
 | `/docs` | `docs-architect`, `docs-agents`, `docs-commands`, `docs-hooks`, `docs-config`, `docs-structure`, `docs-mcp`, `docs-patterns`, `docs-languages` |
-| `/goal` | `impl-<language>` (picked from plan parallelization table) |
+| `/goal` | `impl-<language>` (one per step that the plan's `Depends on` lets run in parallel) |
 | `/infra` | `cloud-aws`, `cloud-gcp`, `cloud-azure`, `cloud-hashicorp` |
 | `/test` | `test-e2e`, `test-unit`, `test-integration` |
 

@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/challenge
   argument-hint: <plan slug|file|description> [--rounds N] [--no-codex] [--dry-run]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /challenge — debate the plan, lock the directive
@@ -133,19 +133,25 @@ Resolve the argument to a plan: pass a slug or a path, quoted, or `-` when there
 is none, to the finder, with this command alone in its call.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/plan/scripts/artifacts.sh "<slug or path>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/plan/scripts/artifacts.sh "<slug or path>"
 ```
 
-It prints ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE and GOAL_NEWER, one `KEY=VALUE`
-per line, and exits 3 when nothing is found. Hand CONTEXT to the reviewers as a
-project record. A front matter field or a section the plan lacks counts as empty:
-say so.
+It prints ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE and GOAL_NEWER, one `KEY: value`
+per line. Exit 3: nothing is found, and RECENT names the newest plans. Exit 2:
+the argument is neither a name nor a `.md` path; say so and stop.
+
+ROOT is only where the plan and the contract are. Read the code, and run every
+command and verifier, in the current work tree (`git rev-parse --show-toplevel`),
+even when ROOT is another folder.
+
+Hand CONTEXT to the reviewers as a project record. A front matter field or a
+section the plan lacks counts as empty: say so.
 
 Read the project's constraint ledger too
 (`CLAUDE.md` and `.claude/constraints.md`) — a plan that violates a recorded
 `MUST` is wrong before any reviewer opens it, and that check costs nothing.
 Same for the project's documents (the `ok` entries of
-`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/docs/scripts/docs.sh compute`)
+`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/docs/scripts/docs.sh compute`)
 and the ADRs that concern the plan, each checked for a later ADR that amends or
 supersedes it. A superseded ADR is replaced by the one in force; a partly
 amended one is handed with its amendment, naming what of the earlier text still
@@ -156,8 +162,8 @@ on a normed topic that source is the clause text at its version, probed first
 (`../_shared/standards.md`), and an unavailable source is put to the user
 before round 1, not debated around.
 
-**If there is no plan**, do not invent one to have something to debate. Say so
-and point at `/plan`. A description given inline is acceptable: structure it into
+**If there is no plan**, do not invent one to have something to debate. Say so,
+list the RECENT plans and point at `/plan`. A description given inline is acceptable: structure it into
 a plan first, in the format of `../plan/plan-template.md`, write it to
 `.claude/plans/<slug>.md`, show it, and debate that.
 
@@ -170,7 +176,10 @@ subject — the debate outcome is worth a comment on that issue.
 
 ## Phase 2 — each round is one Workflow call
 
-Read `debate.md` first. Then each round calls the Workflow tool with name
+Read `debate.md` first. Before round 1, write the `## Debate record` section in
+the plan (state in progress, round, scratch path, panel); update it before you
+ask the user anything and at the end of each round. Under `--dry-run` it goes in
+the scratch copy. Then each round calls the Workflow tool with name
 `kodflow-workflow:panel` and the arguments listed in its section 2.1, as an
 object: it briefs every reviewer, runs them in parallel and numbers their
 objections. `/challenge` is the user's request for that workflow. Dispatch the
@@ -184,7 +193,7 @@ Finish the Debate record and set `review:` in the plan first (`debate.md`,
 The `Models:` line is copied from the plan; without one, resolve it:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/_shared/scripts/detect-models.sh
 ```
 
 An existing contract is kept, then the new one is checked:
@@ -192,7 +201,7 @@ An existing contract is kept, then the new one is checked:
 ```bash
 mkdir -p "<ROOT>/.claude/goals/.history"
 cp -n "<GOAL>" "<ROOT>/.claude/goals/.history/<slug>-<date -u +%Y%m%dT%H%M%SZ>.md"
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
 ```
 
 ## Phase 5 — hand over

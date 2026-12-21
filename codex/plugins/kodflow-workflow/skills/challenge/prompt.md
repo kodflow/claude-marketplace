@@ -63,10 +63,11 @@ errors" is not a task, "wrap every returned error in `internal/store/` with
 criterion with no verifier is a wish, and the validator rejects the file.
 
 **Verifiers must be runnable.** A shell command in backticks, or a `file:line`
-someone can open. "Tests pass" is not a verifier; `go test ./internal/store/...`
-exits 0 is. `../refine/verifiers.md` gives the command to use for each kind of
-criterion: read it before writing VERIFY. A verifier only reads: replace any the
-validator notes, or say why it is safe.
+someone can open. "Tests pass" is not a verifier;
+`go test ./internal/store -run '^TestGet$' -v` shows `--- PASS: TestGet` is. A
+command stays on one line, the line of its number. `../refine/verifiers.md` gives
+the command to use for each kind of criterion: read it before writing VERIFY. A
+verifier only reads: replace any the validator notes, or say why it is safe.
 
 **STOP is this text**, in the language of the contract. The evaluator of `/goal`
 runs no command and opens no file: it judges what the conversation shows. `<N>`
@@ -74,8 +75,9 @@ is a number, 20 by default, more for a long task list.
 
 **No vague verbs in ACCEPTANCE.** *improve, optimise, refactor, clean up, handle,
 support, as needed* — each is a way to reach the goal state without anything
-being true. The validator greps for them and fails the file when they appear
-inside ACCEPTANCE.
+being true. The validator greps for them, in English and in French, and fails the
+file when they appear inside ACCEPTANCE. It does not tell a verb from a noun: put
+"support" or "handle" in other words there.
 
 **The model allocation line is mandatory.** Copy it from the plan, or resolve it
 with `detect-models.sh` (the command is in `SKILL.md`) and write the resolved id,
@@ -83,8 +85,8 @@ not the placeholder. `../_shared/model-policy.md` owns the rule; the validator
 rejects a directive whose CONSTRAINTS carry no `Models:` line, because a plan
 that does not say who runs what will silently run everything on the orchestrator.
 
-**No placeholders.** `<name>` anywhere; `TBD`, `TODO`, `...` outside a command
-in backticks — the directive is the
+**No placeholders.** `<name>` anywhere; any other `<…>`, `TBD`, `TODO`, `...`
+outside a command in backticks — the directive is the
 handover; an unresolved placeholder means the debate did not finish.
 
 ### The budget
@@ -111,7 +113,7 @@ save characters defeats the entire exercise.
 Run the validator on the file, with the command `SKILL.md` gives. It is a
 program, not a review. It checks: character count within 400-4000 · all eight
 sections present · at least one task checkbox, none pre-ticked · one runnable
-verifier per criterion · no vague verb inside ACCEPTANCE · a resolved `Models:`
+verifier per criterion, with the same numbers · no vague verb inside ACCEPTANCE · a resolved `Models:`
 line · no placeholders · STOP non-empty.
 
 A `note` line refuses nothing. Answer it: a verifier that may change state is

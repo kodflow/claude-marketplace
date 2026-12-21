@@ -13,7 +13,7 @@ metadata:
   argument-hint: <query> | --append <query> | --refresh <topic> | --status [<slug>] | --list
     | --clear [<slug> | --all]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /search — research that answers, with its sources
@@ -78,7 +78,7 @@ context file, and do the rest. Do not print the list unless a part is ambiguous.
 
 ## Step 1 — the local base
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/search/scripts/base-state.sh 2>&1 || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/search/scripts/base-state.sh 2>&1 || true`
 
 If a command is shown above instead of its output, run it once, exactly as
 written.

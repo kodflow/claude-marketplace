@@ -30,7 +30,8 @@ Out: <what must not be touched>
 
 ## Constraints
 - C-NNN MUST <the rule, verbatim>: <how the plan respects it>
-- Models: <the line of step 4 of the skill, resolved>
+
+Models: <the line of step 4 of the skill, resolved>
 
 ## Steps
 

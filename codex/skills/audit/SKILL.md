@@ -31,10 +31,12 @@ at.
 ### 1. Agents — frontmatter validity and reachability
 
 ```bash
-find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents" .claude/agents -path '*agents/*.md' 2>/dev/null | wc -l
+jq -r '.plugins[]?[]?.installPath // empty' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json" 2>/dev/null | sort -u |
+  while IFS= read -r p; do find "$p/agents" -name '*.md' 2>/dev/null; done
+find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents" .claude/agents -name '*.md' 2>/dev/null
 ```
 
-Agents come from the installed plugins (`plugins/cache/<marketplace>/<plugin>/<version>/agents/`), the user's `agents/` folder and the project's `.claude/agents/`. A plugin agent is named `<plugin>:<name>`.
+Agents come from the `agents/` folder of each installed plugin (`installed_plugins.json` names the version in use; the cache also keeps older ones, which are not checked), the user's `agents/` folder and the project's `.claude/agents/`. A plugin agent is named `<plugin>:<name>`.
 
 Per file, verify:
 

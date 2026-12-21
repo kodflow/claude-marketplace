@@ -54,7 +54,7 @@ The whole thing. Default view.
   ▼
   /plan <what> [--goal]             .claude/plans/<slug>.md          /challenge
   │ explore → decompose → design    the only file /plan writes       or /refine
-  ◆ ends at ExitPlanMode. You approve. Nothing is built yet.
+  ◆ ends at your approval. Nothing is built yet.
   │
   ├──────────────────────────┬─────────────────────────────────────────────────────
   ▼                          ▼
@@ -165,7 +165,7 @@ The whole thing. Default view.
   v
   /plan <what> [--goal]            .claude/plans/<slug>.md         /challenge
   | explore -> decompose -> design   the only file /plan writes     or /refine
-  <> ends at ExitPlanMode. You approve. Nothing is built yet.
+  <> ends at your approval. Nothing is built yet.
   |
   +-------------------------+---------------------------------------------------
   v                         v

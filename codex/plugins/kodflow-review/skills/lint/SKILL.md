@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/lint
   argument-hint: '[path] [--fix] [--strict]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r384a9ef9eaba`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /lint - Multi-Language Intelligent Linting (RLM Architecture)
@@ -20,7 +20,7 @@ the arguments
 
 Detection result of this repository (JSON from `detect-project.sh`):
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rc4546fda003a"/skills/_shared/scripts/detect-project.sh || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r384a9ef9eaba"/skills/_shared/scripts/detect-project.sh || true`
 
 ## CONTEXT7 (RECOMMENDED)
 

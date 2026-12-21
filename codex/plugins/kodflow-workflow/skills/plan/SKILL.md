@@ -10,7 +10,7 @@ metadata:
   generated-from: plugins/*/skills/plan
   argument-hint: <description> [--context[=<slug>]] [--goal [--fast]] [--auto]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /plan — design the work before any code
@@ -48,11 +48,11 @@ nothing was. If the request is exactly `--help`, print this table and stop.
 State, commands, unfinished plans and constraints of the project, collected just
 before you read this:
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/warmup/scripts/brief.sh 2>&1 || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/warmup/scripts/brief.sh 2>&1 || true`
 
 Project documents that exist (none when nothing is listed):
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
 
 If a command is shown above instead of its output, run it once, exactly as
 written. Do not scan the structure again: the commands of the brief are the
@@ -63,16 +63,24 @@ lowercase, hyphens, 40 characters at most. Then find what the subject already
 has, with this command alone in its call:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/plan/scripts/artifacts.sh "<slug>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/plan/scripts/artifacts.sh "<slug>"
 ```
 
-It prints ROOT, PLAN, CONTEXT, GOAL and ISSUE, absolute paths, empty when absent
-(exit 3: only ISSUE can be set). Read before exploring:
+It prints ROOT, PLAN, CONTEXT, GOAL and ISSUE, one `KEY: value` per line, absolute
+paths, empty when absent (exit 3: only ISSUE can be set, and RECENT names the
+newest plans).
+
+ROOT is only where the plan and the contract are. Read the code, and run every
+command and verifier, in the current work tree (`git rev-parse --show-toplevel`),
+even when ROOT is another folder.
+
+Read before exploring:
 
 - CONTEXT, and ISSUE when it is about this subject: what they settle is not
   asked again. The Acceptance lines of the issue become the criteria of the plan
-  word for word, and its Out of scope lines go under Scope, Out. A `--context=` that finds no file: say so and list the newest
-  ones; do not take another subject's research.
+  word for word, and its Out of scope lines go under Scope, Out. A `--context=`
+  that finds no file: say so and list the newest ones; do not take another
+  subject's research.
 - PLAN, or an unfinished plan on the same subject that the brief lists under
   another name: name it to the user and update it, keeping its slug. If PLAN is
   another subject, choose another slug. The slug never changes afterwards.
@@ -131,15 +139,16 @@ matching folder of `~/.claude/docs/`, when it exists, holds patterns to compare.
 
 ## Step 4 — Write
 
-Read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f/skills/plan/plan-template.md` now, and again after a compaction.
+Read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3/skills/plan/plan-template.md` now, and again after a compaction.
 The plan is written in that format or it is not finished. If a step changes HTML,
-CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f/skills/plan/frontend.md` before writing the
+CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3/skills/plan/frontend.md` before writing the
 steps.
 
-The file is `<ROOT>/.claude/plans/<slug>.md`, with `status: draft`; in plan mode
-it is the file the host named, in the same format. Write for a skilled developer
-who does not know this project: exact paths, named symbols, exact commands. If the
-write is refused, print the whole plan in the answer and say that no file exists.
+The file is `<ROOT>/.claude/plans/<slug>.md`, with `status: draft` and
+`review: none`, also when you update an existing plan; in plan mode it is the file
+the host named, in the same format. Write for a skilled developer who does not
+know this project: exact paths, named symbols, exact commands. If the write is
+refused, print the whole plan in the answer and say that no file exists.
 
 `.claude/contexts/<slug>.md` belongs to `/search` and is never rewritten. What
 planning learned goes in the plan, section `## Planning notes`. On normed work
@@ -153,15 +162,15 @@ The `Models:` line of the constraints says who does the work. Read
 the line with the resolved name:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/_shared/scripts/detect-models.sh
 ```
 
 ```
 Models: orchestrator <CLAUDE_TOP_UNGATED> @medium · code workers Sonnet @medium
         (@medium on a defect or hook code, Opus @medium across modules) · review
-        workers Opus @high · mechanical workers Sonnet @low · workers never
-        inherit the orchestrator model · worktree isolation wherever workers
-        write concurrently.
+        workers Opus @high · mechanical workers Sonnet @low
+        · workers never inherit the orchestrator model · worktree isolation
+        wherever workers write concurrently.
 ```
 
 ## Step 5 — Check
@@ -211,9 +220,10 @@ One of the two, never both.
   stop.
 - **`--goal --fast`**: call `kodflow-workflow:refine`.
 - **`--goal`**:
-  1. Call `the /review skill`. It
-     corrects the plan in place. If it is not in the skill list, say that the
-     review did not run and go to 4. Never replace it by `code-review`.
+  1. Call `the /review skill`, with
+     the absolute path of the plan. It corrects the plan in place. If it is not in
+     the skill list, say that the review did not run and go to 4. Never replace it
+     by `code-review`.
   2. Read the plan again, print what the review changed in five lines at most,
      and check that `review: review` is set (the review sets it on READY).
   3. Stop for a new approval, with `status: draft`, when a decision, the scope or

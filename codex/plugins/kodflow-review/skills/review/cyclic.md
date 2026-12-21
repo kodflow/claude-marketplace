@@ -48,14 +48,16 @@ language_specialist_dispatch:
       2: "/refine compacts the review-fixes plan into a goal contract (.claude/goals/<slug>.md)"
       3: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
       4: "language-specialist agents apply fixes until the stop condition holds"
-      5: "if --loop, re-run /review to confirm 0 CRITICAL/HIGH"
+      5: "the user runs --loop again: the new pass confirms 0 CRITICAL/HIGH"
 ```
 
 ---
 
 ## Phase 15.0: Cyclic Validation
 
-**Loop until perfect OR --loop limit:**
+**One pass per call, until nothing is left OR the --loop limit.** A pass ends on the
+`/goal` line. Each iteration is a new call by the user, after the goal is met; N counts
+those calls.
 
 ```yaml
 cyclic_workflow:
@@ -63,8 +65,8 @@ cyclic_workflow:
 
   modes:
     no_flag: "Single review, no fix, no loop"
-    loop_only: "--loop → Infinite until perfect"
-    loop_N: "--loop 5 → Max 5 iterations"
+    loop_only: "--loop → One pass per call, no limit on the calls"
+    loop_N: "--loop 5 → At most 5 calls"
 
   flow:
     iteration_1:
@@ -72,7 +74,7 @@ cyclic_workflow:
       2_generate_plan: ".claude/plans/review-fixes-{timestamp}.md"
       3_dispatch_to_goal: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
 
-    iteration_2_to_N:
+    iteration_2_to_N:  # a new call by the user, once the goal is met
       1_review_validation: |
         /review (re-scan post-fix). The re-review narrows the INPUT, never the ROSTER:
         every dimension owner of iteration 1 runs again (on the full diff, with the
@@ -82,15 +84,15 @@ cyclic_workflow:
         criteria table is recomputed, since a test added by a fix may prove a
         different path than the criterion's.
       2_check_remaining:
-        if: "one of the exit conditions of SKILL.md Phase 10 does not hold (CRITICAL or HIGH left, verifier not passing, a CLAUDE.md in needs-update)"
-        then: "Generate new plan, continue loop"
-        else: "Exit loop (success)"
+        if: "findings.CRITICAL + findings.HIGH > 0"
+        then: "Generate a new plan, print its /goal line, stop: the next pass is the user's next call"
+        else: "Say that nothing is left (success)"
       3_check_loop_limit:
         if: "iteration >= N"
-        then: "Exit loop (limit reached)"
+        then: "Say that the limit is reached, with what is left"
 
   exit_conditions:
-    - "All six conditions of SKILL.md Phase 10 hold"
+    - "No CRITICAL/HIGH findings remaining"
     - "--loop limit reached"
     - "User interrupt (Ctrl+C)"
 

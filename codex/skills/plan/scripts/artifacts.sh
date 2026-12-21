@@ -6,9 +6,12 @@
 # Output: ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE (absolute paths, empty when
 #         absent) and GOAL_NEWER (1 when the contract is newer than its plan)
 # Exit 0 = a plan, a context or a contract was found
-#      3 = none of them (the lines are printed, ISSUE included) · 2 = usage
+#      3 = none of them: the same lines, then the newest plans, five RECENT
+#          lines at most · 2 = usage
 # ============================================================================
-# One KEY=VALUE per line, the value as it is, never quoted nor to be evaluated.
+# One `KEY: value` per line, the value as it is, never quoted nor to be
+# evaluated. The space matters: `KEY=/a/path1` is one long word, and the filter
+# of kodflow-hooks that hides secrets would take it for one.
 #
 # The work tree is searched first, then the main checkout: .claude/plans and
 # .claude/goals are often ignored by git, so a linked worktree lacks them. ROOT
@@ -57,6 +60,12 @@ first() { # path below a place -> the first place that has it
     done
 }
 
+# A path typed without its extension
+case "$arg" in
+    *.md) ;;
+    */*) if [ -f "$arg.md" ] || [ -n "$(first "$arg.md")" ]; then arg=$arg.md; fi ;;
+esac
+
 root='' slug='' plan='' context='' goal=''
 
 given='' # the file a path argument names
@@ -82,7 +91,13 @@ if [ -n "$given" ]; then
     dir=$(cd -- "${dir:-/}" && pwd -P) || exit 3
     given=${dir%/}/${given##*/}
     case "$dir" in
-        */.claude/plans|*/.claude/goals|*/.claude/contexts) root=${dir%/.claude/*} ;;
+        */.claude/plans|*/.claude/goals) root=${dir%/.claude/*} ;;
+        */.claude/contexts)
+            # The research says where the plan is only when the plan is beside it
+            context=$given
+            for file in "${dir%/*}/plans/$slug.md" "${dir%/*}/goals/$slug.md"; do
+                [ ! -f "$file" ] || root=${dir%/.claude/*}
+            done ;;
         *) plan=$given ;;   # any other file is the plan itself
     esac
 elif [ -n "$plan" ]; then
@@ -97,7 +112,8 @@ if [ -n "$slug" ] && [ "$lookup" = 1 ]; then
     [ ! -f "$root/.claude/goals/$slug.md" ] || goal=$root/.claude/goals/$slug.md
     # /search writes in the configuration folder when it has no repository
     while IFS= read -r file; do
-        [ ! -f "$file" ] || { context=$file; break; }
+        [ -z "$context" ] || break
+        [ ! -f "$file" ] || context=$file
     done <<LIST
 $root/.claude/contexts/$slug.md
 $(places | while IFS= read -r place; do printf '%s\n' "$place/.claude/contexts/$slug.md"; done)
@@ -124,5 +140,11 @@ fi
 newer=0
 [ -z "$plan" ] || [ -z "$goal" ] || [ ! "$goal" -nt "$plan" ] || newer=1
 
-printf '%s\n' "ROOT=${root:-$top}" "SLUG=$slug" "PLAN=$plan" "CONTEXT=$context" "GOAL=$goal" "ISSUE=$issue" "GOAL_NEWER=$newer"
-[ -n "$plan$context$goal" ] || exit 3
+printf '%s\n' "ROOT: ${root:-$top}" "SLUG: $slug" "PLAN: $plan" "CONTEXT: $context" "GOAL: $goal" "ISSUE: $issue" "GOAL_NEWER: $newer"
+[ -z "$plan$context$goal" ] || exit 0
+
+places | while IFS= read -r place; do
+    # shellcheck disable=SC2012  # by date, which find cannot do on every system
+    ls -t "$place"/.claude/plans/*.md 2>/dev/null
+done | sed -n '1,5s/^/RECENT: /p'
+exit 3

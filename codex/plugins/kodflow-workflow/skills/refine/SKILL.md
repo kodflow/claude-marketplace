@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/refine
   argument-hint: '[<slug> | <path> | <description>] [--from-plan] [--slug <name>]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /refine — from a settled plan to the /goal line
@@ -32,22 +32,28 @@ makes the work start from it. It implements nothing and leaves the plan as it is
 
 ## Step 1 — Mode
 
-One word or a path: pass it, quoted, to the finder. No argument: pass `-`. Run it with this command alone in its call.
+One word or a path: pass it, quoted, to the finder. No argument: pass `-`. Run
+it with this command alone in its call.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/plan/scripts/artifacts.sh "<slug or path>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/plan/scripts/artifacts.sh "<slug or path>"
 ```
 
 It prints ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE and GOAL_NEWER, one
-`KEY=VALUE` per line, and exits 3 when nothing is found.
+`KEY: value` per line. Exit 3: nothing is found, and RECENT names the newest
+plans. Exit 2: the argument is neither a name nor a `.md` path; say so and stop.
+
+ROOT is only where the plan and the contract are. Read the code, and run every
+command and verifier, in the current work tree (`git rev-parse --show-toplevel`),
+even when ROOT is another folder.
 
 | Argument and state | Mode |
 |---|---|
 | several words | DESCRIBE |
-| PLAN found, and no GOAL or GOAL_NEWER=0 | COMPILE from the plan |
-| GOAL found, and no PLAN or GOAL_NEWER=1 | CHECK: validate the contract, repair only what fails, change nothing else |
+| PLAN found, and no GOAL or GOAL_NEWER 0 | COMPILE from the plan |
+| GOAL found, and no PLAN or GOAL_NEWER 1 | CHECK: copy the contract to `.history` (command in step 5), validate it, repair only what fails, change nothing else |
 | only CONTEXT found | stop: "research without a plan: run `/plan --context=<slug>`" |
-| one word or a path, nothing found | stop: "No plan or contract named <argument>", then the five newest files of `.claude/plans/` |
+| one word or a path, nothing found | stop: "No plan or contract named <argument>", then the RECENT lines |
 | no argument | the newest plan: name it, then the rows above |
 
 - A stop is the end of the run: print the message and nothing else. A plan with a
@@ -82,7 +88,7 @@ COMPILE only. Read the review, risk and status fields of the plan's front matter
 |---|---|
 | `review: review` or `review: challenge:converged` | compile |
 | no review, risk low, medium or missing | compile, and say in one line that nobody reviewed the plan; say nothing of a missing review for a `review-fixes-*` plan, which comes out of a review |
-| no review with risk high or critical, or `challenge:rewritten-unreviewed`, or `challenge:review-incomplete` | ask once: Debate it first, `kodflow-workflow:challenge` (recommended) / Review it first, `kodflow-review:review --plan <slug>` / Compile as it is |
+| no review with risk high or critical, or `challenge:rewritten-unreviewed`, or `challenge:review-incomplete` | ask once: Debate it first, `kodflow-workflow:challenge` (recommended) / Review it first, `kodflow-review:review --plan <PLAN>` / Compile as it is |
 
 A plan with `status: draft` is not approved: say it in the same line or question.
 
@@ -100,7 +106,7 @@ decided by the user.
   entries the work touches into CONSTRAINTS, with their ID. Same for the entries
   of CLAUDE.md.
 - The project's documents that concern the subject (the `ok` entries of
-  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/docs/scripts/docs.sh compute`) and its
+  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/docs/scripts/docs.sh compute`) and its
   ADRs. A contradiction goes in CONSTRAINTS with its `file:line`, and the user
   is told.
 - Normed domain: each `Missing` row of the conformance matrix becomes a
@@ -131,9 +137,8 @@ Read `../challenge/prompt.md`, the one definition of the format, and
 | STOP | the fixed text | the fixed text |
 
 - **`Models:` line**: copy it from the plan. Without one, write the whole line that
-  `../challenge/prompt.md` gives, with no bullet before it and the
-  CLAUDE_TOP_UNGATED that
-  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/_shared/scripts/detect-models.sh` prints.
+  `../challenge/prompt.md` gives, with the CLAUDE_TOP_UNGATED that
+  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/_shared/scripts/detect-models.sh` prints.
 - **A `review-fixes-*` plan**: one TASK per finding with its `file:line`, grouped
   by file when they do not fit. VERIFY comes from the Evidence line when it holds
   a command, otherwise from the project's test command. The patches stay in the
@@ -143,7 +148,7 @@ Read `../challenge/prompt.md`, the one definition of the format, and
 Then run the validator:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re1c1382adc9f"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
 ```
 
 Repair what the FAIL lines name and run it again, three passes at most. Never

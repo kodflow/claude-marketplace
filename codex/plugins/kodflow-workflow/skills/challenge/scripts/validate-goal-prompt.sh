@@ -26,8 +26,12 @@ nocode() { sed -E 's/`[^`]*`//g'; }
 
 # --- size ---------------------------------------------------------------------
 # Characters, not bytes: the limit is on the prompt as /goal sees it, and an
-# accented French directive has more bytes than characters.
-CHARS=$(python3 -c 'import sys;print(len(open(sys.argv[1],encoding="utf-8").read()))' "$F")
+# accented French directive has more bytes than characters. In UTF-8 every
+# character has one byte outside \200-\277, so they are counted without python3.
+CHARS=$(LC_ALL=C tr -d '\200-\277\r' <"$F" | wc -c | tr -d ' ')
+if command -v iconv >/dev/null 2>&1 && ! iconv -f UTF-8 -t UTF-8 "$F" >/dev/null 2>&1; then
+  bad "the file is not UTF-8, so its length is not known — write it again in UTF-8"
+fi
 BYTES=$(wc -c <"$F" | tr -d ' ')
 if [ "$CHARS" -gt 4000 ]; then
   bad "length ${CHARS} chars > 4000 (over by $((CHARS-4000)))"
@@ -64,11 +68,14 @@ VCOUNT=$(printf '%s' "$VERIFY_BLOCK" | grep -cE '`[^`]+`|[A-Za-z0-9_./-]+:[0-9]+
 # single `true` under VERIFY used to certify any number of criteria.
 ACOUNT=$(section ACCEPTANCE | grep -cE '^[[:space:]]*[0-9]+[.)]')
 VITEMS=$(printf '%s' "$VERIFY_BLOCK" | grep -cE '^[[:space:]]*[0-9]+[.)]')
+numbers() { section "$1" | grep -oE '^[[:space:]]*[0-9]+[.)]' | tr -cd '0-9\n'; }
 VBARE=$(printf '%s' "$VERIFY_BLOCK" | grep -E '^[[:space:]]*[0-9]+[.)]' | grep -cvE '`[^`]+`|[A-Za-z0-9_./-]+:[0-9]+')
 if [ "$ACOUNT" -eq 0 ]; then
   bad "ACCEPTANCE has no numbered criterion"
 elif [ "$ACOUNT" -ne "$VITEMS" ]; then
   bad "ACCEPTANCE has ${ACOUNT} criteria but VERIFY has ${VITEMS} — one verifier per criterion, same numbering"
+elif [ "$(numbers ACCEPTANCE)" != "$(numbers VERIFY)" ]; then
+  bad "ACCEPTANCE and VERIFY are not numbered alike — criterion N is proved by verifier N"
 elif [ "$VBARE" -gt 0 ]; then
   bad "${VBARE} VERIFY item(s) carry no runnable check (a \`command\` or file:line)"
 else
@@ -102,7 +109,7 @@ COMMANDS
 
 # --- vague verbs --------------------------------------------------------------
 # These are how a directive reaches the goal state without anything being true.
-vague() { grep -oiE '\b(améliorer|improve|optimi[sz]e|refactor|clean up|handle|support|make (it )?better|as needed|if necessary|etc\.)\b' | sort -u | tr '\n' ' '; }
+vague() { grep -oiE '\b(améliorer|optimiser|refactoriser|gérer|prendre en charge|si nécessaire|au besoin|improve|optimi[sz]e|refactor|clean up|handle|support|make (it )?better|as needed|if necessary)\b|\betc\.' | sort -u | tr '\n' ' '; }
 VAGUE=$(section ACCEPTANCE | nocode | vague)
 if [ -n "$VAGUE" ]; then
   bad "vague verb inside ACCEPTANCE: ${VAGUE}— acceptance must be binary"
@@ -116,10 +123,10 @@ fi
 # orchestrator: a worker inherits the main-loop model unless told otherwise, so
 # silence here is the expensive default, not a neutral one.
 CONS=$(section CONSTRAINTS)
-if printf '%s' "$CONS" | grep -qE '^[[:space:]]*Models:'; then
+if printf '%s' "$CONS" | grep -qE '^[[:space:]]*([-*][[:space:]]+)?Models:'; then
   if printf '%s' "$CONS" | grep -qE 'Models:.*<[A-Za-z_]'; then
     bad "CONSTRAINTS Models: line still carries a placeholder — resolve it with detect-models.sh"
-  elif ! printf '%s' "$CONS" | grep -qiE 'never inherit'; then
+  elif ! printf '%s' "$CONS" | tr -s '[:space:]' ' ' | grep -qiE 'never inherit'; then
     bad "CONSTRAINTS Models: line does not state that workers never inherit the orchestrator model"
   else
     ok "model allocation stated and resolved"
@@ -130,8 +137,13 @@ fi
 
 # --- unresolved placeholders --------------------------------------------------
 # <name> is a gap anywhere; the others are legitimate inside a command
-# (`go test ./...`, `git grep -n TODO`), so only the prose is read for them.
-PH=$({ grep -oE '<[A-Za-z_ -]{3,}>' "$F"; nocode <"$F" | grep -oE '\bTBD\b|\bTODO\b|\bXXX\b|\bFIXME\b|\.\.\.'; } | sort -u | tr '\n' ' ')
+# (`go test ./...`, `git grep -n TODO`), so only the prose is read for them. In
+# prose any <...> is a gap, wrapped over two lines included, but a <https://...>.
+PH=$({
+  grep -oE '<[A-Za-z_ -]{3,}>' "$F"
+  nocode <"$F" | grep -oE '\bTBD\b|\bTODO\b|\bXXX\b|\bFIXME\b|\.\.\.'
+  nocode <"$F" | tr '\n' ' ' | grep -oE '<[[:alpha:]][^<>]*>' | grep -vE '^<https?://[^ ]*>$'
+} | sort -u | tr '\n' ' ')
 [ -n "$PH" ] && bad "unresolved placeholder(s): ${PH}" || ok "no placeholders"
 
 # --- STOP ---------------------------------------------------------------------
