@@ -2,6 +2,7 @@
 # ============================================================================
 # recap.sh - The session's work, as one JSON document, for /recap
 # Usage: recap.sh state [<session-id>]
+#        recap.sh watch [<session-id>] [<seconds>]
 #        recap.sh seen  <session-id> [<rendered table>]   (else stdin)
 # Exit 0 = answered · 2 = usage · 3 = jq missing
 # ============================================================================
@@ -11,9 +12,13 @@
 #
 #   state  open epics and their open tasks (main agent only; an epic closed
 #          with task_focus(close=true) and its tasks left out), who has
-#          to act on each, the running
-#          subagents, and the branch and GitHub repository of each one's
-#          worktree, so the skill can look up its PR and CI.
+#          to act on each, the running subagents, and the branch, forge and
+#          project of each one's worktree, so the skill can look up its PR or
+#          MR and the CI. It also becomes what `watch` compares against.
+#   watch  for the Monitor tool: compares the state every <seconds> (30), and
+#          every 5 minutes the requests the state names, read with gh or glab
+#          (a script cannot call the forge MCP). Prints nothing while nothing
+#          moves, else one line per change. Runs until it is stopped.
 #   seen   reads the rendered table (third argument, else stdin) and
 #          prints `new` or `same` against the previous call for this
 #          session, then remembers it. A loop iteration with nothing new
@@ -25,8 +30,10 @@
 #   agents.json     subagents: {agents: {<id>: {type, started, stopped, epic}}}
 #   worktrees.json  {agents: {<id>: {paths: [...]}}}
 #   recap-last      written here: the fingerprint `seen` compares against
+#   recap-rows      written here: the rows the user last saw, for `watch`
+#   recap-requests  written here: the requests `watch` last read
 #
-# Read-only on every file but recap-last. Bash 3.2 (macOS /bin/bash) safe.
+# Read-only on every other file. Bash 3.2 (macOS /bin/bash) safe.
 # ============================================================================
 
 set -u
@@ -52,50 +59,74 @@ if [ -z "$sid" ] && [ -d "$base" ]; then
 fi
 dir="$base/$sid"
 
-json_or_empty() { # file -> its JSON, or {} when absent or malformed
-    if [ -f "$1" ] && jq -e . "$1" >/dev/null 2>&1; then cat "$1"; else echo '{}'; fi
+json_or_empty() { # file -> its JSON on one line, or {} when absent or malformed
+    local j=""
+    [ -f "$1" ] && j="$(jq -c -s 'if length == 1 and .[0] then .[0] else {} end' "$1" 2>/dev/null)"
+    [ -n "$j" ] || j='{}'
+    printf '%s\n' "$j"
 }
 
-# owner/repo of a worktree's GitHub remote, empty for any other forge.
-github_repo() {
-    url="$(git -C "$1" remote get-url origin 2>/dev/null)" || return 0
+# A subagent whose session was killed never gets a stop time. Same rule as
+# `live_ids` in kodflow-hooks lib/epics.jq: change both together.
+# shellcheck disable=SC2016 # jq variables
+live_def='def live($now): (.stopped == null) and ((.started | type) == "number") and .started >= $now - 43200;'
+
+# Forge, host and project of a worktree's remote, tab-separated: the rules of
+# _shared/scripts/detect-tracker.sh, every subgroup kept, the login dropped.
+remote_of() {
+    local url host path
+    url="$(git -C "$1" remote get-url origin 2>/dev/null)"
     case "$url" in
-        *github.com[:/]*) url="${url#*github.com}"; url="${url#[:/]}"; echo "${url%.git}" ;;
+        *://*) url="${url#*://}"; host="${url%%/*}"; path="${url#"$host"}"; path="${path#/}"
+               host="${host##*@}"; host="${host%%:*}" ;;
+        *:*)   host="${url%%:*}"; path="${url#*:}"; path="${path#/}"
+               case "$host" in */*) host="" ;; *) host="${host##*@}" ;; esac ;;
+        *)     host="" ;;
+    esac
+    [ -n "$host" ] || { printf 'none\t\t'; return 0; }
+    path="${path%/}"; path="${path%.git}"
+    case "$host" in
+        github.com) printf 'github\t%s\t%s' "$host" "$path" ;;
+        *gitlab*)   printf 'gitlab\t%s\t%s' "$host" "$path" ;;
+        *)          printf 'unknown\t%s\t%s' "$host" "$path" ;;
     esac
 }
 
-state() {
+state_json() {
     now="$(date +%s)"
-    # Branch and repository of every running subagent's worktree: one TSV
+    # Branch and remote of every running subagent's worktree: one TSV
     # line per path, joined into the JSON below.
     wt_tsv=""
-    worktrees="$(json_or_empty "$dir/worktrees.json")"
     while IFS="$(printf '\t')" read -r agent path; do
-        [ -n "$agent" ] && [ -d "$path" ] || continue
+        if [ -z "$agent" ] || [ ! -d "$path" ]; then continue; fi
         branch="$(git -C "$path" branch --show-current 2>/dev/null)"
-        repo="$(github_repo "$path")"
-        wt_tsv="${wt_tsv}${agent}	${path}	${branch}	${repo}
+        wt_tsv="${wt_tsv}${agent}	${path}	${branch}	$(remote_of "$path")
 "
     done <<EOF
-$(printf '%s' "$worktrees" | jq -r '(.agents // {}) | to_entries[]
+$({ json_or_empty "$dir/agents.json"; json_or_empty "$dir/worktrees.json"; } | jq -r -s --argjson now "$now" "$live_def"'
+    (.[0].agents // {}) as $ag | (.[1].agents // {}) | to_entries[]
     | select(.value | type == "object") | .key as $a
+    | select($ag[$a] | type == "object" and live($now))
     | (.value.paths // [])[] | select(type == "string") | "\($a)\t\(.)"' 2>/dev/null)
 EOF
 
-    jq -n \
+    # The files go through stdin: one argument holds 128 KiB at most on Linux.
+    { json_or_empty "$dir/tasks.json"; json_or_empty "$dir/agents.json"; } | jq -c -s \
         --arg sid "$sid" --argjson now "$now" --arg wt "$wt_tsv" \
         --arg src "$([ -f "$dir/tasks.json" ] && echo files || echo none)" \
-        --argjson t "$(json_or_empty "$dir/tasks.json")" \
-        --argjson a "$(json_or_empty "$dir/agents.json")" '
+        "$live_def"'
     def obj: if type == "object" then . else {} end;
     def arr: if type == "array" then . else [] end;
-    # GitHub PRs a description names by URL or owner/repo#N.
+    # GitHub PRs a description names by URL or owner/repo#N, GitLab MRs by URL.
     def prs: [ (. // "") | tostring
                | (scan("github\\.com/([\\w.-]+/[\\w.-]+)/pull/([0-9]+)"),
                   scan("(?<![\\w/])([\\w.-]+/[\\w.-]+)#([0-9]+)"))
-               | {repo: .[0], number: (.[1] | tonumber)} ] | unique;
+               | {repo: .[0], number: (.[1] | tonumber)} ]
+             + [ (. // "") | tostring
+               | scan("https?://(?:[^/\\s@]*@)?([\\w.-]+(?::[0-9]+)?)/([\\w./-]+?)/-/merge_requests/([0-9]+)")
+               | {forge: "gitlab", host: .[0], repo: .[1], number: (.[2] | tonumber)} ] | unique;
 
-    ($t | obj) as $t
+    .[1] as $a | (.[0] | obj) as $t
     # v1 kept one epic per agent in a dict; only the main agent matters here.
     | ($t.epics | if type == "object"
                   then [to_entries[] | (.value | obj) + {agent: .key}]
@@ -109,12 +140,16 @@ EOF
     | (if any($shut[]; . == $active0) then 0 else $active0 end) as $active
     | ($t.tasks | arr | map(obj | select((.agent // "main") == "main"))) as $every
     | [$every[] | (.epic // 0) as $e | select(any($shut[]; . == $e) | not)] as $tasks
-    | ($a | obj | .agents | obj | to_entries
-       | map(select((.value | obj).stopped == null)
+    | ($a | obj | .agents | obj | to_entries | map(select(.value | type == "object"))) as $known
+    | [$known[] | select(.value.stopped == null and (.value | live($now) | not))
+       | {id: .key, type: (.value.type // "?")}] as $stale
+    | ($known
+       | map(select(.value | live($now))
              | {id: .key, type: (.value.type // "?"), epic: (.value.epic // 0),
                 since_min: ((($now - (.value.started // $now)) / 60) | floor)})) as $running
     | ($wt | split("\n") | map(select(length > 0) | split("\t")
-       | {agent: .[0], path: .[1], branch: .[2], repo: .[3]})) as $wts
+       | {agent: .[0], path: .[1], branch: .[2], forge: .[3], host: .[4], project: .[5],
+          repo: (if .[3] == "github" then .[5] else "" end)})) as $wts
     # The worker_id is the identity when the task has one: another agent of
     # the same type is not the worker, and a stopped worker stays stopped.
     # The name stands in only for a task stored without it.
@@ -142,6 +177,8 @@ EOF
                     status, parent: (.parent // null), ref: (.ref // null),
                     worker: (if $w == "" then null else $w end),
                     worker_alive: (if $w == "" then null else alive($w; $wid) end),
+                    worker_stale: ($w != "" and .status == "in_progress" and (alive($w; $wid) | not)
+                                   and any($stale[]; holds($w; $wid; .))),
                     waits_on: $waits_on,
                     prs: (.description | prs),
                     who: (if .assignee == "human" or .status == "waiting" then "user" else "agent" end),
@@ -151,8 +188,180 @@ EOF
                   | . + {task: (first($tasks[] | select(.status == "in_progress"
                                    and (.worker // "") != "" and holds(.worker; .worker_id // ""; {id: $id, type: $ty}))
                                    | .id | tostring) // null),
-                         worktrees: [$wts[] | select(.agent == $id) | del(.agent)]} ]
+                         worktrees: [$wts[] | select(.agent == $id) | del(.agent)]} ],
+        stale_agents: ($stale | length)
       }'
+}
+
+state() {
+    local st; st="$(state_json)" || return 1
+    printf '%s\n' "$st"
+    if [ -d "$dir" ]; then
+        printf '%s' "$st" | rows > "$dir/recap-rows" 2>/dev/null
+        rm -f "$dir/recap-requests" 2>/dev/null
+    fi
+    return 0
+}
+
+# --- watch -----------------------------------------------------------------
+# What the table shows, without what moves by itself (since_min, touched).
+rows() {
+    jq -c '
+    def shown: (if .status == "in_progress" and .blocked and .worker_alive == false then "in_progress, worker stopped" else .status end)
+        + (if (.waits_on | length) > 0 then ", waits on " + (.waits_on | map("#" + .) | join(" ")) else "" end);
+    .epics as $ep
+    | { tasks: [ .tasks[] | .epic as $e | (first($ep[] | select(.id == $e)) // {title: "", done: 0, total: 0}) as $x
+                 | {id, state: shown, who: (if .who == "user" then "user" else "agent " + (.worker // "main") end),
+                    subject, epic: $x.title} ],
+        epics: [ $ep[] | {id, title, done, total, active} ],
+        agents: ([.agents[] | select(.task == null) | .type] | group_by(.) | map({type: .[0], n: length})),
+        counts: { user: ([.tasks[] | select(.who == "user")] | length),
+                  blocked: ([.tasks[] | select(.blocked)] | length),
+                  running: ([.tasks[] | select(.status == "in_progress" and (.blocked | not))] | length) } }'
+}
+
+# Two `rows` documents on stdin, old then new: one line per change, then the
+# counts. Nothing when they are equal.
+changes() {
+    jq -r -s '
+    .[0] as $o | .[1] as $n
+    | def cut($k): gsub("[\\n\\r\\t]"; " ") | if length > $k then .[:$k - 1] + "…" else . end;
+      def epic($t): (first($n.epics[] | select(.title == $t)) // null) as $e
+        | if $e then " | \($e.title | cut(40)) \($e.done)/\($e.total)" elif $t != "" then " | \($t | cut(40))" else "" end;
+      [ ($n.tasks[] | . as $t | (first($o.tasks[] | select(.id == $t.id)) // null) as $b
+         | select($b != $t)
+         | "RECAP #\(.id) \($b.state // "absent" | cut(60)) -> \(.state | cut(60)) | \(.who | cut(40))" + epic(.epic) + " | \(.subject | cut(60))"),
+        ($o.tasks[] | . as $t | select(any($n.tasks[]; .id == $t.id) | not)
+         | "RECAP #\(.id) \(.state | cut(60)) -> closed" + epic(.epic) + " | \(.subject | cut(60))"),
+        ($n.epics[] | . as $e | (first($o.epics[] | select(.id == $e.id)) // null) as $b
+         | select($b != $e)
+         | "RECAP epic \(.title | cut(40)) \(.done)/\(.total)" + (if .active then " active" else "" end)),
+        ($o.epics[] | . as $e | select(any($n.epics[]; .id == $e.id) | not) | "RECAP epic \(.title | cut(40)) closed"),
+        ([$o.agents[].type, $n.agents[].type] | unique[] | . as $ty
+         | (first($o.agents[] | select(.type == $ty) | .n) // 0) as $x
+         | (first($n.agents[] | select(.type == $ty) | .n) // 0) as $y
+         | select($x != $y) | "RECAP agents without a task: \($ty | cut(60)) \($x) -> \($y)")
+      ] as $l
+    | if ($l | length) == 0 then empty else
+        $l[:12][],
+        (if ($l | length) > 12 then "RECAP \(($l | length) - 12) more changes: type /kodflow-workflow:recap for the full table" else empty end),
+        "RECAP counts: user \($n.counts.user), blocked \($n.counts.blocked), running \($n.counts.running)"
+      end'
+}
+
+# One forge call, ten seconds at most. macOS ships no timeout(1).
+limited() {
+    if command -v timeout >/dev/null 2>&1; then timeout 10 "$@" </dev/null 2>/dev/null; return; fi
+    "$@" </dev/null 2>/dev/null &
+    local p=$! k rc
+    ( sleep 10; kill "$p" ) >/dev/null 2>&1 &
+    k=$!
+    wait "$p"; rc=$?
+    kill "$k" 2>/dev/null
+    return "$rc"
+}
+
+# shellcheck disable=SC2016 # jq variables
+ci_def='def github_ci: (.statusCheckRollup // []) as $c
+    | if ($c | length) == 0 then "aucune"
+      elif any($c[]; (.conclusion // .state // "") | IN("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE")) then "rouge"
+      elif any($c[]; (.status != null and .status != "COMPLETED") or ((.state // "") | IN("PENDING", "EXPECTED"))) then "en cours"
+      else "vert" end;
+  def gitlab_ci: (.head_pipeline.status // "none")
+    | if . == "success" then "vert" elif IN("failed", "canceled") then "rouge"
+      elif IN("none", "manual", "skipped") then "aucune" else "en cours" end;
+  def line($n; $draft; $ci): "#\($n) \(if .state | ascii_downcase | IN("open", "opened") then (if $draft then "brouillon " else "" end) + $ci else .state | ascii_downcase end)";'
+
+github_view() { # repo number
+    limited gh pr view "$2" -R "$1" --json number,state,isDraft,statusCheckRollup \
+        | jq -r "$ci_def"' line(.number; .isDraft; github_ci)' 2>/dev/null
+}
+gitlab_view() { # host project number
+    limited glab mr view "$3" -R "https://$1/$2" --output json \
+        | jq -r "$ci_def"' line(.iid; .draft; gitlab_ci)' 2>/dev/null
+}
+
+# The requests a state names, one line each: key<TAB>text. The text is `?`
+# when the forge did not answer, `none` when the branch has no open request.
+requests() {
+    printf '%s' "$1" | jq -r '
+        [ (.agents[].worktrees[] | select((.forge | IN("github", "gitlab")) and .branch != "" and .project != "")
+           | [.forge, .host, .project, "branch", .branch]),
+          (.tasks[].prs[] | [.forge // "github", .host // "github.com", .repo, "number", (.number | tostring)]) ]
+        | unique | .[:20][] | join("\u001f")' 2>/dev/null |
+    while IFS="$(printf '\037')" read -r forge host project kind ref; do
+        got="" n="$ref"
+        if [ "$kind" = branch ]; then
+            case "$forge" in
+                github) list="$(limited gh pr list -R "$project" --head "$ref" --state open --json number)" ;;
+                gitlab) list="$(limited glab mr list -R "https://$host/$project" --source-branch "$ref" --output json)" ;;
+            esac
+            n="$(printf '%s' "$list" | jq -r 'if type == "array" then (.[0].number // .[0].iid // "none") else empty end' 2>/dev/null)"
+        fi
+        case "$n" in
+            "")   ;;
+            none) got=none ;;
+            *)    case "$forge" in
+                      github) got="$(github_view "$project" "$n")" ;;
+                      gitlab) got="$(gitlab_view "$host" "$project" "$n")" ;;
+                  esac ;;
+        esac
+        [ -n "$got" ] || got="?"
+        printf '%s %s %s\t%s\n' "$project" "$kind" "$ref" "$got"
+    done
+}
+
+# Compare with the last reading. A request the forge did not give keeps its
+# last known text: an outage is not a change.
+requests_changes() { # new text; the old one is in recap-requests, else in $old_req
+    local file="$dir/recap-requests" old="$old_req"
+    [ -f "$file" ] && old="$(cat "$file")"
+    old_req="$(printf '%s\n%s\n%s\n' "$old" "--" "$1" | awk -F'\t' '
+        $0 == "--" { new = 1; next } $1 == "" { next }
+        !new { was[$1] = $0; next }
+        $2 == "?" && ($1 in was) { print was[$1]; next } { print }')"
+    if [ -n "$old" ]; then
+        printf '%s\n%s\n%s\n' "$old" "--" "$old_req" | awk -F'\t' '
+            $0 == "--" { new = 1; next } $1 == "" { next }
+            !new { text[$1] = $2; next }
+            ($1 in text) && text[$1] != "?" && text[$1] != $2 { print "RECAP request " substr($1, 1, 120) ": " text[$1] " -> " $2; next }
+            !($1 in text) && $2 != "?" && $2 != "none" { print "RECAP request " substr($1, 1, 120) ": " $2 }'
+    fi
+    [ -d "$dir" ] && printf '%s\n' "$old_req" > "$file" 2>/dev/null
+}
+
+watch_state() {
+    local every="${1:-30}" st new old="" text out last=0 told="" now_s
+    case "$every" in ''|*[!0-9]*|0) every=30 ;; esac
+    local forge_every="${RECAP_FORGE_EVERY:-300}"
+    old_req=""
+    while :; do
+        st="$(state_json 2>/dev/null)"
+        new="$(printf '%s' "$st" | rows 2>/dev/null)"
+        if [ -n "$new" ]; then
+            [ -s "$dir/recap-rows" ] && old="$(cat "$dir/recap-rows")"
+            if [ -n "$old" ] && [ "$old" != "$new" ]; then
+                out="$(printf '%s\n%s\n' "$old" "$new" | changes 2>/dev/null)"
+                [ -n "$out" ] && printf '%s\n' "$out"
+            fi
+            old="$new"
+            [ -d "$dir" ] && printf '%s\n' "$new" > "$dir/recap-rows" 2>/dev/null
+            now_s="$(date +%s)"
+            if [ $((now_s - last)) -ge "$forge_every" ]; then
+                last="$now_s"
+                text="$(requests "$st")"
+                if [ -n "$text" ]; then
+                    if [ -z "$told" ] && ! printf '%s\n' "$text" | awk -F'\t' '$2 != "?" { ok = 1 } END { exit !ok }'; then
+                        told=1; echo "RECAP CI not followed: gh or glab is missing or did not answer"
+                    fi
+                    requests_changes "$text"
+                fi
+            fi
+        fi
+        sleep "$every"
+        # Whoever read the lines is gone: do not outlive it.
+        [ "$PPID" -le 1 ] || kill -0 "$PPID" 2>/dev/null || return 0
+    done
 }
 
 seen() {
@@ -168,6 +377,7 @@ seen() {
 
 case "$cmd" in
     state) state ;;
+    watch) watch_state "$table" ;;
     seen)  seen ;;
-    *) echo "usage: recap.sh state|seen [<session-id>]" >&2; exit 2 ;;
+    *) echo "usage: recap.sh state|watch|seen [<session-id>]" >&2; exit 2 ;;
 esac
