@@ -237,15 +237,20 @@ def typed_lines(text):
 
     After a label that ends its line: the lines below it up to a blank one, or
     the whole fenced block, or the list, blank lines between its items
-    included, that opens there. After a label with text: the lines indented
-    deeper than it.
+    included, that opens there, with the fenced blocks indented under them.
+    After a label with text: the lines indented deeper than it.
     """
-    fenced, block, indent, above = False, None, 0, ""
+    fenced, nested, block, indent, above = False, False, None, 0, ""
     for n, line in enumerate(text.split("\n"), 1):
         blank, depth = not line.strip(), len(line) - len(line.lstrip())
         if line.lstrip().startswith("```"):
             fenced = not fenced
-            block = "fence" if fenced and block == "waiting" else None
+            if nested or fenced and block == "list" and depth > indent:
+                nested, line = fenced, ""                   # the list goes on after it
+            else:
+                block = "fence" if fenced and block == "waiting" else None
+        elif nested:
+            yield n, line
         elif m := TYPED_LABEL.search(line):
             rest = line[m.end():]
             block, indent = ("under" if rest.strip(" :*`") else "waiting"), depth
