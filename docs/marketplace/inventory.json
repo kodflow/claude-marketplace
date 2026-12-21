@@ -871,7 +871,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/fingerprints.sha256",
-          "sha256": "efef67fb0d003a164dfb3f6bf0b2c49cd3e5a89be2143f49d962dcd88fa8c49c"
+          "sha256": "9c70d75f010a42594ea1d7567a88942b4c85e6c130e755fa43afe6cc52365326"
         },
         {
           "class": "host-extension",
