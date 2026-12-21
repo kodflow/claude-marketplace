@@ -222,9 +222,9 @@ Create only what is missing; never overwrite a file that already exists.
 ├── CLAUDE.md              # constraint ledger  (Phase 4 fills it)
 ├── .gitignore             # language-appropriate, + .claude/goals/
 └── .claude/
-    ├── contexts/          # /search output
-    ├── plans/             # /plan output
-    └── goals/             # /challenge or /refine output   (gitignored)
+    ├── contexts/          # kodflow-workflow:search output
+    ├── plans/             # kodflow-workflow:plan output
+    └── goals/             # kodflow-workflow:challenge or :refine output   (gitignored)
 ```
 
 Then, on every case including ADOPT, the documents manifest (`docs/manifest.json`,
@@ -263,7 +263,7 @@ and say so, rather than dressing it up as a rule.
 
 Read `architecture.md`. Patterns from `~/.claude/docs/` are proposed as
 constraints, confirmed by the user, then pinned into the ledger with the doc
-path as their reference — so `/plan` and `/review` enforce the same architecture
+path as their reference — so `kodflow-workflow:plan` and `kodflow-review:review` enforce the same architecture
 the project chose, instead of re-litigating it every session.
 
 ## Phase 6 — Move the session, hand off
