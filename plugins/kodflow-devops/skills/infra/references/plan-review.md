@@ -1,6 +1,6 @@
 # Reading a plan
 
-Run `plan-summary.sh` (see `terraform.md`, Plan). It prints actions, addresses and attribute names, never a value. Never run `<tool> show -json` where the output reaches the conversation: it prints sensitive values in clear text, and so does the plan file itself.
+Run the plan summary of `SKILL.md`. It prints actions, addresses, attribute names and output names, never a value. Never run `<tool> show -json` where the output reaches the conversation: it prints sensitive values in clear text, and so does the plan file itself.
 
 | Signal | Why it matters | What to do |
 |---|---|---|
@@ -10,6 +10,8 @@ Run `plan-summary.sh` (see `terraform.md`, Plan). It prints actions, addresses a
 | IAM, security group or public exposure | Widens who can reach or do what | Show these changes apart from the rest |
 | A provider or module version changes in the same plan | Two reviews in one | Split it: plan the version change alone first |
 | `known after apply` on a name or a count | The result cannot be read before the apply | Say it cannot be reviewed |
+| `import` or `move` | The infrastructure stays, the state changes | Check that the address and the object are the intended ones |
+| `output` | Another project or unit may read it | Name who reads it before the apply |
 | More than 20 resources | Too much to read as one | Ask whether to target (`-target`) or split by module |
 
 A `reason: replace_because_tainted` line means a resource was tainted by hand: ask whether that is intended.

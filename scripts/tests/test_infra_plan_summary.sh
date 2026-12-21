@@ -35,7 +35,7 @@ run() { # args -> output in $out, status in $rc
 printf '{"resource_changes":[{"address":"a.b","change":{"actions":["no-op"]}},{"address":"data.x.y","change":{"actions":["read"]}}]}' > "$BOX/plan.json"
 run "$BOX/tfplan"
 check "no change: exit 0" "0" "$rc"
-check "no change: totals only" "total: 0 (create 0, update 0, replace 0, delete 0, other 0)" "$out"
+check "no change: totals only" "total: 0 (create 0, update 0, replace 0, delete 0, import 0, move 0, output 0, other 0)" "$out"
 
 printf '%s' '{"resource_changes":[
  {"address":"aws_s3_bucket.logs","change":{"actions":["create"],"after":{"secret":"hunter2"}}},
@@ -45,7 +45,7 @@ check "create and update: exit 2" "2" "$rc"
 case "$out" in *hunter2* | *before-value* | *after-value*) check "no attribute value printed" "none" "leaked" ;; *) check "no attribute value printed" "none" "none" ;; esac
 check "one line per resource" "create aws_s3_bucket.logs
 update aws_instance.web
-total: 2 (create 1, update 1, replace 0, delete 0, other 0)" "$out"
+total: 2 (create 1, update 1, replace 0, delete 0, import 0, move 0, output 0, other 0)" "$out"
 
 printf '%s' '{"resource_changes":[
  {"address":"aws_db_instance.main","change":{"actions":["delete","create"],"replace_paths":[["engine"],["tags","env"]]},"action_reason":"replace_because_cannot_update"},
@@ -54,12 +54,61 @@ run "$BOX/tfplan"
 check "replace: exit 3" "3" "$rc"
 check "replace shows attribute names, reason and rename" "replace aws_db_instance.main | forced by: engine,tags.env | reason: replace_because_cannot_update
 update aws_s3_bucket.new | moved from: aws_s3_bucket.old
-total: 2 (create 0, update 1, replace 1, delete 0, other 0)" "$out"
+total: 2 (create 0, update 1, replace 1, delete 0, import 0, move 0, output 0, other 0)" "$out"
 
 printf '{"resource_changes":[{"address":"aws_key.k","change":{"actions":["delete"]}}]}' > "$BOX/plan.json"
 run "$BOX/tfplan"
 check "delete: exit 3" "3" "$rc"
 
+Z='import 0, move 0, output 0, other 0'
+printf '%s' '{"resource_changes":[],"output_changes":{
+ "vpc_id":{"actions":["update"],"before":"hunter2","after":"hunter3"},
+ "same":{"actions":["no-op"],"before":"hunter2","after":"hunter2"}}}' > "$BOX/plan.json"
+run "$BOX/tfplan"
+check "only an output changes: exit 2" "2" "$rc"
+check "an output: its name and action, no value" "output vpc_id | update
+total: 1 (create 0, update 0, replace 0, delete 0, import 0, move 0, output 1, other 0)" "$out"
+
+printf '%s' '{"resource_changes":[
+ {"address":"a.in","change":{"actions":["no-op"],"importing":{"id":"hunter2"}}},
+ {"address":"a.new","previous_address":"a.old","change":{"actions":["no-op"]}},
+ {"address":"a.both","change":{"actions":["update"],"importing":{"id":"hunter2"}}}]}' > "$BOX/plan.json"
+run "$BOX/tfplan"
+check "import and rename: exit 2" "2" "$rc"
+check "import and rename are named, no import id" "import a.in
+move a.new | moved from: a.old
+update a.both | also imported
+total: 3 (create 0, update 1, replace 0, delete 0, import 1, move 1, output 0, other 0)" "$out"
+
+for doc in '{"errored":true,"resource_changes":[]}' '{"format_version":"1.0"}' '' '[]' '{} {}' 'hunter2'; do
+    printf '%s' "$doc" > "$BOX/plan.json"
+    run "$BOX/tfplan"
+    check "no usable plan [$doc]: exit 1" "1" "$rc"
+    case "$out" in *hunter2* | *total*) check "no usable plan [$doc]: an error only" "error" "$out" ;; esac
+done
+printf '{"format_version":"1.2","planned_values":{}}' > "$BOX/plan.json"
+run "$BOX/tfplan"
+check "a plan without any change: exit 0" "0" "$rc"
+check "a plan without any change: totals" "total: 0 (create 0, update 0, replace 0, delete 0, $Z)" "$out"
+
+# One Terragrunt unit: the tool is terragrunt, run in the folder of the unit,
+# and the relative plan path is made absolute before the folder changes.
+cat > "$BOX/bin/terragrunt" <<'EOS'
+#!/bin/sh
+printf '%s\n' "$PWD" "$@" > "$FAKE_LOG"
+cat "$FAKE_PLAN_JSON"
+EOS
+chmod +x "$BOX/bin/terragrunt"
+export FAKE_LOG="$BOX/log"
+mkdir -p "$BOX/live/unit"
+real="$(cd "$BOX" && pwd)"
+out=$(cd "$BOX" && PATH="$BOX/bin:$PATH" bash "$SCRIPT" tfplan --tool terragrunt --dir live/unit 2>&1); rc=$?
+check "terragrunt: exit 0" "0" "$rc"
+check "terragrunt: command and folder" "$real/live/unit run -- show -json $real/tfplan" "$(tr '\n' ' ' < "$BOX/log" | sed 's/ $//')"
+run "$BOX/tfplan" --dir "$BOX/nowhere"
+check "a missing --dir is an error" "1" "$rc"
+
+printf '{"resource_changes":[]}' > "$BOX/plan.json"
 FAKE_FAIL=1 run "$BOX/tfplan"
 check "a failing show is an error, not 'no change'" "1" "$rc"
 run "$BOX/missing"

@@ -18,17 +18,12 @@ allowed-tools:
 - Bash(terraform validate:*)
 - Bash(terraform init:*)
 - Bash(terraform plan:*)
-- Bash(terraform show:*)
-- Bash(terraform output:*)
 - Bash(terraform version:*)
 - Bash(tofu fmt:*)
 - Bash(tofu validate:*)
 - Bash(tofu init:*)
 - Bash(tofu plan:*)
-- Bash(tofu show:*)
-- Bash(tofu output:*)
 - Bash(tofu version:*)
-- Bash(terragrunt run --all plan:*)
 - Bash(terragrunt dag graph:*)
 - Bash(tflint:*)
 - Bash(tfsec:*)
@@ -48,7 +43,7 @@ allowed-tools:
 
 Use `mcp__context7__resolve-library-id` and `mcp__context7__query-docs` for provider documentation, cloud API references and HashiCorp tools.
 
-Steps: peek at the state, validate, plan, apply, document. The tool is the detected binary (`terraform`, `tofu` or `terragrunt`); the commands use `<tool>`.
+Steps: peek at the state, validate, plan, apply, document. The commands use `<tool>`: the detected binary, `terraform` or `tofu`, and `terragrunt run --` inside a Terragrunt unit. The `terragrunt run` commands, `--all` included, go through the user's permission mode.
 
 ## Arguments
 
@@ -66,6 +61,16 @@ Steps: peek at the state, validate, plan, apply, document. The tool is the detec
 | `--environment <name>` | Environment of `.infra.yml`; one with `require_approval` is always confirmed |
 | `--auto-approve` | Skip the apply question; never for destroy |
 | `--dry-run` | Show the commands without running them |
+
+## Plan summary
+
+The one way to read a plan file, from the directory the plan was made in:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
+```
+
+One line per change (resources, imports, moves, outputs), then totals: names and actions, never a value. Exit 0 no change, 2 changes, 3 at least one delete or replace, 1 error: the plan failed or cannot be read, never "no change".
 
 ## Report
 
@@ -91,4 +96,4 @@ End with one list: tool, module, backend, counts of create, update, replace and 
 
 ## Writing in the repository
 
-If the main thread may not write in this repository (kodflow-hooks refuses with [motif:root], or the session context says that code in a repository goes to a subagent, in whatever language), do not retry. Hand the exact text, the file names and the commands to the running subagent of the epic, or dispatch one with its own worktree. The text goes in the pull request of the change it explains; only a text with no change under way gets its own. Otherwise write directly, on a branch.
+If the main thread may not write in this repository (kodflow-hooks refuses with [motif:root], or the session context says that code in a repository goes to a subagent, in whatever language), do not retry. Hand the exact text, the file names and the commands to the running subagent of the epic, or dispatch one (model sonnet, effort medium) with its own worktree. The text goes in the pull request of the change it explains; only a text with no change under way gets its own. Otherwise write directly, on a branch.
