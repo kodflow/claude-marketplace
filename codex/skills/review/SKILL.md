@@ -128,8 +128,8 @@ Run it in the background: on a large project it outlasts the limit of a Bash cal
 Go on with the callers, and read the table only once the command has ended; none, or an
 empty one, means that it was cut short: start it again. It
 runs the linters, the scanners, the build and the tests on the changed files and
-prints the table. A `WARNING` it prints goes in the report; "the tree changed": run the
-setup again first. When the setup says "Third-party code", ask the user first and
+prints the table. A `WARNING` it prints goes in the report; "the tree is not that of the
+setup": run the setup again first. When the setup says "Third-party code", ask the user first and
 add `--exec-approved` on a yes, `--no-exec` on a no, each time in this review; without a
 yes, what would run that code is written `absent`. How to read a row: `deterministic.md`.
 

@@ -15,8 +15,8 @@
 #   failed   another exit; 124 is the time limit
 #   absent   not installed, or not run: the reason says which. Never a pass
 #   na       nothing for it in this project
-# and one row `tree`, `same`, or `changed` when a reviewed file moved after the setup:
-# the other rows then do not speak for the reviewed commit.
+# and one row `tree`, `same`, or `changed` when a file moved after the setup, in the diff
+# or not (review-moved.sh): the other rows then do not speak for the reviewed commit.
 # A run that executes starts from nothing. One that does not keeps the rows and the
 # output of what an earlier run executed: a red test does not become absent.
 # The .out name is the tool column with every other character than a letter or a
@@ -163,46 +163,15 @@ ${dirs:-.}
 EOF
   WHERE=.
 }
-# moved: the reviewed files whose content is no longer that of the reviewed commit.
-moved() {
-  python3 -I - "$TREE" "$HEAD" "$SCRATCH/facts.json" <<'PY'
-import json, os, subprocess, sys
-tree, head, facts = sys.argv[1:]
-def git(*a, data=None):
-    return subprocess.run(["git", "-C", tree] + list(a), input=data, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL).stdout
-with open(facts, encoding="utf-8") as fh:
-    paths = [f["path"] for f in json.load(fh)["files"]]
-want = {}
-for e in git("ls-tree", "-r", "-z", "--full-tree", head).split(b"\0"):
-    if e:
-        meta, p = e.split(b"\t", 1)
-        want[p.decode("utf-8", "replace")] = meta.decode().split()
-out, regular = [], []
-for p in paths:
-    f, mode = os.path.join(tree, p), want.get(p, [""])[0]
-    if mode == "160000" or "\n" in p:
-        continue
-    if not mode or mode == "120000":
-        same = (not os.path.lexists(f) if not mode else
-                os.path.islink(f) and os.fsencode(os.readlink(f)) == git("cat-file", "blob", want[p][2]))
-        if not same:
-            out.append(p)
-    elif os.path.isfile(f):
-        regular.append(p)
-    else:
-        out.append(p)
-now = git("hash-object", "--stdin-paths", data="".join(p + "\n" for p in regular).encode()).decode().split()
-out += [p for p, h in zip(regular, now) if h != want[p][2]] + regular[len(now):]
-print(", ".join(out[:5]) + (" and %d more" % (len(out) - 5) if len(out) > 5 else ""))
-PY
-}
+# moved [--made]: what in the tree is no longer the reviewed commit.
+moved() { bash "$(dirname "$0")/review-moved.sh" --env "$RUN" "$@" | tr '\t' ' ' | tr -d '\r'; }
 # tree_row: once, as soon as a file moved, else at the end. The rows kept from an
 # earlier run keep what was said of their tree.
 MOVED=""
 tree_row() {
   [ -z "$MOVED" ] || return 0
-  MOVED="$(moved | tr '\t' ' ' | tr -d '\r')" || MOVED="not compared"
+  if [ "$1" = end ]; then moved --made >/dev/null; fi
+  MOVED="$(moved)" || MOVED="${MOVED:-not compared}"
   if [ -z "$MOVED" ] && [ -f "$EARLIER" ]; then
     MOVED="$(awk -F'\t' '$1 == "tree" && $2 == "changed" { r = $5 } END { print r }' "$EARLIER")"
   fi
@@ -236,7 +205,7 @@ class Unknown(Exception):
 TOP = os.path.dirname(sys.argv[1])
 BAD = "$(eval)"                 # a value that text does not give
 PATHS = {"MAKE": "make", "CURDIR": TOP, "RM": "rm -f"}
-values, simple, rules, calls = {}, set(), {}, [0]
+values, simple, rules, calls, absent = {}, set(), {}, [0], []
 
 def close(s, i):
     """The index after the reference that opens at s[i]."""
@@ -364,8 +333,10 @@ def read(path, nest=0, seen=()):
             fuzzy = []
             for p in expand(bare[len(word):], {}, fuzzy).split():
                 found = [f for f in sorted(glob.glob(os.path.join(TOP, p))) if os.path.isfile(f)]
-                if fuzzy or (not found and word == "include"):
+                if fuzzy or (not found and word == "include" and not nest):
                     raise Unknown("an include")
+                if not found:
+                    absent.append(p)
                 for f in found:
                     read(f, nest, seen + (path,))
             now = None
@@ -454,12 +425,43 @@ def follow(name, done, out):
 out = []
 try:
     read(sys.argv[1])
+    if any(p in rules for p in absent):      # make would write it, then read it
+        raise Unknown("an include")
     follow(sys.argv[2], set(), out)
 except (Unknown, RecursionError, OSError) as e:
     sys.stdout.write(str(e) if isinstance(e, Unknown) else "unreadable")
     sys.exit(3)
 sys.stdout.buffer.write("\n".join(out + [""]).encode("utf-8", "replace"))
 PY
+}
+# node_scripts PACKAGE_JSON: the text of every script that the recipe on stdin calls, step
+# by step, `pre` and `post` ones included. Exit 3 when a call is for another package.json.
+node_scripts() {
+  python3 -I -c '
+import fnmatch, json, re, sys
+with open(sys.argv[1], encoding="utf-8") as fh:
+    scripts = json.load(fh).get("scripts") or {}
+CALL = re.compile(r"(?:^|[\s;&|(])(npm|pnpm|yarn|bun|npm-run-all2?|run-s|run-p)((?:[ \t]+[^\s;&|()]+)+)")
+todo, done, other = [sys.stdin.read()], set(), False
+while todo:
+    text = todo.pop()
+    for m in CALL.finditer(text):
+        words = [w.strip("\"" + chr(39)) for w in m.group(2).split()]
+        many = m.group(1).startswith(("run-", "npm-run"))
+        if not many and (any(re.match(r"(-C|--prefix|--cwd|--dir|--filter|-w|-r|--workspaces?|--recursive)(=|$)|workspaces?$", w) for w in words)
+                         or re.search(r"(^|[\s;&|(])cd\s", text[:m.start(1)].split("\n")[-1])):
+            other = True
+        names = [w for w in words if not w.startswith("-") and w not in ("run", "run-script")]
+        for n in names if many else names[:1]:
+            n = {"t": "test", "tst": "test"}.get(n, n)
+            for s in fnmatch.filter(scripts, n.replace("**", "*")):
+                for part in ("pre" + s, s, "post" + s):
+                    if part in scripts and part not in done:
+                        done.add(part)
+                        todo.append(str(scripts[part]))
+                        sys.stdout.buffer.write((str(scripts[part]) + "\n").encode("utf-8", "replace"))
+sys.exit(3 if other else 0)
+' "$1"
 }
 if ! target lint; then
   na "make lint" "no lint target"
@@ -470,9 +472,10 @@ elif ! command -v make >/dev/null 2>&1; then
 else
   UNREAD=""
   RECIPE="$(recipe_of "$MAKEFILE" lint 2>/dev/null)" || UNREAD="${RECIPE:-unreadable}"
-  if printf '%s\n' "$RECIPE" | grep -Eq '(npm|pnpm|yarn)( run)? lint' && [ -f "$TREE/package.json" ]; then
+  if [ -f "$TREE/package.json" ]; then
+    CALLED="$(printf '%s\n' "$RECIPE" | node_scripts "$TREE/package.json" 2>/dev/null)" || UNREAD="${UNREAD:-another package.json}"
     RECIPE="$RECIPE
-$(jq -r '.scripts.lint // ""' "$TREE/package.json" 2>/dev/null)"
+$CALLED"
   fi
   HIT="$(fixes_in "$RECIPE" | head -1 | tr -s '[:space:]' ' ')"
   HIT=${HIT# }
@@ -568,7 +571,7 @@ tree_row end
 mv -f "$TABLE" "$DET/_table.tsv"
 TABLE="$DET/_table.tsv"
 [ -z "$MOVED" ] ||
-  printf 'WARNING: the tree changed since the setup (%s): run review-setup.sh again\n' "$MOVED"
+  printf 'WARNING: the tree is not that of the setup (%s): run review-setup.sh again\n' "$MOVED"
 [ "$BEFORE" = "$(state)" ] ||
   printf 'WARNING: a tool changed files of the reviewed tree (%s): compare git status\n' "$TREE"
 [ "$NOEXEC" != "not run: third-party code" ] ||

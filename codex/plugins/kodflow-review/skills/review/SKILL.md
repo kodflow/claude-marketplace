@@ -14,7 +14,7 @@ metadata:
   argument-hint: '[<PR#>|!<MR>|<branch>|<path>|--staged] [--deep] [--loop [N]] [--plan <slug>]
     [--comment] [--full [--merge]]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r186d33bbea36`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /review — evidence-bound code review
@@ -51,7 +51,7 @@ the arguments
 Setup, run just before you read this:
 
 ```!
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/review-setup.sh --session "${CLAUDE_SESSION_ID}" 2>&1 <<'KODFLOW_REVIEW_REQUEST'
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r186d33bbea36"/skills/_shared/scripts/review-setup.sh --session "${CLAUDE_SESSION_ID}" 2>&1 <<'KODFLOW_REVIEW_REQUEST'
 the arguments
 KODFLOW_REVIEW_REQUEST
 true
@@ -123,15 +123,15 @@ The other files number their steps; the numbers are given here.
 ### 2. Tools (Phase 3)
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/review-tiers.sh --env <run.env>
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r186d33bbea36"/skills/_shared/scripts/review-tiers.sh --env <run.env>
 ```
 
 Run it in the background: on a large project it outlasts the limit of a Bash call.
 Go on with the callers, and read the table only once the command has ended; none, or an
 empty one, means that it was cut short: start it again. It
 runs the linters, the scanners, the build and the tests on the changed files and
-prints the table. A `WARNING` it prints goes in the report; "the tree changed": run the
-setup again first. When the setup says "Third-party code", ask the user first and
+prints the table. A `WARNING` it prints goes in the report; "the tree is not that of the
+setup": run the setup again first. When the setup says "Third-party code", ask the user first and
 add `--exec-approved` on a yes, `--no-exec` on a no, each time in this review; without a
 yes, what would run that code is written `absent`. How to read a row: `deterministic.md`.
 
@@ -151,7 +151,7 @@ in the request (`--security`, `--correctness`…) replaces this choice: only the
 that own it. The router names the language specialists:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r186d33bbea36"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
 ```
 
 Read `dispatch.md` for the roster, the exit codes of the router, the domain
@@ -186,7 +186,7 @@ with "Targeted review: not an approval."
 Last, at both levels and after the verifier, when `<Tree>` is not the repository:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/review-setup.sh --close <run.env>
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r186d33bbea36"/skills/_shared/scripts/review-setup.sh --close <run.env>
 ```
 
 ## What the full level adds
@@ -209,13 +209,13 @@ bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4b
    whoever read it. Never copy a printed name into a report.
 
    ```bash
-   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/review-manifest.sh --env <run.env>
+   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r186d33bbea36"/skills/_shared/scripts/review-manifest.sh --env <run.env>
    ```
 
 6. **The verifier.** Its exit code is the verdict's limit (gate 3):
 
    ```bash
-   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/review-verify-manifest.sh --repo "<root of the repository>" --base <Base> --head <Head> --manifest "<Scratch>/manifest.json" --det "<Scratch>/det"
+   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r186d33bbea36"/skills/_shared/scripts/review-verify-manifest.sh --repo "<root of the repository>" --base <Base> --head <Head> --manifest "<Scratch>/manifest.json" --det "<Scratch>/det"
    ```
 
    `COVERAGE LISTED` means that the diff was listed, that each symbol has a line

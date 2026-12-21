@@ -23,6 +23,7 @@
 #   facts.json    diff_hash, hunks_total, files[]: path, class, hunks, symbols[]
 #   files.tsv     path, class, hunks
 #   profile.json  languages, tools, lint_configs, from the diff only
+#   left-out      what differs from HEAD in the tree without being in the diff
 # and the path of run.env in <session>/current. The last line printed is that path.
 #
 # Exit: 0 ok | 2 usage or environment | 4 nothing to review | 5 target or base not found
@@ -154,6 +155,7 @@ until mkdir "$SCRATCH" 2>/dev/null; do
   n=$((n + 1)); [ "$n" -lt 50 ] || usage "cannot write in $SESSION_DIR"
   SCRATCH="$SESSION_DIR/$TS-$n"
 done
+TS=${SCRATCH##*/}
 DET="$SCRATCH/det"
 mkdir "$DET" "$SCRATCH/reports"
 
@@ -490,11 +492,11 @@ if [ "$KIND" = word ] || [ "$KIND" = path ]; then
   fi
 fi
 
-# foreign RANGE: it holds a commit that another address signed.
+# foreign RANGE: it holds a commit that another address signed, or none did.
 # No `grep -q`: it would end git by a signal, and pipefail would then say no.
 foreign() {
   local others
-  others="$(g log --format=%ae "$1" | grep -Fvx "$(g config --get user.email || echo -)")"
+  others="$(g log --format='<%ae>' "$1" | grep -Fvx "<$(g config --get user.email || echo -)>")"
   [ -n "$others" ]
 }
 BASE_NOTE=""
@@ -525,19 +527,20 @@ case "$KIND" in
     if [ "$HEAD" != "$CURRENT" ]; then SNAPSHOT=1; TARGET="$TARGET with its uncommitted work"; fi
     default_tip || true
     if [ -n "$BRANCH" ] && [ "$BRANCH" != "$DEFAULT" ]; then forge "$BRANCH" || true; fi
-    target_tip; base_of "$TIP" "$HEAD"
-    if [ -z "$PR" ] && foreign "$BASE..$CURRENT"; then
-      THIRD_PARTY=1
-      note "commits of another author, and the forge named no request for this branch: the author is unknown"
-    fi ;;
+    target_tip; base_of "$TIP" "$HEAD" ;;
 esac
+# Whose code it is. The build and the tests run the whole tree, so every commit that the
+# default branch lacks counts, not the range alone, whoever opened the request.
+case "$KIND" in pr|mr|request|range|ref) k=$HEAD ;; *) k=$CURRENT ;; esac
+default_tip || note "no default branch found: every commit of the history counts for the author"
+if foreign "${DEFAULT_TIP:+$DEFAULT_TIP..}$k" || foreign "$BASE..$k"; then
+  THIRD_PARTY=1
+  note "the reviewed tree holds commits of another author than user.email, not yet in ${DEFAULT:-a default branch} or in the range"
+fi
 # The address of a commit is what its author typed, so the commit must also be in a
 # local branch, unless the forge names the user as author.
 case "$KIND" in range|ref)
-  if [ -z "$PR" ]; then
-    if [ -z "$(g for-each-ref --contains "$HEAD" refs/heads)" ]; then THIRD_PARTY=1
-    elif foreign "$BASE..$HEAD"; then THIRD_PARTY=1; fi
-  fi ;;
+  if [ -z "$PR" ] && [ -z "$(g for-each-ref --contains "$HEAD" refs/heads)" ]; then THIRD_PARTY=1; fi ;;
 esac
 [ "$PATHSPEC" = . ] || TARGET="$TARGET, limited to $PATHSPEC"
 
@@ -605,6 +608,7 @@ RUN="$SCRATCH/run.env"
 for v in SCRIPTS REPO TREE BASE HEAD PATHSPEC SCRATCH DET TS PLATFORM OWNER NAME PR THIRD_PARTY CLEANUP; do
   printf '%s=%q\n' "$v" "${!v}"
 done > "$RUN"
+bash "$SCRIPTS/review-moved.sh" --env "$RUN" --start >/dev/null
 printf '%s\n' "$RUN" > "$SESSION_DIR/current"
 
 # ---- what the reviewer reads ------------------------------------------------

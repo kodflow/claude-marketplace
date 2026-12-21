@@ -19,7 +19,8 @@
 #                    same name are two items
 #   @first-last      a hunk: of a config or iac file, of a code file when no
 #                    function is found in it, or when it also changes code that
-#                    stands in no definition
+#                    stands in no definition (comments, imports and lone brackets
+#                    are not asked for)
 #
 # --print-claude-md prints the CLAUDE.md files that doc-sync asks for, one a
 # line, and exits 0. A name that holds a line break is printed as a JSON string.
@@ -43,8 +44,8 @@
 #              file; each of its rows is in the manifest with the same status,
 #              exit and count, each tool that ran left its .out file, and
 #              one declared absent left none. The row `tree` says `changed` when
-#              a reviewed file moved after the setup: the tools read something
-#              else, and nothing of it counts.
+#              a file moved after the setup, in the diff or not: the tools read
+#              something else, and nothing of it counts.
 #   doc-sync   each CLAUDE.md that exists at HEAD on the touched directories
 #              and their parents is listed: `current` with a whole line of the
 #              file, `needs-update` with a finding, or `updated` when the diff
@@ -282,9 +283,87 @@ TYPES = [re.compile(p) for p in (
 HEAD = (r"^\s*(?!(?:if|for|foreach|while|switch|match|return|else|elif|when|with|unless|until|go|defer|"
         r"select|case|do|new|throw|yield|await|guard|synchronized|using|lock|catch|try|loop)\b)"
         r"(?:[\w$<>\[\],.:*&?~@]+\s+)*[*&]*(?:\w+::)*~?([A-Za-z_$][\w$]*)\s*\(")
+# What follows the name of a type: `struct foo *f(int x) {` is a function, not a type.
+TYPE_REST = re.compile(r"\s*(?:<[^()]*>\s*)?(?:$|[({]|:(?!:)|@|(?:extends|implements|permits|with|where|private|"
+                       r"protected|internal|public|constructor)\b)")
 METHOD = re.compile(HEAD + r"(?:[^()]|\([^()]*\))*\)[^;=(){}]*\{")
 HEAD = re.compile(HEAD)
 REMARK = ("//", "#", "@", "*", "/*", "--")
+# Marks by language: `/*)` is a branch of a shell `case`, and three quotes are two
+# strings in Go. A mark read in the wrong language hides the code below it.
+SLASH = set("""go rs c h cc cpp cxx hpp hh hxx m mm java kt kts swift scala groovy gradle js jsx mjs cjs ts tsx
+mts cts vue svelte php cs css scss less dart sql v sv sol d proto zig""".split())
+TRIPLE = {'"""': set("py pyi java kt kts swift scala groovy gradle cs dart ex exs jl".split()),
+          "'''": set("py pyi groovy gradle dart".split())}
+DASHES = set("sql lua hs elm adb ads vhd vhdl".split())
+# Where `name(...) {` inside a function can only be a method, never a call with a block.
+METHODS_ONLY = set("js jsx mjs cjs ts tsx mts cts vue svelte java cs php dart".split())
+STRING = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'")
+IMPORT = re.compile(r"(?:import\b(?!\s*\(\s*\S)|from\b.*\bimport\b|(?:package|using|use|include)\b(?!\s*[(.=])|#\s*(?:include|import)\b|"
+                    r"(?:require|require_once|require_relative)\b[\s(]*[\"'][^\"']*[\"']\s*\)?\s*;?$)")
+
+
+def extension(path):
+    name = os.path.basename(path).lower()
+    return name.rsplit(".", 1)[-1] if "." in name else ""
+
+
+def opens(s, ext):
+    """The mark that a line opens and leaves open: a block comment, a text in three quotes."""
+    if ext in SLASH and s.startswith("/*") and "*/" not in s:
+        return "*/"
+    marks, i = [q for q in TRIPLE if ext in TRIPLE[q]], 0
+    while marks and i < len(s):
+        q = next((q for q in marks if s.startswith(q, i)), None)
+        if q:
+            end = s.find(q, i + 3)
+            if end < 0:
+                return q
+            i = end + 3
+            continue
+        if s[i] == "#" and ext in ("py", "pyi") or s.startswith("//", i) and ext in SLASH:
+            break
+        m = STRING.match(s, i)
+        i = m.end() if m else i + 1
+    return None
+
+
+def last_lines(lines):
+    """The last line that holds each closing mark: one that never closes opens nothing."""
+    return dict((q, max([k for k, l in enumerate(lines) if q in l] or [-1])) for q in ("*/", '"""', "'''"))
+
+
+def asides(lines, ext):
+    """For each line, whether it is no code to read: blank, a comment, an import, a bracket."""
+    out, comment, block, last = [], None, False, last_lines(lines)
+    for k, line in enumerate(lines):
+        s = line.strip()
+        if comment:
+            out.append(not s.partition(comment)[2].strip())
+            comment = None if comment in s else comment
+            continue
+        if block:                              # the names of an import on several lines
+            out.append(True)
+            block = not re.search(r"[)}]", s)
+            continue
+        if ext in SLASH and s.startswith("/*"):
+            if "*/" in s:
+                out.append(not s.rpartition("*/")[2].strip())
+            else:
+                out.append(last["*/"] > k)
+                comment = "*/" if last["*/"] > k else None
+            continue
+        # `#` opens a directive or an attribute in C, Rust and C#, `--x` an option in a shell.
+        if ext == "php":
+            remark = re.match(r"//|\*(?:\s|/|$)|#(?!\[)", s)
+        elif ext in SLASH or ext in DASHES:
+            remark = re.match(r"//|\*(?:\s|/|$)" if ext in SLASH else r"--", s) or ext == "sql" and s.startswith("--")
+        else:
+            remark = re.match(r"#(?!!)", s)
+        said = not remark and IMPORT.match(s) and not re.search(r";\s*[^\s/]", s)
+        out.append(bool(remark or said) or not re.search(r"\w", s))
+        block = bool(said and re.search(r"[({][^)}]*$", s))
+    return out
 
 
 def strip_noise(s):
@@ -300,19 +379,19 @@ def strip_noise(s):
 
 class Def:
     def __init__(self, name, func, first, last):
-        self.name, self.func, self.first, self.last = name, func, first, last
+        self.name, self.func, self.first, self.last, self.flat = name, func, first, last, False
 
     def __str__(self):
         return "%s@%d-%d" % (self.name, self.first, self.last)
 
 
 def definition(lines, k):
-    """(name, is a function) for line k, None when it defines nothing."""
+    """(name, is a function, by its shape alone) for line k, None when it defines nothing."""
     s = strip_noise(lines[k])
     for p in FUNCS:
         m = p.search(s)
         if m:
-            return m.group(1), True
+            return m.group(1), True, False
     if HEAD.match(s):
         k += 1                                 # the arguments, then a brace on its own line
         while s.count("(") > s.count(")") and k < len(lines) and len(s) < 2000:
@@ -322,30 +401,58 @@ def definition(lines, k):
             s += " {"
         m = METHOD.match(s)
         if m and m.group(1) not in ("function", "func", "fn", "if", "for", "while", "switch", "catch"):
-            return m.group(1), True
+            t = TYPES[0].search(s)             # `class A(x) : B(x) {` is a type
+            if t and TYPE_REST.match(s, t.end()):
+                return t.group(1), False, False
+            return m.group(1), True, True
     for p in TYPES:
         m = p.search(s)
         if m and m.group(1) not in KEYWORDS:
-            return m.group(1), False
+            return m.group(1), False, False
     return None
 
 
-def scan(lines, python):
+def indent(line):
+    return len(line.expandtabs()) - len(line.expandtabs().lstrip())
+
+
+def flat(s):
+    """A function written as one expression, without a brace: `f = x => y`, `def f(x) = y`."""
+    head, arrow, body = strip_noise(s).rpartition("=>")
+    if arrow and re.match(MOD + r"(?:const|let|var)\b", head):
+        return "{" not in body
+    s = re.sub(r"\([^()]*\)", " ", strip_noise(s))
+    return bool(re.match(MOD + r"def\b[^{]*\s=(?:\s[^{]*)?$", s))
+
+
+def scan(lines, ext):
     """The definitions of a text, in order, each with the lines it holds: up to its
     closing brace, else up to the next line that its indentation leaves out."""
-    found, still, quiet = [], [], None
+    found, still, quiet, python, last = [], [], None, ext in ("py", "pyi"), last_lines(lines)
     for k, line in enumerate(lines):
         s = line.strip()
         if quiet:                              # a block comment, a text in three quotes
-            quiet = None if quiet in s else quiet
+            if quiet in s:                     # and what follows may open another
+                quiet = opens(s.partition(quiet)[2], ext)
+                quiet = quiet if quiet and last[quiet] > k else None
             continue
         if not s or len(s) > 2000 or s.startswith("*"):
             continue
-        if s.startswith("/*") and "*/" not in s:
-            quiet = "*/"
+        mark = opens(s, ext)
+        quiet = mark if mark and last[mark] > k else None
+        if quiet == "*/":
             continue
-        width = len(line.expandtabs()) - len(line.expandtabs().lstrip())
+        width = indent(line)
         what = definition(lines, k)
+        over = [n for n, (w, d) in enumerate(still) if d.flat and w >= width]
+        if over and s[0] not in ")]}{":        # an expression ends with its indentation
+            for w, d in still[over[0]:]:
+                d.last = k
+            del still[over[0]:]
+        if what and what[2] and ext not in METHODS_ONLY:
+            around = [d for w, d in still if w < width]
+            if around and around[-1].func:     # a call that takes a block, a loop macro
+                what = None
         closes = not python and re.match(r"\}|end\b(?!\s*=)", s) and not s.endswith("{")
         if what or closes or (python and s[0] not in ")]}#"):
             while still and still[-1][0] >= width:
@@ -359,10 +466,8 @@ def scan(lines, python):
                                or ("{" not in bare and bare.rstrip().endswith(";"))):
                 d.last = k + 1
             else:
+                d.flat = not python and flat(s) and not (k + 1 < len(lines) and lines[k + 1].strip().startswith("{"))
                 still.append((width, d))
-        for q in ('"""', "'''"):
-            if s.count(q) % 2:
-                quiet = q
     for d in found:                            # what stands above the next one is not its end
         while d.last > d.first and (not lines[d.last - 1].strip()
                                     or lines[d.last - 1].strip().startswith(REMARK)):
@@ -388,12 +493,11 @@ def targets(f):
     whole = [Def("", False, *hunk_span(f, h)) for h in f.hunks]
     if f.cls != "code" or f.status == "D" or not f.lines:
         return [], whole
-    python = f.path.endswith((".py", ".pyi"))
-    known = scan(f.lines, python)
+    ext = extension(f.path)
+    known, aside = scan(f.lines, ext), asides(f.lines, ext) + [True, True]
     inner = [None] * (len(f.lines) + 2)
     for d in known:                            # the innermost comes last
         inner[d.first:d.last + 1] = [d] * (d.last + 1 - d.first)
-    top = known[0].first if known else len(f.lines) + 1
     out, changed_names = {}, {}
     for h, hunk in zip(f.hunks, whole):
         here, loose = {}, False
@@ -404,7 +508,7 @@ def targets(f):
                 added[inner[k].name] = inner[k]
             k += kind != "-"
         before = [line for kind, line in h["lines"] if kind != "+"]
-        gone = dict((d.first - 1, d) for d in scan(before, python))
+        gone, past = dict((d.first - 1, d) for d in scan(before, ext)), asides(before, ext)
         last, o = inner[n - 1], 0
         for kind, line in h["lines"]:
             s = line.strip()
@@ -412,13 +516,15 @@ def targets(f):
                 if o in gone:                  # removed, or only its first line changed
                     d = gone[o]
                     last = added.pop(d.name, None) or Def(d.name, d.func, hunk.first, hunk.last)
+                elif last and n - 1 == last.last and indent(line) <= indent(f.lines[last.first - 1]):
+                    last = None                # right after the end of a definition
                 at = last
             else:
                 at = last = inner[n]
             if kind != " " and s:
                 if at:
                     here[str(at)] = at
-                elif n > top and not s.startswith(REMARK) and re.search(r"\w", s):
+                elif not (past[o] if kind == "-" else aside[n - 1]):
                     loose = True
             n += kind != "-"
             o += kind != "+"
@@ -671,7 +777,8 @@ def check_tiers():
     if not table and any(f.cls in GATED for f in files):
         bad.append("_table.tsv is missing or empty while the diff has code: run review-tiers.sh")
     if any(row[0] == "tree" and row[1:2] == ["changed"] for row in table):
-        bad.append("tree: a reviewed file changed after the setup: run review-setup.sh again")
+        bad.append("tree: not that of the setup (%s): run review-setup.sh again"
+                   % ", ".join((row + [""] * 5)[4] for row in table if row[0] == "tree"))
     said = dict((str(t.get("tool")), t) for t in rows("tiers"))
     for row in table:
         tool, status, code, count = (row + ["", "", ""])[:4]
