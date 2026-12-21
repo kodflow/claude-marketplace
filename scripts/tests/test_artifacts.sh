@@ -130,6 +130,19 @@ is "no repository, another configuration folder" CONTEXT "$T/config/contexts/tls
 mkdir -p "$T/plain/.claude/contexts"; printf '# old\n' > "$T/plain/.claude/contexts/tls.md"
 find_files "no repository, an old research file in the folder" 0 "$T/plain" tls
 is "no repository, the configuration folder comes first" CONTEXT "$T/config/contexts/tls.md"
+mkdir -p "$T/bare"; ln -s "$T/config" "$T/config link"
+for conf in "$T/config" "$T/config/" "$T/config link"; do
+    CLAUDE_CONFIG_DIR=$conf
+    find_files "the research file of $conf" 0 "$T/bare" "$T/config/contexts/tls.md"
+    is "the research file of $conf" PLAN ""; is "the research file of $conf" ROOT "$T/bare"
+    is "the research file of $conf" CONTEXT "$T/config/contexts/tls.md"
+done
+find_files "that research file, a plan in the folder" 0 "$T/plain" "$T/config/contexts/tls.md"
+is "that research file, a plan in the folder" PLAN "$T/plain/.claude/plans/tls.md"
+is "that research file, a plan in the folder" CONTEXT "$T/config/contexts/tls.md"
+mkdir -p "$T/other/contexts"; printf '# Plan\n' > "$T/other/contexts/tls.md"
+find_files "a contexts folder of nobody" 0 "$T/bare" "$T/other/contexts/tls.md"
+is "a contexts folder of nobody: the file is the plan" PLAN "$T/other/contexts/tls.md"
 unset CLAUDE_CONFIG_DIR
 
 # --- usage, and an argument that is never run --------------------------------
