@@ -6,7 +6,8 @@ arrow here was checked against the skill that claims it, and redrawing loses tha
 Each section exists twice: `[unicode]` for the terminal, `[7bit]` for a README,
 a CI log or a commit body. `--ascii` selects the second.
 
-Legend. Print the matching two lines under any view:
+Legend. Under any view, print the two lines of the mode used, then the three
+lines of `names`:
 
 ```text
   unicode   ▼ ──▶ hands over    ◆ a gate that can refuse    ( a loop back
@@ -82,7 +83,7 @@ The whole thing. Default view.
   OPENING WORK — either of these starts the trail and cuts the branch
   ──────────────────────────────────────────────────────────────────────────────
   /feature <what>    .claude/issues/<slug>.md · an issue · a branch
-                     ──▶ /search  /challenge  /goal
+                     ──▶ /search  /plan
   /fix <defect>      the same ledger, kind: fix
                      ──▶ /debug  /plan
   ◆ /fix files a defect without steps as « not yet reproduced », never with
@@ -190,7 +191,7 @@ The whole thing. Default view.
   OPENING WORK -- either of these starts the trail and cuts the branch
   ------------------------------------------------------------------------------
   /feature <what>   .claude/issues/<slug>.md . an issue . a branch
-                    --> /search  /challenge  /goal
+                    --> /search  /plan
   /fix <defect>     the same ledger, kind: fix
                     --> /debug  /plan
   <> /fix files a defect without steps as "not yet reproduced", never with

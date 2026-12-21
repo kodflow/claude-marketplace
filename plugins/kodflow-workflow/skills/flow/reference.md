@@ -16,7 +16,7 @@ Index, by lane:
 | ship | `/adr` |
 | keep | `/learn` `/docs` `/improve` |
 | observe | `/recap` |
-| machine | `/audit` `/update` `/ktn` `/infra` |
+| machine | `/audit` `/update` `/ktn` `/infra` `/usage` |
 
 `/goal` appears in every route and is **not** a skill — see the last card.
 
@@ -88,7 +88,7 @@ loop that stops the base rotting.
 | | |
 |---|---|
 | reads | `.claude/contexts/<slug>.md` · the constraint ledger · the codebase, through four parallel explorers |
-| writes | `.claude/plans/<slug>.md` **and** `.claude/contexts/<slug>.md` (Phase 5) — both survive a compaction, so `/goal` can find them on disk |
+| writes | `.claude/plans/<slug>.md` **and** `.claude/contexts/<slug>.md` (Phase 5) — both survive a compaction, so `/challenge` and `/refine` can find them on disk |
 | after | `/search` |
 | then | `/review` (the plan gate) · `/refine` · `/goal` · `/adr` · `/challenge` |
 | gate | **ExitPlanMode is terminal.** Every outgoing edge sits behind your approval, and `--auto` skips the four question checkpoints but never this one. `/plan` does not implement. |
@@ -108,7 +108,7 @@ plan too small to argue about.
 |---|---|
 | reads | `.claude/plans/<slug>.md`, or the most recent plan when you name none |
 | writes | `.claude/goals/<slug>.md` · the plan, rewritten in place between rounds |
-| after | `/plan` · `/feature` · `/fix` |
+| after | `/plan` |
 | then | `/goal` |
 | gate | a script validates the directive before you see it: length, an unticked task list, a runnable check per criterion, no vague verbs. A directive that would let a run claim success at 60% does not ship. |
 | loop | at most three rounds. The plan is **rewritten** between them, not defended. |
@@ -151,7 +151,7 @@ the shortest contract that survives, never pads to fill it.
 | reads | the tracker detection, then the branch, then the ledger, to find whether this subject already exists |
 | writes | `.claude/issues/<slug>.md` (committed, append-only) · a GitLab or GitHub issue, or a note store entry · a branch named after the issue |
 | after | nothing — an entry point |
-| then | `/search` · `/challenge` · `/goal` · every matched specialist |
+| then | `/search` · `/kodflow-workflow:plan` · every matched specialist |
 | loop | run it again on the same subject and it appends a comment. The original understanding is never rewritten. |
 
 ---
@@ -353,6 +353,22 @@ signals a process itself.
 | after | `/plan` |
 | then | `--plan` hands to `--apply` through `tfplan` |
 | gate | **`--apply` refuses without the `tfplan` that `--plan` wrote.** That file is the only bridge between the two arms. |
+
+---
+
+## /usage
+
+`kodflow-devops` · inherit · **Price past sessions from their transcripts**
+
+**Type** `/kodflow-devops:usage [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project FRAGMENT] [--json]`
+
+| | |
+|---|---|
+| reads | the token counts in the transcripts under `~/.claude/projects` |
+| writes | nothing: a report in the terminal |
+| after | — |
+| then | — |
+| gate | local only: the report names sessions and project folders, so it never goes in a CI log, a PR or an issue |
 
 ---
 
