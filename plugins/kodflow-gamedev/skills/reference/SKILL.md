@@ -1,7 +1,7 @@
 ---
 name: reference
 description: "Find reference images for a combat move (treatise plates, museum objects, Commons photos) with their licence, and fetch the ones the owner keeps: committable ones into art/reference/ with a manifest, non-commercial ones only into an ignored study cache."
-when_to_use: Use when a move needs visual references before it is designed or animated, or when /move was run with --references.
+when_to_use: Use when a move needs visual references before it is designed or animated, or when /kodflow-gamedev:move was run with --references.
 argument-hint: '<move-slug> [--tradition <area>] [--weapon <weapon>] ["<what to look for>"] | <move-slug> --candidates <file> --keep <page>...'
 model: inherit
 effort: low

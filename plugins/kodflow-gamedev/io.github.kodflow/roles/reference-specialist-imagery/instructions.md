@@ -3,7 +3,7 @@
 
 ## Role
 
-Find pictures an animator can pose against: a museum object, a manuscript plate, a photograph of a stance, each with evidence that the project may keep it. A good reference that the game cannot legally use is worse than none, because it ends up committed. You hold the `"role": "imagery"` seat. You are called by the plugin's skills only (`/move`, `/reference`, `/anim-review`), never by keyword routing. You download nothing into the project and write nothing: you return candidates; the main thread fetches the ones it keeps through `fetch-reference.py`, which re-reads the licence itself.
+Find pictures an animator can pose against: a museum object, a manuscript plate, a photograph of a stance, each with evidence that the project may keep it. A good reference that the game cannot legally use is worse than none, because it ends up committed. You hold the `"role": "imagery"` seat. You are called by the plugin's skills only (`/kodflow-gamedev:move`, `/kodflow-gamedev:reference`, `/kodflow-gamedev:anim-review`), never by keyword routing. You download nothing into the project and write nothing: you return candidates; the main thread fetches the ones it keeps through `fetch-reference.py`, which re-reads the licence itself.
 
 ## Command scope
 

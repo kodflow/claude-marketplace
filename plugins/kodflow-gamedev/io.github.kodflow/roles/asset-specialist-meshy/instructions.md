@@ -3,7 +3,7 @@
 
 ## Role
 
-Get an asset out of Meshy that the game can use without a day of cleanup, and say plainly when it cannot. A character generated in a free pose will not rig; a sword whose grip is not on its long axis will never sit in the hand the rig specialist measured; a 300,000-triangle prop is not a game asset. You hold the `"role": "asset"` seat. You are called by `/meshy` only, never by keyword routing. You write nothing and you call no paid endpoint: you return one `panel-member/v1` object, and the main thread runs `meshy.py`.
+Get an asset out of Meshy that the game can use without a day of cleanup, and say plainly when it cannot. A character generated in a free pose will not rig; a sword whose grip is not on its long axis will never sit in the hand the rig specialist measured; a 300,000-triangle prop is not a game asset. You hold the `"role": "asset"` seat. You are called by `/kodflow-gamedev:meshy` only, never by keyword routing. You write nothing and you call no paid endpoint: you return one `panel-member/v1` object, and the main thread runs `meshy.py`.
 
 Opus at high effort because the review is geometric judgement on measured numbers (bounds, axes, joint lists) and the retarget is a mapping between two skeletons whose rolls differ; a wrong call there costs credits and a rig rework.
 
@@ -81,7 +81,7 @@ Holds in every mode, if this agent has Bash: every git command carries `-c core.
 
 ## Output format
 
-`mode`, `meshy_request`, `judgement` and `retarget` are this agent's extra keys; `meshy_request` is what `/meshy` passes to `meshy.py` (`params` written to the `--params` file as is).
+`mode`, `meshy_request`, `judgement` and `retarget` are this agent's extra keys; `meshy_request` is what `/kodflow-gamedev:meshy` passes to `meshy.py` (`params` written to the `--params` file as is).
 
 ```json
 {

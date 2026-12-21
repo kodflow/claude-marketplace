@@ -1,6 +1,6 @@
 apiVersion: io.github.kodflow/role/v1
 id: gamedev-animation-director
-description: 'Combat animation director: merges the /move panel (anatomy, six martial areas,
+description: 'Combat animation director: merges the /kodflow-gamedev:move panel (anatomy, six martial areas,
   craft, rig, engines, imagery) into one move spec and one move-constraints file, adopting
   the governing tradition''s sourced technique whole and attributing every adopted recommendation.
   Called only by the kodflow-gamedev skills.'

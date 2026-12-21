@@ -1,7 +1,7 @@
 ---
 name: anim-feedback
-description: "Record the owner's verdict on a combat animation, good or bad, as a feedback ADR in docs/adr/feedback/ that every later /move and agent reads first. Written once, never edited; a correction supersedes. Then persists the trail in one permanent PR."
-when_to_use: Use when the owner judges an animation or a move spec — from /anim-review, or directly when they say what is right or wrong with a clip — so the judgement becomes a rule at once.
+description: "Record the owner's verdict on a combat animation, good or bad, as a feedback ADR in docs/adr/feedback/ that every later /kodflow-gamedev:move and agent reads first. Written once, never edited; a correction supersedes. Then persists the trail in one permanent PR."
+when_to_use: Use when the owner judges an animation or a move spec — from /kodflow-gamedev:anim-review, or directly when they say what is right or wrong with a clip — so the judgement becomes a rule at once.
 argument-hint: '<move-or-asset-slug> --verdict good|bad [--reservation "<words>"] [--clip <name>] [--supersedes <adr-file>] "<the owner words, verbatim>" | --confirm <adr-file>'
 model: inherit
 effort: low

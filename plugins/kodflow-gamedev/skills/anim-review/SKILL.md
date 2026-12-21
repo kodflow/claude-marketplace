@@ -1,7 +1,7 @@
 ---
 name: anim-review
-description: "Measure an animated combat move against its constraints and every owner rule, then ask the owner's verdict on the rendered clip and hand it to /anim-feedback. Samples three.js or Godot clips into pose tracks; reports evaluated/total, never a pass it could not measure."
-when_to_use: Use once a move designed with /move has been animated or changed, before calling it done, and whenever the owner wants to judge a clip.
+description: "Measure an animated combat move against its constraints and every owner rule, then ask the owner's verdict on the rendered clip and hand it to /kodflow-gamedev:anim-feedback. Samples three.js or Godot clips into pose tracks; reports evaluated/total, never a pass it could not measure."
+when_to_use: Use once a move designed with /kodflow-gamedev:move has been animated or changed, before calling it done, and whenever the owner wants to judge a clip.
 argument-hint: '<move-slug> [--clip <name>] [--track <pose.json>]… [--view 3d|iso|profile]'
 model: inherit
 effort: medium
