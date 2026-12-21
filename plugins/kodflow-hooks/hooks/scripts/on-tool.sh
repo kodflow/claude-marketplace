@@ -1356,7 +1356,9 @@ _root_gate_edit() {
     while :; do
         if [ -e "${d:-}/.git" ]; then
             _root_write_allowed "$f" "${d:-}" && return 0
-            _root_session_note "$f" && return 0
+            # `link/..` was removed above as text, while the write follows the
+            # link: a path typed with `..` is never taken for a note.
+            case "/${FILE:-$NB}/" in */../*) ;; *) _root_session_note "$f" && return 0 ;; esac
             _root_deny "$f is inside the git work tree ${d:-/}." "$(_root_note_hint "$f")"
         fi
         [ -z "$d" ] && break
