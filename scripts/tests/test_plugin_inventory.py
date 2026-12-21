@@ -19,7 +19,7 @@ class PluginInventoryTests(unittest.TestCase):
         self.assertEqual(9, inventory["totals"]["plugins"])
         self.assertEqual(30, inventory["totals"]["skills"])
         self.assertEqual(49, inventory["totals"]["agents"])
-        self.assertEqual(5, inventory["totals"]["hookBundles"])
+        self.assertEqual(6, inventory["totals"]["hookBundles"])
         workflow = next(plugin for plugin in inventory["plugins"] if plugin["name"] == "kodflow-workflow")
         self.assertIn({"plugin": "kodflow-specialists", "required": False}, workflow["dependencies"])
         by_path = {item["path"]: item["class"] for item in workflow["components"]}
