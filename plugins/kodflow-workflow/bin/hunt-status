@@ -93,14 +93,15 @@ is_stalled() { # STATUS_JSON STALL_MS NOW
 }
 
 render() { # SLUG
-  local slug=$1 st now lim entry owner_dead=false stalled=false
+  local slug=$1 st now lim entry owner_dead=false stalled=false rules=false
+  [[ ! -e $ROOT/$slug/rules.json ]] || rules=true
   st=$(load_status "$slug"); now=$(now_ms); lim=$(stall_ms "$slug")
   entry=$(active_entry "$slug")
   if jq -e --argjson a "$ACTIVE" '.state as $st | ($a | index($st)) != null' >/dev/null <<<"$st"; then
     if [[ -n $entry ]] && ! proc_alive "$(jq -c '.owner.proc' <<<"$entry")"; then owner_dead=true; fi
     is_stalled "$st" "$lim" "$now" && stalled=true
   fi
-  jq -r --argjson now "$now" --argjson dead "$owner_dead" --argjson stalled "$stalled" '
+  jq -r --argjson now "$now" --argjson dead "$owner_dead" --argjson stalled "$stalled" --argjson rules "$rules" '
     def hm: if . == null then "—" else (./1000 | strflocaltime("%d/%m %H:%M")) end;
     def ago: if . == null then "jamais"
              else (($now - .) / 60000 | floor) as $m
@@ -127,6 +128,7 @@ render() { # SLUG
       (if .pause != null then row("Pause"; "\(.pause.reason) depuis \(.pause.since | hm)") else empty end),
       row("Battement"; (.beat | ago) + (if .busy != null then " · job en cours depuis \(.busy.since | hm)" else "" end)),
       (if .notify_failed then row("Notification"; "en échec (le watchdog réessaie)") else empty end),
+      (if $rules then row("Permissions"; "règles de la chasse encore posées (hunt-ledger rules \(.slug) --off)") else empty end),
       row("Évènements"; if (.events | length) == 0 then "aucun" else "" end),
       (.events[-8:][] | "    #\(.seq) \(.kind) \(.text)")
     ] | .[]' <<<"$st"

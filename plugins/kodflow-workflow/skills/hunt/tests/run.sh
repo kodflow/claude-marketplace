@@ -495,6 +495,10 @@ check "--off removes a file it created and nobody else filled" test ! -e "$F" -a
 
 echo "== hunt-status"
 check "the table renders" bash -c 'hunt-status g | grep -q "Compteur"'
+check "no rules, no Permissions line" bash -c '! hunt-status g | grep -q "Permissions"'
+printf '{}' >"$S/g/rules.json"
+check "rules still in place are shown" bash -c 'hunt-status g | grep -q "Permissions.*rules g --off"'
+rm -f "$S/g/rules.json"
 check "--json is status.json" test "$(hunt-status g --json | jq -S .)" = "$(jq -S . "$S/g/status.json")"
 watched() { # FILE [--all] — what --watch prints for one job, one finding, one tip-after
   HUNT_WATCH_INTERVAL=0.2 hunt-status wit --watch ${2:+"$2"} >"$1" & local w=$!

@@ -100,7 +100,8 @@ dependencies (`depends_on`) first:
    a `label` event `fixed` each.
 
 Ledger order: `converged`, then per repository `push`, `mr-opened`, `label`.
-**Never merge.** The MRs wait for the user.
+**Never merge.** The MRs wait for the user. Show `hunt-status <slug>` with them:
+its `Permissions` line says the hunt's rules are still in place while it waits.
 
 ### Multi-repository order and re-pin
 

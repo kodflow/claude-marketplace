@@ -11,7 +11,7 @@ keeps the ledger: the trail outlives the hunt.
 
 | Condition | Action |
 |-----------|--------|
-| `state` is `awaiting-merge` | refuse — the after-merge step still needs the branches and the state; `--force` overrides, and the report says what was left unverified |
+| `state` is `awaiting-merge` | refuse — the after-merge step still needs the branches and the state; `--force` overrides, and the report says what was left unverified. Either way, show the `Permissions` line of `hunt-status`: the hunt's rules stay until `rules --off` |
 | the owner process is alive in another session | refuse |
 | `hunt/<slug>` neither pushed nor bundled | refuse — it would be the only copy |
 
