@@ -81,10 +81,11 @@ Point at the config instead. The ledger holds what the tools *cannot* check.
    of them" gets all of them; nothing is written unconfirmed.
 5. **Allocate the next ID**: the highest number ever used, plus one. A removed
    entry still counts, so read the history too, and force base ten (`011` is
-   not octal):
+   not octal). The read stops at 5,000 commits and misses an entry removed before
+   the file was renamed:
 
    ```bash
-   n=$({ cat CLAUDE.md .claude/constraints.md; git log -p --all -- CLAUDE.md .claude/constraints.md; } 2>/dev/null | grep -oE "^[+ -]?### C-[0-9]+" | grep -oE "[0-9]+$" | sort -n | tail -1)
+   n=$({ cat CLAUDE.md .claude/constraints.md; git log -n 5000 -p --all -- CLAUDE.md .claude/constraints.md; } 2>/dev/null | grep -oE "^[+ -]?### C-[0-9]+" | grep -oE "[0-9]+$" | sort -n | tail -1)
    printf 'C-%03d\n' $((10#${n:-0} + 1))
    ```
 6. **Append** to `## Constraints`, keeping numeric order.

@@ -16,7 +16,7 @@ allowed-tools:
   - "Bash(git:*)"
   - "Bash(gh:*)"
   - "Bash(glab:*)"
-  - "Bash(ROOT_OK=1 git:*)"
+  - "Bash(ROOT_OK=1 git -C:*)"
   - "Bash(bash:*)"
   - "Bash(uname:*)"
   - "Bash(ls:*)"
