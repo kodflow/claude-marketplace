@@ -28,9 +28,13 @@ allowed-tools:
 
 $ARGUMENTS
 
+Detection result of this repository (JSON from `detect-project.sh`):
+
+!`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/detect-project.sh || true`
+
 ## CONTEXT7 (RECOMMENDED)
 
-Use `mcp__context7__resolve-library-id` and `query-docs` to:
+Use `mcp__context7__resolve-library-id` and `mcp__context7__query-docs` to:
 - Verify linter rule documentation and framework-specific lint configurations
 
 ---
@@ -51,83 +55,11 @@ Use `mcp__context7__resolve-library-id` and `query-docs` to:
 
 ## Phase 0: Language Detection
 
-**Run `detect-project.sh` to get languages, tools, and build system in ONE call:**
+The JSON above holds `languages[]` (each with its `marker` path), `build_system.targets[]`, `tools{}` and `project_type`. Use it for ALL routing decisions below. DO NOT re-check markers individually.
 
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/detect-project.sh
-```
+When the marker is nested (`services/api/go.mod`), run the linter in the marker's folder: at the root of such a repository golangci-lint has no module.
 
-This returns JSON with `languages[]`, `build_system.targets[]`, `tools{}`, `project_type`.
-Use this output for ALL routing decisions below.
-
-**Fallback** (if script unavailable): scan the project root for build system markers:
-
-```yaml
-detection_order:
-  - marker: "go.mod"
-    language: "go"
-    check_ktn: true  # Also check for ktn-linter (project-linter, the old name, as a fallback)
-
-  - marker: "Cargo.toml"
-    language: "rust"
-
-  - marker: "package.json"
-    language: "nodejs"
-    sub_check: "tsconfig.json → typescript"
-
-  - marker: "pyproject.toml OR setup.py OR setup.cfg OR requirements.txt"
-    language: "python"
-
-  - marker: "pom.xml OR build.gradle OR build.gradle.kts"
-    language: "java"
-
-  - marker: "*.csproj OR *.sln"
-    language: "csharp"
-
-  - marker: "Gemfile"
-    language: "ruby"
-
-  - marker: "composer.json"
-    language: "php"
-
-  - marker: "mix.exs"
-    language: "elixir"
-
-  - marker: "pubspec.yaml"
-    language: "dart"
-
-  - marker: "build.sbt"
-    language: "scala"
-
-  - marker: "Package.swift"
-    language: "swift"
-
-  - marker: "build.gradle.kts with kotlin"
-    language: "kotlin"
-
-  - marker: "fpm.toml"
-    language: "fortran"
-
-  - marker: "alire.toml"
-    language: "ada"
-
-  - marker: "CMakeLists.txt"
-    language: "c_cpp"
-
-  # Fallback: scan file extensions in src/ or project root
-  - fallback: "extension scan"
-    extensions:
-      ".lua": "lua"
-      ".pl,.pm": "perl"
-      ".r,.R": "r"
-      ".pas,.dpr": "pascal"
-      ".vb": "vbnet"
-      ".cob,.cbl": "cobol"
-      ".f90,.f95,.f03,.f08": "fortran"
-      ".adb,.ads": "ada"
-      ".scala": "scala"
-      ".kt,.kts": "kotlin"
-```
+When the block above is empty or holds an error, run the script again by hand; if it still fails, read the section "Detection without the script" of `generic.md`.
 
 **Result**: A list of detected languages (can be multiple for monorepos).
 
