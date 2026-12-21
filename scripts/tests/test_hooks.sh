@@ -1180,6 +1180,27 @@ printf '%s' "$OUT" | jq -e '.systemMessage | test("other/modder") | not' >/dev/n
     && ok "a plugin that is not enabled is not reported" || bad "enabled filter" "$OUT"
 rm -rf "$CLAUDE_CONFIG_DIR/plugins" "$CLAUDE_CONFIG_DIR/skills" "$CLAUDE_CONFIG_DIR/settings.json"
 
+echo "== SessionStart · plugins not refreshed for more than 14 days"
+KM=$CLAUDE_CONFIG_DIR/plugins/known_marketplaces.json; SAID=$CLAUDE_CONFIG_DIR/kodflow/plugins-stale-said
+mkdir -p "$CLAUDE_CONFIG_DIR/plugins"
+days_ago() { jq -n -r --argjson d "$1" 'now - $d * 86400 | strftime("%Y-%m-%dT%H:%M:%S.123Z")'; }
+known() { jq -n -c --arg d "$1" '{kodflow:{lastUpdated:$d},other:{lastUpdated:"2020-01-01T00:00:00.000Z"}}' > "$KM"; }
+stale_said() { run SessionStart "" "{\"source\":\"${1:-startup}\"}" on-session.sh
+    printf '%s' "$OUT" | jq -e '(.systemMessage // "" | test("claude plugin marketplace update kodflow")) and (.hookSpecificOutput.additionalContext | test("last refreshed"))' >/dev/null 2>&1; }
+OLD=$(days_ago 15); rm -f "$SAID"; known "$OLD"
+if stale_said && printf '%s' "$OUT" | jq -e --arg d "${OLD%T*}" '.systemMessage | contains("last refreshed " + $d) and contains("/reload-plugins")' >/dev/null 2>&1; then
+    ok "15 days without a refresh: said to the user and to Claude, with the date and the commands"
+else bad "stale plugins" "$OUT"; fi
+{ ! stale_said && ! stale_said resume && [ "$RC" -eq 0 ]; } && ok "said once a day" || bad "stale plugins twice" "$OUT"
+printf '2020-01-01\n' > "$SAID"; stale_said && ok "said again another day" || bad "stale plugins next day" "$OUT"
+rm -f "$SAID"; known "$(days_ago 13)"
+{ ! stale_said && [ "$RC" -eq 0 ] && [ ! -f "$SAID" ]; } && ok "13 days: silent" || bad "recent plugins" "$OUT"
+for doc in '{"kodflow":{"lastUpdated":"not a date"}}' '{"kodflow":{"lastUpdated":7}}' '{"other":{}}' '[]' '{'; do
+    printf '%s' "$doc" > "$KM"
+    { ! stale_said && [ "$RC" -eq 0 ] && [[ $ERR != *jq* ]] && [ ! -f "$SAID" ]; } && ok "unreadable refresh date is silent: $doc" || bad "refresh date $doc" "rc=$RC err=$ERR out=$OUT"
+done
+rm -rf "$CLAUDE_CONFIG_DIR/plugins" "$CLAUDE_CONFIG_DIR/kodflow"
+
 echo "== SessionStart · guards checked against their fingerprints (D8)"
 # A copy of the plugin's hooks stands for the installed one.
 CP=$T/installed/hooks; mkdir -p "$T/installed"; cp -R "$ROOT/plugins/kodflow-hooks/hooks" "$CP"

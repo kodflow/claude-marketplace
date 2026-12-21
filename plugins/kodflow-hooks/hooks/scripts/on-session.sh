@@ -75,6 +75,23 @@ _fingerprints() {
     return 0
 }
 
+# $1 config dir → one line when Claude Code last refreshed the kodflow
+# marketplace more than 14 days ago, said once a day (UTC). Read from the
+# file Claude Code keeps, never from the network; anything unreadable is silent.
+_stale_plugins() {
+    local known=$1/plugins/known_marketplaces.json said=$1/kodflow/plugins-stale-said refreshed today last=""
+    [ -f "$known" ] || return 0
+    read -r refreshed today <<EOF
+$(jq -r '.kodflow.lastUpdated // empty | strings | sub("\\.[0-9]+Z$"; "Z") | . as $d | fromdateiso8601
+    | select(now - . > 14 * 86400) | $d[:10] + " " + (now | strftime("%Y-%m-%d"))' "$known" 2>/dev/null)
+EOF
+    [ -n "$today" ] || return 0
+    [ -f "$said" ] && read -r last < "$said"
+    [ "$last" = "$today" ] && return 0
+    { mkdir -p "$1/kodflow" && printf '%s\n' "$today" > "$said"; } 2>/dev/null
+    printf '%s' "kodflow plugins last refreshed $refreshed: run claude plugin marketplace update kodflow, then claude plugin update <plugin>@kodflow for each kodflow plugin installed. A session already open keeps the old copy until /reload-plugins or a restart."
+}
+
 # $1 config dir, $2 roots (one per line), $3 enabled plugins (name@mkt per
 # line) → every hooks.json declaring modules outside the kodflow marketplace.
 _foreign_modules() {
@@ -259,6 +276,10 @@ $dbg"
             notice="kodflow-hooks: this session starts on $smodel, a gated model (gated-models.txt), chosen at launch rather than agreed. Subagents that inherit it are asked for once; /model opus moves the session off it."
         fi ;;
     esac
+
+    stale=$(_stale_plugins "$cfg")
+    [ -n "$stale" ] && notice="${notice:+$notice
+}$stale"
 
     # OBSERVE: what can switch these guards off, or run code beside them. Not
     # blocked (the settings are the user's), said to the user and to Claude.
