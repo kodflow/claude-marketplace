@@ -413,6 +413,59 @@ class Rules(unittest.TestCase):
         self.assertTrue(out.startswith("docs/anim/runs/"))
         shutil.rmtree(tmp)
 
+    def new(self, h):
+        (self.root / "h.json").write_text(json.dumps(h))
+        (self.root / "o.txt").write_text("words")
+        return self.cli("new", "--slug", "run", "--header", str(self.root / "h.json"), "--observed", str(self.root / "o.txt"))
+
+    def test_new_refuses_a_second_adr_that_supersedes_the_same_one(self):
+        a = "20261030-100000-a-0001.md"
+        self.adr(a, header())
+        self.assertEqual(self.new(header(supersedes=[a]))[0], 0)
+        before = sorted(p.name for p in self.dir.iterdir())
+        rc, _, err = self.new(header(supersedes=[a]))
+        self.assertEqual(rc, 1)
+        self.assertIn("nothing written: fork", err)
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), before)     # no file is left
+        self.assertEqual(self.cli("build")[0], 0)                                # and the project is not blocked
+        self.assertIn("does not exist", self.new(header(supersedes=["20200101-000000-gone-ffff.md"]))[2])
+
+    def confirmed(self, **kw):
+        test = {"stat": "peak_to_peak", "max": 0.08}
+        d = {"id": "fb", "kind": "frame_pose", "clip": "run", "target": "h", "ref": "c", "observable": {"3d": True},
+             "rationale": "owner", "test": test}
+        d.update(kw)
+        return header(constraint={"kind": "frame_pose", "measured": 0.3, "threshold": test, "status": "confirmed", "definition": d})
+
+    def test_new_refuses_a_confirmed_constraint_no_review_can_read(self):
+        bare = self.confirmed()
+        bare["constraint"]["definition"] = {"id": "fb", "kind": "frame_pose", "clip": "run"}
+        none = self.confirmed()
+        del none["constraint"]["definition"]
+        for h, why in ((bare, "missing observable"), (none, "no definition"),
+                       (self.confirmed(test={"stat": "max", "max": "8 cm"}), "max is not a number"),
+                       (self.confirmed(observable="3d"), "observable is not an object")):
+            rc, _, err = self.new(h)
+            self.assertEqual(rc, 1, why)
+            self.assertIn(why, err)
+            self.assertEqual(list(self.dir.iterdir()), [], why)
+        self.assertEqual(self.new(self.confirmed())[0], 0)
+        bare["constraint"]["status"] = "proposed"                                # a proposed one is not exported
+        self.assertEqual(self.new(bare)[0], 0)
+
+    def test_export_skips_an_unreadable_definition_by_name(self):
+        bad = self.confirmed()
+        del bad["constraint"]["definition"]["test"]
+        self.adr("20261030-100000-a-0001.md", bad)
+        self.adr("20261030-110000-b-0002.md", self.confirmed())
+        rc, out, _ = self.cli("export", "--out", str(self.root / "x.json"))
+        self.assertEqual(rc, 0)
+        self.assertIn("exported 1 confirmed", out)
+        self.assertIn("20261030-100000-a-0001.md (missing test", out)
+        doc = json.loads((self.root / "x.json").read_text())
+        self.assertEqual([c["source"] for c in doc["constraints"]], ["20261030-110000-b-0002.md"])
+        self.assertEqual(cc.structural(doc), [])
+
     def test_exclusive_create_never_overwrites(self):
         p = self.dir / "20261030-100000-a-0001.md"
         p.write_text("first")

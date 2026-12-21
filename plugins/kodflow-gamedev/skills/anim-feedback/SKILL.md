@@ -2,7 +2,7 @@
 name: anim-feedback
 description: "Record the owner's verdict on a combat animation, good or bad, as a feedback ADR in docs/adr/feedback/ that every later /move and agent reads first. Written once, never edited; a correction supersedes. Then persists the trail in one permanent PR."
 when_to_use: Use when the owner judges an animation or a move spec — from /anim-review, or directly when they say what is right or wrong with a clip — so the judgement becomes a rule at once.
-argument-hint: '<move-slug> --verdict good|bad [--reservation "<words>"] [--clip <name>] [--supersedes <adr-file>] "<the owner words, verbatim>" | --confirm <adr-file>'
+argument-hint: '<move-or-asset-slug> --verdict good|bad [--reservation "<words>"] [--clip <name>] [--supersedes <adr-file>] "<the owner words, verbatim>" | --confirm <adr-file>'
 model: inherit
 effort: low
 allowed-tools:
@@ -63,13 +63,19 @@ Build one `feedback-adr/v1` object (`../_shared/feedback-adr.schema.json`;
   `weapon:` or `tradition:` tag and an `area:` tag. Compare what the rules say,
   not their verdicts: a reservation beside a good rule is no contradiction.
   Show each line that says the opposite and ask whether this verdict replaces
-  it; never supersede one the owner did not name or agree to.
+  it; never supersede one the owner did not name or agree to. An ADR is
+  superseded once: with a reservation, only the header that contradicts the old
+  rule carries `supersedes`, the other has an empty list.
 - `reach: "project"`, unless the owner says it holds for any game: then
   `reach: "general"`.
 - `subject`: `spec` (`docs/anim/<slug>.md`), `constraints_sha256` (from
   the report, or `null`), `clip`, `commit` (`git rev-parse HEAD`), `credits`
   (the agents whose recommendation the verdict judges, from the spec's
-  panel table).
+  panel table). For an asset (scope `area:asset`, handed over by
+  `/kodflow-gamedev:meshy`), `spec` is `docs/anim/assets/<slug>.judgement.json`,
+  `constraints_sha256` and `clip` are `null`, `credits` names
+  `asset-specialist-meshy`, `constraint` is `"unmeasured"`, and the scope has no
+  `move:` tag.
 - `constraint`: when a measured constraint captures the complaint, its
   `kind`, `measured` value, `threshold` (the `test`), its full `definition`
   (a `move-constraints/v1` entry with its `clip` written out, even when the
@@ -81,8 +87,8 @@ Build one `feedback-adr/v1` object (`../_shared/feedback-adr.schema.json`;
 of its file name, set the constraint's `status` to `confirmed`, `supersedes` to
 that file alone, and `subject.commit` to today's. The owner's words are those of
 today, or the answer they choose. Refuse, with the reason, an ADR that is not in
-`docs/adr/feedback/.RULES.md` (already superseded), whose constraint is `"unmeasured"`, or whose `definition` has no `clip`: no review
-could measure it.
+`docs/adr/feedback/.RULES.md` (already superseded), whose constraint is
+`"unmeasured"`, or whose `definition` has no `clip`: no review could measure it.
 
 ## 2. Confirm
 
@@ -102,8 +108,10 @@ An ADR is never edited, so the owner sees it before it is written. One
    - **Not yet** (recommended: a threshold fitted to one clip can be too
      strict) — `proposed`.
    - **Yes** — `confirmed`.
-   - **Other value** — `confirmed`, with the value they type in both
-     `threshold` and `definition.test`.
+   - **Other value** — `confirmed`, with their value converted to the
+     constraint's `unit` (8 cm is 0.08 when the unit is `m`), in both `threshold`
+     and `definition.test`. Repeat the converted value and its unit to the owner
+     before writing; ask when they gave no unit.
 
 With `--confirm`, ask question 2 only. A choice that needs a text and came
 without one: ask for it in one sentence. A question about a rule to supersede
@@ -127,8 +135,8 @@ With a reservation, do it twice, with a second pair of files.
 
 `new` validates the header, creates
 `docs/adr/feedback/<YYYYMMDD-HHMMSS>-<slug>-<4hex>.md` exclusively (never
-overwrites), and rebuilds `docs/adr/feedback/.RULES.md`. A refusal names the fault; fix the
-header, never the existing ADRs.
+overwrites), and rebuilds `docs/adr/feedback/.RULES.md`. A refusal names the
+fault and leaves no file; fix the header, never the existing ADRs.
 
 If the main thread may not write in this repository (kodflow-hooks refuses
 with `[motif:root]`, or the session context says that code in a repository goes
@@ -142,8 +150,9 @@ to their branch.
 ## 4. Record and persist
 
 - Write `<scratch>/run.json`: `slug`, `agents` (from the review, or `[]`),
-  `verdict`, `adr_files` (the names, one or two), and `review_run` (the run file the
-  review gave, or `null`). Then:
+  `verdict` (`good` or `bad`; with a reservation, `good`, and the second name in
+  `adr_files` carries the reservation), `adr_files` (the names, one or two), and
+  `review_run` (the run file the review gave, or `null`). Then:
 
   ```bash
   python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py record-run --root "<root>" --file "<scratch>/run.json"

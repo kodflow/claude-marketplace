@@ -776,9 +776,19 @@ def structural(doc):
             bad.append(f"{cid}: severity must be hard or soft")
         if c.get("status") not in ("proposed", "confirmed"):
             bad.append(f"{cid}: status must be proposed or confirmed")
+        if not isinstance(c.get("clip", ""), str):
+            bad.append(f"{cid}: clip is not a name")
+        if not isinstance(c.get("observable", {}), dict):
+            bad.append(f"{cid}: observable is not an object")
         t = c.get("test") or {}
+        if not isinstance(t, dict):
+            bad.append(f"{cid}: test is not an object")
+            continue
         if "min" not in t and "max" not in t:
             bad.append(f"{cid}: test has neither min nor max")
+        for k in ("min", "max"):
+            if k in t and not isinstance(t[k], (int, float)):
+                bad.append(f"{cid}: test {k} is not a number")
     return bad
 
 
