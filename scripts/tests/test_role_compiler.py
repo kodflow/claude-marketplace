@@ -284,6 +284,14 @@ class RoleCompilerTests(unittest.TestCase):
         document = render_agent({"name": "demo"}, original, "demo.md")
         self.assertEqual(original + "\n", tomllib.loads(document)["developer_instructions"])
 
+    def test_codex_short_description_ends_on_a_sentence_or_a_word(self):
+        def short(desc):
+            rendered = render_skill({"description": desc}, "", "x")
+            return yaml.safe_load(rendered.split("---")[1])["metadata"]["short-description"]
+
+        self.assertEqual("Refresh the CLAUDE.md files", short("Refresh the CLAUDE.md files. Then stop."))
+        self.assertEqual(("word " * 16).strip(), short("word " * 30))
+
     def test_codex_text_names_skills_as_codex_installs_them(self):
         for text, expected in (
             ('Then `Skill(skill="kodflow-workflow:refine", args="<slug>")`.', "Then `the /refine skill with the arguments \"<slug>\"`."),
