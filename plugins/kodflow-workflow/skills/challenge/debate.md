@@ -409,7 +409,7 @@ you cannot add per-tenant limits later without a migration" is useful; "simpler
 approach" is not.
 
 Cap: **4 questions per round.** Beyond that the plan is too unformed to debate —
-say so and send it back to `/plan`.
+say so and send it back to `/kodflow-workflow:plan`.
 
 Answers become **constraints for every later round**. A reviewer that re-opens a
 settled question is answered with the decision, not re-argued.
