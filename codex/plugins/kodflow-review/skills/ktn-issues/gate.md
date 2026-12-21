@@ -20,7 +20,8 @@ judgement call here.
 
 ## 2. `/review`
 
-Skill tool: `kodflow-review:review`, arguments `--deep`, on the same train branch.
+Skill tool: `kodflow-review:review`, arguments `<base>...HEAD --deep`: the range of
+pass 1. Without it the review takes the default branch as its base.
 
 kodflow-review's evidence-bound review of the same diff, deterministic tiers
 included (build, tests and the project's self-lint run for real). Every finding

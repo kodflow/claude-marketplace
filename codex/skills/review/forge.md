@@ -16,7 +16,7 @@ Read this file only when a PR or an MR exists. A local diff never needs it.
 |---|---|---|---|
 | title, body, base, head | `pull_request_read` get | `get_merge_request` | `gh pr view --json` / `glab api projects/:id/merge_requests/N` |
 | inline threads | `pull_request_read` get_review_comments (follow the cursor) | `mr_discussions`, `list_merge_request_discussions` | `gh api graphql` reviewThreads / `glab api .../discussions` |
-| reviews and general comments | `get_reviews`, `get_comments` | `get_merge_request_notes`, `list_merge_request_notes` | `gh pr view --comments` |
+| reviews and general comments | `get_reviews`, `get_comments` | `get_merge_request_notes`, `list_merge_request_notes` | `gh pr view --comments` / `glab api projects/:id/merge_requests/N/notes` |
 | CI by name | `get_check_runs`, then `get_status` | `list_pipelines`, `list_pipeline_jobs` | `gh pr checks` / `glab ci status` |
 | failed job log | - | `get_pipeline_job_output` | `gh run view --log-failed` / `glab ci trace` |
 | resolve a thread | `pull_request_review_write` resolve_thread | `resolve_merge_request_thread` | - |

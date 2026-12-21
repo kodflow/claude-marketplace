@@ -31,18 +31,22 @@ cyclic_workflow:
   flow:
     iteration_1:
       1_review: "Full analysis"
-      2_generate_plan: ".claude/plans/review-fixes-{timestamp}.md, with `Pass: 1/{N}` and `Reviewed head: {Head}` in its header (synthesis.md)"
+      2_generate_plan: ".claude/plans/review-fixes-{timestamp}.md, with `Loop: {timestamp}, open`, `Pass: 1/{N}` and `Reviewed head: {Head}` in its header (synthesis.md); in $SCRATCH when that write is refused"
       3_check_loop_limit:
         if: "N is 1"
-        then: "Say that the limit is reached, print what is open and ask; request no further call"
+        then: "Close the loop, say that the limit is reached, print what is open and ask; request no further call"
       4_dispatch_to_goal: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
 
     iteration_2_to_N:  # a new call by the user, once the goal is met
       0_which_pass: |
-        Read the newest .claude/plans/review-fixes-*.md whose `Branch:` is this branch. This
-        pass is its number plus one. The fixes are `git diff <its Reviewed head> <Head>`: mark
-        them as new code in the briefs. No such file, or a head that git no longer has: this
-        is pass 1, or the whole diff is new code; say which.
+        The loop to go on with is that of the newest review-fixes-*.md, by its timestamp, whose
+        `Branch:` is this branch and that has a `Loop:` line. Look in .claude/plans/ and in the
+        scratch folders of earlier reviews ("$SCRATCH"/../../*/*/), those whose run.env has the
+        same REPO. When that line says `open` and the pass after that plan's is not beyond the N
+        of this call, this is that pass, and its plan repeats the `Loop:` line. Otherwise a new
+        loop starts at pass 1. Say which plan was read, or that none was.
+        The fixes are `git diff <its Reviewed head> <Head>`: mark them as new code in the
+        briefs. A head that git no longer has: the whole diff is new code; say so.
       1_review_validation: |
         /review (re-scan post-fix). The re-review narrows the INPUT, never the ROSTER:
         every dimension owner of iteration 1 runs again (on the full diff, with the
@@ -52,12 +56,14 @@ cyclic_workflow:
         criteria table is recomputed, since a test added by a fix may prove a
         different path than the criterion's.
       2_check_loop_limit:
-        if: "this pass is number N"
-        then: "Say that the limit is reached, print what is open and ask"
+        if: "the number of this pass is N or more"
+        then: "Close the loop, say that the limit is reached, print what is open and ask"
       3_check_remaining:
         if: "a condition of SKILL.md (Phase 10) fails"
         then: "Generate a new plan, print its /goal line, stop: the next pass is the user's next call"
-        else: "Say that nothing is left (success)"
+        else: "Close the loop, say that nothing is left (success)"
+
+    close_the_loop: "In the newest plan of the loop, `Loop: {timestamp}, open` becomes `Loop: {timestamp}, closed`: the next --loop starts at pass 1"
 
   exit_conditions: "No further pass is needed only when the six conditions of SKILL.md (Phase 10) all hold; or the --loop limit N, or a user interrupt."
 

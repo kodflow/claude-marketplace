@@ -10,7 +10,7 @@ if ! command -v coderabbit >/dev/null 2>&1; then
 elif ! coderabbit auth status >/dev/null 2>&1; then
   echo "T2 CodeRabbit: not signed in (coderabbit auth login)"
 else
-  cd "$REPO" && coderabbit review --agent --committed --base "<base branch>" \
+  cd "$REPO" && coderabbit review --agent --committed --base-commit "$BASE" \
     > "$SCRATCH/coderabbit.ndjson" 2> "$SCRATCH/coderabbit.err"
 fi
 ```

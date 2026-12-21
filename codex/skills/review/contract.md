@@ -31,7 +31,7 @@ missing-but-applicable tool caps the achievable confidence for that dimension.
   clearly-labeled tier. **Any CRITICAL/HIGH in this tier caps the merge score at <=3 and
   blocks `--loop` exit.** This is a gate, not a soft-drop. (Subtle races / logic bugs with
   no clean repro live here and still block.)
-- `Rejected (hallucination)` — Judge could not ground it; logged in the appendix.
+- `Rejected (hallucination)` — the cited line is absent or says the opposite; logged in the appendix.
 
 **Mandatory evidence per finding:** `file:line(s)` + tool/command trail +
 category-appropriate counterexample (repro / source->sink / interleaving / benchmark).
@@ -43,7 +43,8 @@ sixth terminal state **INCONCLUSIVE** (see below). A **ratchet/delta gate** bloc
 when the change makes a *touched* file WORSE, not on pre-existing debt.
 
 **INCONCLUSIVE (non-APPROVE) is forced when:** the verifier failed; `--no-poc`
-was used; a changed function was left unread (`output.md`, budget); or an applicable tier needed for a
+was used; a changed function was left unread (`output.md`, budget); a changed contract or a
+caller was left out (`graph.md`); or an applicable tier needed for a
 CRITICAL-capable dimension is absent and no manual grounding replaced it; or a clause the
 conformance pass needs is BLOCKED (`passes.md` Phase 5.4). INCONCLUSIVE is
 the honest outcome: prefer it to a manifest filled for the form.
@@ -61,12 +62,12 @@ fields of a finding: `dispatch.md`, The brief.
 
 | Guardrail | Rests on |
 |---|---|
-| A finding shows its place | no `file:line`: sent back once, then rejected and logged (`triage.md`) |
+| A finding shows its place | no `file:line`: sent back once, then Needs Verification, its severity kept (`triage.md`) |
 | A counterexample per category | repro, source to sink, interleaving, benchmark, contract difference; none: Needs Verification, which gates |
 | Tool table | printed by `review-tiers.sh`; the verifier compares it with `$DET` row by row |
 | An absent tool | named, lowers the confidence, never a pass |
 | Work list | files, classes, hunks and symbols come from git (`facts.json`), not from the reader |
-| What was read | each symbol has, in a reviewer's report, a line inside the change and one sentence on what was checked there; a sentence repeated on several symbols is refused |
+| What was read | each symbol has, in a reviewer's report, a line inside the change or its function and one sentence on what was checked there; a sentence repeated on several symbols is refused |
 | A dimension said clean | only by a reviewer that ran and cites a line, else it is unverified |
 | CLAUDE.md | every existing one on the touched folders and their parents is `current` with its line, `needs-update` with a finding, or `updated` in the diff |
 | Needs Verification | a CRITICAL or HIGH there caps the score at 3 and blocks the end of the loop |

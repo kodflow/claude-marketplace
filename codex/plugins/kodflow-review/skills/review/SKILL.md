@@ -14,7 +14,7 @@ metadata:
   argument-hint: '[<PR#>|!<MR>|<branch>|<path>|--staged] [--deep] [--loop [N]] [--plan <slug>]
     [--comment] [--full [--merge]]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r9e187b228466`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /review — evidence-bound code review
@@ -51,7 +51,7 @@ the arguments
 Setup, run just before you read this:
 
 ```!
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r9e187b228466"/skills/_shared/scripts/review-setup.sh --session "${CLAUDE_SESSION_ID}" 2>&1 <<'KODFLOW_REVIEW_REQUEST'
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/review-setup.sh --session "${CLAUDE_SESSION_ID}" 2>&1 <<'KODFLOW_REVIEW_REQUEST'
 the arguments
 KODFLOW_REVIEW_REQUEST
 true
@@ -70,11 +70,11 @@ the other files start with `. <run.env>`, which gives the same values to the she
 
 ## Gates (they hold at every step)
 
-1. No finding without `file:line` of code you opened, plus the counterexample of
-   its category (input and wrong output, source to sink, interleaving,
-   benchmark, contract difference). Weak evidence moves it to Needs Verification
-   with its severity; only a cited line that is absent or says the opposite
-   removes it, and the removal is logged.
+1. No confirmed finding without `file:line` of code you opened, plus the
+   counterexample of its category (input and wrong output, source to sink,
+   interleaving, benchmark, contract difference). Weak evidence, or no place,
+   moves it to Needs Verification with its severity; only a cited line that is
+   absent or says the opposite removes it, and the removal is logged.
 2. A CRITICAL or HIGH in Needs Verification caps the score at 3 and blocks `--loop`.
 3. No approval at the targeted level, and none at the full level unless
    `review-verify-manifest.sh` exits 0. Exit 1, 2 or 3: the verdict is
@@ -96,8 +96,9 @@ the other files start with `. <run.env>`, which gives the same values to the she
    by the user or still open.
 9. No mention of AI in anything posted, committed or titled. Secrets are masked
    in evidence and output.
-10. `--no-poc`, a function left unread, a missing tool that a CRITICAL-capable
-    dimension needs and that nothing replaced, or a clause nobody could read
+10. `--no-poc`, a function left unread, a changed contract or a caller left out
+    (`graph.md`), a missing tool that a CRITICAL-capable dimension needs and
+    that nothing replaced, or a clause nobody could read
     (`../_shared/standards.md` section 3): INCONCLUSIVE. It is an honest result;
     use it rather than fill a gap.
 
@@ -122,7 +123,7 @@ The other files number their steps; the numbers are given here.
 ### 2. Tools (Phase 3)
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r9e187b228466"/skills/_shared/scripts/review-tiers.sh --env <run.env>
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/review-tiers.sh --env <run.env>
 ```
 
 Run it in the background: on a large project it outlasts the limit of a Bash call.
@@ -131,8 +132,8 @@ empty one, means that it was cut short: start it again. It
 runs the linters, the scanners, the build and the tests on the changed files and
 prints the table. A `WARNING` it prints goes in the report; "the tree changed": run the
 setup again first. When the setup says "Third-party code", ask the user first and
-add `--exec-approved` on a yes; without it, what would run that code is written
-`absent`. How to read a row: `deterministic.md`.
+add `--exec-approved` on a yes, `--no-exec` on a no, each time in this review; without a
+yes, what would run that code is written `absent`. How to read a row: `deterministic.md`.
 
 ### 3. Callers (Phases 3.5, 3.7)
 
@@ -142,13 +143,15 @@ caller's `file:line`. Limits, coupled files and the full method: `graph.md`.
 
 ### 4. Reviewers (Phase 6)
 
-Choose two to four: `kodflow-specialists:developer-executor-correctness` and the
-specialist of each language always, then security, design, quality or shell by what
-the diff holds. A dimension named in the request (`--security`, `--correctness`…)
-replaces this choice: only the reviewers that own it. The router names the language specialists:
+Choose two to four: `kodflow-specialists:developer-executor-correctness` always, then
+the specialist of each language, those with the most changed lines first, then security,
+design, quality or shell by what the diff holds. A language left out by the limit is in
+the `not run` list of the first line: "no specialist for <language>". A dimension named
+in the request (`--security`, `--correctness`…) replaces this choice: only the reviewers
+that own it. The router names the language specialists:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r9e187b228466"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
 ```
 
 Read `dispatch.md` for the roster, the exit codes of the router, the domain
@@ -168,9 +171,9 @@ Merge the duplicates, then open the cited code of every finding yourself. Log
 each removal and each demotion with its line and its reason. "The search returned
 nothing" proves neither a defect nor its absence. Check that a method "does not
 exist" with the library-documentation tool before writing it. A dimension said to be
-clean without a cited line is unverified. A finding in a category that
-`.claude/review-learnings.md` lists as rejected by the user goes to the appendix with the
-line of that file, never a CRITICAL or HIGH.
+clean without a cited line is unverified. A finding that `.claude/review-learnings.md`
+lists as rejected by the user goes to the appendix with the line of that file, when it is the
+same case: same code, same cause. Another case of the same category is judged as any other.
 
 ### 6. Report (Phase 9)
 
@@ -183,7 +186,7 @@ with "Targeted review: not an approval."
 Last, at both levels and after the verifier, when `<Tree>` is not the repository:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r9e187b228466"/skills/_shared/scripts/review-setup.sh --close <run.env>
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/review-setup.sh --close <run.env>
 ```
 
 ## What the full level adds
@@ -206,13 +209,13 @@ bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r9e
    whoever read it. Never copy a printed name into a report.
 
    ```bash
-   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r9e187b228466"/skills/_shared/scripts/review-manifest.sh --env <run.env>
+   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/review-manifest.sh --env <run.env>
    ```
 
 6. **The verifier.** Its exit code is the verdict's limit (gate 3):
 
    ```bash
-   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r9e187b228466"/skills/_shared/scripts/review-verify-manifest.sh --repo "<root of the repository>" --base <Base> --head <Head> --manifest "<Scratch>/manifest.json" --det "<Scratch>/det"
+   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4bec3b63d08e"/skills/_shared/scripts/review-verify-manifest.sh --repo "<root of the repository>" --base <Base> --head <Head> --manifest "<Scratch>/manifest.json" --det "<Scratch>/det"
    ```
 
    `COVERAGE LISTED` means that the diff was listed, that each symbol has a line
@@ -232,9 +235,10 @@ A diff over 30 files or 1500 lines: the budget section of `output.md`.
 
 `--loop` runs one pass per call. A pass is a full review; its fixes go through
 `/refine review-fixes-<TS>`, whose `/goal` line the user types, and the
-pass ends there. The next pass is a new call by the user once the goal is met; `N` counts
-those calls, and at `N` print what is open and ask. The plan file records the number of the
-pass and the head it reviewed; the next one reads them there. The next pass keeps every reviewer and
+pass ends there. The next pass is a new call by the user once the goal is met; `N`
+counts those calls, and at `N` or beyond print what is open and ask. The plan file, in
+`<Scratch>` when its write was refused, records the loop, the number of the pass and the
+head it reviewed; the next one reads them there. The next pass keeps every reviewer and
 reads the whole diff, the fixes marked as new code. The fix brief and the re-review:
 `cyclic.md`.
 

@@ -121,7 +121,7 @@ merge_dedupe:
     table: |
       | Missing | Outcome |
       |---|---|
-      | file:line | send back to the producer once, then Rejected and logged |
+      | file:line | send back to the producer once, then Needs Verification, severity kept, "place missing" |
       | counterexample (repro, or source and sink) | Needs Verification, severity kept |
       | recommendation | keep; the main thread writes it |
       | cited line absent or saying the opposite | Rejected (hallucination), logged |

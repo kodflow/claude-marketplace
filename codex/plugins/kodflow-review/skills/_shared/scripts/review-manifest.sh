@@ -4,14 +4,18 @@
 #
 # Usage: review-manifest.sh --env RUN
 #
-# Reads in $SCRATCH: facts.json, det/_table.tsv, reports/*.json. A report holds
+# Reads in $SCRATCH: facts.json, det/_table.tsv, dispatched*.json, reports/*.json.
+# dispatched*.json: [{name, files: []}], every reviewer sent, written before it
+# starts; no `files` is every changed file. A reviewer sent and without a complete
+# report is `uninspected`, whatever the others read. A report holds
 #   status    "complete", or anything else for a pass that did not finish
 #   reviewed  [{file, symbol, line, checked}]
 #   findings  [{file, title, ...}]
 #   claude_md [{path, status, line | finding}]   optional
 #   replaces  "<name>", or a list: reports of passes that did not finish. What
 #             they read and found stays, their status no longer counts. Only a
-#             complete report replaces another
+#             complete report replaces another, once what it left out of its
+#             files has been read
 # A path may be absolute, under REPO or TREE, or start with ./
 # A CLAUDE.md that the diff changes is `updated`, one that a finding names is
 # `needs-update`; only `current` has to be reported, with the line checked.
@@ -35,7 +39,7 @@ SCRATCH="" DET="" REPO="" TREE="" BASE="" HEAD="" PATHSPEC=""
 [ -f "$SCRATCH/facts.json" ] || usage "no facts.json in $SCRATCH: run review-setup.sh again"
 
 python3 -I - "$SCRATCH" "$DET" "$TREE" "$REPO" <<'PY' || exit 2
-import glob, json, os, sys
+import glob, json, os, re, sys
 
 scratch, det = sys.argv[1:3]
 roots = set(r.rstrip("/") + "/" for p in sys.argv[3:5] if p for r in (p, os.path.realpath(p)))
@@ -79,7 +83,7 @@ def dicts(v):
     return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
 
 
-read, replaced = [], set()
+read = []
 for path in reports:
     name = os.path.basename(path)[:-5]
     try:
@@ -92,18 +96,70 @@ for path in reports:
         continue
     read.append((name, r, "" if r.get("status") == "complete"
                  else "report %s: status is %s, not complete" % (name, r.get("status"))))
-# A replacement may itself have been replaced: follow the names from the complete ones.
+
+# ---- who was sent, and what each unfinished pass left out ----
+sent, lists = {}, sorted(glob.glob(os.path.join(glob.escape(scratch), "dispatched*.json")))
+for path in lists:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for p in json.load(fh):
+                sent[str(p["name"])] = [rel(f) for f in p.get("files") or []]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+        uninspected.append("%s cannot be read: %s" % (os.path.basename(path), e))
+if not lists:
+    uninspected.append("no dispatched.json: the reviewers that were sent are not known")
+have = set(name for name, _, _ in read)
+read += [(name, {}, "reviewer %s was sent and left no report" % name) for name in sorted(sent) if name not in have]
+
+work = {}
+for f in facts["files"]:
+    if f["class"] in ("code", "config", "iac"):
+        work[f["path"]] = f["to_read"] or [""]
+
+
+def covered(r):
+    """The items of the work list that the entries of a report stand in."""
+    done = set()
+    for e in dicts(r.get("reviewed")):
+        path, line = rel(e.get("file")), number(str(e.get("line")))
+        bare = (re.findall(r"[A-Za-z_$][\w$]*", str(e.get("symbol") or "").split("@")[0]) or [""])[-1]
+        items = work.get(path, [])
+        for item in [i for i in items if bare and i.startswith(bare + "@")] or \
+                [i for i in items if i[:1] in ("", "@")]:
+            m = re.search(r"@(\d+)-(\d+)$", item)
+            if not m or int(m.group(1)) <= (line or 0) <= int(m.group(2)):
+                done.add((path, item))
+    return done
+
+
 gives = dict((name, r.get("replaces") if isinstance(r.get("replaces"), list) else [r.get("replaces")])
              for name, r, _ in read)
-todo = [n for name, _, why in read if not why for n in gives[name]]
-while todo:
-    n = str(todo.pop() or "")
-    if n and n not in replaced:
-        replaced.add(n)
-        todo += gives.get(n, [])
+
+
+def chain(name, follows):
+    """The reports linked to this one by `follows`, step by step, without it."""
+    found, todo = [], [name]
+    while todo:
+        n = todo.pop()
+        new = [x for x in read if x[0] != name and x not in found and follows(n, x[0])]
+        found += new
+        todo += [x[0] for x in new]
+    return found
+
+
+for i, (name, r, why) in enumerate(read):
+    after = chain(name, lambda a, b: a in gives[b]) if why else []
+    if all(w for _, _, w in after):
+        continue                               # none, or none that is complete
+    before = chain(name, lambda a, b: b in gives[a])
+    done = set().union(covered(r), *(covered(o) for _, o, _ in before + after))
+    files = [p for p in sent.get(name, []) if p in changed] or sorted(work)
+    left = [(p + " " + item).strip() for p in files for item in work.get(p, []) if (p, item) not in done]
+    read[i] = (name, r, "%s; still not read: %s%s" % (why, ", ".join(left[:10]),
+               " and %d more" % (len(left) - 10) if len(left) > 10 else "") if left else "")
 
 for name, r, why in read:
-    if why and name not in replaced:
+    if why:
         uninspected.append(why)
     reviewed += [dict({k: e.get(k) for k in ("symbol", "line", "checked")}, file=rel(e.get("file")))
                  for e in dicts(r.get("reviewed"))]

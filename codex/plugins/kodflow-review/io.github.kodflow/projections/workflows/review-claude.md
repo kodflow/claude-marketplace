@@ -14,7 +14,7 @@ Preserve the existing skill's evidence and report format. Keep repository files 
 Assign role `kodflow-specialists:developer-executor-quality` with `read` access. Prerequisites: none.
 Timeout: 180 seconds. Retries: 0.
 
-Run the skill's review-setup.sh (skills/_shared/scripts) with --session set to an identifier of this run, --repo set to the repository, and the range base..head on standard input. It writes run.env, files.tsv, profile.json and facts.json in a scratch directory outside the repository. facts.json is what review-verify-manifest.sh --print-facts computes: the files with their class, hunks and changed symbols. Return the absolute paths. Exit 4 means an empty diff and exit 5 a base that was not found: stop there and report it.
+Run the skill's review-setup.sh (skills/_shared/scripts) with --session set to an identifier of this run, --repo set to the repository, and the range base..head on standard input. It writes run.env, files.tsv, profile.json and facts.json in a scratch directory outside the repository. facts.json is what review-verify-manifest.sh --print-facts computes: the files with their class, hunks, changed symbols and what is to be read (to_read). Exit 4 means an empty diff and exit 5 a base that was not found: stop there and report it. Then write in the scratch directory dispatched.json, the reviewers sent: [{"name": "correctness"}, {"name": "defensive-security"}, {"name": "quality"}]. Return the absolute paths.
 
 Input JSON Schema:
 
@@ -117,7 +117,7 @@ Allow writes only in the designated scratch directory. Keep the reviewed reposit
 Assign role `kodflow-specialists:developer-executor-correctness` with `read` access. Prerequisites: setup.
 Timeout: 900 seconds. Retries: 1.
 
-Review the selected diff for correctness and regression risk. Cite source locations and concrete failure conditions using the existing /review evidence rules. The facts file of setup is your work list: return one reviewed entry for each changed symbol, and for each hunk of a file without symbols, that you read, with a line inside the change and one sentence on what you checked there. Write your output as JSON to reports/correctness.json in the scratch directory before you return it. Do not modify code or publish comments.
+Review the selected diff for correctness and regression risk. Cite source locations and concrete failure conditions using the existing /review evidence rules. The facts file of setup is your work list: return one reviewed entry for each item of to_read that you read, with the item as its symbol, one of its lines and one sentence on what you checked there. Write your output as JSON to reports/correctness.json in the scratch directory before you return it. Do not modify code or publish comments.
 
 Input JSON Schema:
 
@@ -221,7 +221,7 @@ Output JSON Schema:
       "type": "array"
     },
     "reviewed": {
-      "description": "What the reviewer read, one entry per changed symbol or hunk. The symbol is empty for a hunk.",
+      "description": "What the reviewer read, one entry per item of to_read. The symbol is that item.",
       "items": {
         "properties": {
           "checked": {
@@ -273,7 +273,7 @@ Allow writes only in the designated scratch directory. Keep the reviewed reposit
 Assign role `kodflow-specialists:developer-executor-security` with `read` access. Prerequisites: setup.
 Timeout: 900 seconds. Retries: 1.
 
-Perform a defensive source review of the diff for broken trust boundaries, unsafe defaults, secret exposure and permission regressions. Return source locations, impact, and remediation. Do not attempt exploitation or reproduction of a vulnerability. The facts file of setup is your work list: return one reviewed entry for each changed symbol or hunk you read, with a line inside the change and one sentence on what you checked there. Write your output as JSON to reports/defensive-security.json in the scratch directory before you return it. Do not change files or publish comments.
+Perform a defensive source review of the diff for broken trust boundaries, unsafe defaults, secret exposure and permission regressions. Return source locations, impact, and remediation. Do not attempt exploitation or reproduction of a vulnerability. The facts file of setup is your work list: return one reviewed entry for each item of to_read that you read, with the item as its symbol, one of its lines and one sentence on what you checked there. Write your output as JSON to reports/defensive-security.json in the scratch directory before you return it. Do not change files or publish comments.
 
 Input JSON Schema:
 
@@ -377,7 +377,7 @@ Output JSON Schema:
       "type": "array"
     },
     "reviewed": {
-      "description": "What the reviewer read, one entry per changed symbol or hunk. The symbol is empty for a hunk.",
+      "description": "What the reviewer read, one entry per item of to_read. The symbol is that item.",
       "items": {
         "properties": {
           "checked": {
@@ -429,7 +429,7 @@ Allow writes only in the designated scratch directory. Keep the reviewed reposit
 Assign role `kodflow-specialists:developer-executor-quality` with `read` access. Prerequisites: setup.
 Timeout: 600 seconds. Retries: 1.
 
-Review maintainability, API consistency, and missing tests on the selected diff. Return concrete findings with source locations and evidence. The facts file of setup is your work list: return one reviewed entry for each changed symbol or hunk you read, with a line inside the change and one sentence on what you checked there. Then check each CLAUDE.md that exists in the folders of the changed files and in their parents, or in the .claude folder of one of these; leave out vendor, node_modules, third_party and testdata. Return in claude_md its path with status current and one whole line copied from the file, or needs-update and the title of your finding. Write your output as JSON to reports/quality.json in the scratch directory before you return it. Do not modify the repository or publish comments.
+Review maintainability, API consistency, and missing tests on the selected diff. Return concrete findings with source locations and evidence. The facts file of setup is your work list: return one reviewed entry for each item of to_read that you read, with the item as its symbol, one of its lines and one sentence on what you checked there. Then check each CLAUDE.md that exists in the folders of the changed files and in their parents, or in the .claude folder of one of these; leave out vendor, node_modules, third_party and testdata. Return in claude_md its path with status current and one whole line copied from the file, or needs-update and the title of your finding. Write your output as JSON to reports/quality.json in the scratch directory before you return it. Do not modify the repository or publish comments.
 
 Input JSON Schema:
 
@@ -533,7 +533,7 @@ Output JSON Schema:
       "type": "array"
     },
     "reviewed": {
-      "description": "What the reviewer read, one entry per changed symbol or hunk. The symbol is empty for a hunk.",
+      "description": "What the reviewer read, one entry per item of to_read. The symbol is that item.",
       "items": {
         "properties": {
           "checked": {
@@ -878,3 +878,5 @@ Output JSON Schema:
   "type": "object"
 }
 ```
+
+Allow writes only in the designated scratch directory. Keep the reviewed repository read-only.
