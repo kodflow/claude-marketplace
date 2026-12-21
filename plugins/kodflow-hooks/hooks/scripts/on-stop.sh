@@ -146,7 +146,7 @@ edited=""
 [ -f "$STATE/edited" ] && edited=$(sort -u "$STATE/edited" 2>/dev/null)
 
 # The CLAUDE.md of every directory this session changed must describe what
-# changed (warmup --update convention). Once per directory per session: the
+# changed (`/kodflow-workflow:warmup update` convention). Once per directory per session: the
 # feedback continues the turn, and a second reminder for the same directory
 # would be a loop, not a rule.
 # A fixed number of forks whatever the size of the tracker: one awk keeps the
