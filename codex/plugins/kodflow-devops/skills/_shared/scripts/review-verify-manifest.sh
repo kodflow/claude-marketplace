@@ -52,21 +52,21 @@
 #                       diff's changed file paths, the set of TOUCHED directories +
 #                       ALL ancestor directories up to the repo root; derive
 #                       <dir>/CLAUDE.md for each ("CLAUDE.md" for the repo root) and
-#                       require manifest.doc_sync.claude_md[] to list that path with
-#                       status in {updated,created,current}. A required CLAUDE.md
-#                       that is absent, or present with any other status, FAILS. This
-#                       keeps every touched folder's CLAUDE.md iso with the change
-#                       (/warmup update semantics) for future review iterations.
-#                       Scope is touched-folders+ancestors, NOT the whole repo.
+#                       keep only the files that EXIST at the reviewed revision (git
+#                       tree of HEAD, or the working tree when HEAD is WORKTREE,
+#                       ignored files excluded). None left: PASS, not applicable.
+#                       Otherwise manifest.doc_sync.claude_md[] must list each
+#                       kept path with status `current` (and the `line` that was
+#                       checked), `needs-update` (and a `finding` id) or `updated`.
+#                       An entry marked `updated` whose path is absent from the
+#                       diff FAILS. A folder without a CLAUDE.md is never a failure.
 #                       SCOPE NOTE: doc-sync is a CLAUDE.md-ONLY structural gate.
 #                       manifest.doc_sync.docs[] (README/OpenAPI/changelog) is
-#                       ADVISORY only and intentionally NOT gated here: unlike
-#                       <dir>/CLAUDE.md (deterministically derivable from touched
-#                       dirs), the set of human docs a given code change "should"
-#                       update has no ground truth the verifier can recompute, so
-#                       gating it would be unsound (false pass/FAIL). Human-doc
-#                       staleness stays a reviewer-judgment dimension, not a
-#                       mechanical gate.
+#                       ADVISORY only and intentionally NOT gated here: the set of
+#                       human docs a code change "should" update has no ground
+#                       truth the verifier can recompute, so gating it would be
+#                       unsound. Human-doc staleness stays a reviewer-judgment
+#                       dimension, not a mechanical gate.
 #   6. approve-eligible manifest.uninspected MUST be [] AND manifest.canary_artifact
 #                       MUST point at a REAL canary JSON artifact (C6) whose
 #                       {seeded:true, detected:true}. The verifier READS the
@@ -981,26 +981,26 @@ PY
 # ===========================================================================
 # CHECK 5 - doc-sync (STRUCTURAL; exit 1 on failure, same as checks 1-4)
 #   Recompute, from the PINNED diff's changed file paths (name-status; BOTH the
-#   destination AND the source path for renames/copies), the set of TOUCHED
-#   directories + ALL ancestor dirs up to the repo root. For each derive
-#   <dir>/CLAUDE.md (the repo root maps to the bare "CLAUDE.md"). Require
-#   manifest.doc_sync.claude_md[] to carry that path with status in
-#   {updated,created,current}. Missing/other-status -> FAIL.
-#   Scope is touched-folders+ancestors only (NOT the whole repo). This keeps every
-#   touched folder's CLAUDE.md iso with the change (/warmup update semantics).
+#   destination AND the source path for renames/copies, plus untracked WORKTREE
+#   files), the set of TOUCHED directories + ALL ancestor dirs up to the repo
+#   root. For each derive <dir>/CLAUDE.md (the repo root maps to the bare
+#   "CLAUDE.md") and keep the ones that EXIST at the reviewed revision. None left:
+#   not applicable. Otherwise manifest.doc_sync.claude_md[] must carry each kept
+#   path with status current (+ line), needs-update (+ finding) or updated; an
+#   `updated` entry whose path is not in the diff FAILS.
 #   CLAUDE.md-ONLY: manifest.doc_sync.docs[] (human docs) is advisory, NOT gated
-#   here — the required human-doc set is not deterministically derivable (see the
-#   SCOPE NOTE in the top-of-file check-5 contract).
+#   here (see the SCOPE NOTE in the top-of-file check-5 contract).
 # Python prints its own [PASS]/[FAIL] lines and a final machine line:
 #   __DOCSYNC_FAIL__ 0|1
 # ===========================================================================
 check_doc_sync() {
   local out="$WORK/docsync.out" pyrc=0
   set +e
-  python3 - "$NAMESTATUS_FILE" "$MANIFEST" > "$out" 2>&1 <<'PY'
-import sys, json, os
+  python3 - "$NAMESTATUS_FILE" "$MANIFEST" "$REPO" "$HEAD_IS_WORKTREE" "$HEAD" \
+            "$UNTRACKED_FILE" > "$out" 2>&1 <<'PY'
+import sys, json, os, subprocess
 
-namestatus_path, manifest_path = sys.argv[1:3]
+namestatus_path, manifest_path, repo, is_worktree, head, untracked_path = sys.argv[1:7]
 
 def norm(p):
     p = p.strip()
@@ -1032,7 +1032,36 @@ except OSError as e:
     print("__DOCSYNC_FAIL__ 1")
     sys.exit(0)
 
-# --- required CLAUDE.md set: touched dir + all ancestors up to repo root ---
+# WORKTREE: untracked, non-ignored files are invisible to the diff but touched.
+if is_worktree == "1":
+    try:
+        with open(untracked_path, encoding="utf-8", errors="replace") as fh:
+            changed.extend(norm(l) for l in fh if l.strip())
+    except OSError:
+        pass
+diff_paths = set(changed)
+
+# --- CLAUDE.md files that exist at the reviewed revision ---
+def git_list(*args):
+    r = subprocess.run(["git", "-C", repo, "-c", "core.quotepath=false"] + list(args) + ["-z"],
+                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if r.returncode != 0:
+        return None
+    return set(x.decode("utf-8", "replace") for x in r.stdout.split(b"\0") if x)
+
+if is_worktree == "1":
+    listed = git_list("ls-files", "--cached", "--others", "--exclude-standard")
+    if listed is not None:
+        listed = set(x for x in listed if os.path.isfile(os.path.join(repo, x)))
+else:
+    listed = git_list("ls-tree", "-r", "--name-only", head)
+if listed is None:
+    print("doc-sync: cannot list files of the reviewed revision")
+    print("__DOCSYNC_FAIL__ 1")
+    sys.exit(0)
+existing = set(x for x in listed if os.path.basename(x) == "CLAUDE.md")
+
+# --- candidate CLAUDE.md set: touched dir + all ancestors up to repo root ---
 required = set()
 for p in changed:
     d = os.path.dirname(p)
@@ -1047,9 +1076,10 @@ for p in changed:
             break
         d = parent
 
-# An empty diff has no required CLAUDE.md -> trivially satisfied.
+# Only the files that exist are required; a folder without one is no failure.
+required = set(r for r in required if r in existing)
 if not required:
-    print("[PASS] doc-sync: no touched directories (empty diff) -> nothing to sync")
+    print("[PASS] doc-sync: not applicable, no CLAUDE.md on the touched paths")
     print("__DOCSYNC_FAIL__ 0")
     sys.exit(0)
 
@@ -1066,29 +1096,65 @@ ds = man.get("doc_sync") or {}
 have = {}
 for e in (ds.get("claude_md") or []):
     if isinstance(e, dict):
-        have[norm(str(e.get("path", "")))] = e.get("status")
+        have[norm(str(e.get("path", "")))] = e
 
-OK = {"updated", "created", "current"}
-missing, badstatus = [], []
+OK = {"updated", "current", "needs-update"}
+
+def line_in_file(path, line):
+    if is_worktree == "1":
+        try:
+            with open(os.path.join(repo, path), encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            return False
+    else:
+        r = subprocess.run(["git", "-C", repo, "show", "%s:%s" % (head, path)],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if r.returncode != 0:
+            return False
+        text = r.stdout.decode("utf-8", "replace")
+    return any(l.strip() == line for l in text.splitlines())
+missing, badstatus, noproof, notindiff = [], [], [], []
 for r in sorted(required):
     if r not in have:
         missing.append(r)
-    elif have[r] not in OK:
-        badstatus.append((r, have[r]))
+    elif have[r].get("status") not in OK:
+        badstatus.append((r, have[r].get("status")))
+    else:
+        st = have[r].get("status")
+        if st == "current" and not str(have[r].get("line") or "").strip():
+            noproof.append((r, "current needs the checked `line`"))
+        elif st == "current" and not line_in_file(r, str(have[r].get("line")).strip()):
+            noproof.append((r, "current: the `line` is not in this file at the reviewed revision"))
+        elif st == "needs-update" and not str(have[r].get("finding") or "").strip():
+            noproof.append((r, "needs-update needs a `finding` id"))
+for p, e in sorted(have.items()):
+    if e.get("status") == "updated" and p not in diff_paths:
+        notindiff.append(p)
 
 fail = 0
 if missing:
-    print("[FAIL] doc-sync: required CLAUDE.md absent from doc_sync.claude_md[]:")
+    print("[FAIL] doc-sync: existing CLAUDE.md absent from doc_sync.claude_md[]:")
     for m in missing:
         print("        %s" % m)
     fail = 1
 if badstatus:
-    print("[FAIL] doc-sync: CLAUDE.md present but status not in {updated,created,current}:")
+    print("[FAIL] doc-sync: status not in {current,needs-update,updated}:")
     for p, s in badstatus:
         print("        %s: status=%s" % (p, s))
     fail = 1
+if noproof:
+    print("[FAIL] doc-sync: entry without its proof:")
+    for p, why in noproof:
+        print("        %s: %s" % (p, why))
+    fail = 1
+if notindiff:
+    print("[FAIL] doc-sync: marked updated but absent from the diff:")
+    for p in notindiff:
+        print("        %s" % p)
+    fail = 1
 if fail == 0:
-    print("[PASS] doc-sync: all %d required CLAUDE.md (touched dirs + ancestors) synced"
+    print("[PASS] doc-sync: all %d existing CLAUDE.md on the touched paths accounted for"
           % len(required))
 print("__DOCSYNC_FAIL__ %d" % fail)
 sys.exit(0)

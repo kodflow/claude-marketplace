@@ -111,7 +111,7 @@ clean_template: 'clean: "no tainted source reaches a sink; secrets/crypto/authZ 
 
 ```yaml
 dimension: idioms
-owner: developer-specialist-{lang}    # routed via "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-ra90ff7cc53bd"/skills/_shared/scripts/route-agent.sh (review.md Phase 6)
+owner: developer-specialist-{lang}    # routed via "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r46df7bf76d2c"/skills/_shared/scripts/route-agent.sh (review.md Phase 6)
 counterexample: repro                  # idiom footgun -> wrong output; PURE style -> nitpick bucket, no CE
 gate: always (fire only on matching file extensions)
 why: |
@@ -409,8 +409,8 @@ why: |
   Code drifts the prose. Stale docs and a stale CLAUDE.md hierarchy mislead the NEXT review
   iteration (and every human reader). This dimension keeps human docs honest and keeps every
   touched folder's CLAUDE.md *iso* with the change. It is gated: the non-LLM verifier
-  recomputes the required CLAUDE.md set from the diff and INVALIDATES the run (exit 1) if any
-  required folder's CLAUDE.md is absent from manifest.doc_sync.claude_md[]. Review is
+  recomputes the existing CLAUDE.md files on the touched paths from the diff and INVALIDATES the
+  run (exit 1) if one is absent from manifest.doc_sync.claude_md[]. Review is
   LOCAL-ONLY and NON-MUTATING — this dimension DETECTS and EMITS the updates into the plan;
   they are applied via /refine -> /goal, never written here.
 macro:                                 # impacted PROJECT documentation (stale vs the diff)
@@ -418,15 +418,15 @@ macro:                                 # impacted PROJECT documentation (stale v
   - "Each stale doc is a finding with a cited doc line that contradicts the new code (contract-diff: doc claim vs actual post-change behavior). New docs/*.md must be registered in the project's nav/index where one exists."
   - "Record impacted docs in manifest.doc_sync.docs[] as {path, status}."
 micro:                                 # CLAUDE.md re-sync — touched folders + ALL ancestors
-  - "Compute the required set = EVERY directory touched by the change AND all its ANCESTOR directories up to the repo root (the repo root maps to the bare top-level CLAUDE.md). Scope is touched-folders+ancestors ONLY — NOT the whole repo."
-  - "For each required directory, check <dir>/CLAUDE.md by the rules of `/warmup update`: correct a line the change made false; add a rule or a pitfall the change introduces when Claude would get it wrong without the line and could not find it by reading the code. Never add a tree or a list of files."
-  - "A required folder with NO CLAUDE.md is a suggestion, never a finding: status created, and one line in the plan, 'run /warmup update to create <dir>/CLAUDE.md'; no severity, no effect on the verdict. An existing-and-already-accurate CLAUDE.md is status: current; an edited one is status: updated."
-  - "Emit each required CLAUDE.md into manifest.doc_sync.claude_md[] as {path, status: updated|created|current}. The verifier FAILS the run if any required path is missing or carries any other status."
+  - "Compute the set = the CLAUDE.md files that EXIST (at the reviewed revision, or in the working tree) in every directory touched by the change and all its ANCESTOR directories up to the repo root (the repo root maps to the bare top-level CLAUDE.md). Scope is touched-folders+ancestors ONLY — NOT the whole repo."
+  - "For each file, check it by the rules of `/warmup update`: correct a line the change made false; add a rule or a pitfall the change introduces when Claude would get it wrong without the line and could not find it by reading the code. Never add a tree or a list of files."
+  - "Create no CLAUDE.md. A touched folder without one is counted, and the report ends with one line: 'N touched folders have no CLAUDE.md; run /warmup update'. No severity, no effect on the verdict. None on the touched paths: nothing to record."
+  - "Emit each file into manifest.doc_sync.claude_md[] as {path, status: current|needs-update|updated}: current carries the `line` checked, needs-update the `finding` id, updated must be in the diff. The verifier FAILS the run if a path is missing, lacks its proof, carries another status or is marked updated outside the diff."
 emit: |
   The concrete doc + CLAUDE.md edits are written into .claude/plans/review-fixes-{ts}.md
   (applied by /refine -> /goal), and summarized in manifest.doc_sync. Nothing is written to
   the repo by /review itself.
-clean_template: 'clean: "all touched-dir+ancestor CLAUDE.md iso with change; no doc line contradicts code @ <file:line>"'
+clean_template: 'clean: "every existing touched-dir+ancestor CLAUDE.md iso with change; no doc line contradicts code @ <file:line>"'
 ```
 
 ---

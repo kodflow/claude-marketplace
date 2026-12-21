@@ -12,7 +12,7 @@ metadata:
   generated-from: plugins/*/skills/review
   argument-hint: '[<PR#>|<branch>|<path>] [--loop] [--plan <slug>] [--comment] [--full [--merge]]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-ra90ff7cc53bd`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r46df7bf76d2c`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /review — Brutal, Evidence-Bound Code Review (RLM Architecture)
@@ -103,7 +103,7 @@ checked, or downgrade the finding to Needs Verification.
 | 5 | **Micro Pass** | Per-function projection-simulation; per-hunk for non-function files |
 | 5.4 | **Conformance pass** | Normed domain only: standard -> code and code -> standard over the clauses the diff touches (`../_shared/standards.md`) |
 | 5.5 | **POC / A-B** | Attempt repro for bugs / benchmark for perf; else demote |
-| 5.7 | **Doc & CLAUDE.md Sync** | Compute touched-dirs+ancestors; list stale docs; emit CLAUDE.md re-sync into the plan (gated by verifier `doc-sync`) |
+| 5.7 | **Doc & CLAUDE.md Sync** | Compute the CLAUDE.md files that exist on touched-dirs+ancestors; list stale docs; emit their re-sync into the plan (gated by verifier `doc-sync`); create none |
 | 6 | Specialist Dispatch | Cross-cutting executors + language specialist (via routing table) |
 | 7 | Generate-then-Filter | Over-generate -> dedup -> evidence-check -> confidence -> learnings |
 | 7.5 | **Judge / Verifier** | Re-ground every finding against cited code; demote/drop with logged reason |
@@ -155,7 +155,7 @@ Findings come from TWO producer classes, both real agents on disk:
 layer rather than a hand-maintained table that drifts:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-ra90ff7cc53bd"/skills/_shared/scripts/route-agent.sh --skill /review --phase review \
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r46df7bf76d2c"/skills/_shared/scripts/route-agent.sh --skill /review --phase review \
   --profile "$SCRATCH/repo-profile.json"               # reads _shared/routing-table.jsonl
 # --phase review = the /review rules (language fanout + react, postgres, protobuf); --profile = the file
 # Phase 0.5 wrote (.languages). A missing --phase or an absent profile exits 2/20 every run.
@@ -181,7 +181,7 @@ Per-extension correctness for the common stacks (corrected names — verified on
 | any other language | **no specialist installed** — review it directly and label the finding as unbacked |
 
 Dispatch in parallel. **Execution mode**: run
-`bash -c '. "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-ra90ff7cc53bd/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'`.
+`bash -c '. "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r46df7bf76d2c/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'`.
 On `TEAMS_TMUX` or `TEAMS_INPROCESS` (Agent Teams), read `../_shared/team-mode.md`; on
 `SUBAGENTS`, use the Task tool. Both paths MUST be schema- and severity-equivalent.
 
@@ -281,7 +281,7 @@ For high-stakes diffs run the ensemble: findings in >1 pass -> full confidence; 
 Write the coverage manifest, then hand it to the **non-LLM** verifier:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-ra90ff7cc53bd"/skills/_shared/scripts/review-verify-manifest.sh --repo "$REPO" \
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r46df7bf76d2c"/skills/_shared/scripts/review-verify-manifest.sh --repo "$REPO" \
      --base "$BASE" --head "$HEAD" --manifest "$MANIFEST"
 ```
 
@@ -324,8 +324,8 @@ marked "proposed (unverified)". A stable **patch-ID** per finding tracks resolut
 5. All *applicable* deterministic tiers are green OR justified N/A; merely `absent` tiers
    are named and cap confidence but do not themselves block convergence (one gating a
    CRITICAL-capable dimension is already blocked by condition 4, via INCONCLUSIVE), AND
-6. **Every touched-folder + ancestor CLAUDE.md is synced** and no project doc is left stale
-   vs the diff (verifier `doc-sync` check passes).
+6. **Every existing touched-folder + ancestor CLAUDE.md is `current` or `updated`** (none
+   `needs-update`) and no project doc is left stale vs the diff (verifier `doc-sync` check passes).
 
 Cyclic details: **read `cyclic.md`**.
 
