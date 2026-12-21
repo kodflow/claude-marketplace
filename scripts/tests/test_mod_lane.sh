@@ -113,7 +113,7 @@ case "$5" in
   */clean) echo "{\"manifest\": $none, \"contents\": []}" ;;
   */dirty) printf '{"manifest": %s, "contents": [
       {"file": "%s/tests/a.ts", "errors": [], "warnings": [{"path": "line 1", "message": "no node types"}, {"path": "line 2", "message": "again"}]},
-      {"file": "%s/hooks/b.ts", "errors": [{"path": "line 7", "message": "bad\\n  type"}], "warnings": []}]}' "$none" "$5" "$5"; exit 1 ;;
+      {"file": "%s/hooks/b.ts", "errors": [{"path": "line 7", "message": "bad\\n  type A | ... %s more"}], "warnings": []}]}' "$none" "$5" "$5" "${FAKE_MORE:-91}"; exit 1 ;;
   */mute) echo "crashed"; exit 3 ;;
   */untold) echo "{\"manifest\": $none}"; exit 1 ;;
 esac
@@ -121,13 +121,16 @@ EOF
 chmod +x "$work/fakevalidator"
 : > "$work/vgap"
 out="$(CLAUDE_BIN="$work/fakevalidator" python3 "$root/scripts/validate-latest.py" "$work/vgap" "$vtree")"; rc=$?
-want='strict validation: plugins/dirty/hooks/b.ts: line 7: bad type
+want='strict validation: plugins/dirty/hooks/b.ts: line 7: bad type A | ... more
 strict validation: plugins/mute: the validator gave no report (3)
 strict validation: plugins/untold: refused without a finding (1)'
 [ "$rc" -eq 0 ] && [ "$(cat "$work/vgap")" = "$want" ] \
   && ok "strict validation: what the plugins ship goes to the gap, their tests do not" || ko "strict gap: rc=$rc $(cat "$work/vgap")"
 [ "$(head -n1 <<<"$out")" = "3 finding(s) in what the plugins ship" ] && [ "$(tail -n1 <<<"$out")" = "2 in tests, not listed · dirty 2" ] \
   && ok "strict validation: shipped files first, tests only counted" || ko "strict output: $out"
+cp "$work/vgap" "$work/vgap91"; : > "$work/vgap"
+FAKE_MORE=97 CLAUDE_BIN="$work/fakevalidator" python3 "$root/scripts/validate-latest.py" "$work/vgap" "$vtree" >/dev/null
+cmp -s "$work/vgap" "$work/vgap91" && ok "strict validation: the count of members left out does not change the gap" || ko "strict count: $(cat "$work/vgap")"
 rm -rf "$vtree/plugins/dirty" "$vtree/plugins/mute" "$vtree/plugins/untold"; : > "$work/vgap"
 CLAUDE_BIN="$work/fakevalidator" python3 "$root/scripts/validate-latest.py" "$work/vgap" "$vtree" >/dev/null
 [ ! -s "$work/vgap" ] && ok "strict validation: clean plugins leave no gap" || ko "strict clean: $(cat "$work/vgap")"

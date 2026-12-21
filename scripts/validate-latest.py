@@ -13,7 +13,7 @@ A plugin the validator refuses without a finding, or answers without a report,
 is a finding of its own. Exits 0 whatever it finds: the verdict is the
 issue's. CLAUDE_BIN names the engine (default: claude on PATH).
 """
-import json, os, pathlib, subprocess, sys
+import json, os, pathlib, re, subprocess, sys
 
 ISSUE_LINES = 50
 LINE = 300
@@ -45,7 +45,9 @@ def findings(data, root, plugin):
         for item in (part.get("errors") or []) + (part.get("warnings") or []):
             item = item if isinstance(item, dict) else {"message": str(item)}
             where = f"{file.as_posix()}: {item['path']}" if item.get("path") else file.as_posix()
-            yield in_tests, " ".join(f"{where}: {item.get('message', '')}".split())[:LINE]
+            # The compiler counts the members it leaves out, and each engine counts more
+            message = re.sub(r"\.\.\. \d+ more", "... more", " ".join(str(item.get("message", "")).split()))
+            yield in_tests, f"{where}: {message}".rstrip()[:LINE]
 
 
 def main(gap_file, root="."):
