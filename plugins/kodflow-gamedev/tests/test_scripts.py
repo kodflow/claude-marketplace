@@ -825,11 +825,17 @@ class FakeResp:
 
 
 class FakeMeshy:
-    """api.meshy.ai and its asset host, in memory. Records every request it is sent."""
+    """api.meshy.ai and its asset host, in memory. Records every request it is sent.
+    Reads answer on /openapi/v2/tasks and /openapi/v2/balance only, with the v2 task object."""
     GLB = b"glTF" + struct.pack("<II", 2, 0) + b"\0" * 40
 
-    def __init__(self, statuses=("SUCCEEDED",), retry_after="2", leak=False):
+    def __init__(self, statuses=("SUCCEEDED",), retry_after="2", leak=False, output=None):
         self.statuses, self.retry_after, self.leak, self.seen = list(statuses), retry_after, leak, []
+        self.output = output or {
+            "model_urls": {"glb": "https://assets.meshy.ai/t/model.glb?Expires=1&Signature=s",
+                           "fbx": "https://assets.meshy.ai/t/model.fbx?Expires=1"},
+            "thumbnail_url": "https://assets.meshy.ai/t/preview.png?Expires=1", "thumbnail_urls": None,
+            "texture_urls": [{"base_color": "https://assets.meshy.ai/t/texture_0.png?Expires=1", "metallic": None}]}
 
     def __call__(self, req, timeout):
         url, auth = req.full_url, req.get_header("Authorization")
@@ -840,18 +846,24 @@ class FakeMeshy:
             if self.leak:     # a server that echoes the header back must not get the key printed
                 return FakeResp(400, json.dumps({"message": f"bad {auth}"}).encode())
             return FakeResp(202, b'{"result": "task-1"}')
-        if "/openapi/v1/balance" in url:
+        if url.endswith("/openapi/v2/balance"):
             return FakeResp(200, b'{"balance": 120, "monthly_credits": 20, "permanent_credits": 100}')
         if "/openapi/v2/tasks?" in url:
-            return FakeResp(200, json.dumps({"data": [{"id": "task-9", "status": "SUCCEEDED", "created_at": 1793448000000,
-                                                       "input": {"prompt": "a bronze kopis"}}], "has_more": False}).encode())
+            # The same prompt twice on one day: only the time tells the attempt from the older task.
+            return FakeResp(200, json.dumps({"data": [
+                {"id": "task-9", "status": "IN_PROGRESS", "created_at": 1793448060000, "input": {"prompt": "a bronze kopis"}},
+                {"id": "task-8", "status": "SUCCEEDED", "created_at": 1793444400000, "input": {"prompt": "a bronze kopis"}}],
+                "has_more": False}).encode())
+        if "/openapi/v2/tasks/" not in url:
+            return FakeResp(404, b'{"message": "no such route"}')
         st = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
         if st == 503:
             return FakeResp(503, b"", {"Retry-After": "1"})
-        task = {"id": "task-1", "status": st, "created_at": 1793448000000, "consumed_credits": 20,
-                "model_urls": {"glb": "https://assets.meshy.ai/t/model.glb?Expires=1&Signature=s",
-                               "fbx": "https://assets.meshy.ai/t/model.fbx?Expires=1"},
-                "task_error": {"message": "boom" if st == "FAILED" else ""}}
+        task = {"id": "task-1", "type": "text-to-3d-preview", "status": st, "progress": 100 if st == "SUCCEEDED" else 40,
+                "created_at": 1793448000000, "expires_at": None, "preceding_tasks": 0, "consumed_credits": 20,
+                "task_error": {"code": "invalid_input", "message": "boom"} if st == "FAILED" else None,
+                "input": {"mode": "preview", "prompt": "a kopis, as sent"},
+                "output": self.output if st == "SUCCEEDED" else None}
         return FakeResp(200, json.dumps(task).encode(), {"Retry-After": self.retry_after})
 
 
@@ -930,8 +942,10 @@ class Meshy(unittest.TestCase):
         fake = FakeMeshy(statuses=(503, "PENDING", "IN_PROGRESS", "SUCCEEDED"))
         task = mz.wait(mz.Client(self.KEY, fake), "text-to-3d", "task-1", max_wait=600, clock=self.clock, sleep=self.sleep)
         self.assertEqual(task["status"], "SUCCEEDED")
-        with self.assertRaises(mz.Refused):
+        self.assertEqual({u for _, u, _ in fake.seen}, {"https://api.meshy.ai/openapi/v2/tasks/task-1"})
+        with self.assertRaises(mz.Refused) as e:
             mz.wait(mz.Client(self.KEY, FakeMeshy(statuses=("FAILED",))), "text-to-3d", "task-1", 60, self.clock, self.sleep)
+        self.assertIn("boom", str(e.exception))
         rc, _, err = self.cli(["wait", "--endpoint", "text-to-3d", "--task-id", "task-1", "--max-wait", "10"],
                               FakeMeshy(statuses=("IN_PROGRESS",)))
         self.assertEqual(rc, 3, err)
@@ -941,8 +955,8 @@ class Meshy(unittest.TestCase):
         fake = FakeMeshy()
         rc, out, err = self.cli(["list", "--endpoint", "rigging", "--limit", "5"], fake)
         self.assertEqual(rc, 0, err)
-        self.assertEqual(json.loads(out)["tasks"], [{"task_id": "task-9", "status": "SUCCEEDED",
-                                                     "created": "2026-10-31", "prompt": "a bronze kopis"}])
+        self.assertEqual([(t["task_id"], t["created"], t["prompt"]) for t in json.loads(out)["tasks"]],
+                         [("task-9", "2026-10-31T12:01:00Z", "a bronze kopis"), ("task-8", "2026-10-31T11:00:00Z", "a bronze kopis")])
         self.assertEqual(fake.seen[0][:2], ("GET", "https://api.meshy.ai/openapi/v2/tasks?type=rig&page_size=5&sort_by=-created_at"))
         rc, out, err = self.cli(["balance"], fake)
         self.assertEqual((rc, json.loads(out)["balance"]), (0, 120), err)
@@ -958,6 +972,35 @@ class Meshy(unittest.TestCase):
         rc, _, err = self.cli(["create", "--endpoint", "text-to-3d", "--params", str(self.params)], down)
         self.assertEqual(rc, 1)
         self.assertIn("list --endpoint text-to-3d", err)
+        self.assertRegex(err, r"sent at 20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z")      # the time to compare the list with
+        rc, _, err = self.cli(["create", "--endpoint", "text-to-3d", "--params", str(self.params)], lambda r, t: FakeResp(502))
+        self.assertEqual(rc, 1)
+        self.assertRegex(err, r"sent at 20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z, answered status 502")
+
+    def test_key_says_set_or_missing_never_its_value(self):
+        fake = FakeMeshy()
+        self.assertEqual(self.cli(["key"], fake), (0, "key: set\n", ""))
+        os.environ.pop("MESHY_API_KEY")
+        self.assertEqual(self.cli(["key"], fake), (1, "key: missing\n", ""))
+        self.assertEqual(fake.seen, [])
+
+    def test_the_files_of_a_rig_and_of_an_animation(self):
+        host = "https://assets.meshy.ai/t/"
+        rig = {"rigged_character_glb_url": host + "r.glb", "rigged_character_fbx_url": None,
+               "basic_animations": {"walking_glb_url": host + "w.glb", "running_fbx_url": None}}
+        self.assertEqual([lab for lab, _ in mz.outputs({"output": rig})],
+                         ["result.basic_animations.walking_glb_url", "result.rigged_character_glb_url"])
+        anim = {"animation_glb_url": host + "a.glb", "animation_fbx_url": None, "processed_usdz_url": None}
+        self.assertEqual([lab for lab, _ in mz.outputs({"output": anim})], ["result.animation_glb_url"])
+        self.assertEqual(mz.outputs({"output": None}), [])
+        rc, out, err = self.cli(["wait", "--endpoint", "text-to-3d", "--task-id", "task-1"], FakeMeshy())
+        self.assertEqual((rc, json.loads(out)["outputs"]),
+                         (0, ["model_urls.fbx", "model_urls.glb", "texture_urls.0.base_color"]), err)
+        rc, out, err = self.cli(["fetch", "--endpoint", "rigging", "--task-id", "task-1", "--plan", "pro", "--asset", "hero",
+                                 "--root", str(self.root), "--outputs", "*rigged_character_glb*"], FakeMeshy(output=rig))
+        self.assertEqual(rc, 0, err)
+        (e,) = json.loads((self.root / "art/meshy/manifest.json").read_text())["assets"]
+        self.assertEqual((e["output"], e["prompt"]), ("result.rigged_character_glb_url", "a kopis, as sent"))
 
     def test_undetermined_licence_is_refused_before_any_download_or_credit(self):
         for plan in (None, "", "trial", "unknown"):

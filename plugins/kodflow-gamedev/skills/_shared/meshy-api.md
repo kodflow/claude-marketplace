@@ -1,15 +1,18 @@
 # Meshy API — what the plugin relies on
 
 The one text of the Meshy API facts that `/meshy`, `asset-specialist-meshy`
-and `meshy.py` use. Read on **2026-10-31** from Meshy's own documentation;
-each section names its page. Licences are not here: they are in
-`licence-policy.md` (section *Meshy outputs*). A fact the documentation did
-not state is listed under [Unverified](#unverified), never assumed.
+and `meshy.py` use. Read on **2026-10-31** from Meshy's own documentation,
+and on **2026-12-21** for the routes that read a task, the balance and the
+[retirement dates](#what-stops-on-2027-03-15); each section names its page.
+Licences are not here: they are in `licence-policy.md` (section *Meshy
+outputs*). A fact the documentation did not state is listed under
+[Unverified](#unverified), never assumed.
 
 | Source | Fetched | sha256 of the body read |
 |--------|---------|-------------------------|
 | https://docs.meshy.ai/llms.txt | 2026-10-31 | `f067a83dd633944752079a8484f4ef08d9676a615f3a7323f394c14516675b29` |
 | https://docs.meshy.ai/llms-full.txt (every page, concatenated) | 2026-10-31 | `5a573583dcb9bbbc28e02e19bc00db235051d183740b0304b1f49d8fe47db00a` |
+| https://docs.meshy.ai/llms-full.txt (API v2) | 2026-12-21 | `5bc184da8428725ee41cccb7d7e42ffbde4f8024bd1c4b5cecdfc094e1ee0f66` |
 | https://docs.meshy.ai/openapi.yaml | 2026-10-31 | `693f63f545f7fece9dbd53c8afe6fc25f134544da73b6ebb52e257ddf08edc0b` |
 
 Pages change: re-read the page before relying on a number here, and propose
@@ -33,18 +36,34 @@ the correction to this file when it moved.
 
 (the endpoint pages under docs.meshy.ai/api/)
 
-| Name in `meshy.py` | Create | Get | Input |
-|--------------------|--------|-----|-------|
-| `text-to-3d` | `POST /openapi/v2/text-to-3d` | `GET /openapi/v2/text-to-3d/:id` | `mode: preview` + `prompt` (800 characters at most); then `mode: refine` + `preview_task_id` |
-| `image-to-3d` | `POST /openapi/v1/image-to-3d` | `GET /openapi/v1/image-to-3d/:id` | `image_url`: public URL or `data:` URI, JPG/PNG/WebP, 20 MB at most |
-| `multi-image-to-3d` | `POST /openapi/v1/multi-image-to-3d` | `GET …/:id` | `image_urls`: 1 to 4 views of one object, the first is the front |
-| `remesh` | `POST /openapi/v1/remesh` | `GET …/:id` | `input_task_id` or `model_url` (GLB, glTF, OBJ, FBX, STL) |
-| `retexture` | `POST /openapi/v1/retexture` | `GET …/:id` | `input_task_id` or `model_url`, and one of `text_style_prompt`, `image_style_url`, `multiview_image_urls` |
-| `rigging` | `POST /openapi/v1/rigging` | `GET …/:id` | `input_task_id` or `model_url` (GLB only), `height_meters` (default 1.7) |
-| `animations` | `POST /openapi/v1/animations` | `GET …/:id` | `rig_task_id` and exactly one of `action_id`, `action_ids` (1 to 10), `motion_task_id` |
+| Name in `meshy.py` | Create | Input |
+|--------------------|--------|-------|
+| `text-to-3d` | `POST /openapi/v2/text-to-3d` | `mode: preview` + `prompt` (800 characters at most); then `mode: refine` + `preview_task_id` |
+| `image-to-3d` | `POST /openapi/v1/image-to-3d` | `image_url`: public URL or `data:` URI, JPG/PNG/WebP, 20 MB at most |
+| `multi-image-to-3d` | `POST /openapi/v1/multi-image-to-3d` | `image_urls`: 1 to 4 views of one object, the first is the front |
+| `remesh` | `POST /openapi/v1/remesh` | `input_task_id` or `model_url` (GLB, glTF, OBJ, FBX, STL) |
+| `retexture` | `POST /openapi/v1/retexture` | `input_task_id` or `model_url`, and one of `text_style_prompt`, `image_style_url`, `multiview_image_urls` |
+| `rigging` | `POST /openapi/v1/rigging` | `input_task_id` or `model_url` (GLB only), `height_meters` (default 1.7) |
+| `animations` | `POST /openapi/v1/animations` | `rig_task_id` and exactly one of `action_id`, `action_ids` (1 to 10), `motion_task_id` |
 
-Every `GET …/:id/stream` also serves the task as Server-Sent Events, and
-`GET /openapi/v1/balance` returns the credits left (free of charge).
+Whatever endpoint created a task, `meshy.py` reads it with
+`GET /openapi/v2/tasks/:id` (see [Tasks](#tasks)), and the credits left with
+`GET /openapi/v2/balance` (free of charge).
+
+### What stops on 2027-03-15
+
+(docs.meshy.ai/llms-full.txt, "Deprecation History", read on 2026-12-21)
+
+- every `/openapi/v1/` endpoint that has a v2 version: all the v1 create
+  routes above;
+- the Text to 3D read routes, `GET /openapi/v2/text-to-3d` and
+  `GET /openapi/v2/text-to-3d/:id`;
+- `mode: preview` and `mode: refine` on Text to 3D: one call with
+  `should_texture` replaces the pair.
+
+`meshy.py` reads on v2, but **creates** on the v1 routes, and the requests above
+use `mode`: from that date a create is refused until the script and this table
+move to v2.
 
 ### Parameters that decide a game asset
 
@@ -107,7 +126,14 @@ and 11)
 - A create returns `{"result": "<task id>"}`. Statuses: `PENDING`,
   `IN_PROGRESS`, then `SUCCEEDED`, `FAILED` or `CANCELED`; a task may step
   back from `IN_PROGRESS` to `PENDING` without failing.
-- Poll the task's `GET`, waiting `Retry-After` seconds between polls (5
+- Read a task of any endpoint with `GET /openapi/v2/tasks/:id`; a task created
+  on v1 is there too, under the same id. The results are in `output`
+  (`model_urls`, `texture_urls`; the file names of [Rigging](#rigging) and
+  [Animation](#animation) directly), `null` until the task succeeds, and a
+  file or map that was not produced is `null`. `input` holds the parameters
+  sent, `task_error` is `null` unless the task failed, and the signed URLs
+  stop at `expires_at`.
+- Poll that `GET`, waiting `Retry-After` seconds between polls (5
   when absent); `429` and `5xx` on a poll are not task failures.
 - Wait at least **60 minutes** from `created_at` before giving up; a client
   timeout does not cancel the task. Keep the task id, never create it again.
@@ -118,9 +144,9 @@ and 11)
   tasks"): `GET /openapi/v2/tasks?type=<type>&page_size=10&sort_by=-created_at`
   answers `{"data": [task, …], "has_more": bool}`, newest first. `type` is
   the task's own type: `rig` for rigging and `animate` for animations, the
-  other endpoint names unchanged. The per-endpoint list route is being
-  replaced by this one. `meshy.py balance` reads `GET /openapi/v1/balance`
-  (`balance`, `monthly_credits`, `permanent_credits`).
+  other endpoint names unchanged. `meshy.py balance` reads
+  `GET /openapi/v2/balance` (`balance`, `monthly_credits`,
+  `permanent_credits`, `monthly_resets_at`).
 - Credits are charged at creation; only `FAILED` refunds them. `DELETE`
   cancels a `PENDING` task only (`409` once `IN_PROGRESS`).
 - Timestamps are Unix **milliseconds**. Each task reports

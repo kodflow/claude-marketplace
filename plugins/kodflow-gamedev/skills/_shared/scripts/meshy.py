@@ -8,6 +8,7 @@
     python3 -I meshy.py inspect art/meshy/<sha256>.glb
     python3 -I meshy.py list    --endpoint text-to-3d [--limit 10]
     python3 -I meshy.py balance
+    python3 -I meshy.py key
 
 The API facts this script follows are in ../meshy-api.md; the licence rule in
 ../licence-policy.md (section "Meshy outputs").
@@ -18,11 +19,13 @@ every line this script prints. --dry-run builds the request and prints it
 without a key and without a network call.
 
 list and balance only read: they change nothing and cost nothing. list shows the
-newest tasks of an endpoint (id, status, creation date, start of the prompt), to
-find a task whose create got no answer; balance shows the credits left.
+newest tasks of an endpoint (id, status, creation time in UTC, start of the
+prompt), to find a task whose create got no answer; balance shows the credits
+left. key says whether MESHY_API_KEY is set (exit 1 when not), never its value.
 
 A create is sent once: after a timeout or a 5xx the task may exist anyway, so
-the script stops and says so instead of creating a second, charged task.
+the script stops and says when it was sent, instead of creating a second,
+charged task. Tasks are read on the one v2 route, whatever endpoint made them.
 Polling waits Retry-After between polls (5 s when absent), retries 429, 5xx
 and network errors, and stops at --max-wait with the task id to come back to
 (exit 3); FAILED and CANCELED exit 1.
@@ -67,16 +70,17 @@ OUT_DIR = pathlib.Path("art/meshy")
 RECORD_DIR = pathlib.Path(".cache/meshy/tasks")
 POLICY = "skills/_shared/licence-policy.md#meshy-outputs (read 2026-10-31)"
 
-# name -> (create path, get path prefix); meshy-api.md, "Endpoints".
+# name -> create path; meshy-api.md, "Endpoints".
 ENDPOINTS = {
-    "text-to-3d": ("/openapi/v2/text-to-3d", "/openapi/v2/text-to-3d/"),
-    "image-to-3d": ("/openapi/v1/image-to-3d", "/openapi/v1/image-to-3d/"),
-    "multi-image-to-3d": ("/openapi/v1/multi-image-to-3d", "/openapi/v1/multi-image-to-3d/"),
-    "remesh": ("/openapi/v1/remesh", "/openapi/v1/remesh/"),
-    "retexture": ("/openapi/v1/retexture", "/openapi/v1/retexture/"),
-    "rigging": ("/openapi/v1/rigging", "/openapi/v1/rigging/"),
-    "animations": ("/openapi/v1/animations", "/openapi/v1/animations/"),
+    "text-to-3d": "/openapi/v2/text-to-3d",
+    "image-to-3d": "/openapi/v1/image-to-3d",
+    "multi-image-to-3d": "/openapi/v1/multi-image-to-3d",
+    "remesh": "/openapi/v1/remesh",
+    "retexture": "/openapi/v1/retexture",
+    "rigging": "/openapi/v1/rigging",
+    "animations": "/openapi/v1/animations",
 }
+TASKS = "/openapi/v2/tasks"     # every task of every endpoint, those created on v1 included
 # licence-policy.md, "Meshy outputs": the plan at creation decides the licence.
 # A plan absent from this table has no licence the policy states: refused.
 PAID = ("LicenseRef-Meshy-Paid", "")
@@ -284,25 +288,26 @@ def read_record(root, task_id):
 # --- create, wait, fetch ------------------------------------------------------------
 
 def create(client, name, sent):
-    path, _ = endpoint(name)
+    path = endpoint(name)
+    at = time_of(time.time() * 1000)
     try:
         st, _, doc = client.call("POST", path, sent)
     except (OSError, socket.timeout) as e:
-        raise Refused(f"create sent, no answer ({e}): the task may exist. Run `list --endpoint "
+        raise Refused(f"create sent at {at}, no answer ({e}): the task may exist. Run `list --endpoint "
                       f"{name}` before creating it again")
     if st is not None and 200 <= st < 300 and isinstance(doc, dict) and isinstance(doc.get("result"), str):
         return doc["result"]
     if st is not None and 400 <= st < 500:
         raise Refused(f"create refused, status {st}: {message_of(doc)} (no task was created)")
-    raise Refused(f"create answered status {st}: the task may exist. Run `list --endpoint "
+    raise Refused(f"create sent at {at}, answered status {st}: the task may exist. Run `list --endpoint "
                   f"{name}` before creating it again")
 
 
 def list_tasks(client, name, limit=10):
-    """The newest tasks of an endpoint: id, status, creation day, start of the prompt."""
+    """The newest tasks of an endpoint: id, status, creation time (UTC), start of the prompt."""
     endpoint(name)
     limit = max(1, min(100, int(limit)))
-    path = f"/openapi/v2/tasks?type={LIST_TYPES[name]}&page_size={limit}&sort_by=-created_at"
+    path = f"{TASKS}?type={LIST_TYPES[name]}&page_size={limit}&sort_by=-created_at"
     try:
         st, _, doc = client.call("GET", path)
     except (OSError, socket.timeout) as e:
@@ -316,13 +321,13 @@ def list_tasks(client, name, limit=10):
         inp = t.get("input") if isinstance(t.get("input"), dict) else {}
         prompt = t.get("prompt") if isinstance(t.get("prompt"), str) else prompt_of(inp)
         rows.append({"task_id": t.get("id"), "status": t.get("status"),
-                     "created": day_of(t.get("created_at")), "prompt": (prompt or "")[:80]})
+                     "created": time_of(t.get("created_at")), "prompt": (prompt or "")[:80]})
     return rows
 
 
 def balance(client):
     try:
-        st, _, doc = client.call("GET", "/openapi/v1/balance")
+        st, _, doc = client.call("GET", "/openapi/v2/balance")
     except (OSError, socket.timeout) as e:
         raise Refused(f"balance: no answer ({e})")
     if st != 200 or not isinstance(doc, dict) or not isinstance(doc.get("balance"), int):
@@ -340,12 +345,12 @@ def retry_after(headers):
 
 def wait(client, name, task_id, max_wait=DEFAULT_WAIT, clock=time.monotonic, sleep=time.sleep):
     """The task once SUCCEEDED; Refused on FAILED or CANCELED; StillRunning past max_wait."""
-    _, prefix = endpoint(name)
+    endpoint(name)
     deadline = clock() + max_wait
     status = "unknown"
     while True:
         try:
-            st, hd, doc = client.call("GET", prefix + task_id)
+            st, hd, doc = client.call("GET", f"{TASKS}/{task_id}")
         except (OSError, socket.timeout):
             st, hd, doc = None, {}, None              # a network error leaves the task running
         if st == 200 and isinstance(doc, dict):
@@ -364,20 +369,20 @@ def wait(client, name, task_id, max_wait=DEFAULT_WAIT, clock=time.monotonic, sle
 
 
 def outputs(task):
-    """(label, url) pairs of every downloadable file of a task, labels stable across runs."""
+    """(label, url) pairs of every downloadable file of a task, labels stable across
+    runs. The preview pictures are left out; a map or file not produced is null."""
+    result = task.get("output") or {}
     found = []
-    for fmt, url in sorted((task.get("model_urls") or {}).items()):
+    for fmt, url in sorted((result.get("model_urls") or {}).items()):
         found.append((f"model_urls.{fmt}", url))
-    for i, maps in enumerate(task.get("texture_urls") or []):
+    for i, maps in enumerate(result.get("texture_urls") or []):
         for kind, url in sorted((maps or {}).items()):
             found.append((f"texture_urls.{i}.{kind}", url))
-    result = task.get("result")
-    if isinstance(result, dict):
-        for k, v in sorted(result.items()):
-            if isinstance(v, dict):
-                found += [(f"result.{k}.{k2}", u) for k2, u in sorted(v.items())]
-            else:
-                found.append((f"result.{k}", v))
+    for k, v in sorted(result.items()):           # rigging and animations name each file
+        if k == "basic_animations":
+            found += [(f"result.{k}.{k2}", u) for k2, u in sorted((v or {}).items())]
+        elif k.endswith("_url") and "thumbnail" not in k:
+            found.append((f"result.{k}", v))
     return [(lab, u) for lab, u in found if isinstance(u, str) and u]
 
 
@@ -452,6 +457,12 @@ def day_of(ms):
     return time.strftime("%Y-%m-%d", time.gmtime(ms / 1000.0))
 
 
+def time_of(ms):
+    if not isinstance(ms, (int, float)):
+        return ""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ms / 1000.0))
+
+
 def add_to_manifest(path, recs):
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
@@ -468,8 +479,8 @@ def fetch(client, root, name, task_id, plan, asset, patterns=("*glb*",), out=OUT
           task=None, opener=urlopen):
     licence_id, attribution = licence_for(plan)          # before any byte is downloaded
     if task is None:
-        _, prefix = endpoint(name)
-        st, _, task = client.call("GET", prefix + task_id)
+        endpoint(name)
+        st, _, task = client.call("GET", f"{TASKS}/{task_id}")
         if st != 200 or not isinstance(task, dict):
             raise Refused(f"task {task_id}: status {st}")
     if task.get("status") != "SUCCEEDED":
@@ -488,7 +499,7 @@ def fetch(client, root, name, task_id, plan, asset, patterns=("*glb*",), out=OUT
             "file": fname, "sha256": digest, "bytes": size, "output": label, "asset": asset,
             "task_id": task_id, "endpoint": name, "params": params,
             "params_source": "meshy.py create" if rec else "unknown: task not created by meshy.py",
-            "prompt": prompt_of(params) or task.get("prompt") or "",
+            "prompt": prompt_of(params) or prompt_of(task.get("input") or {}),
             "plan": plan.strip().lower(), "licence_id": licence_id, "attribution": attribution,
             "licence_policy": POLICY, "created": day_of(task.get("created_at")),
             "consumed_credits": task.get("consumed_credits"),
@@ -610,7 +621,7 @@ def inspect(path):
 # --- command line --------------------------------------------------------------------------
 
 def dry_run(name, sent, recorded):
-    path, _ = endpoint(name)
+    path = endpoint(name)
     return {"dry_run": True, "method": "POST", "url": API + path,
             "headers": {"Authorization": "Bearer ***", "Content-Type": "application/json"},
             "body": recorded, "body_bytes": len(json.dumps(sent).encode()),
@@ -644,6 +655,7 @@ def main(argv=None, opener=urlopen, clock=time.monotonic, sleep=time.sleep):
     s.add_argument("--endpoint", required=True, choices=sorted(ENDPOINTS))
     s.add_argument("--limit", type=int, default=10, help="1 to 100 (default 10)")
     sub.add_parser("balance")
+    sub.add_parser("key")
     s = sub.add_parser("inspect")
     s.add_argument("glb")
     a = ap.parse_args(argv)
@@ -651,6 +663,10 @@ def main(argv=None, opener=urlopen, clock=time.monotonic, sleep=time.sleep):
         if a.cmd == "inspect":
             out(inspect(a.glb))
             return 0
+        if a.cmd == "key":
+            there = bool(os.environ.get("MESHY_API_KEY", "").strip())
+            print("key: set" if there else "key: missing")
+            return 0 if there else 1
         if a.cmd == "list":
             out({"endpoint": a.endpoint, "tasks": list_tasks(Client(api_key(), opener), a.endpoint, a.limit)})
             return 0

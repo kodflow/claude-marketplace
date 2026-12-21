@@ -12,10 +12,10 @@ allowed-tools:
 - Grep
 - Write(docs/anim/**)
 - AskUserQuestion
-- Bash(python3 -I:*)
+- Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py":*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)
-- Bash(mktemp:*)
-- Skill
+- Skill(kodflow-gamedev:anim-feedback)
+- Skill(kodflow-gamedev:anim-feedback *)
 ---
 
 # /meshy — a generated asset the game can use
@@ -48,15 +48,16 @@ file path, and `${CLAUDE_PLUGIN_ROOT}` as it stands.
 - `--from`: `image` when `--image` is given once, `multi-image` when two to
   four times, else `text`.
 - `--plan`: the owner's Meshy plan; else the project `CLAUDE.md` line that
-  states it; else ask (`AskUserQuestion`, the six plans). Never guess it: it
-  decides the licence, and `meshy.py` refuses an undetermined one.
+  states it; else ask with `AskUserQuestion`: free, pro, studio, enterprise. The
+  question text names premium and ultra, which the owner can type (every paid
+  plan has the same licence). Never guess it: it decides the licence, and
+  `meshy.py` refuses an undetermined one.
 - `--judge <task-id>`: skip to step 5 on a task already created and fetched.
 
 ## 1. Preconditions
 
 ```bash
-python3 -I -c 'import os,sys; sys.exit(0 if os.environ.get("MESHY_API_KEY") else 1)' \
-  && echo "key: set" || echo "key: missing"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" key
 ```
 
 The key is never printed, passed as an argument or written anywhere. Missing:
@@ -67,6 +68,17 @@ A task already created for this asset is kept in
 `.cache/meshy/tasks/<task id>.json` (endpoint, parameters, prompt). When one
 holds this request, offer to resume it at `wait` or `fetch` before asking for a
 new one: its files expire three days after creation.
+
+If the main thread may not write in this repository (kodflow-hooks refuses
+with `[motif:root]`, or the session context says that code in a repository goes
+to a subagent, in whatever language), do not retry. Hand the exact text, the
+file names and the commands to the running subagent of the epic, or dispatch one
+(`general-purpose`, model `sonnet`, effort `medium`) with its own worktree: the
+request files, the judgement, the GLB and `art/meshy/manifest.json` go in its
+pull request. `create` and `wait` stay here, they write only in the ignored
+`.cache/meshy/`; the subagent copies `.cache/meshy/tasks/<task id>.json` to its
+worktree, then runs `fetch` with that worktree as `--root`. Otherwise write
+directly.
 
 ## 2. The request
 
@@ -115,9 +127,11 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" fetch  --endp
   Exit 3: an hour has passed, tell the owner and keep the id. Exit 1: report
   the script's words. Never `create` again for the same request.
 - A `create` with no answer, or a 5xx, may still have made a charged task:
-  run `list --endpoint <endpoint>`, show the owner the entries created since
-  the attempt, resume the matching one at `wait`, and create again only on
-  the owner's word.
+  run `list --endpoint <endpoint>` and show the owner the entries whose
+  `created` is not before the "sent at" time of the error (both in UTC, to the
+  second). Resume the matching one at `wait`. Create again only on the owner's
+  word, asked with "this costs <n> credits, on top of the first task if it was
+  charged".
 - When `then` holds a paid step, `fetch` the first result and `inspect` it
   before that step. Show the owner the file path, the triangle count, the
   size and the height axis next to what was asked, with the credits still to
@@ -160,5 +174,6 @@ gave, change no scene. `art/meshy/` goes through the owner's normal review;
 
 Last, ask with `AskUserQuestion`: good, bad, or nothing to note. On good or
 bad, call `kodflow-gamedev:anim-feedback` through the `Skill` tool with
-`<asset-slug>`, the scope `area:asset` and the owner's words; the subject is
-`docs/anim/assets/<slug>.judgement.json`. In a non-interactive run, skip it.
+`<asset-slug> --verdict <good|bad>`, the scope `area:asset` and the owner's
+words; the subject is `docs/anim/assets/<slug>.judgement.json`. In a
+non-interactive run, skip it.
