@@ -14,7 +14,7 @@ metadata:
   generated-from: plugins/*/skills/fix
   argument-hint: <what is broken> [--no-branch] [--local] [--status]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2af19012d309`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rc81ed1fd5a70`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /fix — open a defect, keep the trail
@@ -70,7 +70,7 @@ Chain:  /fix → /debug → /challenge → /goal
 ### 0 — Locate
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2af19012d309"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rc81ed1fd5a70"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Destination per `../_shared/tracker.md` §1; existing-subject check per §3.
@@ -78,7 +78,10 @@ Destination per `../_shared/tracker.md` §1; existing-subject check per §3.
 duplicate bug reports are worse than duplicate features, because two people then
 investigate the same thing without knowing.
 
-Found, and the same subject → phase 4. Not found → phase 1.
+Found, and the same subject → ask first whether someone could exploit it
+(phase 1), then phase 4. When they could and the existing issue is public, post
+no detail there: the details go to the private route of phase 1.
+Not found → phase 1.
 
 ### 1 — Make the defect reproducible
 
@@ -202,6 +205,11 @@ The defect is already tracked. Append what this run learned:
 
 Show the comment and the issue it goes to, and wait for a yes, as in phase 2.
 Then post it, and add a dated ledger section. Nothing new → say so and stop.
+
+**Exploitable defect:** the reproduction, the root cause and every other detail
+go to the private report of phase 1, never to a public issue. The ledger section
+holds the date and the link to that report, nothing else, and is not committed
+before the fix is published.
 
 When a root cause is confirmed, say plainly in the comment what was believed
 before and what replaced it. A trail that quietly drops a wrong hypothesis

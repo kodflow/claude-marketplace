@@ -12,7 +12,7 @@ threads included.
 Run the detector first. It is the only source of truth for paths and forge:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2af19012d309"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rc81ed1fd5a70"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Then resolve the destination in this order. **Stop at the first that answers.**
@@ -128,7 +128,8 @@ When a subject is found:
 - **The issue body is never rewritten.** It is the record of the original
   understanding, and overwriting it destroys exactly what makes the trail useful.
 - The new exchange becomes **a comment** on the issue, and a dated section in the
-  ledger.
+  ledger. When the subject already has a branch, switch to it (§4) before writing
+  that section, unless `--no-branch` was given.
 - Only if the user explicitly asks to correct the original — "the description is
   wrong" — do you edit the body, and then you first post a comment quoting what
   it said before.
@@ -166,8 +167,8 @@ Preconditions, checked before switching:
 
 | Condition | Action |
 |-----------|--------|
-| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. |
-| Branch already exists | Switch to it, say so. Do not recreate. |
+| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. Two ledgers do not count: the one this run has just written, and one that §2 keeps uncommitted. `git switch` carries a new, untracked ledger along. When git refuses the switch, report its message and stop. |
+| Branch already exists | Switch to it before writing the ledger section, say so. Do not recreate. |
 | `CURRENT_BRANCH=DETACHED` | Stop and report. |
 | No issue number (local draft destination) | Use `<kind>/<slug>` with no number, and say the branch is not linked to any tracker. |
 
@@ -208,10 +209,12 @@ preview is replaced — not removed — by **one approval at launch**:
   that issues will be opened without a per-issue preview, on which
   repositories, with which label (`hunt:<slug>`) and up to which cap;
 - that approval covers every issue `/hunt` opens for that slug and every comment
-  `/hunt` posts on those issues or on the duplicate it found, and nothing else —
-  not another slug, not an issue opened by any other skill;
+  `/hunt` posts on those issues or on the duplicate it found, whoever opened it,
+  and nothing else: not another slug, and no issue that another skill would open;
 - every other rule of §5 still applies to `/hunt`: search before creating
   (a duplicate becomes a comment), never rewrite a body, never print a token.
+  No preview shows the replacements of private details, so they are made before
+  the call that posts.
 
 §5 itself is unchanged: for `/feature`, `/fix` and `/search`, an issue is never
 opened without showing its title and body first.

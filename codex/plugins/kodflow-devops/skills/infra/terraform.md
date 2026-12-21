@@ -299,16 +299,18 @@ terragrunt_commands:
   apply_all:
     warning: "Terragrunt adds -auto-approve to every `run --all apply`: the saved plans are the only review"
     1_plan: "terragrunt run --all plan --out-dir <dir>"   # <dir>: absolute path, new and empty (mktemp -d)
-    2_review: "Show the summary of each unit: create, update, replace, destroy"
+    2_review:
+      show: "The summary of each unit: create, update, replace, destroy, and its changes to outputs. Name the units whose plan has outdated inputs (first rule)"
+      outdated_inputs: "When there is such a unit, ask nothing for the whole set and do not apply its plan. Remove <dir>, run steps 1 to 5 on the dependencies alone (--filter, a new <dir>), then on the units that read them, until every unit is applied"
     3_confirmation:
       tool: AskUserQuestion
       question: "Apply these plans to <N> units?"
     4_apply: "terragrunt run --all apply --out-dir <dir>"
     5_cleanup: "Remove <dir>"
     rules:
+      - "A saved plan keeps the inputs it was made with. When the plan of a unit changes an output that another unit reads, or when a plan was made with mock_outputs, apply the dependency first, then plan, review and apply the dependent unit again"
       - "A unit without a saved plan stops the apply: plan again, never apply without --out-dir"
       - "A --filter given to the plan is given unchanged to the apply"
-      - "A plan made with mock_outputs is never applied: when a unit depends on one that is not deployed yet, plan and apply the dependency first, then plan the dependent unit again"
     options:
       - "--parallelism 3"
 

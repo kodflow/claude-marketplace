@@ -8,7 +8,7 @@ metadata:
   generated-from: plugins/*/skills/infra
   argument-hint: --init | --plan | --apply | --validate | --docs [--module <path>]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rd3bd945ec84e`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rfdd4de2b9ce0`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /infra - Infrastructure Automation (Terraform/Terragrunt)
@@ -118,7 +118,7 @@ Safety:
 @../_shared/team-mode.md
 
 Before Phase 1.5 (agent dispatch), branch on `detect_runtime_mode` (from
-`"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rd3bd945ec84e"/skills/_shared/scripts/team-mode-primitives.sh`):
+`"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rfdd4de2b9ce0"/skills/_shared/scripts/team-mode-primitives.sh`):
 
 - `TEAMS_TMUX` / `TEAMS_INPROCESS` → **TEAMS cloud dispatch** (below)
 - `SUBAGENTS` → legacy specialist dispatch in `agents.md` (unchanged)
@@ -137,7 +137,7 @@ TaskCreate × N (where N ≤ 5, only for present clouds):
 ```bash
 # apply goes to the infrastructure specialist, and to the Kubernetes one when
 # the profile has k8s: true (_shared/routing-table.jsonl)
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rd3bd945ec84e"/skills/_shared/scripts/route-agent.sh --skill /infra --phase apply --profile .claude/state/profile.json
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rfdd4de2b9ce0"/skills/_shared/scripts/route-agent.sh --skill /infra --phase apply --profile .claude/state/profile.json
 # Prints the Agent-tool arguments (subagent_type, resolved_model, effort) per specialist.
 ```
 

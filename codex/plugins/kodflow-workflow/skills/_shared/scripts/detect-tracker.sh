@@ -28,11 +28,37 @@ safe_remote=$(printf '%s' "$remote" | sed -E 's#://[^/]*@#://#')
 emit REMOTE "$safe_remote"
 emit REMOTE_HAS_CREDENTIAL "$(printf '%s' "$remote" | grep -qE '^https?://[^/]*@|^[a-z+]+://[^/@:]+:[^/]*@' && echo 1 || echo 0)"
 
-host=$(printf '%s' "$remote" | sed -E 's#^[a-z+]+://##; s#^[^/]*@##; s#[/:].*$##')
 # Project path with every subgroup kept. A greedy .*[:/] would eat all but the
 # last two segments and turn acme/products/messaging/service into messaging/service,
 # which 404s on every acme project — they are all in subgroups.
-path=$(printf '%s' "$remote" | sed -E 's#^[a-z+]+://##; s#^[^/]*@##; s#^[^/:]+(:[0-9]+)?[/:]##; s#\.git$##')
+#
+# With a scheme, the authority ends at the first "/" and the login at its last
+# "@". In the user@host:path form only what precedes the first ":" can hold the
+# login: an "@" or a number in the path belongs to the path. Anything else is a
+# local path, which has no host.
+case "$remote" in
+  *://*)
+    rest=${remote#*://}
+    authority=${rest%%/*}
+    host=${authority##*@}
+    host=${host%%:*}
+    path=${rest#"$authority"}
+    path=${path#/}
+    ;;
+  *:*)
+    host=${remote%%:*}
+    path=${remote#*:}
+    case "$host" in
+      */*) host=""; path=$remote ;;
+      *)   host=${host##*@} ;;
+    esac
+    ;;
+  *)
+    host=""
+    path=$remote
+    ;;
+esac
+path=${path%.git}
 emit HOST "$host"
 emit PROJECT_PATH "$path"
 emit PROJECT_ENC "$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1], safe=""))' "$path" 2>/dev/null || printf '%s' "$path")"

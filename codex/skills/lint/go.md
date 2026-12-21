@@ -19,13 +19,17 @@ elif command -v project-linter >/dev/null 2>&1; then KTN=project-linter RUN=lint
 fi
 ```
 
+   Every `ktn-linter` command this skill names (`structure`, `verdict`) runs the
+   executable resolved here, which may be `./builds/ktn-linter`. An old install
+   without `structure` goes by the message of the rule.
+
 3. If `KTN` is empty (no binary, no source): fall back to `generic.md` with `golangci-lint`
 
 ## Execution
 
 Once ktn-linter is confirmed available, execute the full 8-phase workflow:
 
-1. **Run ktn-linter**: Refer to `execution.md` Step 1
+1. **Build and test, then run ktn-linter**: Refer to `execution.md` Steps 0 and 1
 2. **Parse & classify**: Refer to `rules.md` for phase mapping
 3. **Struct layout**: Apply "Structs, files and DTOs" below to KTN-STRUCT-* findings
 4. **Execute fixes**: Refer to `execution.md` for Agent Teams or sequential mode
