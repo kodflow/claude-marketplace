@@ -36,7 +36,7 @@ async function run(args, answers = {}) {
 }
 const asked = (prompt) => JSON.parse(prompt.split("\nFindings:\n")[1]);
 const judgeAll = (prompt) => ({ verdicts: asked(prompt).map((f) => ({ id: f.id, verdict: "confirmed", reason: "read" })) });
-const rule = (...list) => ({ verdicts: list.map(([id, verdict, reason = "seen", of]) => ({ id, verdict, reason, of })) });
+const rule = (...list) => ({ verdicts: list.map(([id, verdict, reason = "seen", of, shown_by]) => ({ id, verdict, reason, of, shown_by })) });
 const report = (findings, more = {}) => ({ status: "complete", findings, reviewed: [], written: true, ...more });
 const finding = (file, line, title, more = {}) => ({
   severity: "MEDIUM", category: "logic", file, line, title, evidence: "e", counterexample: "in -> out",
@@ -115,25 +115,44 @@ test("the judge moves findings, it does not lose them", async () => {
   list[5].severity = "CRITICAL";
   list[6].counterexample = " ";
   const { result } = await run(base, { one: report(list), judge: rule(
-    ["F1", "confirmed"], ["F2", "needs-verification", "no trace"], ["F3", "rejected", "line 3 says the opposite"],
-    ["F4", "rejected", " "], ["F6", "duplicate", "same", "F1"], ["F7", "confirmed"]) });
+    ["F1", "confirmed"], ["F2", "needs-verification", "no trace"], ["F3", "rejected", "the opposite", undefined, "src/a.go:3 return nil"],
+    ["F4", "rejected", "theoretical only"], ["F6", "duplicate", "same", "F1"], ["F7", "confirmed"]) });
   assert.deepEqual(result.findings.map((f) => [f.id, f.severity, f.status, f.reason]), [
     ["F1", "CRITICAL", "confirmed", "seen"],
     ["F2", "MEDIUM", "needs-verification", "no trace"],
-    ["F4", "MEDIUM", "needs-verification", " "],
+    ["F4", "MEDIUM", "needs-verification", "rejected without the line that shows it: theoretical only"],
     ["F5", "MEDIUM", "needs-verification", "not judged"],
     ["F7", "MEDIUM", "needs-verification", "no counterexample"],
   ]);
   assert.deepEqual(result.findings[0].sites, ["src/a.go:1"]);
-  assert.deepEqual(result.dropped.map((f) => [f.id, f.reason]), [["F3", "line 3 says the opposite"], ["F6", "same as F1: same"]]);
+  assert.deepEqual(result.dropped.map((f) => [f.id, f.reason]), [["F3", "the opposite"], ["F6", "same as F1: same"]]);
+  assert.equal(result.dropped[0].shown_by, "src/a.go:3 return nil");
 });
 
-test("a duplicate of a finding that is not kept stands by itself", async () => {
-  const { result } = await run(base, { one: report([finding("a", 1, "x"), finding("a", 2, "y"), finding("a", 3, "z")]),
-    judge: rule(["F1", "duplicate", "s", "F2"], ["F2", "duplicate", "s", "F1"], ["F3", "duplicate", "s"]) });
-  assert.deepEqual(result.findings.map((f) => [f.id, f.status]), [
-    ["F1", "needs-verification"], ["F2", "needs-verification"], ["F3", "needs-verification"]]);
-  assert.equal(result.dropped.length, 0);
+test("a duplicate follows the chain to the finding that stays", async () => {
+  const { result } = await run(base, {
+    one: report([finding("a", 1, "x", { severity: "CRITICAL" }), finding("a", 2, "y"), finding("a", 3, "z", { severity: "HIGH" })]),
+    judge: rule(["F1", "duplicate", "s", "F2"], ["F2", "duplicate", "s", "F3"], ["F3", "confirmed"]) });
+  assert.deepEqual(result.findings.map((f) => [f.id, f.severity, f.status]), [["F3", "CRITICAL", "confirmed"]]);
+  assert.deepEqual(result.dropped.map((f) => [f.id, f.reason]), [["F1", "same as F3: s"], ["F2", "same as F3: s"]]);
+});
+
+test("findings that name each other are one, a duplicate of nothing stands by itself", async () => {
+  const { result } = await run(base, {
+    one: report([finding("a", 1, "x"), finding("a", 2, "y", { severity: "HIGH" }), finding("a", 3, "z"), finding("a", 4, "t"), finding("a", 5, "u")]),
+    judge: rule(["F1", "duplicate", "s", "F2"], ["F2", "duplicate", "s", "F1"], ["F3", "duplicate", "s"],
+      ["F4", "duplicate", "s", "F5"], ["F5", "rejected", "no", undefined, "a:5 x"]) });
+  assert.deepEqual(result.findings.map((f) => [f.id, f.severity, f.status]), [
+    ["F2", "HIGH", "needs-verification"], ["F3", "MEDIUM", "needs-verification"], ["F4", "MEDIUM", "needs-verification"]]);
+  assert.deepEqual(result.findings[0].sites, ["a:1"]);
+  assert.deepEqual(result.dropped.map((f) => f.id), ["F5", "F1"]);
+});
+
+test("a narrower pass names the report it replaces", async () => {
+  const { calls } = await run({ ...base, producers: [{ ...spec("one-2"), replaces: "one" }, spec("two")] },
+    { "one-2": report([], { written: false }) });
+  assert.ok(calls[0].prompt.includes('"replaces": "one"') && !calls[1].prompt.includes("replaces"));
+  assert.equal(JSON.parse(calls.find((c) => c.label === "report:one-2").prompt.split("\n\n").pop()).replaces, "one");
 });
 
 test("without a judge everything needs verification, without a finding no judge runs", async () => {

@@ -86,7 +86,7 @@ It starts at most six reviewers at a time.
 | `run` | the path of `run.env` |
 | `scratch`, `repo`, `tree`, `base`, `head` | the values of `run.env` |
 | `level` | `targeted` or `full` |
-| `producers` | `[{name, agentType, dimensions, files}]`. `name`: the bare agent name, one per reviewer. `agentType`: the name the Agent tool lists. `files`: paths relative to the repository. When there is something to say: `callers` (from `graph.md`) and `clauses` |
+| `producers` | `[{name, agentType, dimensions, files}]`. `name`: the bare agent name, one per reviewer. `agentType`: the name the Agent tool lists. `files`: paths relative to the repository. When there is something to say: `callers` (from `graph.md`), `clauses`, and `replaces` (see `missing`) |
 | `context` | the five keys above |
 
 The result comes in a notification: do not poll for it. When it is cut short, read the output file it names.
@@ -96,7 +96,7 @@ The result comes in a notification: do not poll for it. When it is cut short, re
 | `findings` | merged by file, line and title with the highest severity, judged once: `status` is `confirmed` or `needs-verification`, `reason` says why, `by` names the reviewers |
 | `dropped` | rejected with the line that shows it, or a repeat of another finding. Goes in the appendix |
 | `reviewed` | what each reviewer says it read: file, symbol, line, what it checked |
-| `missing` | reviewers without a complete report. An incomplete pass: call again with that reviewer alone and fewer files, or cover its files yourself. Never read it as clean |
+| `missing` | reviewers without a complete report. An incomplete pass: call again with that reviewer alone, fewer files, a new name (`<name>-2`) and `replaces: "<name>"`, or cover its files yourself in a report with the same key. What the first report read then counts, its status no longer does. Never read it as clean |
 | `unwritten` | full level: reviewers whose `reports/<name>.json` is not on disk. Write that file from the result |
 | `conformance` | the matrix of the domain specialists, when there are any |
 
@@ -104,13 +104,14 @@ The result comes in a notification: do not poll for it. When it is cut short, re
 
 When the Workflow tool is absent, or the call is refused or fails, say so in the report and dispatch the same
 reviewers yourself: one message, one Agent call each, at most six at a time, the brief below. The definition of
-each agent pins its model and effort. In team mode the roster, the brief and the report files are the same.
+each agent pins its model and effort.
 
 - A reviewer returns at most 1500 characters: `### <name> : C critical, H high, M medium, L low`, then one line per
   finding, `SEVERITY | file:line | expected fix`, the most severe first. The findings themselves are in its
   report file.
 - Some agents have no Write tool. Ask those for the whole JSON as their answer, and write the file yourself.
-- A report that is missing, or whose `status` is not `complete`, is an incomplete pass, as `missing` above.
+- A report that is missing, or whose `status` is not `complete`, is an incomplete pass, as `missing` above: brief it again under a new
+  name, and have it add `"replaces": "<name>"` to its JSON.
 - Then merge: same file, line and title are one finding, with the highest severity. Then the judge.
 - When this skill runs inside a subagent, do not end the turn while a reviewer runs: its result would reach nobody.
 
@@ -188,7 +189,7 @@ The workflow runs it. By hand, one more Agent call once every report is in: `gen
 - confirmed: the cited line says what the finding claims, and the counterexample holds when you trace it.
 - needs-verification: you could not ground it. Say what is missing. An empty search is not proof, for or against.
 - rejected: only when the cited line is absent or says the opposite, or when the defect was there before and the change
-  does not touch it. Quote the line that shows it. Weak confidence is never a reason to reject.
+  does not touch it. Give that line in "shown_by": file:line, then its text. Weak confidence is never a reason to reject.
 - duplicate: the same defect at the same place as another id, given in "of". Keep the better proven one.
 
 A finding above LOW without a counterexample, and every finding the judge did not answer on, needs
