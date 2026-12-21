@@ -223,13 +223,18 @@ the ledger.
    "corpus not compared", and the measured size against the soft ceiling (row 9).
    Lazy closures belong to no train; list them in the first PR.
 3. **Never merge.** Watch CI and comments as section 4 of `../review/full.md`
-   describes (`PROBE` is set in its section 1), with two differences:
+   describes. Its CodeRabbit call needs `PROBE`, set first in the same command
+   (without kodflow-hooks, CodeRabbit is not tracked):
+   `PROBE=$(ls -d ~/.claude/plugins/cache/*/kodflow-hooks/*/hooks/coderabbit/probe.py 2>/dev/null | tail -1)`.
+   Two differences:
    - The watch ends when its "Ready to merge" conditions all hold, or when
      somebody merged or closed the PR. Then go to the next train, and to the
      report after the last one. Leave an open PR open; never open its section 5.
-   - On a conflict, rebase onto the base of that PR, not onto the default
-     branch, rerun the local check and the size measurement of step 2, and push
-     only when both pass.
+   - On a conflict, take the base of that PR, not the default branch: rebase and
+     `git push --force-with-lease` only when the project allows it (contributing
+     guide, branch protection); otherwise merge that base into the PR branch and
+     push normally. Either way, rerun the local check and the size measurement of
+     step 2 first, and push only when both pass.
 
    A red check is fixed by a new commit on the branch, never by a force-push
    over a reviewed history unless the project allows it.
