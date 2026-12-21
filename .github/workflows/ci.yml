@@ -418,6 +418,12 @@ jobs:
       - name: The search base is listed with today's freshness
         run: bash scripts/tests/test_search_base.sh
 
+      # /plan, /challenge and /refine find a subject's plan, research, contract
+      # and issue with artifacts.sh: the same files from a subfolder, a linked
+      # work tree and a folder without git.
+      - name: The files of a subject are found from any folder
+        run: bash scripts/tests/test_artifacts.sh
+
       # /docs writes what docs.sh says is missing, and the documents panel
       # reads the manifest it rewrites: the state per document, unknown keys
       # kept, the catalogue's order, and its refusals.
@@ -495,6 +501,8 @@ jobs:
         run: BRIEF_BASH=/bin/bash /bin/bash scripts/tests/test_warmup_brief.sh
       - name: Search base under /bin/bash 3.2
         run: BASE_BASH=/bin/bash /bin/bash scripts/tests/test_search_base.sh
+      - name: Files of a subject under /bin/bash 3.2
+        run: ARTIFACTS_BASH=/bin/bash /bin/bash scripts/tests/test_artifacts.sh
       - name: Documents state under /bin/bash 3.2
         run: DOCS_BASH=/bin/bash /bin/bash scripts/tests/test_docs.sh
       - name: CLAUDE.md measures under /bin/bash 3.2
