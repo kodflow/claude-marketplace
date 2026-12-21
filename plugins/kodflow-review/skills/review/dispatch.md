@@ -197,5 +197,5 @@ The workflow runs it. By hand, one more Agent call once every report is in: `gen
   does not touch it. Give that line in "shown_by": file:line, then its text. Weak confidence is never a reason to reject.
 - duplicate: the same defect at the same place as another id, given in "of". Keep the better proven one.
 
-A finding above LOW without a counterexample, and every finding the judge did not answer on, needs
-verification with its severity kept.
+Once the duplicates are merged, a finding above LOW without a counterexample needs verification, its severity
+kept; so does every finding the judge did not answer on.

@@ -250,6 +250,9 @@ if (unwritten.length) log(`report not written: ${unwritten.join(', ')}`)
 
 const verdicts = new Map(((ruling && ruling.verdicts) || []).map(v => [v.id, v]))
 const kept = new Map(), dropped = [], twins = []
+// What a finding lacks to be confirmed, whatever the judge said.
+const lacks = f => absolute(f.file) ? 'the cited file is outside the repository'
+  : f.severity !== 'LOW' && !f.counterexample.trim() ? 'no counterexample' : ''
 for (const f of candidates) {
   const v = verdicts.get(f.id) || { verdict: 'needs-verification', reason: 'not judged' }
   const shown = (v.shown_by || '').trim()
@@ -257,9 +260,7 @@ for (const f of candidates) {
   else if (v.verdict === 'duplicate') twins.push([f, v])
   else {
     const doubt = v.verdict === 'rejected' ? `rejected without the line that shows it: ${v.reason}`
-      : v.verdict !== 'confirmed' ? v.reason
-      : absolute(f.file) ? 'the cited file is outside the repository'
-      : f.severity !== 'LOW' && !f.counterexample.trim() ? 'no counterexample' : ''
+      : v.verdict !== 'confirmed' ? v.reason : lacks(f)
     kept.set(f.id, { ...f, status: v.verdict === 'confirmed' && !doubt ? 'confirmed' : 'needs-verification', reason: doubt || v.reason })
   }
 }
@@ -283,6 +284,11 @@ for (const [f, v] of twins) {
     same(id, f, v)
   } else if (of.has(id)) rings.set(id, [...(rings.get(id) || []), [f, v]])
   else stands.push({ ...f, status: 'needs-verification', reason: `said to repeat ${v.of || 'another finding'}, which is not kept` })
+}
+// A duplicate may have raised the severity or moved the place: checked once all are in.
+for (const [id, f] of kept) {
+  const doubt = f.status === 'confirmed' && lacks(f)
+  if (doubt) kept.set(id, { ...f, status: 'needs-verification', reason: doubt })
 }
 for (const ring of rings.values()) {
   const [[top], ...rest] = ring.sort(([a], [b]) => RANK[b.severity] - RANK[a.severity] || b.confidence - a.confidence)

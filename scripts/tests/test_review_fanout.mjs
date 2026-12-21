@@ -137,6 +137,18 @@ test("a duplicate follows the chain to the finding that stays", async () => {
   assert.deepEqual(result.dropped.map((f) => [f.id, f.reason]), [["F1", "same as F3: s"], ["F2", "same as F3: s"]]);
 });
 
+test("a confirmed finding is checked again once its duplicates are merged", async () => {
+  const bare = { counterexample: "" };
+  const answer = (more) => run(base, {
+    one: report([finding("a", 1, "x", { severity: "LOW", ...bare }), finding("a", 2, "y", { severity: "HIGH", ...bare }), ...more]),
+    judge: rule(["F1", "confirmed"], ["F2", "duplicate", "s", "F1"], ["F3", "duplicate", "s", "F1"]) });
+  const seen = async (more) => (await answer(more)).result.findings.map((f) => [f.id, f.severity, f.status, f.reason]);
+  assert.deepEqual(await seen([]), [["F1", "HIGH", "needs-verification", "no counterexample"]]);
+  assert.deepEqual(await seen([finding("a", 3, "z")]), [["F1", "HIGH", "confirmed", "seen"]]);
+  assert.deepEqual(await seen([finding("/etc/passwd", 3, "z", { severity: "CRITICAL" })]),
+    [["F1", "CRITICAL", "needs-verification", "the cited file is outside the repository"]]);
+});
+
 test("findings that name each other are one, a duplicate of nothing stands by itself", async () => {
   const { result } = await run(base, {
     one: report([finding("a", 1, "x"), finding("a", 2, "y", { severity: "HIGH" }), finding("a", 3, "z"), finding("a", 4, "t"), finding("a", 5, "u")]),
