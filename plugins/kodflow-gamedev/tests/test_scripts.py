@@ -826,7 +826,7 @@ class FakeResp:
 
 class FakeMeshy:
     """api.meshy.ai and its asset host, in memory. Records every request it is sent.
-    Reads answer on /openapi/v2/tasks and /openapi/v2/balance only, with the v2 task object."""
+    Creates and reads answer on /openapi/v2 only, with the v2 task object."""
     GLB = b"glTF" + struct.pack("<II", 2, 0) + b"\0" * 40
 
     def __init__(self, statuses=("SUCCEEDED",), retry_after="2", leak=False, output=None):
@@ -845,7 +845,11 @@ class FakeMeshy:
         if req.get_method() == "POST":
             if self.leak:     # a server that echoes the header back must not get the key printed
                 return FakeResp(400, json.dumps({"message": f"bad {auth}"}).encode())
-            return FakeResp(202, b'{"result": "task-1"}')
+            if "/openapi/v2/" not in url:
+                return FakeResp(404, b'{"type": "not_found", "code": "route_not_found", "message": "NoMatchingRoute"}')
+            self.body = json.loads(req.data)
+            return FakeResp(202, json.dumps({"id": "task-1", "type": url.rsplit("/", 1)[1], "status": "PENDING", "progress": 0,
+                                             "task_error": None, "input": self.body, "output": None}).encode())
         if url.endswith("/openapi/v2/balance"):
             return FakeResp(200, b'{"balance": 120, "monthly_credits": 20, "permanent_credits": 100}')
         if "/openapi/v2/tasks?" in url:
@@ -859,10 +863,10 @@ class FakeMeshy:
         st = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
         if st == 503:
             return FakeResp(503, b"", {"Retry-After": "1"})
-        task = {"id": "task-1", "type": "text-to-3d-preview", "status": st, "progress": 100 if st == "SUCCEEDED" else 40,
-                "created_at": 1793448000000, "expires_at": None, "preceding_tasks": 0, "consumed_credits": 20,
+        task = {"id": "task-1", "type": "text-to-3d", "status": st, "progress": 100 if st == "SUCCEEDED" else 40,
+                "created_at": 1793448000000, "expires_at": None, "preceding_tasks": 0, "consumed_credits": 15,
                 "task_error": {"code": "invalid_input", "message": "boom"} if st == "FAILED" else None,
-                "input": {"mode": "preview", "prompt": "a kopis, as sent"},
+                "input": {"prompt": "a kopis, as sent", "texture_model": "meshy-7"},
                 "output": self.output if st == "SUCCEEDED" else None}
         return FakeResp(200, json.dumps(task).encode(), {"Retry-After": self.retry_after})
 
@@ -873,9 +877,8 @@ class Meshy(unittest.TestCase):
     def setUp(self):
         self.root = pathlib.Path(tempfile.mkdtemp())
         self.params = self.root / "req.json"
-        self.params.write_text(json.dumps({"mode": "preview", "prompt": "a bronze kopis, game asset",
-                                           "model_type": "smart-topology", "ai_model": "meshy-t2.5",
-                                           "target_polycount": 8000}))
+        self.params.write_text(json.dumps({"prompt": "a bronze kopis, game asset", "ai_model": "meshy-t2.5",
+                                           "target_polycount": 8000, "texture_model": "meshy-7"}))
         self.env = os.environ.get("MESHY_API_KEY")
         os.environ["MESHY_API_KEY"] = self.KEY
         self.t = [0.0]
@@ -911,6 +914,7 @@ class Meshy(unittest.TestCase):
         doc = json.loads(out)
         self.assertEqual(doc["url"], "https://api.meshy.ai/openapi/v2/text-to-3d")
         self.assertEqual(doc["body"]["target_polycount"], 8000)
+        self.assertEqual(doc["credits"], 15)
         self.assertEqual(doc["headers"]["Authorization"], "Bearer ***")
         self.assertFalse((self.root / ".cache").exists())
 
@@ -965,6 +969,65 @@ class Meshy(unittest.TestCase):
         self.assertEqual(self.cli(["balance"], FakeMeshy())[0], 1)       # no key, no call
         os.environ["MESHY_API_KEY"] = self.KEY
         self.assertEqual(self.cli(["list", "--endpoint", "remesh"], lambda r, t: FakeResp(401, b'{"message": "no"}'))[0], 1)
+
+    def test_the_documented_example_of_each_endpoint(self):
+        examples = json.loads((HERE / "fixtures/meshy-v2.json").read_text())["examples"]
+        self.assertEqual(sorted(examples), sorted(mz.ENDPOINTS))
+        for name, e in examples.items():
+            task = e["task"]
+            self.params.write_text(json.dumps(task["input"]))
+            fake = FakeMeshy(output=task["output"])
+            args = ["create", "--endpoint", name, "--params", str(self.params), "--root", str(self.root)]
+            rc, out, err = self.cli(args + ["--dry-run"], fake)
+            self.assertEqual((rc, fake.seen), (0, []), err)
+            self.assertEqual(json.loads(out)["credits"], task["consumed_credits"], name)      # the price shown is the one charged
+            rc, out, err = self.cli(args, fake)
+            self.assertEqual((rc, json.loads(out)["task_id"]), (0, "task-1"), err)            # `id`, not v1's `result`
+            self.assertEqual((fake.seen[0][:2], fake.body), (("POST", f"https://api.meshy.ai/openapi/v2/{name}"), task["input"]))
+            self.assertEqual(mz.LIST_TYPES[name], task["type"])
+            rc, out, err = self.cli(["wait", "--endpoint", name, "--task-id", "task-1"], fake)
+            urls = [v for k, v in task["output"].items() if k.endswith("_url") and v and "thumbnail" not in k]
+            for group in [task["output"].get("model_urls"), task["output"].get("basic_animations")] + (task["output"].get("texture_urls") or []):
+                urls += [u for u in (group or {}).values() if u]
+            self.assertEqual(len(json.loads(out)["outputs"]), len(urls), name)                # every file, no preview picture
+        self.assertFalse(any("/openapi/v1" in p for p in mz.ENDPOINTS.values()))
+
+    def test_the_price_follows_the_request(self):
+        img, tex = {"image_url": "https://x.example/i.png"}, {"texture_model": "meshy-7"}
+        for name, params, price in (
+                ("text-to-3d", {"should_texture": False}, 20), ("text-to-3d", {"should_texture": False, "ai_model": "meshy-t2.5"}, 5),
+                ("text-to-3d", dict(tex, texture_resolution="8k", ai_model="meshy-t3-preview"), 25),
+                ("image-to-3d", dict(img, **tex, ai_model="meshy-smart-topology-latest"), 20),
+                ("image-to-3d", dict(img, texture_model="meshy-n1", ai_model="meshy-t2.5"), 15),
+                ("image-to-3d", dict(img, **tex, geometry_resolution="2k", add_low_poly=True), 45),
+                ("image-to-3d", dict(img, should_texture=False, texture_resolution="8k"), 20),
+                ("multi-image-to-3d", dict(tex, ai_model="meshy-6-lite", texture_resolution="4k"), 15),
+                ("multi-image-to-3d", dict(tex, ai_model="meshy-t2.5"), None), ("image-to-3d", dict(img, **tex, ai_model="meshy-9"), None),
+                ("retexture", dict(tex, texture_resolution="8k"), 15), ("animations", {"action_ids": [0, 28, 30]}, 9),
+                ("animations", {"motion_task_id": "m"}, 3)):
+            self.assertEqual(mz.credits_of(name, params), price, (name, params))
+
+    def test_a_request_written_for_v1_is_refused_before_any_call(self):
+        for name, params, word in (
+                ("text-to-3d", {"mode": "preview", "prompt": "x"}, "should_texture"),
+                ("text-to-3d", {"mode": "refine", "preview_task_id": "t"}, "retexture"),
+                ("image-to-3d", {"image_url": "https://x.example/i.png", "model_type": "smart-topology", "texture_model": "meshy-7"}, "ai_model"),
+                ("image-to-3d", {"image_url": "https://x.example/i.png"}, "texture_model"),
+                ("retexture", {"input_task_id": "t", "text_style_prompt": "bronze", "texture_model": "meshy-7"}, "texture_prompt"),
+                ("retexture", {"input_task_id": "t", "texture_prompt": "bronze", "ai_model": "meshy-7"}, "texture_model"),
+                ("remesh", {"input_task_id": "t", "resize_height": None}, "resize_height")):
+            self.params.write_text(json.dumps(params))
+            for extra in ([], ["--dry-run"]):
+                fake = FakeMeshy()
+                rc, _, err = self.cli(["create", "--endpoint", name, "--params", str(self.params), "--root", str(self.root)] + extra, fake)
+                self.assertEqual((rc, fake.seen), (1, []), params)
+                self.assertIn(word, err)
+
+    def test_a_low_poly_model_is_one_of_the_files(self):
+        low = {"id": "task-2", "status": "SUCCEEDED", "model_urls": {"glb": "https://assets.meshy.ai/t/low.glb"}, "task_error": None}
+        self.assertEqual([lab for lab, _ in mz.outputs({"output": dict(FakeMeshy().output, low_poly=low)})],
+                         ["model_urls.fbx", "model_urls.glb", "low_poly.glb", "texture_urls.0.base_color"])
+        self.assertEqual(mz.outputs({"output": {"low_poly": dict(low, status="FAILED", model_urls=None)}}), [])
 
     def test_a_create_with_no_answer_points_to_list(self):
         def down(req, timeout):
@@ -1031,7 +1094,7 @@ class Meshy(unittest.TestCase):
         (e,) = man["assets"]
         self.assertEqual((e["sha256"], e["task_id"], e["endpoint"], e["plan"], e["licence_id"]),
                          (digest, "task-1", "text-to-3d", "pro", "LicenseRef-Meshy-Paid"))
-        self.assertEqual((e["prompt"], e["consumed_credits"], e["created"]), ("a bronze kopis, game asset", 20, "2026-10-31"))
+        self.assertEqual((e["prompt"], e["consumed_credits"], e["created"]), ("a bronze kopis, game asset", 15, "2026-10-31"))
         self.assertEqual(e["params"]["target_polycount"], 8000)
         for (m, url, auth) in fake.seen:
             self.assertEqual(auth is not None, url.startswith("https://api.meshy.ai/"), url)   # key to the API only
@@ -1063,7 +1126,7 @@ class Meshy(unittest.TestCase):
     def test_local_image_is_sent_inline_and_recorded_by_hash(self):
         png = self.root / "concept.png"
         png.write_bytes(References.PNG)
-        self.params.write_text(json.dumps({"image_url": "@concept.png", "should_texture": True}))
+        self.params.write_text(json.dumps({"image_url": "@concept.png", "texture_model": "meshy-7"}))
         rc, out, err = self.cli(["create", "--endpoint", "image-to-3d", "--params", str(self.params), "--root", str(self.root), "--dry-run"], FakeMeshy())
         self.assertEqual(rc, 0, err)
         body = json.loads(out)["body"]

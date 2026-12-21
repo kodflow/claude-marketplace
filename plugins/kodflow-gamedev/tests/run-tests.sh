@@ -113,7 +113,7 @@ for f in "$PLUG/agents/asset-specialist-meshy.md" "$PLUG/skills/meshy/SKILL.md";
 done
 grep -q "_shared/project-boundary.md" "$PLUG/agents/asset-specialist-meshy.md" && ok "asset-specialist-meshy points to project-boundary.md" || bad "asset boundary reference"
 grep -qE "add_argument\(\"--(api-)?key" "$SH/scripts/meshy.py" && bad "meshy.py takes the key as an argument" || ok "meshy.py has no key option"
-out=$(cd "$T" && env -u MESHY_API_KEY $PY -I "$SH/scripts/meshy.py" create --endpoint text-to-3d --params - --dry-run <<<'{"mode":"preview","prompt":"a bronze kopis"}' 2>&1); rc=$?
+out=$(cd "$T" && env -u MESHY_API_KEY $PY -I "$SH/scripts/meshy.py" create --endpoint text-to-3d --params - --dry-run <<<'{"prompt":"a bronze kopis","texture_model":"meshy-7"}' 2>&1); rc=$?
 [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '"dry_run": true' && ok "meshy.py --dry-run runs with no key and no network" || bad "meshy dry run" "rc=$rc $out"
 
 echo "== session-root.sh"

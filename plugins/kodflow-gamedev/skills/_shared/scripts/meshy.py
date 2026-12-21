@@ -15,8 +15,9 @@ The API facts this script follows are in ../meshy-api.md; the licence rule in
 
 The key is read from MESHY_API_KEY only: there is no option for it, it is sent
 to https://api.meshy.ai only (never to a download host), and it is masked in
-every line this script prints. --dry-run builds the request and prints it
-without a key and without a network call.
+every line this script prints. --dry-run builds the request and prints it with
+its price in credits, without a key and without a network call; a price of null
+means that the table of this script does not hold the model of the request.
 
 list and balance only read: they change nothing and cost nothing. list shows the
 newest tasks of an endpoint (id, status, creation time in UTC, start of the
@@ -25,7 +26,8 @@ left. key says whether MESHY_API_KEY is set (exit 1 when not), never its value.
 
 A create is sent once: after a timeout or a 5xx the task may exist anyway, so
 the script stops and says when it was sent, instead of creating a second,
-charged task. Tasks are read on the one v2 route, whatever endpoint made them.
+charged task. Creates and reads use API v2 only; a parameter that v2 dropped is
+refused before anything is sent, with what replaces it.
 Polling waits Retry-After between polls (5 s when absent), retries 429, 5xx
 and network errors, and stops at --max-wait with the task id to come back to
 (exit 3); FAILED and CANCELED exit 1.
@@ -71,15 +73,9 @@ RECORD_DIR = pathlib.Path(".cache/meshy/tasks")
 POLICY = "skills/_shared/licence-policy.md#meshy-outputs (read 2026-10-31)"
 
 # name -> create path; meshy-api.md, "Endpoints".
-ENDPOINTS = {
-    "text-to-3d": "/openapi/v2/text-to-3d",
-    "image-to-3d": "/openapi/v1/image-to-3d",
-    "multi-image-to-3d": "/openapi/v1/multi-image-to-3d",
-    "remesh": "/openapi/v1/remesh",
-    "retexture": "/openapi/v1/retexture",
-    "rigging": "/openapi/v1/rigging",
-    "animations": "/openapi/v1/animations",
-}
+ENDPOINTS = {name: f"/openapi/v2/{name}" for name in (
+    "text-to-3d", "image-to-3d", "multi-image-to-3d", "remesh", "retexture", "rigging", "animations")}
+GENERATE = ("text-to-3d", "image-to-3d", "multi-image-to-3d")
 TASKS = "/openapi/v2/tasks"     # every task of every endpoint, those created on v1 included
 # licence-policy.md, "Meshy outputs": the plan at creation decides the licence.
 # A plan absent from this table has no licence the policy states: refused.
@@ -92,6 +88,35 @@ PLANS = {
 LIST_TYPES = {"text-to-3d": "text-to-3d", "image-to-3d": "image-to-3d",
               "multi-image-to-3d": "multi-image-to-3d", "remesh": "remesh",
               "retexture": "retexture", "rigging": "rig", "animations": "animate"}
+# meshy-api.md, "Credits per request": the mesh alone, by ai_model, then what is added to it.
+PRICES_READ = "https://docs.meshy.ai/api/pricing (read 2026-12-21)"
+MESH_CREDITS = {"latest": 20, "meshy-standard-latest": 20, "meshy-7.5": 20, "meshy-7.1": 20, "meshy-6": 20,
+                "meshy-6-lite": 5, "meshy-t2": 5, "meshy-t2.5": 5,
+                "meshy-t3-preview": 10, "meshy-smart-topology-latest": 10}
+SMART_TOPOLOGY = ("meshy-t2", "meshy-t2.5", "meshy-t3-preview", "meshy-smart-topology-latest")
+TEXTURE_CREDITS = {"2k": 10, "4k": 10, "8k": 15}      # the same whichever texture_model paints
+ULTRA_CREDITS, LOW_POLY_CREDITS = 5, 10
+FIXED_CREDITS = {"remesh": 5, "rigging": 5}
+ACTION_CREDITS = 3
+# Parameters v2 dropped -> what to send; meshy-api.md, "What v2 refuses".
+ONE_CALL = "leave it out: texture_model gives a textured model, should_texture false the mesh alone"
+DROPPED = {
+    "mode": ONE_CALL,
+    "preview_task_id": "texture a finished task with retexture and input_task_id",
+    "model_type": "ai_model alone picks the model",
+    "hd_texture": 'texture_resolution "4k"',
+    "ultra_mode": 'geometry_resolution "2k"',
+    "is_a_t_pose": 'pose_mode "t-pose"',
+    "text_style_prompt": "texture_prompt",
+    "image_style_url": "texture_image_url",
+    "enable_original_uv": 'uv_mode "preserve" or "regenerate"',
+}
+DROPPED_BY = {
+    "retexture": {"ai_model": "texture_model"},
+    "remesh": dict.fromkeys(("resize_height", "resize_longest_side", "origin_at", "auto_size", "convert_format_only"),
+                            "nothing here: remesh keeps the size, resizing is another endpoint"),
+    "rigging": {"texture_image_url": "nothing: the textures of the input are used"},
+}
 TERMINAL_BAD = ("FAILED", "CANCELED")
 IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"))
 TEXT_FORMATS = ("obj", "mtl", "stl", "usdz", "3mf")
@@ -227,7 +252,40 @@ def load_params(a):
     return resolve(params, base)
 
 
-def prompt_of(params):
+def check_params(name, params):
+    """Refused when v2 would answer 400 to a request written for v1, or with no texture model."""
+    dropped = dict(DROPPED, **DROPPED_BY.get(name, {}))
+    bad = [f"{k} ({dropped[k]})" for k in sorted(params) if k in dropped]
+    if bad:
+        raise Refused(f"{name}: API v2 does not take {'; '.join(bad)}. Nothing was sent")
+    textured = name == "retexture" or (name in GENERATE and params.get("should_texture", True))
+    if textured and not params.get("texture_model"):
+        raise Refused(f"{name}: a textured model needs texture_model (meshy-api.md, Texture models). Nothing was sent")
+
+
+def credits_of(name, params):
+    """The price of this very request in credits, or None when the table cannot tell."""
+    texture = TEXTURE_CREDITS.get(params.get("texture_resolution", "2k"))
+    if name in GENERATE:
+        model = params.get("ai_model", "latest")
+        mesh = MESH_CREDITS.get(model)
+        if mesh is None or (name == "multi-image-to-3d" and model in SMART_TOPOLOGY):
+            return None
+        if params.get("geometry_resolution", "standard") != "standard":
+            mesh += ULTRA_CREDITS
+        if params.get("add_low_poly"):
+            mesh += LOW_POLY_CREDITS
+        if not params.get("should_texture", True):
+            return mesh
+        return None if texture is None else mesh + texture
+    if name == "retexture":
+        return texture
+    if name == "animations":
+        return ACTION_CREDITS * len(params.get("action_ids") or [None])
+    return FIXED_CREDITS[name]
+
+
+def prompt_of(params):          # text_style_prompt: a task created on v1 keeps its v1 names
     for k in ("prompt", "texture_prompt", "text_style_prompt"):
         if isinstance(params.get(k), str) and params[k]:
             return params[k]
@@ -295,8 +353,8 @@ def create(client, name, sent):
     except (OSError, socket.timeout) as e:
         raise Refused(f"create sent at {at}, no answer ({e}): the task may exist. Run `list --endpoint "
                       f"{name}` before creating it again")
-    if st is not None and 200 <= st < 300 and isinstance(doc, dict) and isinstance(doc.get("result"), str):
-        return doc["result"]
+    if st is not None and 200 <= st < 300 and isinstance(doc, dict) and isinstance(doc.get("id"), str):
+        return doc["id"]
     if st is not None and 400 <= st < 500:
         raise Refused(f"create refused, status {st}: {message_of(doc)} (no task was created)")
     raise Refused(f"create sent at {at}, answered status {st}: the task may exist. Run `list --endpoint "
@@ -375,6 +433,8 @@ def outputs(task):
     found = []
     for fmt, url in sorted((result.get("model_urls") or {}).items()):
         found.append((f"model_urls.{fmt}", url))
+    for fmt, url in sorted(((result.get("low_poly") or {}).get("model_urls") or {}).items()):
+        found.append((f"low_poly.{fmt}", url))
     for i, maps in enumerate(result.get("texture_urls") or []):
         for kind, url in sorted((maps or {}).items()):
             found.append((f"texture_urls.{i}.{kind}", url))
@@ -416,7 +476,7 @@ def download(url, label, dest, opener=urlopen, limit=DOWNLOAD_LIMIT):
     h, size, head = hashlib.sha256(), 0, b""
     try:
         if status_of(r) != 200:
-            raise Refused(f"{label}: download status {status_of(r)} (signed URLs expire; files live 3 days)")
+            raise Refused(f"{label}: download status {status_of(r)} (signed URLs stop at the task's expires_at)")
         final = r.geturl() if hasattr(r, "geturl") else url
         if not str(final).lower().startswith("https://"):
             raise Refused(f"{label}: final URL is not https")
@@ -625,7 +685,8 @@ def dry_run(name, sent, recorded):
     return {"dry_run": True, "method": "POST", "url": API + path,
             "headers": {"Authorization": "Bearer ***", "Content-Type": "application/json"},
             "body": recorded, "body_bytes": len(json.dumps(sent).encode()),
-            "note": "nothing was sent; credits are charged at creation (meshy-api.md, Credits per request)"}
+            "credits": credits_of(name, sent), "credits_source": PRICES_READ,
+            "note": "nothing was sent; credits are charged at creation"}
 
 
 def out(doc):
@@ -676,6 +737,7 @@ def main(argv=None, opener=urlopen, clock=time.monotonic, sleep=time.sleep):
         root = pathlib.Path(a.root).resolve()
         if a.cmd in ("create", "run"):
             sent, recorded = load_params(a)
+            check_params(a.endpoint, sent)
             if a.cmd == "run" and not a.dry_run:
                 licence_for(a.plan)        # no credit spent on a model that could not be downloaded
             if a.dry_run:
