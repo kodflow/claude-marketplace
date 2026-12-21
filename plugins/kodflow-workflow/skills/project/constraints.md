@@ -79,7 +79,14 @@ Point at the config instead. The ledger holds what the tools *cannot* check.
 4. **Confirm before writing.** Present the candidates as a compact list and ask
    with `AskUserQuestion` which to record (multi-select). A user who says "all
    of them" gets all of them; nothing is written unconfirmed.
-5. **Allocate IDs** from `max(existing) + 1`.
+5. **Allocate the next ID**: the highest number ever used, plus one. A removed
+   entry still counts, so read the history too, and force base ten (`011` is
+   not octal):
+
+   ```bash
+   n=$({ cat CLAUDE.md .claude/constraints.md; git log -p --all -- CLAUDE.md .claude/constraints.md; } 2>/dev/null | grep -oE "^[+ -]?### C-[0-9]+" | grep -oE "[0-9]+$" | sort -n | tail -1)
+   printf 'C-%03d\n' $((10#${n:-0} + 1))
+   ```
 6. **Append** to `## Constraints`, keeping numeric order.
 7. **Report** the IDs written, one line each.
 
@@ -128,15 +135,19 @@ supersede reflects a genuine architectural decision, also write an ADR with
 
 Full ledger: [.claude/constraints.md](.claude/constraints.md) — 34 active.
 
-Non-negotiable in every task:
 - **C-002** MUST NOT add a runtime dependency without an ADR.
 - **C-011** MUST keep `make ci` green before any push.
 - **C-019** MUST store sessions in Redis with a 24 h TTL.
 ```
 
-`CLAUDE.md` then keeps only the handful that apply to *every* change; the rest
-live in `.claude/constraints.md` (committed — it is shared project knowledge,
-unlike `.claude/goals/`). Both files stay under the thresholds.
+`CLAUDE.md` keeps the link and one line (ID and rule) for EVERY active `MUST`
+and `MUST NOT`, not only a handful: the file is loaded at launch, the spilled
+ledger is not. The full entries (category, verifier, origin, history) live in
+`.claude/constraints.md` (committed — it is shared project knowledge, unlike
+`.claude/goals/`). When a rule is superseded, change its line in the same edit.
+Only when those lines alone no longer fit, put the ones that concern one part of
+the code in `.claude/rules/constraints-<area>.md` with a `paths` list, which
+Claude Code loads when a matching file is read or edited.
 
 ---
 

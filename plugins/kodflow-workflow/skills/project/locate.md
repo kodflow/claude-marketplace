@@ -12,7 +12,7 @@ It prints `KEY=VALUE` lines. Read them; do not re-derive any of them by hand.
 |-----|---------|
 | `IN_REPO` | `1` when the cwd is inside a git work tree |
 | `REPO_ROOT` | top level of that work tree |
-| `REPO_CWD_IS_ROOT` | `1` when the cwd is the top level of that work tree |
+| `REPO_CWD_IS_ROOT` | `1` when the cwd is the top level of that work tree, `0` when it sits inside one |
 | `REPO_REMOTE` | `origin` URL without its user part, empty when the repo has no remote |
 | `REPO_REMOTE_HAS_CREDENTIAL` | `1` for an http(s) URL with a user part, or for `user:password@` in any scheme; a login name alone such as `git@` over ssh gives `0`. On `1`, ask whether the user part is a token; if so, tell the user to rotate it and use a credential helper. Never print the URL |
 | `REPO_BRANCH` | current branch, or `DETACHED` |
@@ -60,11 +60,14 @@ TCC folder, because it is the user's decision, not a guess.
 
 ## Decision table
 
-| `IN_REPO` | `REPO_REMOTE` | Read as | Next |
-|-----------|---------------|---------|------|
-| `1` | non-empty | An existing project, already connected to a remote | Phase 2 **ADOPT** |
-| `1` | empty | A local-only repo — offer to publish it with `gh repo create --source .` | Phase 2 **ADOPT**, then ask about publishing |
-| `0` | — | Not in a project yet | Phase 1, then Phase 2 |
+| `IN_REPO` | `REPO_CWD_IS_ROOT` | `REPO_REMOTE` | Read as | Next |
+|-----------|--------------------|---------------|---------|------|
+| `1` | `1` | non-empty | An existing project, already connected to a remote | Phase 2 **ADOPT** |
+| `1` | `1` | empty | A local-only repo | Phase 2 **ADOPT**, then offer to publish it |
+| `1` | `0` | any | The cwd sits inside a repository that may not be the project | ask: adopt `REPO_ROOT`, or create under `CODE_HOME`; never adopt by default |
+| `0` | — | — | Not in a project yet | Phase 1, then Phase 2 |
+
+The decision rule is in `SKILL.md`, Phase 0.
 
 **`REPO_DIRTY` > 0 on ADOPT:** report the count and do not switch branches. A
 setup command must never move a user off dirty work; say what is uncommitted and
@@ -74,14 +77,13 @@ let them decide.
 
 ## Nested-repository trap
 
-`IN_REPO=1` can be true because the *parent* directory is a repository — this
-host's `$HOME` is itself a git work tree, so every subdirectory looks
-"in a repo" until `REPO_ROOT` is checked. Always compare `REPO_ROOT` with the
-project you are actually being asked about:
+`IN_REPO=1` can be true because a parent folder is a repository (a home folder
+kept in git, a monorepo). `REPO_CWD_IS_ROOT=0` is that case. Compare `REPO_ROOT`
+with the project you are actually being asked about:
 
 - `REPO_ROOT` == the intended project → genuine ADOPT.
-- `REPO_ROOT` is an ancestor that merely contains it (e.g. `$HOME`) → treat this
-  as `IN_REPO=0` for resolution purposes, and **never** run `git init` inside it.
+- `REPO_ROOT` is an ancestor that merely contains it → ask, as the table says,
+  and never run `git init` inside it.
 
 ## When there is no candidate
 

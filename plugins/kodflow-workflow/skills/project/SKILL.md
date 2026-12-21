@@ -2,18 +2,21 @@
 name: project
 description: >-
   Open or create the workspace of a project: adopt the current repository, or
-  find where the user keeps code, then clone or create it on GitHub. Then record
+  find where the user keeps code, then clone or create it on its forge (GitHub or
+  GitLab). Then record
   each decision as a numbered, checkable constraint in the project's CLAUDE.md.
 when_to_use: >-
   Use at the very start of work on a project — "let's work on X", "start a new
   project", "clone X and set it up" — and again whenever a discussion settles a
   rule the project must follow from now on.
-argument-hint: "[name] | --constraint \"<rule>\" | --sync | --status | --owner <org>"
+argument-hint: "[name] | --constraint \"<rule>\" | --sync | --status | --owner <org> | --forge github|gitlab"
 model: inherit
 effort: medium
 allowed-tools:
   - "Bash(git:*)"
   - "Bash(gh:*)"
+  - "Bash(glab:*)"
+  - "Bash(ROOT_OK=1 git:*)"
   - "Bash(bash:*)"
   - "Bash(uname:*)"
   - "Bash(ls:*)"
@@ -35,6 +38,8 @@ allowed-tools:
   - "Edit(CLAUDE.md)"
   - "Edit(.claude/**)"
   - "mcp__github__*"
+  - "mcp__gitlab__*"
+  - "Agent(*)"
   - "AskUserQuestion"
   - "Skill(*)"
 ---
@@ -50,13 +55,14 @@ $ARGUMENTS
 Two jobs, always in this order:
 
 1. **Put the session in the right directory** — an existing checkout, a fresh
-   clone, or a brand-new GitHub repository.
+   clone, or a brand-new repository on its forge.
 2. **Make the conversation durable** — every rule agreed in chat becomes a
    numbered constraint with a verifier in the project's `CLAUDE.md`.
 
 Job 2 is the point. A constraint that only exists in this conversation is lost
 at the next `/clear`; a constraint in `CLAUDE.md` is re-read by every future
-session and by `/warmup`, `/plan`, `/refine` and `/review`.
+session and by `kodflow-workflow:warmup`, `kodflow-workflow:plan`,
+`kodflow-workflow:refine` and `kodflow-review:review`.
 
 ---
 
@@ -66,7 +72,8 @@ session and by `/warmup`, `/plan`, `/refine` and `/review`.
 |---------|--------|
 | *(none)* | Resolve the workspace, then capture constraints from this conversation |
 | `<name>` | Skip the name question; use `<name>` as the project/repository name |
-| `--owner <org>` | Force the GitHub owner instead of asking |
+| `--owner <org>` | Force the owner (GitHub organisation or GitLab group) instead of asking |
+| `--forge github\|gitlab` | Force the forge instead of detecting it (`github.md`, § Which forge) |
 | `--private` / `--public` | Force visibility on creation (default: `--private`) |
 | `--constraint "<rule>"` | Append ONE constraint to the ledger and stop |
 | `--sync` | Re-scan this conversation for un-recorded decisions and append them |
@@ -85,7 +92,8 @@ Usage: /kodflow-workflow:project [name] [options]
 
   (none)               Resolve workspace, then capture constraints
   <name>               Use <name>, do not ask
-  --owner <org>        GitHub owner (default: asked, or your login)
+  --owner <org>        Owner or group (default: asked, or your login)
+  --forge github|gitlab  Forge (default: detected, see github.md)
   --private|--public   Visibility on creation           (default: private)
   --constraint "<r>"   Append one constraint, then stop
   --sync               Harvest un-recorded decisions from this session
@@ -95,15 +103,16 @@ Usage: /kodflow-workflow:project [name] [options]
 
 Resolution order:
   in a git work tree ........ ADOPT it
-  repo exists on GitHub ..... CLONE it on its default branch
+  repo exists on its forge .. CLONE it on its default branch
   neither ................... CREATE it, then clone
 
 Constraints live in  CLAUDE.md  (spilling to .claude/constraints.md
-past 250 lines, the /project spill point).
+past 200 lines, with one line per active rule left in CLAUDE.md).
 
 Workflow:
-  /kodflow-workflow:project → /warmup → /search → /kodflow-workflow:plan
-  → /challenge (arguable) or /refine (settled) → /goal
+  /kodflow-workflow:project → /kodflow-workflow:warmup → /kodflow-workflow:search
+  → /kodflow-workflow:plan → /kodflow-workflow:challenge (arguable)
+  or /kodflow-workflow:refine (settled) → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
@@ -122,16 +131,40 @@ Workflow:
 | 3 | Bootstrap the workspace skeleton | `github.md` |
 | 4 | Capture constraints from the conversation | `constraints.md` |
 | 5 | Pin architecture patterns as constraints | `architecture.md` |
-| 6 | Hand off to `/warmup` | this file |
+| 6 | Move the session, hand off to `kodflow-workflow:warmup` | this file |
 
 Read a module only when you reach its phase.
+
+---
+
+## Who writes
+
+If the main thread may not write in this repository (kodflow-hooks refuses
+with [motif:root], or the session context says that code in a repository goes
+to a subagent, in whatever language), do not retry. Hand the exact text, the
+file names and the commands to the running subagent of the epic, or dispatch
+one with its own worktree. The text goes in the pull request of the change it
+explains; only a text with no change under way gets its own. Otherwise write
+directly, on a branch.
+
+The main thread may write notes itself in `.claude/contexts`, `.claude/plans`
+and `.claude/goals`, nowhere else in a repository.
+
+| Case | Who writes the skeleton, the ledger, the manifest |
+|------|-----------------------------------------------------|
+| **CREATE** | The main thread, after one `AskUserQuestion` that shows the repository, the files and the first push (*Créer et pousser (recommandé)* · *Autrement*). After the yes it writes the files through the Bash tool (a redirection, not Write) and starts every `git` command with `ROOT_OK=1`, each one, also after `&&`. That prefix is the user's exception: never use it without that yes. The repository is empty, so the first push cannot wait for a subagent. |
+| **ADOPT**, **CLONE**, `--constraint`, `--sync` | ONE subagent (code worker, well specified, sonnet, medium effort) in its own worktree. It delivers the confirmed entries, `.gitignore` and `docs/manifest.json` in one pull request, running `docs.sh init` in that worktree and not in the main checkout, which it would leave dirty. The main thread reports its link. |
+| hooks not installed | Write directly, on a branch. |
+
+Say in the report that a constraint binds only once its pull request is merged.
 
 ---
 
 ## Phase 0 — Locate
 
 Run the locator once and keep its output; it answers both questions in one shot
-and is the only source of truth for paths.
+and is the only source of truth for paths. `locate.md` holds the decision table;
+the decision rule below holds even when that file is not opened.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}"/skills/project/scripts/locate-code-home.sh
@@ -166,7 +199,7 @@ Needed when `IN_REPO=0`, or when the Phase 0 decision was *create*.
   `--owner` or `--constraint`. None: **ask with `AskUserQuestion`** (one question,
   header `Project`, offering the derived candidates plus free text). Never guess a
   project name from the conversation without confirming it.
-- Owner and visibility: `github.md`.
+- Forge, owner and visibility: `github.md`.
 
 ## Phase 2 — Resolve the workspace
 
@@ -177,7 +210,7 @@ preconditions for each.
 |------|-----------|---------|
 | **ADOPT** | `IN_REPO=1` with `REPO_CWD_IS_ROOT=1`, or the Phase 0 decision was *adopt*, or `CODE_HOME/<name>` is a checkout of the target | fetch; pull only when clean and on the default branch (`git -C`, never `cd`) |
 | **CLONE** | remote exists, no local copy | clone into `CODE_HOME/<name>` on its default branch |
-| **CREATE** | neither exists | `gh repo create`, clone, initial commit on `main` |
+| **CREATE** | neither exists | create it on the forge, clone, initial commit on `main` |
 | **CONFLICT** | `CODE_HOME/<name>` exists but is not that repo | STOP and ask — never overwrite |
 
 ## Phase 3 — Bootstrap
@@ -202,7 +235,8 @@ the list of the project's documents, which ones live elsewhere or are ignored):
 (cd "<absolute workspace>" && bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh compute)
 ```
 
-Every file of this phase is written by its absolute path in the workspace.
+Who runs this and writes each file: § Who writes. On ADOPT and CLONE it is the
+subagent, in its own worktree. Every file is written by its absolute path.
 `init` never touches an existing manifest. Keep the `missing` ids of `compute`
 for Phase 6.
 
@@ -232,18 +266,27 @@ constraints, confirmed by the user, then pinned into the ledger with the doc
 path as their reference — so `/plan` and `/review` enforce the same architecture
 the project chose, instead of re-litigating it every session.
 
-## Phase 6 — Hand off
+## Phase 6 — Move the session, hand off
 
-Print the resolved workspace, the case taken, and the constraint count, then:
+Print the resolved workspace, the case taken, and the constraint count (and the
+link of the pull request when a subagent delivered, § Who writes), then:
 
 ```
-/kodflow-workflow:project → /warmup → /search <topic> → /kodflow-workflow:plan
-  → /challenge (approach arguable or risk high) or /refine (approach settled) → /goal
+/kodflow-workflow:project → /kodflow-workflow:warmup → /kodflow-workflow:search <topic>
+  → /kodflow-workflow:plan → /kodflow-workflow:challenge (approach arguable or risk high)
+  or /kodflow-workflow:refine (approach settled) → /goal
 ```
 
-Invoke `Skill(skill="kodflow-workflow:warmup")` when the workspace was ADOPTed or CLONEd (there
-is existing context to load). Skip it on CREATE — an empty repository has
-nothing to warm up.
+If the workspace is not the session's directory, end with one line to type,
+alone on its line: `/cd <absolute workspace>`. Say that the project's
+CLAUDE.md, settings, hooks and MCP servers load only then. `/cd` exists only in
+Claude Code and only the user types it: do not try to run it, and do not call
+`kodflow-workflow:warmup` before the move.
+
+If the workspace is the session's directory, call
+`Skill(skill="kodflow-workflow:warmup")` when it was ADOPTed or CLONEd (there is
+existing context to load). Skip it on CREATE — an empty repository has nothing
+to warm up.
 
 When Phase 3 found missing documents, name them and propose
 `/kodflow-workflow:docs <id>,… --mode both` with `AskUserQuestion`:
@@ -267,6 +310,8 @@ instead: there is nothing in the repository to read yet.
 | Invent a constraint the user never agreed to | **FORBIDDEN** | the ledger is a record, not a wish list |
 | Rewrite or renumber an existing constraint | **FORBIDDEN** | supersede it (see `constraints.md`) |
 | Write a secret, token or PAT into `CLAUDE.md` | **FORBIDDEN** | it is a committed file |
+| Report the session as moved when only a `cd` was run | **FORBIDDEN** | a `cd` loads neither the project's settings nor its CLAUDE.md |
+| `ROOT_OK=1` without the user's yes to the CREATE question | **FORBIDDEN** | the prefix is the user's exception to the delegation rule |
 
 ---
 
@@ -275,4 +320,4 @@ instead: there is nothing in the repository to read yet.
 - `../warmup/SKILL.md` — reads the ledger back at session start
 - `../plan/SKILL.md` — plans must satisfy the ledger
 - `../refine/SKILL.md` — turns a plan into a verifiable goal contract
-- the `/review` skill (kodflow-review) — reviews cite constraint IDs when a change violates one
+- `/kodflow-review:review` — reviews cite constraint IDs when a change violates one

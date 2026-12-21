@@ -1,7 +1,29 @@
 # /project — Phases 1-3: naming, resolution, bootstrap
 
-MCP-first: prefer `mcp__github__*` for API calls, fall back to `gh` when a tool
-is unavailable. Git operations on the working copy always use `git` itself.
+MCP-first: prefer `mcp__github__*` (or `mcp__gitlab__*`) for API calls, fall back
+to `gh` (or `glab`) when a tool is unavailable. Git operations on the working
+copy always use `git` itself.
+
+---
+
+## Which forge
+
+`--forge github|gitlab` forces it. Otherwise a URL in the request names it.
+Otherwise the host of the user's other repositories under `CODE_HOME`
+(`git remote get-url origin`, host only): one host, propose it; several, ask.
+Otherwise GitHub. The commands below are GitHub's (`gh`); the GitLab ones:
+
+| Step | GitHub | GitLab (`<host>` is the instance's host) |
+|------|--------|--------|
+| exists | `gh api repos/<owner>/<name> --silent` | `glab api "projects/<url-encoded path>" --hostname <host>` |
+| create | `gh repo create <owner>/<name> --private` | `GITLAB_HOST=<host> glab repo create <group>/<name> --private --skipGitInit --defaultBranch main` |
+| clone | `gh repo clone` | `git clone <URL in the protocol of the user's other checkouts> "<absolute workspace>"` |
+| owners | `gh api user/orgs` | `glab api groups --hostname <host>` |
+
+Keep subgroups in the GitLab path. Where a block below writes `github.com`, read
+the instance's host. In both columns, a 404 on *exists* means free
+or not visible to you; any other failure (network, 401, 403) means unknown: stop
+and say so, never go on to CREATE.
 
 ---
 
@@ -46,8 +68,11 @@ repository; never infer it.
 Verify the owner can actually receive a repo before creating:
 
 ```bash
-gh api "repos/<owner>/<name>" --silent 2>/dev/null   # 0 = exists, non-0 = free
+gh api "repos/<owner>/<name>" --silent                # 0 = exists, 404 = free, any other error = unknown
 ```
+
+Read the error: only a 404 means free. A network failure, a 401 or a 403 stops
+the run; it never goes on to CREATE.
 
 ---
 
@@ -109,20 +134,22 @@ is only for a repository that is still empty.
 ```bash
 gh repo create "<owner>/<name>" --<private|public> --description "<one line>" &&
 gh repo clone "<owner>/<name>" "<CODE_HOME>/<name>" &&
-git -C "<CODE_HOME>/<name>" symbolic-ref HEAD refs/heads/main
+ROOT_OK=1 git -C "<CODE_HOME>/<name>" symbolic-ref HEAD refs/heads/main
 ```
 
 Do not pass `--clone` to `gh repo create`: it clones into the folder the session
 started from, not into `CODE_HOME`. Do not change the user's global git
 configuration.
 
-Then Phase 3, every file by its absolute path, `docs.sh` run as
-`(cd "<CODE_HOME>/<name>" && bash ...)`: the commit below needs
-`docs/manifest.json`. Then a single initial commit, in one call, that stops
+Then Phase 3 (the main thread, after the CREATE question of `SKILL.md`, § Who
+writes): every file written through the Bash tool by its absolute path,
+`docs.sh` run as `(cd "<CODE_HOME>/<name>" && bash ...)`, since the commit below
+needs `docs/manifest.json`. Every `git` command of this case starts with
+`ROOT_OK=1`, each one, also after `&&`. Then a single initial commit, in one call, that stops
 unless every push address of `origin` is this repository. Never `git add -A` here.
 
 ```bash
-urls="$(git -C "<CODE_HOME>/<name>" remote get-url --push --all origin)" &&
+urls="$(ROOT_OK=1 git -C "<CODE_HOME>/<name>" remote get-url --push --all origin)" &&
 if printf '%s\n' "$urls" | grep -qvixF \
     -e "https://github.com/<owner>/<name>" \
     -e "https://github.com/<owner>/<name>.git" \
@@ -134,9 +161,9 @@ then
   printf '%s\n' "$urls" | sed -E -e 's#://[^/]*@#://#' -e 's#^[^:/@]+(:[^/@]*)?@([^/:@]+:)#\2#' >&2
   false
 fi &&
-git -C "<CODE_HOME>/<name>" add CLAUDE.md .gitignore docs/manifest.json &&
-git -C "<CODE_HOME>/<name>" commit -m "chore: initialise project workspace" &&
-git -C "<CODE_HOME>/<name>" push -u origin main
+ROOT_OK=1 git -C "<CODE_HOME>/<name>" add CLAUDE.md .gitignore docs/manifest.json &&
+ROOT_OK=1 git -C "<CODE_HOME>/<name>" commit -m "chore: initialise project workspace" &&
+ROOT_OK=1 git -C "<CODE_HOME>/<name>" push -u origin main
 ```
 
 An SSH alias or an Enterprise host of the user's own configuration stops here too,
@@ -162,7 +189,7 @@ Never delete, move or re-initialise it.
 ## Phase 3 — Bootstrap
 
 Create only what is missing. `test -e` before every write; an existing file is
-left exactly as it is.
+left exactly as it is. Who writes: `SKILL.md`, § Who writes.
 
 ```
 <workspace>/
