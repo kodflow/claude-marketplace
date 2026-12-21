@@ -138,7 +138,7 @@ Report results: remaining issues, then contested findings with their reason.
 
 ## Tool Availability Check
 
-Before running a tool, verify that this one exists, in the project's environment or on the PATH. Make the same check for each tool of the row (`detect-project.sh` reports it under `tools{}`):
+Before running a tool, verify that this one exists, in the project's environment or on the PATH, one check for each tool of the row (`detect-project.sh` reports it under `tools{}`):
 
 ```bash
 # In the marker's folder, one check per tool
@@ -172,7 +172,7 @@ Do NOT fail the entire `/lint` run because one language's tool is missing.
 
 ## Detection without the script
 
-Used only when `detect-project.sh` reports an error. Look for, at the root, the first marker of each line:
+Used only when `detect-project.sh` reports an error or prints nothing. Look for the markers of each line, at the root (the first one of the line counts) and below it:
 
 | Marker | Language |
 |--------|----------|
@@ -192,4 +192,4 @@ Used only when `detect-project.sh` reports an error. Look for, at the root, the 
 | `alire.toml` | ada |
 | `CMakeLists.txt` | c_cpp |
 
-With no marker: manifests below the root (`git ls-files`, vendor, node_modules and testdata left out), then, with at least 5 tracked files, the extensions `.lua`, `.pl`, `.R`, `.pas`, `.vb`, `.cob`, `.f90`, `.adb`, `.scala`, `.kt`.
+Look below the root (`git ls-files`, vendor, node_modules and testdata left out) whether or not the root has a marker: a `package.json` at the root does not rule out a Go module in `services/api/`. Only when no marker exists anywhere, and with at least 5 tracked files of one extension, go by the extensions `.lua`, `.pl`, `.R`, `.pas`, `.vb`, `.cob`, `.f90`, `.adb`, `.scala`, `.kt`.
