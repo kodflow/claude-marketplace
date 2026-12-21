@@ -112,8 +112,10 @@ with its own worktree. The text goes in the pull request of the change it
 explains; only a text with no change under way gets its own. Otherwise write
 directly, on a branch.
 
-Leave the ledger uncommitted: the subagent that delivers the change commits it
-on the branch. The ledger of an exploitable defect is never kept in the
+Leave the ledger uncommitted. The subagent that delivers the change works in its
+own worktree, which does not hold that file: name its absolute path in the brief,
+have the subagent copy it into the worktree and commit the copy, leave the
+original alone and name it to the user once the pull request is merged. The ledger of an exploitable defect is never kept in the
 repository (`/fix`, phase 1).
 
 ---
