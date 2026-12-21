@@ -36,6 +36,7 @@ six months later nobody re-litigates a settled trade-off or silently violates it
 - **`--list [--status S] [--area A] [--need N]`**: read the header of every
   file, not the search index (which returns a few hits only):
   ```bash
+  cd "$(git rev-parse --show-toplevel)" || exit
   find docs/adr -maxdepth 1 -name '[0-9]*.md' 2>/dev/null | sort | while IFS= read -r f; do printf '%s\t%s\n' "${f##*/}" "$(grep -m1 -iE '^[-*] +(\*\*)?Status' "$f")"; done
   ```
   An empty second column means the file writes its status another way (a
@@ -66,6 +67,7 @@ An unknown flag prints this usage and stops.
   branches do not take the same one. Resolve with the work tree and every local
   and remote branch as of the last fetch:
   ```bash
+  cd "$(git rev-parse --show-toplevel)" || exit
   n=$({ ls docs/adr; git for-each-ref --format='%(refname)' refs/heads refs/remotes | while read -r r; do git ls-tree --name-only "$r" docs/adr/; done; } 2>/dev/null | sed -nE 's@^(.*/)?([0-9]{4})-.*@\2@p' | sort -n | tail -1)
   printf '%04d\n' "$((10#${n:-0} + 1))"
   ```
@@ -122,7 +124,8 @@ options), `constraint` (a rule to follow), `incident` (a defect and its rule),
 `Related` is not read. `Area` tags come from `docs/adr/areas.txt` when the repository has one. The
 kodflow-hooks hook refuses a new ADR without a valid `Area` and `Need`
 (`KODFLOW_ADR_LINT=off|warn|strict`); check by hand with
-`python3 -I "$(dirname "$KF")/adr_lint.py" --check docs/adr` (`KF` located as under `--find`).
+`python3 -I "$(dirname "$KF")/adr_lint.py" --check docs/adr` at the root of the
+repository (`KF` located as under `--find`).
 Existing ADRs are not backfilled by this skill.
 
 ## Workflow
@@ -133,27 +136,28 @@ Existing ADRs are not backfilled by this skill.
 2. **Search before writing**: `--find` on the decision's nouns. An accepted ADR
    that says otherwise means supersede or amend, never a second accepted ADR;
    one that says the same means stop and cite it.
-3. **Pick the number** (see Location & numbering), create
-   `docs/adr/NNNN-<slug>.md` from the template, fill every section. Convert
-   relative dates to absolute (today).
-4. **Deliver.** Compose the full ADR here and show it. If the main thread may
+3. **Pick the number** (see Location & numbering) and compose
+   `docs/adr/NNNN-<slug>.md` from the template, every section filled. Convert
+   relative dates to absolute (today). Steps 3 to 5 only compose; the files are
+   written in step 6.
+4. **Supersede or amend** (`--supersede`, `--amend`): the old ADR's status
+   becomes `superseded by NNNN` or `amended by NNNN`; the new ADR carries
+   `Supersedes: NNNN` or `Amends: NNNN`.
+5. **Link.** A row in `docs/adr/README.md`, only when the repository has one.
+   When `Need` is `constraint`, or the Decision holds a MUST or MUST NOT, propose
+   `Skill(skill="kodflow-workflow:project", args="--constraint \"<rule>\"")` so
+   the ledger holds it with a verifier, and put its `C-NNN` under Related.
+6. **Deliver.** Show the full ADR and the other lines that change. If the main thread may
    not write in this repository (kodflow-hooks refuses with `[motif:root]`, or
    the session context says that code in a repository goes to a subagent, in
    whatever language), do not retry. Hand the exact text, the file name, the
-   header line to change in the superseded ADR and the branch to the running
+   header line to change in the superseded or amended ADR, the README row when
+   there is one, and the branch to the running
    subagent of the epic (SendMessage), or dispatch one mechanical worker
    (`model: "sonnet"`, `effort: "low"`) with its own worktree. The ADR goes in
    the pull request of the change it explains; only a decision with no change
-   under way gets its own. Otherwise write directly, on a branch.
-5. **Update `docs/adr/README.md`** only when the repository has one.
-6. **Cross-link**: reference the ADR number in the relevant PR/commit body where
-   appropriate (the decision's provenance). When `Need` is `constraint`, or the
-   Decision holds a MUST or MUST NOT, propose
-   `Skill(skill="kodflow-workflow:project", args="--constraint \"<rule>\"")` so
-   the ledger holds it with a verifier, and put its `C-NNN` under Related.
-7. **Supersede or amend** (`--supersede`, `--amend`): set the old ADR's status
-   to `superseded by NNNN` or `amended by NNNN`; the new ADR carries
-   `Supersedes: NNNN` or `Amends: NNNN`.
+   under way gets its own. Otherwise write directly, on a branch. The body of
+   the commit or of the pull request names the ADR number.
 
 ## Integration
 
