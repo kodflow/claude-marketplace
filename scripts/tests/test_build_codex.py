@@ -25,7 +25,9 @@ def main():
     plug = root / "plugins" / "kodflow-demo"
     for n in ("alpha", "beta"):
         write(plug / "skills" / n / "SKILL.md", SKILL.format(n=n))
-    write(plug / "skills" / "alpha" / "helper.md", "a support file\n")
+    write(plug / "skills" / "alpha" / "helper.md", "a support file\nRead ${CLAUDE_SKILL_DIR}/more.md\n")
+    write(plug / "skills" / "gamma" / "SKILL.md",
+          SKILL.format(n="gamma") + "Read `${CLAUDE_SKILL_DIR}/a.md`, `${CLAUDE_SKILL_DIR:-.}/b.md`, `$CLAUDE_SKILL_DIR/c.md`.\n")
     write(plug / "agents" / "keeper.md", AGENT.format(n="keeper"))
     # The agent's own effort, not the tier's: as written, and max as xhigh
     write(plug / "agents" / "deep.md", "---\nname: deep\ndescription: d.\nmodel: opus\neffort: xhigh\n---\n\nx\n")
@@ -90,8 +92,19 @@ def main():
         else:
             print(f"FAIL {name}.toml carries effort {want}\n  {[l for l in text.splitlines() if 'effort' in l]}")
 
-    total = len(cases) + 1 + len(efforts)
-    print(f"build-codex: {ok}/{total} pruning, exclusion and effort cases correct")
+    # Codex does not know the folder of a skill by that variable.
+    here = "${CODEX_HOME:-$HOME/.codex}/skills"
+    folders = [("gamma/SKILL.md", f"Read `{here}/gamma/a.md`, `{here}/gamma/b.md`, `{here}/gamma/c.md`."),
+               ("alpha/helper.md", f"Read {here}/alpha/more.md")]
+    for name, want in folders:
+        text = (codex / "skills" / name).read_text(encoding="utf-8")
+        if want in text and "CLAUDE_SKILL_DIR" not in text:
+            ok += 1
+        else:
+            print(f"FAIL {name} names the installed folder of its skill\n  {text!r}")
+
+    total = len(cases) + 1 + len(efforts) + len(folders)
+    print(f"build-codex: {ok}/{total} pruning, exclusion, effort and folder cases correct")
     return 0 if ok == total else 1
 
 if __name__ == "__main__":

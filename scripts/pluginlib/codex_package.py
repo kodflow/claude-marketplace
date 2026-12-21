@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 import re
 
-from .codex_text import neutralise, neutralise_entry, render_skill, split_frontmatter
+from .codex_text import neutralise, neutralise_entry, render_skill, rewrite_skill_dir, split_frontmatter
 from .model import Catalog, PluginPackage
 from .sources import source_files, trust_executable_mode
 
@@ -46,7 +46,6 @@ _ROOT_FORMS = re.compile(
     r"|\$\{CLAUDE_PLUGIN_ROOT(?:[-=?+]|:[-=?+])?[^}]*\}"
     r"|\$CLAUDE_PLUGIN_ROOT\b"
 )
-_SKILL_DIR_FORMS = re.compile(r"\$\{CLAUDE_SKILL_DIR(?:[-=?+]|:[-=?+])?[^}]*\}|\$CLAUDE_SKILL_DIR\b")
 
 
 @dataclass(frozen=True)
@@ -64,7 +63,7 @@ def rewrite_roots(text: str, root: str, skill: str | None) -> str:
     """Replace every plugin-root and skill-dir form with Codex paths."""
     text = _ROOT_FORMS.sub(lambda match: root + (match["rest"] or ""), text)
     if skill is not None:
-        text = _SKILL_DIR_FORMS.sub(lambda _: f"{root}/skills/{skill}", text)
+        text = rewrite_skill_dir(text, f"{root}/skills/{skill}")
     return text
 
 
