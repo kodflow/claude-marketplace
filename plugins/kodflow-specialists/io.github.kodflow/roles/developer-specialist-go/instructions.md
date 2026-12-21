@@ -541,7 +541,7 @@ func TestAdd(t *testing.T) {
 
 ## DTOs
 
-Group a request and its response in one file (`user_wire.go`). Never add a struct tag to satisfy a linter: tags describe the wire format.
+Group a request and its response in one file (`user_wire.go`). Never invent a struct tag to satisfy a linter: tags describe the wire format.
 
 ## Forbidden (ABSOLUTE)
 
