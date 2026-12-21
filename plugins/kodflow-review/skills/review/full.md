@@ -1,6 +1,6 @@
 # /review --full — commit, open, review, fix, watch, merge on request
 
-`/review --full [<PR#>|<branch>] [--merge]` takes a piece of work from the
+`/kodflow-review:review --full [<PR#>|<branch>] [--merge]` takes a piece of work from the
 working tree to a merged (or closed) pull or merge request: commit and push it,
 open the PR/MR when the branch has none, run the full review, deliver the fixes,
 then watch the PR — CI, conflicts, every review comment — until it is merged or
@@ -152,7 +152,7 @@ pending: <what the next round waits for>
   matched to the CI's recent run durations.
 - Waiting on reviewers or CodeRabbit: a wake-up in minutes (the delay the
   capacity probe announces when it is rate limited), never under one minute.
-- Resumable: `/review --full <PR#>` picks up from the PR itself — the
+- Resumable: `/kodflow-review:review --full <PR#>` picks up from the PR itself — the
   `Fixed in <sha>` replies and patch-IDs in the posted comments tell what is
   resolved.
 

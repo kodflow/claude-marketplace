@@ -251,7 +251,7 @@ question_handling:
 
 ## Phase 10.0: Parallel Analysis (5 AGENTS)
 
-@../_shared/team-mode.md
+Run `detect_runtime_mode`; only when it answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, read `../_shared/team-mode.md`.
 
 **Branch on runtime mode** (from review.md Execution Mode Detection):
 

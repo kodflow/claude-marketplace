@@ -1,12 +1,12 @@
 <!-- scenario-contract v1
-name: plan
+name: plan-gate
 selects_when: arg is a plan slug OR a path under .claude/plans/
 lenses: [completeness, testability, sequencing, reviewability, self-consistency, keystone-propagation, fidelity-vision, enforcement-completeness]
 writes: .claude/plans/<slug>.md
 engine: workflow
 -->
 
-# /review scenario — `plan`
+# /review scenario — `plan-gate`
 
 Reviews a **plan/contract before `/goal`**, applying the durable authoring lenses
 (skills-cleanup C7 / D9). Selected when the argument is a plan slug or a path under
@@ -38,3 +38,12 @@ cp .claude/plans/<slug>.md .claude/plans/.history/<slug>/$(date -u +%Y%m%dT%H%M%
 ```
 
 All writes stay under `.claude/plans/` (authorized dir — no path traversal).
+
+## Report
+
+Print, and nothing else:
+
+- one line per lens: `<lens>: ok | <n> finding(s)`;
+- each finding with the plan line it concerns (`<slug>.md:<line>`) and the correction applied;
+- the verdict `READY | FIX FIRST | BLOCKED`;
+- `next: /kodflow-workflow:refine <slug>`.

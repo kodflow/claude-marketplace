@@ -59,7 +59,7 @@ language_specialist_dispatch:
 
 ```yaml
 cyclic_workflow:
-  trigger: "/review --loop [N]"
+  trigger: "/kodflow-review:review --loop [N]"
 
   modes:
     no_flag: "Single review, no fix, no loop"

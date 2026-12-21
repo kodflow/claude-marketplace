@@ -30,24 +30,24 @@ Synthesis details: **read `synthesis.md`**.
 ## Usage / Flags
 
 ```
-/review                     # Single review (no fix, no loop)
-/review --loop [N]          # Cyclic until correctness-clear AND verifier-green
-/review --comment           # Post the findings and answers on the PR/MR (no fix, no watch)
-/review --full [<PR#>|<branch>]   # Commit, push, open PR/MR, review, fix, watch until merged/closed (full.md)
-/review --full --merge      # Same, and merge when everything is green without asking
+/kodflow-review:review                     # Single review (no fix, no loop)
+/kodflow-review:review --loop [N]          # Cyclic until correctness-clear AND verifier-green
+/kodflow-review:review --comment           # Post the findings and answers on the PR/MR (no fix, no watch)
+/kodflow-review:review --full [<PR#>|<branch>]   # Commit, push, open PR/MR, review, fix, watch until merged/closed (full.md)
+/kodflow-review:review --full --merge      # Same, and merge when everything is green without asking
                             #   (an explicit "merge it" in the prompt does the same; never for a
                             #   third-party PR or a production deploy)
-/review --pr <n>            # GitHub PR    /review --mr <n>   # GitLab MR
-/review --staged            # Staged changes only
-/review --file <path>       # Single file (still macro+micro+manifest+verifier for it)
-/review --security|--correctness|--design|--quality|--concurrency|--perf|--portability|--privacy
-/review --deep              # Force deep pass + ensemble (N=3)
-/review --strictness chill|assertive       # default: assertive
-/review --triage            # Large-diff mode (>30 files OR >1500 lines); micro-deferral -> INCONCLUSIVE
-/review --describe          # Force auto-describe (draft only)
-/review --tier all|internal|external|coderabbit|deterministic
-/review --no-poc            # Skip POC/benchmark (findings demoted; verdict forced INCONCLUSIVE)
-/review --help
+/kodflow-review:review --pr <n>            # GitHub PR    /kodflow-review:review --mr <n>   # GitLab MR
+/kodflow-review:review --staged            # Staged changes only
+/kodflow-review:review --file <path>       # Single file (still macro+micro+manifest+verifier for it)
+/kodflow-review:review --security|--correctness|--design|--quality|--concurrency|--perf|--portability|--privacy
+/kodflow-review:review --deep              # Force deep pass + ensemble (N=3)
+/kodflow-review:review --strictness chill|assertive       # default: assertive
+/kodflow-review:review --triage            # Large-diff mode (>30 files OR >1500 lines); micro-deferral -> INCONCLUSIVE
+/kodflow-review:review --describe          # Force auto-describe (draft only)
+/kodflow-review:review --tier all|internal|external|coderabbit|deterministic
+/kodflow-review:review --no-poc            # Skip POC/benchmark (findings demoted; verdict forced INCONCLUSIVE)
+/kodflow-review:review --help
 ```
 
 **IF `$ARGUMENTS` contains `--help`**: print this Usage block and STOP.
