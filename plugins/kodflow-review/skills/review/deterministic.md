@@ -30,9 +30,11 @@ tool has ended: none, or an empty one, means a run cut short, to start again. A 
 | `absent` | not installed, or not allowed to run. A tool that an earlier run executed keeps its row | the dimension is unverified; name the tool. Not a pass |
 | `na` | nothing of that kind in the diff | not applicable |
 
-The row `tree` is not a tool: `same`, or `changed` when a reviewed file moved after the
-setup (the reason names it). Then no row speaks for the reviewed commit, and the verifier
-refuses the approval: run the setup and the tools again.
+The row `tree` is not a tool: `same`, or `changed` when a file moved after the setup, in
+the diff or not (the reason names it). Then no row speaks for the reviewed commit, and the
+verifier refuses the approval: run the setup and the tools again. New files that the build
+or the tests leave do not count. A file "not in this sparse checkout" was not seen by any
+tool: run the command it names first.
 
 An absent tool lowers the confidence its dimension can reach. When that dimension can
 hold a CRITICAL and nothing replaced the tool, the verdict is INCONCLUSIVE.

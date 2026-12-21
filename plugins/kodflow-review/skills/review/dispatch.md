@@ -89,10 +89,10 @@ It starts at most six reviewers at a time.
 | `producers` | `[{name, agentType, dimensions, files}]`. `name`: the bare agent name, one per reviewer. `agentType`: the name the Agent tool lists. `files`: paths relative to the repository. When there is something to say: `callers` (from `graph.md`), `clauses`, and `replaces` (see `missing`) |
 | `context` | the five keys above |
 
-At the full level, first write the same `producers` array to `$SCRATCH/dispatched.json` with the Write tool; for a
+At the full level, first write the same `producers` array, `[]` when nobody is sent, to `$SCRATCH/dispatched.json` with the Write tool; for a
 later call, or a dispatch by hand, a file of its own beside it (`dispatched-2.json`), never the first one again.
 `review-manifest.sh` reads them: a reviewer named there without a complete report blocks the approval, whatever the
-others read.
+others read. What you review yourself goes in `reports/main.json`.
 
 The result comes in a notification: do not poll for it. When it is cut short, read the output file it names.
 

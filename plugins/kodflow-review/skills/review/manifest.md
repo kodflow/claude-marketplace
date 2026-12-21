@@ -31,7 +31,7 @@
   configuration or infrastructure file without any. An item is `name@first-last`, a
   changed function with its lines (two methods of the same name are two items), or
   `@first-last`, a hunk: of a configuration file, or of code that no known function
-  holds. `symbol` as it is spelled there, or the bare name; `line`, one of its lines;
+  holds (comments and imports apart). `symbol` as it is spelled there, or the bare name; `line`, one of its lines;
   `checked`, one sentence on what was verified there. Written by whoever read the code.
 - `claude_md`: optional. One entry per CLAUDE.md that exists on the touched folders and
   their parents (`passes.md`, Phase 5.7): `current` with `line`, one whole line of
@@ -48,7 +48,7 @@
 | `tiers` | `[{tool, status, exit, findings, reason}]`, one per row of the table; `findings` is the number of lines of output |
 | `reviewed` | the entries of all the reports |
 | `claude_md` | one entry per file, `needs-update` before `current` |
-| `uninspected` | a reviewer that was sent and has no complete report, and that none replaces in full; `dispatched.json` when it is not there |
+| `uninspected` | a reviewer that was sent and has no complete report, and that none replaces in full, or whose complete report names nothing read; `dispatched.json` when it is not there, or names nobody while a report other than `main` and `claude-md` exists; the tree, when a file moved after the setup |
 
 Exit 1 prints what is missing. Send it to a reviewer as a list of places to read, with
 the reason an entry was refused; its report gains what it then read. Do not write an
@@ -62,7 +62,7 @@ entry for code that nobody opened: the check would pass and the review would be 
 |---|---|
 | facts | the hash, the hunks, a class, a list of symbols or of what is to be read is not what git gives |
 | coverage | an item of `to_read` has no entry; an entry has a symbol that did not change, a line outside its item, or no sentence; the same sentence stands on more than three symbols |
-| tiers | the table is missing or empty while the diff has code; a row is missing, or its status, exit or count differs; the output of a tool is not there, or is there for a tool declared absent; the row `tree` says `changed`: a reviewed file moved after the setup |
+| tiers | the table is missing or empty while the diff has code; a row is missing, or its status, exit or count differs; the output of a tool is not there, or is there for a tool declared absent; the row `tree` says `changed`: a file moved after the setup |
 | doc-sync | an existing CLAUDE.md on a touched path is not listed, or lacks its proof; an entry names a file that does not exist, or is `updated` outside the diff; git cannot give the text of a file |
 | approval | `uninspected` is not empty |
 
