@@ -26,7 +26,8 @@ def closed:
   | ($c | type) == "number" and ($c | isinfinite | not) and $c > 0;
 
 # The agent ids taken as live from agents.json's `agents` object: not
-# stopped and started within 12 h, as the Stop hook counts them.
+# stopped and started within 12 h, as the Stop hook counts them. recap.sh of
+# kodflow-workflow holds the same rule (`live_def`): change both together.
 def live_ids($ag; $now):
   [($ag | if type == "object" then to_entries[] else empty end)
    | select((.value | type) == "object" and .value.stopped == null
