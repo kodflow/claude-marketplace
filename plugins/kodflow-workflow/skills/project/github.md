@@ -117,18 +117,30 @@ configuration.
 
 Then Phase 3, every file by its absolute path, `docs.sh` run as
 `(cd "<CODE_HOME>/<name>" && bash ...)`: the commit below needs
-`docs/manifest.json`. Then a single initial commit, in one call, that stops when
-`origin` is another repository. Never `git add -A` here.
+`docs/manifest.json`. Then a single initial commit, in one call, that stops
+unless every push address of `origin` is this repository. Never `git add -A` here.
 
 ```bash
-case "$(git -C "<CODE_HOME>/<name>" remote get-url origin)" in
-  *[/:]"<owner>/<name>"|*[/:]"<owner>/<name>.git") true ;;
-  *) echo "origin is not <owner>/<name>" >&2; false ;;
-esac &&
+urls="$(git -C "<CODE_HOME>/<name>" remote get-url --push --all origin)" &&
+if printf '%s\n' "$urls" | grep -qvixF \
+    -e "https://github.com/<owner>/<name>" \
+    -e "https://github.com/<owner>/<name>.git" \
+    -e "git@github.com:<owner>/<name>.git" \
+    -e "ssh://git@github.com/<owner>/<name>.git"
+  [ $? -ne 1 ]   # 1: grep found no other address
+then
+  echo "origin does not push to <owner>/<name> only:" >&2
+  printf '%s\n' "$urls" | sed -E -e 's#://[^/]*@#://#' -e 's#^[^:/@]+(:[^/@]*)?@##' >&2
+  false
+fi &&
 git -C "<CODE_HOME>/<name>" add CLAUDE.md .gitignore docs/manifest.json &&
 git -C "<CODE_HOME>/<name>" commit -m "chore: initialise project workspace" &&
 git -C "<CODE_HOME>/<name>" push -u origin main
 ```
+
+An SSH alias or an Enterprise host of the user's own configuration stops here too.
+Show the addresses as the block prints them, without their user part, and ask
+whether they are the right repository. Only on a yes, run the last three commands.
 
 Commit messages follow Conventional Commits and carry no AI attribution.
 
