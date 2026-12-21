@@ -203,6 +203,8 @@ kodflow-statusline-setup --uninstall   # status line : binaire et réglage s'il 
 kodflow-permissions-setup --uninstall  # règles de permission livrées
 ```
 
-`/shell uninstall` enchaîne les trois, après avoir montré la liste des règles et demandé.
+`/shell uninstall` enchaîne les trois, après avoir montré tout ce qui serait retiré et demandé. Tant
+que le plugin est installé, le prochain lancement de Claude repose tout : pour un retrait
+durable, désinstaller le plugin.
 
 Les sessions Claude ne sont jamais touchées par la désinstallation.

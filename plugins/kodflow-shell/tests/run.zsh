@@ -424,6 +424,41 @@ is "--uninstall --check : settings.json intact" "$(cksum < $sl)" "$before"
 run_sl $fakehome --uninstall >/dev/null 2>&1
 [[ ! -e $fakehome/.local/bin/status-line ]] && is "--uninstall : réglage retiré, autre clé gardée" "$(jq -c . $sl)" '{"model":"opus"}' \
   || ko "--uninstall : binaire supprimé" "encore présent"
+is "--uninstall : sauvegarde de settings.json" "$(jq -r .statusLine.command $fakehome/.claude/settings.json.kodflow-bak.*(om[1]))" "$fakehome/.local/bin/status-line"
+
+# commande par nom : la nôtre aussi, pour l'aperçu comme pour le retrait
+print '#!/bin/sh' > $fakehome/.local/bin/status-line; chmod +x $fakehome/.local/bin/status-line
+print '{"statusLine":{"type":"command","command":"status-line"},"model":"opus"}' > $sl
+out=$(run_sl $fakehome --uninstall --check 2>&1)
+has "--uninstall --check : annonce le réglage posé par nom" "$out" "à retirer : statusLine de settings.json"
+run_sl $fakehome --uninstall >/dev/null 2>&1
+is "--uninstall : réglage par nom retiré" "$(jq -c . $sl)" '{"model":"opus"}'
+
+# lien symbolique (dotfiles) : le lien reste un lien, au retrait comme à la pose
+mkdir -p $fakehome/dot; rm -f $sl; ln -s ../dot/s.json $sl
+print '#!/bin/sh' > $fakehome/.local/bin/status-line; chmod +x $fakehome/.local/bin/status-line
+print '{"model":"opus"}' > $fakehome/dot/s.json; chmod 644 $fakehome/dot/s.json
+run_sl $fakehome >/dev/null 2>&1
+[[ -L $sl ]] && ok "pose : settings.json reste un lien" || ko "pose : settings.json reste un lien" "fichier ordinaire"
+is "pose : écrit à travers le lien" "$(jq -r .statusLine.command $fakehome/dot/s.json)" "$fakehome/.local/bin/status-line"
+run_sl $fakehome --uninstall >/dev/null 2>&1
+[[ -L $sl ]] && ok "--uninstall : settings.json reste un lien" || ko "--uninstall : settings.json reste un lien" "fichier ordinaire"
+is "--uninstall : écrit à travers le lien" "$(jq -c . $fakehome/dot/s.json)" '{"model":"opus"}'
+[[ $(ls -l $fakehome/dot/s.json) == -rw-r--r--* ]] && ok "--uninstall : mode du fichier gardé" || ko "--uninstall : mode du fichier gardé" "$(ls -l $fakehome/dot/s.json)"
+is "retrait : une sauvegarde par écriture, à côté du vrai fichier" "$(ls $fakehome/dot | grep -c 's.json.kodflow-bak')" "2"
+is "retrait : aucun temporaire laissé" "$(ls -A $fakehome/dot | grep -c '^.settings.kodflow')" "0"
+rm -f $sl
+
+# un fichier que la pose vient de créer n'a rien à sauvegarder
+rm -f -- $fakehome/.claude/settings.json*(N)
+print '#!/bin/sh' > $fakehome/.local/bin/status-line; chmod +x $fakehome/.local/bin/status-line
+run_sl $fakehome >/dev/null 2>&1
+is "settings absent : créé, sans sauvegarde" "$(jq -r .statusLine.refreshInterval $sl) $(ls $fakehome/.claude | grep -c kodflow-bak)" "5 0"
+
+# --help n'imprime que l'en-tête
+for s in statusline permissions; do
+  [[ "$($ROOT/bin/kodflow-$s-setup --help)" != *"set -u"* ]] && ok "$s --help : le texte seul" || ko "$s --help : le texte seul" "ligne de code"
+done
 
 # --- 16. règles de permission : fusion dans settings.json -------------------
 print -r -- "permissions"
@@ -515,6 +550,11 @@ run_pm $fh --uninstall --quiet >/dev/null 2>&1
 is "--uninstall : second passage sans effet ni sauvegarde" "$(cksum < $st) $(nbak)" "$after $nb"
 KODFLOW_PERMISSIONS=off run_pm $fh --uninstall --quiet >/dev/null 2>&1; rc=$?
 is "--uninstall : fonctionne avec KODFLOW_PERMISSIONS=off" "$rc" "0"
+
+# sans jq : dire que les règles sont restées
+mkdir -p $fh/nojq; for c in sh dirname uname; do ln -sf $(command -v $c) $fh/nojq/$c; done
+err=$(PATH=$fh/nojq run_pm $fh --uninstall 2>&1)
+has "--uninstall sans jq : le dit" "$err" "règles non retirées"
 
 # lien symbolique (dotfiles) : le lien reste un lien
 mkdir -p $fh/dot

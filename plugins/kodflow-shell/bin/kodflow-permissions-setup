@@ -3,8 +3,8 @@
 # (permissions.json) into the user's settings.json.
 #
 # Why a merge and not a copy: settings.json belongs to the user. This adds the
-# rules that are missing, at the end of each list, and nothing else — no rule is
-# ever removed or reordered, no other key is touched. The rules ship from the
+# rules that are missing, at the end of each list, and nothing else — the merge
+# never removes or reorders a rule, and no other key is touched. The rules ship from the
 # marketplace so a decision taken once reaches every machine at the next launch.
 #
 #   kodflow-permissions-setup            merge, verbose
@@ -36,7 +36,7 @@ for a in "$@"; do
         --quiet|-q)  QUIET=1 ;;
         --check|-c)  CHECK=1 ;;
         --uninstall) UNINSTALL=1 ;;
-        --help|-h)   sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h)   sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)           echo "kodflow-permissions-setup: option inconnue $a" >&2; exit 2 ;;
     esac
 done
@@ -45,7 +45,10 @@ say()  { [ "$QUIET" -eq 1 ] || printf '%s\n' "$*"; }
 warn() { printf '%s\n' "kodflow-permissions: $*" >&2; }
 
 [ "$UNINSTALL" -eq 0 ] && [ "${KODFLOW_PERMISSIONS:-}" = off ] && { say "désactivé (KODFLOW_PERMISSIONS=off)"; exit 0; }
-command -v jq >/dev/null 2>&1 || { warn "jq absent, règles non reportées"; exit 0; }
+command -v jq >/dev/null 2>&1 || {
+    if [ "$UNINSTALL" -eq 1 ]; then warn "jq absent, règles non retirées"; else warn "jq absent, règles non reportées"; fi
+    exit 0
+}
 jq -e 'type == "object"' "$RULES" >/dev/null 2>&1 || { warn "$RULES illisible"; exit 0; }
 
 # A settings.json that is a symlink (dotfiles) stays a symlink: write through it.
@@ -126,7 +129,10 @@ if ! printf '%s\n' "$NEW" | jq . > "$TMP" 2>/dev/null; then
 fi
 # Backup only now that something really changes.
 if [ -e "$TARGET" ]; then
-    cp -p "$TARGET" "$TARGET.kodflow-bak.$(date +%Y%m%d-%H%M%S)" 2>/dev/null \
+    BAK=$TARGET.kodflow-bak.$(date +%Y%m%d-%H%M%S)
+    # A backup of the same second holds the older state: keep both
+    [ -e "$BAK" ] && BAK=$BAK-$$
+    cp -p "$TARGET" "$BAK" 2>/dev/null \
         || { rm -f "$TMP"; warn "sauvegarde impossible, $SETTINGS laissé tel quel"; exit 0; }
 fi
 mv -f "$TMP" "$TARGET" 2>/dev/null || { rm -f "$TMP"; warn "remplacement impossible"; exit 0; }
