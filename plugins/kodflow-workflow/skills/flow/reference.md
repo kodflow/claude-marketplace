@@ -207,7 +207,7 @@ merged or closed, and merges only on your answer or `--merge`.
 
 | | |
 |---|---|
-| reads | the failing behaviour, reproduced on demand · the issue and its `.claude/issues/<slug>.md` · the section of `techniques.md` that matches the symptom |
+| reads | the failing behaviour, reproduced on demand · the issue, or the `.claude/issues/<slug>.md` of a local subject · the section of `techniques.md` that matches the symptom |
 | writes | a proven chain `root cause -> mechanism -> symptom` · the minimal change that breaks it · a regression test that fails without the fix · from the first refuted hypothesis, a log in `${XDG_STATE_HOME:-~/.local/state}/kodflow-debug/<repo>/` |
 | after | `/fix` |
 | then | `/fix`, which records the chain and the ruled-out hypotheses · `/plan` · `/adr` |
