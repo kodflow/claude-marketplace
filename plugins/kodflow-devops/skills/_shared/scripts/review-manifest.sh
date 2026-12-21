@@ -133,5 +133,5 @@ printf 'Manifest: %s\n' "$SCRATCH/manifest.json"
 # What is missing is what the verifier would refuse: one rule, in one place.
 MISSING="$(bash "$(dirname "$0")/review-verify-manifest.sh" --repo "$REPO" --base "$BASE" --head "$HEAD" \
   --pathspec "$PATHSPEC" --manifest "$SCRATCH/manifest.json" --det "$DET" 2>&1)" && exit 0
-printf 'Missing:\n%s\n' "$(printf '%s\n' "$MISSING" | grep -v '^\[PASS\]\|^VERIFIER:\|^review-verify-manifest: [0-9a-f]*\.\.\.\|^$')"
+printf 'Missing:\n%s\n' "$(printf '%s\n' "$MISSING" | grep -vE '^(\[PASS\]|VERIFIER:|review-verify-manifest: [0-9a-f]+\.\.\.|$)')"
 exit 1
