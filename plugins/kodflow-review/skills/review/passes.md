@@ -194,30 +194,32 @@ reviewed. Compute them and check each against the change, by the rules of
 
 ```bash
 # Touched directories + ALL ancestor directories up to the repo root, then keep the
-# CLAUDE.md files that exist. The repo root maps to the bare "CLAUDE.md". This is
-# EXACTLY what the verifier's doc-sync check recomputes.
-DOC_DIRS="$(
-  printf '%s\n' "$CHANGED_FILES" | while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    d="$(dirname "$f")"
-    while :; do
-      if [ "$d" = "." ] || [ "$d" = "/" ] || [ -z "$d" ]; then echo "."; break; fi
-      echo "$d"; d="$(dirname "$d")"
-    done
-  done | sort -u
-)"
-printf '%s\n' "$DOC_DIRS" | while IFS= read -r d; do
-  [ "$d" = "." ] && p="CLAUDE.md" || p="$d/CLAUDE.md"
-  if [ "$HEAD" = "WORKTREE" ]; then test -f "$p" && echo "$p"
-  else git cat-file -e "$HEAD:$p" 2>/dev/null && echo "$p"; fi
-done | sort -u
+# CLAUDE.md files that exist. The repo root maps to the bare "CLAUDE.md". The verifier's
+# doc-sync check recomputes the same list: both sides of a rename, ignored files left out.
+ROOT="$(git -C "$PROJECT_DIR" rev-parse --show-toplevel)"
+in_root() { git -C "$ROOT" -c core.quotepath=false "$@"; }
+if [ "$HEAD" = "WORKTREE" ]; then
+  in_root diff --no-renames --name-only "$BASE" --
+  in_root ls-files --others --exclude-standard
+else
+  in_root diff --no-renames --name-only "$BASE...$HEAD" --
+fi | while IFS= read -r f; do
+  d="$(dirname "$f")"
+  while [ "$d" != "." ] && [ "$d" != "/" ]; do echo "$d/CLAUDE.md"; d="$(dirname "$d")"; done
+  echo "CLAUDE.md"
+done | sort -u | while IFS= read -r p; do
+  if [ "$HEAD" = "WORKTREE" ]; then
+    if [ -f "$ROOT/$p" ] && ! in_root check-ignore -q "$p"; then echo "$p"; fi
+  elif in_root cat-file -e "$HEAD:$p" 2>/dev/null; then echo "$p"; fi
+done
 ```
 
 For each such file: correct a line the change made false, and add a rule or a pitfall the
 change introduces when Claude would get it wrong without the line and could not find it by
 reading the code. Never add a tree or a list of files. Record `current` with the line you
-checked, or `needs-update` with the id of the finding that asks for the edit. Create no
-CLAUDE.md. None exists on the touched paths: nothing to record, and the verifier answers
+checked, or `needs-update` with the id of the finding that asks for the edit. `line`: one
+whole line of that file, copied as it stands, list marker included; not its number. Create
+no CLAUDE.md. None exists on the touched paths: nothing to record, and the verifier answers
 "not applicable". Count the touched folders without one and end the report with one line,
 "N touched folders have no CLAUDE.md; run `/kodflow-workflow:warmup update`"; it carries no
 severity and never changes the verdict. Route every CLAUDE.md/doc edit to the
@@ -229,7 +231,8 @@ docs/commentator specialist (`developer-commentator`) — see `dimensions.md` di
 (`line` for current, `finding` for needs-update), plus the stale `docs[]`. The non-LLM
 verifier RECOMPUTES the set of existing CLAUDE.md files from the diff and **FAILS (exit 1,
 INVALID) if one is absent** from `doc_sync.claude_md[]`, lacks its `line` or `finding`, or
-carries another status; an entry marked `updated` whose path is not in the diff also fails.
+carries another status; an entry marked `updated` whose path is not in the diff also fails,
+and so does an entry for a file that does not exist.
 The concrete edits go into `.claude/plans/review-fixes-{ts}.md`, applied by `/refine` -> `/goal`.
 
 ---

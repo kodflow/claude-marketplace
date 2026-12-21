@@ -132,9 +132,9 @@ NONE='{"doc_sync":{"claude_md":[]}}'
 
 ds_repo r1; printf 'package a\n// c\n' > "$DS/r1/src/a/x.go"; ds_commit r1
 check "no CLAUDE.md: not applicable" "$(ds_run r1 "$NONE")" "[PASS] doc-sync: not applicable, no CLAUDE.md on the touched paths"
-check "no CLAUDE.md: an invented entry changes nothing" \
-    "$(ds_run r1 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current"}]}}')" \
-    "[PASS] doc-sync: not applicable, no CLAUDE.md on the touched paths"
+GHOST="[FAIL] doc-sync: entry for a file that does not exist at the reviewed revision:"
+check "no CLAUDE.md: an invented entry fails" \
+    "$(ds_run r1 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"I read it"}]}}')" "$GHOST"
 
 ds_repo r2; printf 'rules\n' > "$DS/r2/CLAUDE.md"; git -C "$DS/r2" add -A; git -C "$DS/r2" commit -q -m claude
 printf 'package a\n// c\n' > "$DS/r2/src/a/x.go"; ds_commit r2
@@ -171,6 +171,65 @@ ds_repo r3; printf 'CLAUDE.md\n' > "$DS/r3/.gitignore"; printf 'x\n' > "$DS/r3/C
 printf 'package a\n// c\n' > "$DS/r3/src/a/x.go"
 check "ignored CLAUDE.md is not required (working tree)" "$(ds_run r3 "$NONE" WORKTREE)" \
     "[PASS] doc-sync: not applicable, no CLAUDE.md on the touched paths"
+check "an entry for an ignored CLAUDE.md fails (working tree)" \
+    "$(ds_run r3 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"x"}]}}' WORKTREE)" "$GHOST"
+
+ACC="existing CLAUDE.md on the touched paths accounted for"
+NOPROOF="[FAIL] doc-sync: entry without its proof:"
+ABSENT="[FAIL] doc-sync: existing CLAUDE.md absent from doc_sync.claude_md[]:"
+# ds_cur PATH LINE [PATH LINE]: a manifest of `current` entries.
+ds_cur() {
+    python3 -c 'import json, sys
+a = sys.argv[1:]
+print(json.dumps({"doc_sync": {"claude_md": [{"path": p, "status": "current", "line": l} for p, l in zip(a[::2], a[1::2])]}}))' "$@"
+}
+# ds_block NAME [HEAD]: the listing of passes.md, run from another folder.
+awk '/^# Touched directories \+ ALL/ { on = 1 } /^```/ { on = 0 } on' "$PLUG/skills/review/passes.md" > "$DS/block.sh"
+ds_block() {
+    (cd "$DS/home" && PROJECT_DIR="$DS/$1" HEAD="${2:-HEAD}" BASE="$(git -C "$DS/$1" rev-parse HEAD~1)" LC_ALL=C bash "$DS/block.sh" | tr '\n' '|')
+}
+check "an entry beside the real one, for no file, fails" \
+    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"updated"},{"path":"nope/CLAUDE.md","status":"current","line":"rules"}]}}')" "$GHOST"
+
+ds_repo r4; mkdir "$DS/r4/old"; printf -- '- Use make test.\n---\n' > "$DS/r4/AGENTS.md"; ln -s AGENTS.md "$DS/r4/CLAUDE.md"
+printf 'old rule\n' > "$DS/r4/old/CLAUDE.md"; printf 'package old\n' > "$DS/r4/old/y.go"; ds_commit r4
+printf 'package a\n// c\n' > "$DS/r4/src/a/x.go"; ds_commit r4
+for h in HEAD WORKTREE; do
+    check "linked CLAUDE.md: a real line passes ($h)" "$(ds_run r4 "$(ds_cur CLAUDE.md '- Use make test.')" $h)" "[PASS] doc-sync: all 1 $ACC"
+    check "linked CLAUDE.md: the name of the target fails ($h)" "$(ds_run r4 "$(ds_cur CLAUDE.md AGENTS.md)" $h)" "$NOPROOF"
+    check "a separator is no proof ($h)" "$(ds_run r4 "$(ds_cur CLAUDE.md ---)" $h)" "$NOPROOF"
+done
+git -C "$DS/r4" mv old/y.go src/a/y.go; ds_commit r4
+check "a rename touches its source folder" "$(ds_run r4 "$(ds_cur CLAUDE.md '- Use make test.')")" "$ABSENT"
+check "passes.md lists the source folder of a rename" "$(ds_block r4)" "CLAUDE.md|old/CLAUDE.md|"
+git -C "$DS/r4" rm -q old/CLAUDE.md; ds_commit r4
+check "a deleted CLAUDE.md may be reported" \
+    "$(ds_run r4 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"needs-update","finding":"F-1"},{"path":"old/CLAUDE.md","status":"updated"}]}}')" \
+    "[PASS] doc-sync: all 1 $ACC"
+
+ds_repo r5; mkdir -p "$DS/r5/café"; printf 'root rule\n' > "$DS/r5/CLAUDE.md"; printf 'rule\n' > "$DS/r5/café/CLAUDE.md"; ds_commit r5
+printf 'package c\n' > "$DS/r5/café/x.go"
+for h in WORKTREE HEAD; do
+    [ "$h" = WORKTREE ] || ds_commit r5
+    check "accented folder: an omitted file fails ($h)" "$(ds_run r5 "$(ds_cur CLAUDE.md 'root rule')" $h)" "$ABSENT"
+    check "accented folder: both given ($h)" "$(ds_run r5 "$(ds_cur CLAUDE.md 'root rule' café/CLAUDE.md rule)" $h)" "[PASS] doc-sync: all 2 $ACC"
+    check "accented folder: passes.md lists both ($h)" "$(ds_block r5 $h)" "CLAUDE.md|café/CLAUDE.md|"
+done
+printf 'new rule\n' >> "$DS/r5/café/CLAUDE.md"; ds_commit r5
+check "accented folder: updated accepted" \
+    "$(ds_run r5 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"root rule"},{"path":"café/CLAUDE.md","status":"updated"}]}}')" \
+    "[PASS] doc-sync: all 2 $ACC"
+
+ds_repo r6; mkdir "$DS/r6/a"; printf 'root rule\n' > "$DS/r6/CLAUDE.md"; printf 'a rule\n' > "$DS/r6/a/CLAUDE.md"; ds_commit r6
+printf 'package a\n' > "$DS/r6/a/y.go"; ds_commit r6
+check "a top folder named a: both given" "$(ds_run r6 "$(ds_cur CLAUDE.md 'root rule' a/CLAUDE.md 'a rule')")" "[PASS] doc-sync: all 2 $ACC"
+check "a top folder named a: its file omitted fails" "$(ds_run r6 "$(ds_cur CLAUDE.md 'root rule')")" "$ABSENT"
+
+ds_repo r7; printf '/pkg/CLAUDE.md\n' > "$DS/r7/.gitignore"; mkdir "$DS/r7/pkg" "$DS/r7/lib"; ds_commit r7
+printf 'x\n' > "$DS/r7/pkg/CLAUDE.md"; printf 'package p\n' > "$DS/r7/pkg/z.go"; printf 'lib rule\n' > "$DS/r7/lib/CLAUDE.md"
+check "passes.md: an ignored file is left out, an untracked one listed" "$(ds_block r7 WORKTREE)" "lib/CLAUDE.md|"
+check "a new untracked CLAUDE.md is updated by the change" \
+    "$(ds_run r7 '{"doc_sync":{"claude_md":[{"path":"lib/CLAUDE.md","status":"updated"}]}}' WORKTREE)" "[PASS] doc-sync: all 1 $ACC"
 
 echo
 echo "kodflow-review: $pass passed, $fail failed"
