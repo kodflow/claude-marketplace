@@ -86,8 +86,8 @@ Destination, first that answers:
 Re-running on the same subject appends a comment. It never rewrites
 the original body — that record is the point.
 
-Next:   kodflow-workflow:search (open points) → kodflow-workflow:plan
-        → kodflow-workflow:challenge <slug> or kodflow-workflow:refine → /goal
+Next:   /kodflow-workflow:search (open points) → /kodflow-workflow:plan
+        → /kodflow-workflow:challenge <slug> or /kodflow-workflow:refine → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
@@ -220,12 +220,12 @@ the first one recommended:
 
 | State | Next |
 |-------|------|
-| Unknown technology or open question | `kodflow-workflow:search "<the Still open items>"` |
-| Ready to design | `kodflow-workflow:plan "<title> (issue #<iid>, branch <branch>)"` |
-| A plan exists and its approach is arguable | `kodflow-workflow:challenge <slug of the plan>` |
-| Small and obvious | dispatch the implementation subagent on `<branch>` |
+| Unknown technology or open question | `/kodflow-workflow:search "<the Still open items>"` |
+| Ready to design | `/kodflow-workflow:plan "<title> (issue #<iid>, branch <branch>)"` |
+| A plan exists and its approach is arguable | `/kodflow-workflow:challenge <slug of the plan>` |
+| Small and obvious | dispatch the implementation subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
 
-Always give `kodflow-workflow:challenge` the slug: with none, it debates the
+Always give `/kodflow-workflow:challenge` the slug: with none, it debates the
 most recent plan, which may belong to another subject.
 
 ---

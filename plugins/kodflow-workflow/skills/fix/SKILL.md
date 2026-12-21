@@ -267,7 +267,7 @@ then isolate. Once the cause is proven, run this skill again to record it.
 | State | Next |
 |-------|------|
 | cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
-| cause proven, fix arguable | `/kodflow-workflow:plan`, then `/challenge` or `/refine` |
+| cause proven, fix arguable | `/kodflow-workflow:plan`, then `/kodflow-workflow:challenge` or `/kodflow-workflow:refine` |
 
 `kodflow-review:debug` enforces no-fix-without-root-cause. Send it there rather
 than patching the symptom from here.
