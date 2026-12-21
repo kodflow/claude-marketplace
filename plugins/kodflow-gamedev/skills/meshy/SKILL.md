@@ -67,7 +67,7 @@ and stop after the dry run of step 3.
 A task already created for this asset is kept in
 `.cache/meshy/tasks/<task id>.json` (endpoint, parameters, prompt). When one
 holds this request, offer to resume it at `wait` or `fetch` before asking for a
-new one: its files expire three days after creation.
+new one: its files expire three days after it finishes.
 
 If the main thread may not write in this repository (kodflow-hooks refuses
 with `[motif:root]`, or the session context says that code in a repository goes
@@ -100,9 +100,16 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" run --dry-run
   --plan <plan> --asset <slug> --root <root>
 ```
 
+Then run `create --dry-run --endpoint <endpoint> --params <file>` on the file of
+each step of `then`. The `credits` each dry run prints is the price of that very
+request: show it, not the agent's own figure. `null` means that the script has
+no price for this model: say so, and do not create the task before the pricing
+page (`../_shared/meshy-api.md`, *Credits per request*) gives it. A request
+refused by the dry run goes back to step 2 with the script's words.
+
 Show the owner: the endpoint, the prompt, the parameters that matter
-(model type, polycount, pose, PBR, formats), the credits of every step, and
-the licence the dry run prints. With the key set, run `balance` and show the credits left
+(`ai_model`, `texture_model`, polycount, pose, PBR, formats), the credits of
+every step and their sum, and the licence the dry run prints. With the key set, run `balance` and show the credits left
 next to the credits asked; not enough: stop.
 
 ```bash
@@ -138,8 +145,9 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" fetch  --endp
   be spent, and ask with `AskUserQuestion`: continue, change the request
   (back to step 2), or stop. Always ask: the shape can be judged only by eye.
 - A step of `then` waits on the task before it: put that task id in its
-  request file (`input_task_id`, `preview_task_id` or `rig_task_id`), then
-  create, wait and fetch it the same way.
+  request file (`input_task_id` or `rig_task_id`), then create, wait and fetch
+  it the same way. When anything else in that file changed since the owner's go,
+  run its dry run again and ask with the new price.
 - `fetch` keeps the GLB by default (`--outputs` takes globs on output
   labels, such as `*glb*,texture_urls.*`). Files land in
   `art/meshy/<sha256>.<ext>` with `art/meshy/manifest.json`.

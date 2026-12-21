@@ -98,7 +98,8 @@ ADRs to read.
 
 `meshy.py` is the only code that talks to Meshy. The key comes from
 `MESHY_API_KEY` and nowhere else, goes to `api.meshy.ai` only and is masked
-in every line printed; `--dry-run` builds a request with no key and no call.
+in every line printed; `--dry-run` builds a request and prints its price in
+credits, with no key and no call.
 A create is never resent; polling follows `Retry-After` and stops at
 `--max-wait` with the task id (exit 3). `fetch` downloads nothing unless
 `--plan` names a plan whose licence `skills/_shared/licence-policy.md`
