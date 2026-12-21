@@ -10,7 +10,8 @@ allowed-tools:
 - Glob
 - Grep
 - Agent
-- Skill
+- Skill(kodflow-gamedev:anim-feedback)
+- Skill(kodflow-gamedev:anim-feedback *)
 - AskUserQuestion
 - Write(docs/anim/**)
 - Write(//tmp/kodflow-anim-review.*/**)
@@ -100,13 +101,16 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py \
 ```
 
 - If the export says 0 confirmed constraints, skip the second check and report
-  "no confirmed owner rule yet". It is neither a pass nor a fail.
+  "no confirmed owner rule yet". It is neither a pass nor a fail. Name each
+  rule the export skipped, with its reason, as an owner rule not measured.
 - Every **confirmed** owner constraint is measured on these tracks, whether
   or not an agent's digest showed it (a constraint for another clip is
   reported unevaluated, which is why `--allow-unevaluated` is there).
 - Report to the owner, in this order: `evaluated/total`; each hard failure
   with its value and threshold; with a baseline, each soft one in
-  `newly_failed`, with its `previous` value, then `newly_passed`; the other soft
+  `newly_failed`, with its `previous` value, then `newly_passed`, then each
+  failed soft constraint listed in `baseline.not_compared`, one line with its
+  value and threshold, marked "new or changed, not compared"; the other soft
   failures as a count (without a baseline, one line each); each unevaluated
   constraint with its reason. A run with `evaluated < total` is not a pass,
   whatever else it says. A newly failed soft constraint is a signal for the
