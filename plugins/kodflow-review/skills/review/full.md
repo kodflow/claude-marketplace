@@ -114,10 +114,11 @@ conventional commit subject, and: never merge, never push to the default branch,
    language, one commit per batch.
 4. **Incremental review** of each fix commit's delta: fetch the new head, run the same
    command with `<last reviewed head>..<new head>` in place of the number, then the full
-   level on that range, verifier included. "Third-party code" on a range that holds only
-   the fixes this run delivered: `--exec-approved`. Anyone else's commits: ask first.
-   Patch-ID tracking
-   (Phase 9.5) applies: a resolved item is never re-reported, a new one gets a
+   level on that range, verifier included. The answer given at entry on running
+   third-party code holds for every fix this run delivers: after a no, `--no-exec` each
+   time, whatever the setup says of the range; after a yes, or on the user's own PR,
+   `--exec-approved`. Anyone else's commits: ask first, unless the answer was no.
+   Patch-ID tracking (Phase 9.5) applies: a resolved item is never re-reported, a new one gets a
    new ID. A fixed finding gets the reply `Fixed in <sha>` and its thread is
    resolved.
 5. Commits pushed by someone else enter the same delta review.
