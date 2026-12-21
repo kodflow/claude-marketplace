@@ -6,6 +6,7 @@
     python3 -I fetch-reference.py --root DIR --url https://… --page https://… \
         --licence-id CC0-1.0 --author "…" --move diagonal-cut
     python3 -I fetch-reference.py --root DIR --url … --private …   (study copy, never committed)
+    python3 -I fetch-reference.py --root DIR --confirm <sha256> --excerpt "<sentence of the page>"
 
 https only, after every redirect; the body is cut at 5 MB; status 200; the
 first bytes must be an image's (PNG, JPEG, GIF, WebP). The file is named by
@@ -19,6 +20,11 @@ import them) and art/reference/manifest.json, sorted, with no timestamp so
 two fetches of the same set give the same bytes. --private, or a licence
 outside the allow list, goes to .cache/anim-ref/ instead, which the project
 ignores: a non-commercial image may be studied, never shipped.
+
+--confirm is the second step for an image fetched with licence_verified false:
+once the owner has read the licence on the description page, the script reads
+that page again, checks that the sentence the owner quotes is on it, and only
+then sets licence_verified to true and keeps the sentence in the entry.
 
 Standard library only, Python 3.9 or later.
 """
@@ -106,7 +112,7 @@ def file_title(u):
         if t.startswith("Special:FilePath/"):
             t = "File:" + t[len("Special:FilePath/"):]
         return t.replace("_", " ") if t.startswith("File:") else None
-    if p.netloc == "upload.wikimedia.org":
+    if p.netloc in ("upload.wikimedia.org", "thumb.wikimedia.org"):
         parts = p.path.rstrip("/").split("/")
         name = parts[-2] if "/thumb/" in p.path else parts[-1]
         return "File:" + urllib.parse.unquote(name).replace("_", " ")
@@ -219,10 +225,42 @@ def run(a, getter=get, meta_getter=commons_meta):
     return rec
 
 
+def confirm(a, getter=get):
+    """Mark a manifest entry licence_verified once its page shows the owner's sentence."""
+    root = pathlib.Path(a.root).resolve()
+    excerpt = re.sub(r"\s+", " ", a.excerpt or "").strip()
+    if len(excerpt) < 12:
+        raise Refused("--excerpt must quote the licence sentence of the page (12 characters at least)")
+    for d in (COMMIT_DIR, PRIVATE_DIR):
+        path = root / d / "manifest.json"
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for rec in doc.get("images", []):
+            if rec.get("sha256") != a.confirm:
+                continue
+            if rec.get("licence_verified"):
+                return rec
+            if not rec.get("page"):
+                raise Refused("this entry has no description page to check the sentence on")
+            body, _ = getter(rec["page"], limit=2 * 1024 * 1024)
+            text = strip_tags(body.decode("utf-8", "replace"))
+            squeeze = lambda t: re.sub(r"\s+", "", t).casefold()      # a tag may split a sentence
+            if squeeze(excerpt) not in squeeze(text):
+                raise Refused(f"the sentence is not on {rec['page']}")
+            rec = dict(rec, licence_verified=True, licence_excerpt=excerpt)
+            add_to_manifest(path, rec)
+            return rec
+    raise Refused(f"no manifest entry has sha256 {a.confirm}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", default=".")
-    ap.add_argument("--url", required=True)
+    ap.add_argument("--url", help="the image's URL (not with --confirm)")
+    ap.add_argument("--confirm", metavar="SHA256", help="confirm the licence of a fetched image (needs --excerpt)")
+    ap.add_argument("--excerpt", help="the licence sentence the owner read on the description page")
     ap.add_argument("--page", help="the page that describes the image (Commons file page, museum record)")
     ap.add_argument("--licence-id", help=f"one of {', '.join(sorted(ALLOWED))}, for a non-Commons host")
     ap.add_argument("--author")
@@ -230,7 +268,12 @@ def main(argv=None):
     ap.add_argument("--private", action="store_true", help="study copy under .cache/anim-ref/, never committed")
     a = ap.parse_args(argv)
     try:
-        rec = run(a)
+        if a.confirm:
+            rec = confirm(a)
+        elif a.url:
+            rec = run(a)
+        else:
+            ap.error("--url is required without --confirm")
     except Refused as e:
         print(f"fetch-reference: refused: {e}", file=sys.stderr)
         return 1

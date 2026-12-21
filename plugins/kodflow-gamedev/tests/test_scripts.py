@@ -502,6 +502,42 @@ class References(unittest.TestCase):
         hidden = 'Unknown author<span style="display: none;">Unknown author</span>'
         self.assertEqual(fx.commons_licence({"LicenseShortName": {"value": "Public domain"}, "Artist": {"value": hidden}}), ("PD", "Unknown author"))
 
+    def test_a_thumbnail_is_the_same_file(self):
+        thumb = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Plate.png/1600px-Plate.png"
+        self.assertEqual(fx.file_title(thumb), "File:Plate.png")
+        root = pathlib.Path(tempfile.mkdtemp())
+        meta = lambda title: {"LicenseShortName": {"value": "CC0"}, "Artist": {"value": "Anon"}}
+        rec = fx.run(self.args(root, url=thumb, page="https://commons.wikimedia.org/wiki/File:Plate.png"),
+                     getter=lambda url: (self.PNG, url), meta_getter=meta)
+        self.assertTrue(rec["committable"] and rec["licence_verified"])
+        with self.assertRaises(fx.Refused):   # a thumbnail of another file is still refused
+            fx.run(self.args(root, url=thumb, page="https://commons.wikimedia.org/wiki/File:Other.png"),
+                   getter=lambda url: (self.PNG, url), meta_getter=meta)
+        shutil.rmtree(root)
+
+    def test_confirm_needs_the_sentence_on_the_page(self):
+        root = pathlib.Path(tempfile.mkdtemp())
+        get = lambda url: (self.PNG, url)
+        rec = fx.run(self.args(root, url="https://museum.example/i.png", page="https://museum.example/obj/1",
+                               licence_id="CC0-1.0", author="M"), getter=get, meta_getter=None)
+        self.assertFalse(rec["licence_verified"])
+        page = lambda url, limit=0: (b"<p>Rights:  <b>Public domain</b>, open access</p>", url)
+        conf = lambda **kw: type("A", (), dict({"root": str(root), "confirm": rec["sha256"], "excerpt": "public domain, open access"}, **kw))
+        with self.assertRaises(fx.Refused):
+            fx.confirm(conf(excerpt="released under CC0 by the owner"), getter=page)
+        with self.assertRaises(fx.Refused):
+            fx.confirm(conf(excerpt="short"), getter=page)
+        with self.assertRaises(fx.Refused):
+            fx.confirm(conf(confirm="0" * 64), getter=page)
+        man = json.loads((root / "art/reference/manifest.json").read_text())
+        self.assertFalse(man["images"][0]["licence_verified"])          # nothing changed on a refusal
+        done = fx.confirm(conf(), getter=page)
+        self.assertTrue(done["licence_verified"])
+        man = json.loads((root / "art/reference/manifest.json").read_text())
+        self.assertEqual((man["images"][0]["licence_verified"], man["images"][0]["licence_excerpt"]),
+                         (True, "public domain, open access"))
+        shutil.rmtree(root)
+
     def test_placement(self):
         root = pathlib.Path(tempfile.mkdtemp())
         get = lambda url: (self.PNG, url)

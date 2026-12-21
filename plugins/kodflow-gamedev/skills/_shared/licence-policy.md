@@ -75,7 +75,8 @@ the same bytes:
 | `url`, `final_url` | the URL asked for, and the URL after redirects (https at every hop) |
 | `page` | the human-readable page of the object or file |
 | `licence_id` | short id from the script's allow list (`CC0-1.0`, `PDM-1.0`, `PD`, `CC-BY-4.0`, `CC-BY-SA-4.0`, …), or the source's own wording when it is outside the list |
-| `licence_verified` | `true` only when read from the source's own API in this fetch (Commons extmetadata); otherwise `false`, until a person confirms it on the page |
+| `licence_verified` | `true` when read from the source's own API in this fetch (Commons extmetadata), or after the owner confirmed it on the page and `fetch-reference.py --confirm` found the sentence there; otherwise `false` |
+| `licence_excerpt` | only after `--confirm`: the sentence of the page the owner relied on |
 | `author` | as the source states it |
 | `move` | the move the image was fetched for |
 | `committable` | `false` for a study copy |
