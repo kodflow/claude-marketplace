@@ -188,8 +188,8 @@ specialist), with a **cited doc line that contradicts the new code** as the requ
 counterexample (a `contract-diff`: doc claim vs actual behavior).
 
 **MICRO — CLAUDE.md re-synchronization (touched-folders + ancestors).** Compute the
-required CLAUDE.md set and emit a re-sync action for each, following `/warmup:update`
-semantics so every touched folder's CLAUDE.md describes the post-change reality:
+required CLAUDE.md set and check each file against the change, by the rules of
+`/warmup update`: no line may be false after it:
 
 ```bash
 # Touched directories + ALL ancestor directories up to the repo root.
@@ -211,10 +211,13 @@ printf '%s\n' "$DOC_DIRS" | while IFS= read -r d; do
 done | sort -u
 ```
 
-For each required CLAUDE.md: if it exists, re-synchronize it (`/warmup:update` refresh
-mechanics — keep within the /warmup size table, reflect new files/structure/decisions); **if a touched folder
-has no CLAUDE.md, one is CREATED**. Route every CLAUDE.md/doc edit to the docs/commentator
-specialist (`developer-commentator`) — see `dimensions.md`
+For each required CLAUDE.md that exists: correct a line the change made false, and add a
+rule or a pitfall the change introduces when Claude would get it wrong without the line and
+could not find it by reading the code. Never add a tree or a list of files. Otherwise it is
+`current`. **A folder that has no CLAUDE.md is a suggestion, never a finding**: record it as
+`created` and put one line in the plan, "run `/warmup update` to create
+`<dir>/CLAUDE.md`"; it carries no severity and never changes the verdict. Route every
+CLAUDE.md/doc edit to the docs/commentator specialist (`developer-commentator`) — see `dimensions.md`
 dimension "Documentation & CLAUDE.md sync".
 
 **Emit into the manifest + plan.** Record the outcome in `coverage_manifest.doc_sync`

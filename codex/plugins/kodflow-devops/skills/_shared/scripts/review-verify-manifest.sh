@@ -56,7 +56,7 @@
 #                       status in {updated,created,current}. A required CLAUDE.md
 #                       that is absent, or present with any other status, FAILS. This
 #                       keeps every touched folder's CLAUDE.md iso with the change
-#                       (/warmup:update semantics) for future review iterations.
+#                       (/warmup update semantics) for future review iterations.
 #                       Scope is touched-folders+ancestors, NOT the whole repo.
 #                       SCOPE NOTE: doc-sync is a CLAUDE.md-ONLY structural gate.
 #                       manifest.doc_sync.docs[] (README/OpenAPI/changelog) is
@@ -987,7 +987,7 @@ PY
 #   manifest.doc_sync.claude_md[] to carry that path with status in
 #   {updated,created,current}. Missing/other-status -> FAIL.
 #   Scope is touched-folders+ancestors only (NOT the whole repo). This keeps every
-#   touched folder's CLAUDE.md iso with the change (/warmup:update semantics).
+#   touched folder's CLAUDE.md iso with the change (/warmup update semantics).
 #   CLAUDE.md-ONLY: manifest.doc_sync.docs[] (human docs) is advisory, NOT gated
 #   here — the required human-doc set is not deterministically derivable (see the
 #   SCOPE NOTE in the top-of-file check-5 contract).

@@ -120,8 +120,7 @@ supersede reflects a genuine architectural decision, also write an ADR with
 
 ## File layout and size
 
-`CLAUDE.md` obeys the `/warmup` size table (its `--help`: 500 lines ideal,
-FORBIDDEN past 1000). The ledger spills earlier: when it pushes the file past **250 lines**, split it:
+`CLAUDE.md` stays under 200 lines (`../warmup/update.md`, size table). When the ledger pushes the file past **250 lines**, split it:
 
 ```markdown
 <!-- CLAUDE.md -->

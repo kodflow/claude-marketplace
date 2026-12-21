@@ -45,17 +45,17 @@ and a review cites the ID when a diff breaks one.
 
 ## /warmup
 
-`kodflow-workflow` · opus · **Pre-load the CLAUDE.md hierarchy and the ledger**
+`kodflow-workflow` · inherit · **Brief the repository, or refresh its CLAUDE.md files**
 
-**Type** `/warmup [--update] [--dry-run] [--constraints]`
+**Type** `/warmup [update [path] [--dry-run]] | [--constraints]`
 
 | | |
 |---|---|
-| reads | every `CLAUDE.md` root to leaf · the constraint ledger · source, config, tests and docs through four parallel probes in one message |
-| writes | nothing by default. `--update` rewrites the `CLAUDE.md` of each directory it touched |
+| reads | one script's facts, collected before Claude answers: state, manifests, commands, active areas, unfinished plans, constraints · then only what they leave open |
+| writes | nothing by default. `update` proposes the `CLAUDE.md` files to refresh, create or split, and writes the ones you accept |
 | after | `/project` · the `Stop` hook, which names the directories you changed |
-| then | `/search` · `/plan` · `/review` · `/goal` |
-| gate | two disjoint modes off one argument. The default path reads and stops; only `--update` writes. |
+| then | `/search` · `/plan`, which starts from the same facts · `/review` · `/goal` |
+| gate | two disjoint modes off the first word. The brief reads and stops; only `update` writes, and `update --dry-run` does not. |
 
 ---
 

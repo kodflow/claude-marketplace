@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/fix
   argument-hint: <what is broken> [--no-branch] [--local] [--status]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-ra9a2263572bf`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /fix — open a defect, keep the trail
@@ -68,7 +68,7 @@ Chain:  /fix → /debug → the fix, or /plan
 ### 0 — Locate
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-ra9a2263572bf"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Destination per `../_shared/tracker.md` §1; existing-subject check per §3.
@@ -226,13 +226,13 @@ Print: `/debug "<observed>, ledger .claude/issues/<slug>.md"`, with
 `, issue #<iid>` and `, branch <branch>` added only when they exist, and `, not yet
 reproduced: find the steps first` for a report without steps. On the user's go,
 invoke it with the Skill tool under that full name and the same text
-(`the /debug skill with the arguments "…"`). If
+(`the /debug skill`). If
 `kodflow-review` is not installed, say so and describe the first step: reproduce,
 then isolate. Once the cause is proven, run this skill again to record it.
 
 | State | Next |
 |-------|------|
-| cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
+| cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>` |
 | cause proven, fix arguable | `/plan`, then `/challenge` or `/refine` |
 
 `kodflow-review:debug` enforces no-fix-without-root-cause. Send it there rather

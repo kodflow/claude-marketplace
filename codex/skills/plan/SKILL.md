@@ -149,6 +149,16 @@ The plan file gives a short rationale for each choice, one or two lines, under a
 
 ---
 
+## Project brief
+
+What `explore.md` calls the brief command (read-only, under a second):
+
+```bash
+bash "${CODEX_HOME:-$HOME/.codex}"/skills/warmup/scripts/brief.sh
+```
+
+---
+
 ## Project documents
 
 Before Phase 2, read the documents of `docs/manifest.json` (state:

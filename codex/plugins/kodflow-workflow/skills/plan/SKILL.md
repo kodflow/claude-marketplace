@@ -10,7 +10,7 @@ metadata:
   generated-from: plugins/*/skills/plan
   argument-hint: <description> [--context[=<slug>]] [--goal [--fast]] [--auto]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-ra9a2263572bf`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /plan - Claude Code Planning Mode (RLM Architecture)
@@ -47,8 +47,8 @@ Planning mode with **RLM** patterns:
 | Flag | Chain after approval |
 |---|---|
 | none | None: name the next step, `/challenge <slug>` (approach arguable or risk high) or `/refine <slug>` (approach settled), never both |
-| `--goal` | `the /review skill with the arguments "--plan <slug>"`, read the corrected plan again; on `READY`, `the /refine skill with the arguments "<slug>"`; on any other verdict stop and put the open findings to the user |
-| `--goal --fast` | `the /refine skill with the arguments "<slug>"` |
+| `--goal` | `the /review skill`, read the corrected plan again; on `READY`, `the /refine skill`; on any other verdict stop and put the open findings to the user |
+| `--goal --fast` | `the /refine skill` |
 
 If `kodflow-review:review` is not in the skill list, say that the gate did not
 run and continue as `--fast`. Never substitute `code-review`.
@@ -109,7 +109,7 @@ Examples:
 Before Phase 3.0 (Parallelize), run `detect_runtime_mode`:
 
 ```bash
-bash -c '. "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'
+bash -c '. "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-ra9a2263572bf/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'
 ```
 
 Only when it answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, read
@@ -151,10 +151,20 @@ The plan file gives a short rationale for each choice, one or two lines, under a
 
 ---
 
+## Project brief
+
+What `explore.md` calls the brief command (read-only, under a second):
+
+```bash
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-ra9a2263572bf"/skills/warmup/scripts/brief.sh
+```
+
+---
+
 ## Project documents
 
 Before Phase 2, read the documents of `docs/manifest.json` (state:
-`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/docs/scripts/docs.sh compute`,
+`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-ra9a2263572bf"/skills/docs/scripts/docs.sh compute`,
 the `ok` ones) that concern the subject, as well as the ADRs: requirements
 for a feature, data schema for storage, threat model for auth or secrets,
 quality and testing for the acceptance criteria. A plan that contradicts one
@@ -267,7 +277,7 @@ Read `../_shared/model-policy.md` and resolve the tiers **before** writing the
 plan:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-ra9a2263572bf"/skills/_shared/scripts/detect-models.sh
 ```
 
 Every plan carries the allocation, in one line under its constraints:
