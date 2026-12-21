@@ -51,7 +51,8 @@ remotes, the freshness of the knowledge base.
 The script reads, in this order: the `installPath` of every enabled plugin
 (`claude plugin list --json`, once per path even when listed for two scopes),
 then `~/.claude/{agents,skills}`, then `<project>/.claude/{agents,skills}`, the
-project being the repository of the current folder. In each root it reads
+project being the repository of the current folder. The copy installed for Codex
+also reads `${CODEX_HOME:-$HOME/.codex}/{agents,skills}`. In each root it reads
 `agents/**/*.md`, `skills/*/SKILL.md` with their supporting files, the hooks and
 the MCP servers, those that a plugin manifest declares included. The `roots` it prints give the count per root: show them.
 A dimension with nothing to look at is `skipped (nothing found)`, never 100, and

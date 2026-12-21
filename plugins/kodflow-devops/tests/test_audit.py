@@ -4,7 +4,7 @@
 Nothing real is read: the config dir, the project and the code home are all
 given on the command line, and a stub `claude` answers `plugin list`.
 """
-import datetime, json, os, pathlib, subprocess, sys, tempfile
+import datetime, json, os, pathlib, shutil, subprocess, sys, tempfile
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "skills/audit/scripts/audit.py"
 PASS = FAIL = 0
@@ -49,11 +49,11 @@ class Box:
         write(self.bin / "claude", "#!/bin/sh\n[ \"$1 $2\" = \"plugin list\" ] && cat <<'EOF'\n%s\nEOF\n"
               "[ \"$1 $2\" = \"plugin validate\" ] && cat \"%s/validate.json\"\nexit 0\n" % (json.dumps(listed), self.tmp), 0o755)
 
-    def run(self, *args, claude=True):
+    def run(self, *args, claude=True, script=SCRIPT, env=None):
         if claude:
             self.stub_claude()
-        env = {"PATH": str(self.bin) + ":/usr/bin:/bin", "HOME": str(self.tmp / "home")}
-        done = subprocess.run([sys.executable, "-I", str(SCRIPT), *(["--project", str(self.proj)] if not self.cwd else []),
+        env = {"PATH": str(self.bin) + ":/usr/bin:/bin", "HOME": str(self.tmp / "home"), **(env or {})}
+        done = subprocess.run([sys.executable, "-I", str(script), *(["--project", str(self.proj)] if not self.cwd else []),
                                "--config-dir", str(self.conf), "--code-home", str(self.code), *args],
                               capture_output=True, text=True, env=env, cwd=self.cwd)
         self.out, self.rc, self.err = done.stdout, done.returncode, done.stderr
@@ -124,6 +124,16 @@ def main():
         write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\n`missing.md` `gone.md` `lost.md`\n")
         box.run()
         check("one skill of two at fault, whatever its number of faults: 50", box.dim("skills")["score"] == 50, box.out)
+
+        # -- a workflow of a plugin has a name too, and some names are files of the user's project
+        box = Box(tmp + "/workflow")
+        base = box.plugin("kodflow-demo")
+        write(base / "workflows/fan.js", "export const meta = { name: 'fan' }\n")
+        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\n"
+              "The workflow `kodflow-demo:fan`, the workflow `kodflow-demo:none`, `REVIEW.md`, `CONTRIBUTING.md`\n")
+        box.run()
+        check("a workflow resolves, an unknown one does not, a project's own document is no dead name",
+              [f["message"] for f in box.dim("skills")["faults"]] == ["`kodflow-demo:none` resolves to nothing"], box.out)
 
         # -- Markdown links, and the supporting files
         box = Box(tmp + "/mdlinks")
@@ -314,6 +324,22 @@ def main():
         box.run()
         check("settings.local.json is read, from a subfolder too",
               box.codes("settings") == ["env-not-string"] and box.codes("hooks") == ["hook-missing"], box.out)
+
+        # -- the copy that Codex runs reads the folder of Codex, the other one does not
+        box = Box(tmp + "/codex")
+        home = box.tmp / "home/.codex"
+        write(home / "agents/mine.md", "no frontmatter\n")
+        box.run()
+        check("the folder of Codex is not a root for Claude Code",
+              "codex" not in [r["kind"] for r in box.data["roots"]] and box.dim("agents")["status"] == "skipped", box.out)
+        shutil.copytree(SCRIPT.parents[1], home / "skills/audit")
+        box.run(script=home / "skills/audit/scripts/audit.py")
+        check("the copy of Codex names a bad agent of ~/.codex/agents",
+              [f["path"] for f in box.dim("agents")["faults"]] == [str(home / "agents/mine.md")], box.out)
+        shutil.copytree(home, box.tmp / "other")
+        box.run(script=box.tmp / "other/skills/audit/scripts/audit.py", env={"CODEX_HOME": str(box.tmp / "other")})
+        check("CODEX_HOME moves that folder",
+              [f["path"] for f in box.dim("agents")["faults"]] == [str(box.tmp / "other/agents/mine.md")], box.out)
 
         # -- --dimension and usage
         box.run("--dimension", "settings")
