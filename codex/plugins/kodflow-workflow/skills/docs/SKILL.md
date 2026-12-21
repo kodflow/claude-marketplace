@@ -9,11 +9,11 @@ description: Write the project documents that are missing — requirements, flow
   on a single decision, which is /adr.
 metadata:
   short-description: Write the project documents that are missing — requirements, flows, data
-    schema,
+    schema
   generated-from: plugins/*/skills/docs
   argument-hint: '[<id>[,<id>…]] [--mode ask|context|both] [--help]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6fc2c474327c`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /docs — the project's missing documents
@@ -83,7 +83,7 @@ ignored.
 ## Phase 0 — State
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/docs/scripts/docs.sh state "${CLAUDE_SESSION_ID}"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6fc2c474327c"/skills/docs/scripts/docs.sh state "${CLAUDE_SESSION_ID}"
 ```
 
 kodflow-hooks' `docs.json` when it exists for this repository, otherwise the
@@ -215,7 +215,7 @@ move a document; a run that only writes at default paths leaves no manifest.
 ## Phase 5 — Verify and hand off
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/docs/scripts/docs.sh compute
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6fc2c474327c"/skills/docs/scripts/docs.sh compute
 ```
 
 Each written target must read `ok`, each ignored one `ignored`. Then print

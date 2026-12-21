@@ -56,9 +56,15 @@ Project documents that exist (none when nothing is listed):
 !`bash "${CODEX_HOME:-$HOME/.codex}"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
 
 If a command is shown above instead of its output, run it once, exactly as
-written. Do not scan the structure again: the commands of the brief are the
-plan's first verification commands. When the brief says `BRIEF=none`, Glob the
-manifests and the top-level folders instead.
+written. When the brief says `BRIEF=none`, or what is shown is an error and not the
+brief (which starts with `## State`), Glob the manifests and the top-level
+folders instead. Otherwise do not scan the structure again.
+
+Of the commands listed, only those that end by themselves (test, lint, build,
+format check) are verification commands of the plan; `dev`, `start`, `serve`,
+`run` and `watch` are not. When none is left, find the test command in the
+manifests, the CI file or the test files before writing the steps, and say so in
+the plan when the project has no test.
 
 **Slug.** The one given to `--context=`, else derived from the description:
 lowercase, hyphens, 40 characters at most. Then find what the subject already

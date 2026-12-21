@@ -5,12 +5,11 @@ description: 'Design an implementation plan from the codebase before any code: e
   commands. Use when before a feature, refactor or migration that spans several files. Not
   for a one-file change whose steps are obvious, nor to judge an existing plan (kodflow-workflow:challenge).'
 metadata:
-  short-description: 'Design an implementation plan from the codebase before any code: explore,
-    compar'
+  short-description: 'Design an implementation plan from the codebase before any code: explore'
   generated-from: plugins/*/skills/plan
   argument-hint: <description> [--context[=<slug>]] [--goal [--fast]] [--auto]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6fc2c474327c`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /plan — design the work before any code
@@ -52,23 +51,29 @@ request names by its path is read there, wherever it is.
 State, commands, unfinished plans and constraints of the project, collected just
 before you read this:
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/warmup/scripts/brief.sh 2>&1 || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6fc2c474327c"/skills/warmup/scripts/brief.sh 2>&1 || true`
 
 Project documents that exist (none when nothing is listed):
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6fc2c474327c"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
 
 If a command is shown above instead of its output, run it once, exactly as
-written. Do not scan the structure again: the commands of the brief are the
-plan's first verification commands. When the brief says `BRIEF=none`, Glob the
-manifests and the top-level folders instead.
+written. When the brief says `BRIEF=none`, or what is shown is an error and not the
+brief (which starts with `## State`), Glob the manifests and the top-level
+folders instead. Otherwise do not scan the structure again.
+
+Of the commands listed, only those that end by themselves (test, lint, build,
+format check) are verification commands of the plan; `dev`, `start`, `serve`,
+`run` and `watch` are not. When none is left, find the test command in the
+manifests, the CI file or the test files before writing the steps, and say so in
+the plan when the project has no test.
 
 **Slug.** The one given to `--context=`, else derived from the description:
 lowercase, hyphens, 40 characters at most. Then find what the subject already
 has, with this command alone in its call:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/plan/scripts/artifacts.sh "<slug>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6fc2c474327c"/skills/plan/scripts/artifacts.sh "<slug>"
 ```
 
 It prints ROOT, PLAN, CONTEXT, GOAL and ISSUE, one `KEY: value` per line, absolute
@@ -144,9 +149,9 @@ matching folder of `~/.claude/docs/`, when it exists, holds patterns to compare.
 
 ## Step 4 — Write
 
-Read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f/skills/plan/plan-template.md` now, and again after a compaction.
+Read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6fc2c474327c/skills/plan/plan-template.md` now, and again after a compaction.
 The plan is written in that format or it is not finished. If a step changes HTML,
-CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f/skills/plan/frontend.md` before writing the
+CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6fc2c474327c/skills/plan/frontend.md` before writing the
 steps.
 
 The file is `<ROOT>/.claude/plans/<slug>.md`, with `status: draft` and
@@ -167,7 +172,7 @@ The `Models:` line of the constraints says who does the work. Read
 the line with the resolved name:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6fc2c474327c"/skills/_shared/scripts/detect-models.sh
 ```
 
 ```
