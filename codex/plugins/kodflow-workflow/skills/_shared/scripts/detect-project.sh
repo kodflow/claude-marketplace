@@ -99,7 +99,7 @@ language_rows() {
         fi
         # Below the root, a manifest without a source file is no language.
         if [ -z "$marker" ] && { [ -z "$nested" ] || [ "$count" -eq 0 ]; }; then
-            [ -n "$typescript" ] && printf '%s\ttypescript\t%s\n' "$count" "$(printf '%s\n' "$typescript" | grep . | tr '\n' '\t')"
+            [ -n "$typescript" ] && { [ "$count" -gt 0 ] || [ -f "$PROJECT_ROOT/tsconfig.json" ]; } && printf '%s\ttypescript\t%s\n' "$count" "$(printf '%s\n' "$typescript" | grep . | tr '\n' '\t')"
             continue
         fi
         printf '%s\t%s\t%s\n' "$count" "$name" "$(printf '%s\n%s\n' "$marker" "$nested" | grep . | tr '\n' '\t')"

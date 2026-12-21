@@ -20,13 +20,17 @@ limit stale, beyond that expired.
 ## Search by keyword
 
 The base is written in English: translate the keywords. The status is computed
-today:
+today, and a document without a date is stale:
 
 ```bash
-jq -r --arg k '<keyword1>|<keyword2>' '(now/86400|floor) as $t | .documents[]
+jq -r --arg k '<keyword1>|<keyword2>' '
+  def day: strptime("%Y-%m-%d") | mktime / 86400 | floor;
+  (now | strflocaltime("%Y-%m-%d") | day) as $t | .documents[]
   | select(([.path,.title,.summary,(.tags|join(","))]|join(" "))|test($k;"i"))
-  | ($t-((.verified|strptime("%Y-%m-%d")|mktime)/86400|floor)) as $a
-  | [(if $a<=.ttl_days then "fresh" elif $a<=2*.ttl_days then "stale" else "expired" end),.verified,.path,.title]
+  | (.ttl_days // 365) as $l
+  | ((.verified | strings | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")) | $t - day) // null) as $a
+  | [(if $a == null then "stale" elif $a <= $l then "fresh" elif $a <= 2*$l then "stale" else "expired" end),
+     (.verified // "-"), .path, .title]
   | @tsv' ~/.claude/docs/INDEX.json
 ```
 
