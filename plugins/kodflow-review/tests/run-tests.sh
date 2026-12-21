@@ -10,6 +10,7 @@
 #      the ledger and its refusals.
 #   3. /review's scripts: the targets, the tools, the manifest and its verifier,
 #      the Stop hook.
+#   4. The hook that shows a /ktn-issues run again after a compaction.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 PLUG=$(cd "$HERE/.." && pwd)
@@ -1096,6 +1097,40 @@ printf 'import sys\nsys.exit(9)\n' > "$O/json.py"
 setup "$O" ""; check "spaces, accents, a deletion, a rename, a binary, a trap" \
     "$RC $(jq -c '[.files[]|[.path,.class,.hunks,.symbols]]|sort' "$SCRATCH/facts.json")" \
     '0 [["b in","binary",0,[]],["d é/gone f.sh","code",1,[]],["d é/n w.sh","code",1,["f"]],["json.py","code",1,[]],["new name.sh","rename",0,[]]]'
+
+echo "== on-compact: the /ktn-issues run of this session"
+HK=$PLUG/hooks; KS=$R/state; KD=$KS/ktn-issues/o-r; mkdir -p "$KD"
+check "hooks.json calls it after a compaction only" \
+    "$(jq -r '.hooks.SessionStart[] | .matcher + " " + .hooks[0].command' "$HK/hooks.json")" 'compact "${CLAUDE_PLUGIN_ROOT}"/hooks/scripts/on-compact.sh'
+[ -x "$HK/scripts/on-compact.sh" ] && ok "on-compact.sh executable" || bad "on-compact.sh executable"
+# compacted SESSION: CTX is what Claude reads, RAW what the hook printed.
+compacted() {
+    RAW=$(printf '{"session_id":"%s","source":"compact"}' "$1" | XDG_STATE_HOME=$KS /bin/bash "$HK/scripts/on-compact.sh" 2>&1); RC=$?
+    CTX=$(printf '%s' "$RAW" | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null)
+}
+has() { case "$CTX" in *"$2"*) ok "$1" ;; *) bad "$1" "no [$2] in: $CTX$RAW" ;; esac; }
+hasnt() { case "$CTX" in *"$2"*) bad "$1" "$CTX" ;; *) ok "$1" ;; esac; }
+row() { printf '%s\trule\t%s\t-\t%s\t\t\t%s\n' "$1" "$2" "$3" "${4:-n}"; }
+compacted s1; check "no run: silent" "$RC:$RAW" "0:"
+printf 'SESSION=s1\nARGS=--all-kinds\nWRAPPER=heavy $(touch %s/pwned) --\nLINTER_BIN=/x/base-abc\n' "$KD" > "$KD/run.env"
+compacted s1; has "a run without a ledger is sent to the inventory" "phase 1"
+{ printf 'number\tkind\tverdict\tprecedent\tstate\tcommit\ttrain\tnote\n'; row 11 lazy closed-lazy; row 12 legitimate red "a \"quoted\" shape"
+  row 13 obsolete closed-obsolete; row 14 legitimate needs-info; row 15 n/a deferred; row 16 legitimate shipped; row 17 legitimate judged; } > "$KD/ledger.tsv"
+compacted s1
+has "the settings come back" 'LINTER_BIN=/x/base-abc'
+has "a value is printed as it is" 'WRAPPER=heavy $(touch'; [ -e "$KD/pwned" ] && bad "run.env is not run" || ok "run.env is not run"
+has "each state is counted" "7 issues: closed-lazy 1, red 1, closed-obsolete 1, needs-info 1, deferred 1, shipped 1, judged 1"
+has "an open issue is listed" "$(row 12 legitimate red 'a "quoted" shape')"
+has "only the open ones are" "Without a final state: 2"; hasnt "a final issue is not listed" "$(row 14 legitimate needs-info)"
+has "the skill folder is named" "$PLUG/skills/ktn-issues"
+compacted s2; check "the run of another session: silent" "$RC:$RAW" "0:"
+sed 's/$/\r/' "$KD/run.env" > "$KD/crlf" && mv "$KD/crlf" "$KD/run.env"; compacted s1; has "CRLF run.env" "LINTER_BIN=/x/base-abc"
+printf 'SESSION=s1\nARGS=--triage-only\n' > "$KD/run.env"; compacted s1; has "triage only: a legitimate verdict is final" "Without a final state: 1"
+row 1 lazy closed-lazy > "$KD/ledger.tsv"; compacted s1; check "every issue final: silent" "$RC:$RAW" "0:"
+i=1; while [ $i -le 60 ]; do row $i legitimate red "$(printf '%0900d' 0)"; i=$((i+1)); done > "$KD/ledger.tsv"; compacted s1
+has "a long ledger is cut" "40 more are only in the file."; [ "${#CTX}" -lt 8000 ] && ok "and stays short" || bad "and stays short" "${#CTX}"
+check "unreadable input" "$(printf 'no json' | XDG_STATE_HOME=$KS /bin/bash "$HK/scripts/on-compact.sh" 2>&1; echo $?)" 0
+check "without jq" "$(printf '{}' | PATH=$R/nojq bash "$HK/scripts/on-compact.sh"; echo $?)" 0
 
 echo
 echo "kodflow-review: $pass passed, $fail failed"
