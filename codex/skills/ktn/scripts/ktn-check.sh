@@ -54,11 +54,11 @@ bounded() {
     pid=$!
     ( sleep "$secs"; end_group "$pid" ) >/dev/null 2>&1 &
     killer=$!
+    disown "$killer"        # bash 3.2 prints a line for a job that it sees killed
     wait "$pid" 2>/dev/null
     rc=$?
     set +m
     end_group "$killer"
-    wait "$killer" 2>/dev/null
     end_group "$pid"
     cat "$out"
     rm -f "$out"

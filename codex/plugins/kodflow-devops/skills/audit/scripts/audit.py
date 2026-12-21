@@ -298,7 +298,7 @@ def dangling_refs(text, line0, known, absent):
 
 
 MD_REF = re.compile(r"`([A-Za-z0-9_./${}-]+\.md)`")
-LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/", "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r099f4515958f/")
+LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/", "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r798c399e7101/")
 
 
 MD_LINK = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'(][^)]*)?\)")
@@ -308,7 +308,7 @@ FENCE = re.compile(r"\s*(`{3,}|~{3,})")
 def link_targets(line):
     """The relative targets of the Markdown links of a line, without their anchor. Inline code is no link."""
     for m in MD_LINK.finditer(re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", line)):
-        target = unquote(m.group(1).split("#")[0].split("?")[0]).replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r099f4515958f/", "")
+        target = unquote(m.group(1).split("#")[0].split("?")[0]).replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r798c399e7101/", "")
         if target and not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|/", target) and not re.search(r"[$*<>{}]", target):
             yield target
 
@@ -330,11 +330,11 @@ def module_links(path, text, root):
                     if not any(os.path.exists(os.path.join(b, target)) for b in (skill_dir, root["path"]))]
         for m in MD_REF.finditer(line):
             ref = m.group(1)
-            if ref in KNOWN_MD or "*" in ref or "<" in ref or "$" in ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r099f4515958f/", ""):
+            if ref in KNOWN_MD or "*" in ref or "<" in ref or "$" in ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r798c399e7101/", ""):
                 continue
             if "/" in ref and not ref.startswith(LOCAL_PREFIX):
                 continue
-            rel = ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r099f4515958f/", "")
+            rel = ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r798c399e7101/", "")
             bases = [skill_dir, skills_dir, root["path"]]
             if not any(os.path.isfile(os.path.normpath(os.path.join(b, rel))) for b in bases):
                 out.append((n + 1, ref))
