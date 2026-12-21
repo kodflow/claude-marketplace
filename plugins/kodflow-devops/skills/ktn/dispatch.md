@@ -142,7 +142,8 @@ prompt: |
 
   STEP 2 — Apply PHASES_SPEC (if any, skip in --check mode)
     "default"        → remove only the `phases:` key. Delete the file only when
-                       nothing but `version` and `linter_version` remains.
+                       nothing but `version` and `linter_version` remains and
+                       it holds no comment.
     "all"            → phases.enabled = [1..9]; `1-8` leaves out the health
                        advisories
     "1-7"            → range expand
