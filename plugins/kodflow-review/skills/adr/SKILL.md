@@ -40,7 +40,7 @@ six months later nobody re-litigates a settled trade-off or silently violates it
   ```
   Read Date, Area and Need with the same `grep`, then filter.
 - **`--find <topic>`**: `docs_search` with `all: true` and `limit: 20`, else the
-  CLI located as in `kodflow-workflow:search` (`local.md`), with `--all --limit 20`:
+  `kodflow-hooks` CLI, with `--all --limit 20`:
   ```bash
   KF=$(jq -r '.plugins | to_entries[] | select(.key | startswith("kodflow-hooks@")) | .value[0].installPath' \
     "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json")/hooks/scripts/lib/kf_docs.py
