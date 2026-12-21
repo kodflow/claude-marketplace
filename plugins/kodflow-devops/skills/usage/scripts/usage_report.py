@@ -33,7 +33,7 @@ from typing import Iterator, NamedTuple
 # that a model breaking the pattern is a row and not a branch in the code:
 #
 #   cache read   0.10x input      (Fable 5.1 and 5.2 read at 0.025x and Opus/Sonnet 5.5
-#                                  at 0.05x, hence their own rows)
+#                                  and 5.6 at 0.05x, hence their own rows)
 #   cache write  1.25x input on the 5-minute TTL, 2.00x on the 1-hour TTL
 #
 # Every row was verified on its date against
@@ -66,6 +66,8 @@ PRICES: dict[str, Price] = {
     "claude-sonnet-5":   Price( 2.00,  0.20,    2.50,    4.00,  10.00, "2026-12-21"),
     "claude-sonnet-4-6": Price( 3.00,  0.30,    3.75,    6.00,  15.00, "2026-12-21"),
     "claude-haiku-4-5":  Price( 1.00,  0.10,    1.25,    2.00,   5.00, "2026-12-21"),
+    "claude-opus-5-6":   Price( 4.00,  0.20,    5.00,    8.00,  20.00, "2026-12-21"),
+    "claude-sonnet-5-6": Price( 2.00,  0.10,    2.50,    4.00,  10.00, "2026-12-21"),
     "claude-opus-5-5":   Price( 4.00,  0.20,    5.00,    8.00,  20.00, "2026-12-21"),
     "claude-sonnet-5-5": Price( 2.00,  0.10,    2.50,    4.00,  10.00, "2026-12-21"),
     "claude-haiku-5-5":  Price( 0.10,  0.01,    0.125,   0.20,   0.50, "2026-12-21"),
@@ -690,12 +692,14 @@ def tokens(value: int) -> str:
 
 
 DRIFT_SHARE = 0.10
+SUBAGENT_DRIFT_SHARE = 0.01
 TIER_TABLE = Path(__file__).resolve().parents[2] / "_shared" / "tier-table.tsv"
 TIER_FAMILIES = ("fable", "opus", "sonnet", "haiku")
 
 
 def tier_pairs(path: Path = TIER_TABLE) -> tuple[set, dict]:
-    """(family, effort) pairs of the `role` rows, and the pairs of each `exempt` agent."""
+    """(family, effort) pairs of the `role` rows, and the model each agent type of the
+    `exempt`, `fork` and `mode` rows runs on (`-`: any), by its name in lower case."""
     roles: set = set()
     exempt: dict = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -704,8 +708,8 @@ def tier_pairs(path: Path = TIER_TABLE) -> tuple[set, dict]:
             continue
         if cols[0] == "role" and cols[2] != "-":
             roles.add((cols[2], cols[3]))
-        elif cols[0] == "exempt":
-            exempt[cols[1]] = (cols[2], cols[3])
+        elif cols[0] in ("exempt", "fork", "mode"):
+            exempt[cols[1].lower()] = cols[2]
     return roles, exempt
 
 
@@ -715,8 +719,8 @@ def family_of(model: str) -> str:
 
 def drift_lines(week: dict, table: Path = TIER_TABLE) -> list[str]:
     """Warnings worth reading: a second main-thread pair that carries real cost, and
-    subagent pairs the tier table does not hold. Several pairs across subagents is the
-    policy working and is not reported."""
+    subagent pairs the tier table does not hold, from 1% of the subagents' cost, on one
+    line. Several pairs across subagents is the policy working and is not reported."""
     lines = []
     main_cost = week["main"]["cost"].total
     if main_cost > 0:
@@ -731,14 +735,17 @@ def drift_lines(week: dict, table: Path = TIER_TABLE) -> list[str]:
         roles, exempt = tier_pairs(table)
     except OSError:
         return lines
+    floor = SUBAGENT_DRIFT_SHARE * sum(s["cost"].total for s in week["agent_models"].values())
+    outside = []
     for (agent, model, effort), slot in sorted(
             week["agent_models"].items(), key=lambda kv: kv[1]["cost"].total, reverse=True):
-        pair = (family_of(model), effort)
-        short = agent.rsplit(":", 1)[-1]
-        if pair in roles or effort == "n/a" or exempt.get(short, (None,))[0] == pair[0]:
+        family = family_of(model)
+        if ((family, effort) in roles or effort == "n/a" or slot["cost"].total < floor
+                or exempt.get(agent.rsplit(":", 1)[-1].lower()) in ("-", family)):
             continue
-        lines.append(f"outside the tier table: {agent} {model}/{effort} "
-                     f"{money(slot['cost'].total)}")
+        outside.append(f"{agent} {model}/{effort} {money(slot['cost'].total)}")
+    if outside:
+        lines.append("outside the tier table: " + ", ".join(outside))
     return lines
 
 
@@ -769,6 +776,10 @@ def print_text(report: dict, projects: Path, since: str | None, until: str | Non
         print("!! every total below is an UNDERSTATEMENT until these get a price row:")
         for model, slot in sorted(report["unknown_models"].items()):
             print(f"!!   {model}: {slot['requests']} requests, {tokens(slot['tokens'])} tokens")
+
+    note = price_age_note(set(report["models_used"]))
+    if note:
+        print(note)
 
     if not report["weeks"]:
         print("\nno priced requests in range")
