@@ -7,8 +7,9 @@
 
 ### Step 0: Build and test before any change
 
-Build and run all the tests once, unless your brief already gives the result. Note
-which checks fail: the Contract, item 1, says what to do with them.
+Build and run all the tests once. Skip this when the result is already known (in your
+brief, or from a previous language). Note which checks fail: the Contract, item 1, says
+what to do with them.
 
 ### Step 1: Run ktn-linter
 
@@ -66,7 +67,8 @@ LEAD (Phase 1-3: SEQUENTIAL - inter-file dependencies)
     ↓
   LEAD: wait for all teammates to complete
     ↓
-  Build and run every test of Step 0 (a new failure: Contract, item 1)
+  Build and run every test of Step 0; a teammate of a multi-language run, those of
+  its language (a new failure: Contract, item 1)
     ↓
   Final re-run ktn-linter → validate global convergence
     (issues other than contested ones: LEAD fixes them, then tests and re-runs again)
@@ -104,7 +106,8 @@ FOR each phase from 1 to 8:
     Build and run the tests of the touched packages (a new failure: Contract, item 1)
 END FOR
 
-Build and run every test of Step 0 (a new failure: Contract, item 1)
+Build and run every test of Step 0; a teammate of a multi-language run, those of
+its language (a new failure: Contract, item 1)
 Re-run ktn-linter to verify convergence
 IF issues other than contested ones: restart
 ELSE: finish with report
@@ -154,7 +157,7 @@ ELSE: finish with report
 
 ## START NOW
 
-1. Build and run the tests once (Step 0)
+1. Build and run the tests once (Step 0), unless the result is already known
 2. Run `"$KTN" "$RUN" ./...` (`ktn-linter run ./...`)
 3. Parse the output
 4. Classify by phase

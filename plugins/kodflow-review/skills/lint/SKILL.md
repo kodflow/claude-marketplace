@@ -142,6 +142,7 @@ IF Makefile exists with "lint" target:
   → Build and run the tests once (Contract, item 1)
   → Run: make lint
   → Fix under the Contract, re-run until only contested findings are left
+  → Build and run all the tests (Contract, item 1), then make lint a last time
   → DONE (skip language-specific dispatch)
 ```
 
@@ -175,9 +176,10 @@ FOR each detected language:
 ```text
 IF multiple languages detected AND Agent Teams available:
   → Lead: Phase 0, then Step 0 once (build, all tests)
-  → One teammate per language (lint/generic.md), its brief holding the
+  → One teammate per language (its module, as routed above), its brief holding the
     Contract, False positives and the Step 0 result: it never reruns Step 0
-  → Wait for all, build and run all tests again, combine reports
+  → Wait for all, build and run all tests again (a new failure: Contract, item 1,
+    then lint again the languages where a fix was reverted), combine reports
 
 IF multiple languages detected AND no Agent Teams:
   → Step 0 once, then primary language, then secondary

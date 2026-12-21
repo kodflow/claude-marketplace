@@ -90,7 +90,7 @@ IF 0 issues, or only contested ones:
 IF other issues AND iteration < 5:
   → Go back to Step 3
 IF other issues AND iteration >= 5:
-  → Report remaining issues and stop
+  → Skip Step 5, go to Step 6: it runs every test, then reports what is left
 ```
 
 ### Step 5: Type checking (if available)
