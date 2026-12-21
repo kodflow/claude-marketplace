@@ -11,23 +11,32 @@ import json, os, re, shlex, shutil, sys
 
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
 PATH_SET = re.compile(r"PATH\+?=")
-# A `#` opens a comment only where a word could start. A substitution or an
-# open quote matches nothing, and the reading stops there.
-TOKEN = re.compile(r"""[^\S\n]+ | \#[^\n]*
+# A `#` opens a comment only where a word could start. A backslash at the end
+# of a line joins the next one: a blank between two words, nothing inside one. A
+# substitution or an open quote matches nothing, and the reading stops there.
+TOKEN = re.compile(r"""(?:[^\S\n]|\\\n)+ | \#[^\n]*
     | (?P<redirection>(?:\d*|&)[<>]+[&|]?) | (?P<separator>[;&|()\n]+)
     | (?P<word>(?: [^\s"'\\;&|()<>`$] | \$(?!\() | \\. | '[^']*' | "(?:[^"\\`$] | \$(?!\() | \\.)*" )+)""", re.X | re.S)
+QUOTED = re.compile(r"""'[^']*'|"(?:[^"\\]|\\.)*"|\\.""", re.S)
 OPENING = {"if", "then", "elif", "else", "while", "until", "do", "!", "{", "time"}
 CLOSING = {"fi", "done", "}"}
-WRAPPERS = {"exec", "command", "env", "nohup"}
-BUILTINS = {".", ":", "alias", "bg", "break", "builtin", "cd", "command", "continue", "echo", "eval", "exec", "exit",
-            "export", "false", "hash", "popd", "printf", "pushd", "pwd", "read", "return", "set", "shift", "shopt",
-            "source", "test", "[", "trap", "true", "type", "ulimit", "umask", "unalias", "unset", "wait"}
+WRAPPERS = {"exec", "command", "builtin", "env", "nohup"}
+PROGRAMS = {"env", "nohup"}                                 # the wrappers that a path can name
+DECLARING = {"export", "declare", "typeset", "readonly", "local"}
+MOVING = {"cd", "pushd", "popd"}
+BUILTINS = DECLARING | MOVING | {
+    ".", ":", "[", "alias", "bg", "break", "builtin", "command", "continue", "dirs", "disown", "echo", "eval", "exec",
+    "exit", "false", "fg", "getopts", "hash", "jobs", "let", "mapfile", "printf", "pwd", "read", "readarray", "return",
+    "set", "shift", "shopt", "source", "test", "times", "trap", "true", "type", "ulimit", "umask", "unalias", "unset",
+    "wait"}
 NOT_FOLLOWED = {"for", "case", "select", "function", "[["}
 SHELLS = {"bash", "sh", "zsh", "dash", ".", "source"}
 INTERPRETERS = SHELLS | {"node", "python", "python3"}
 # The options that carry the program itself, and those that take a value. Those
 # of a shell are letters in any order: script_of reads them one by one.
 INLINE = {"node": re.compile(r"-(?:e|p|pe)$|--(?:eval|print)(?:=|$)"), "python": re.compile(r"-[bBdEiIOPqRsSuvx]*[cm]")}
+# The hooks that run no command
+OTHER_TYPES = ("prompt", "agent", "http", "mcp_tool")
 VALUED = {"--rcfile", "--init-file", "-r", "--require", "--import", "-W", "-X"}
 
 
@@ -39,31 +48,35 @@ class Lost(Unread):
     """Nor is anything after it on the line."""
 
 
+def joined(quoted):
+    """A piece of a word without the ends of line that a backslash hides."""
+    text = quoted[0]
+    return text if text[0] == "'" else re.sub(r"\\(.)", lambda m: "" if m[1] == "\n" else m[0], text, flags=re.S)
+
+
 def simple_commands(command):
-    """The words of each simple command of a shell line, then None where the reading stops."""
-    command = command.replace("\\\n", "")
-    words, skip, out, at = [], False, [], 0
+    """The words of each simple command of a shell line, and whether a part of it was not followed."""
+    words, skip, out, at, unread = [], False, [], 0, False
     while at < len(command):
         token = TOKEN.match(command, at)
         if not token or "<<" in (token["redirection"] or ""):
-            return [*filter(None, out), None]
+            return [*filter(None, out)], True
         at = token.end()
         if token["redirection"]:                            # its target is no word
             skip = True
         elif token["separator"]:
             # After a word, a parenthesis is a function, an array or a pattern
             if token["separator"][0] == "(" and words and words[-1] not in OPENING:
-                return [*filter(None, out), None]
+                return [*filter(None, out)], True
             out.append(words)
             words, skip = [], False
         elif token["word"] and skip:
             skip = False
         elif token["word"]:
-            word = shlex.split(token["word"])[0]
-            if word and set(word) <= set("|&;()<>\n"):      # quoted: an argument that looks like an operator
-                return [*filter(None, out), None]
-            words.append(word)
-    return [*filter(None, [*out, words])]
+            words.append(shlex.split(QUOTED.sub(joined, token["word"]))[0])
+            # quoted: an argument that looks like an operator
+            unread = unread or bool(words[-1]) and set(words[-1]) <= set("|&;()<>\n")
+    return [*filter(None, [*out, words])], unread
 
 
 def expand(word):
@@ -95,21 +108,27 @@ def script_of(program, args):
     return None
 
 
-def fault(words, moved):
-    """What is wrong with one simple command, or None. `moved`: a `cd` came before it."""
-    while words and (words[0] in OPENING or ASSIGNMENT.match(words[0]) or words[0] in WRAPPERS and len(words) > 1):
+def is_wrapper(word, moved):
+    """Whether a word runs the program that follows it. A path must name a file that runs."""
+    if "/" in word:
+        return os.path.basename(word) in PROGRAMS and program_fault(expand(word), moved) is None
+    return word in WRAPPERS
+
+
+def unwrapped(words, moved):
+    """A simple command from its program on: no opening word, assignment or wrapper."""
+    while words and (words[0] in OPENING or ASSIGNMENT.match(words[0])
+                     or len(words) > 1 and is_wrapper(words[0], moved)):
         if PATH_SET.match(words[0]):
             raise Lost
         if words[0] == "command" and words[1] in ("-v", "-V"):
-            return None
+            return []
         words = words[1:]
-    if not words or words[0] in CLOSING:
-        return None
-    if words[0] in NOT_FOLLOWED or words[0] == "export" and any(map(PATH_SET.match, words)):
-        raise Lost
-    if words[0].startswith("-"):                            # the option of a wrapper
-        raise Unread
-    program = expand(words[0])
+    return words
+
+
+def program_fault(program, moved):
+    """What is wrong with a program, or None. `moved`: a `cd` came before it."""
     if "/" in program:
         if moved and not os.path.isabs(program):
             raise Unread
@@ -119,6 +138,20 @@ def fault(words, moved):
             return f"NOT-EXECUTABLE {program}"
     elif program not in BUILTINS and not shutil.which(program):
         return f"MISSING {program}"
+    return None
+
+
+def fault(words, moved):
+    """What is wrong with one unwrapped command, or None."""
+    if not words or words[0] in CLOSING:
+        return None
+    if words[0] in NOT_FOLLOWED or words[0] in DECLARING and any(map(PATH_SET.match, words)):
+        raise Lost
+    if words[0].startswith("-"):                            # the option of a wrapper
+        raise Unread
+    program = expand(words[0])
+    if wrong := program_fault(program, moved):
+        return wrong
     name = os.path.basename(program)
     if name in INTERPRETERS and (script := script_of(name, words[1:])) is not None:
         script = expand(script)
@@ -129,19 +162,19 @@ def fault(words, moved):
     return None
 
 
-def judge(commands):
+def judge(commands, unread=False):
     """The faults of a line, and whether a part of it was not followed."""
-    faults, unread, moved = [], False, False
+    faults, moved = [], False
     for words in commands:
         try:
-            if words is None:
-                raise Lost
+            words = unwrapped(words, moved)
             faults.append(fault(words, moved))
         except Lost:
             return faults, True
         except Unread:
             unread = True
-        moved = moved or not {"cd", "pushd", "popd"}.isdisjoint(words)
+        # After the option of a wrapper the program may be any word
+        moved = moved or not MOVING.isdisjoint(words if words and words[0].startswith("-") else words[:1])
     return faults, unread
 
 
@@ -157,8 +190,10 @@ def entries_of(event, groups, malformed):
         if not isinstance(matcher, dict):
             malformed[f"NOT-CHECKED {event}: a matcher is not an object"] = None
             continue
+        if matcher.get("hooks") is None:
+            malformed[f"NOT-CHECKED {event}: a matcher has no `hooks`"] = None
         for entry in listed(matcher.get("hooks"), "`hooks`"):
-            if isinstance(entry, dict) and "command" not in entry and entry.get("type") != "command":
+            if isinstance(entry, dict) and entry.get("type") in OTHER_TYPES:
                 continue
             args = entry.get("args", []) if isinstance(entry, dict) else None
             if isinstance(args, list) and all(isinstance(a, str) for a in [entry.get("command"), *args]):
@@ -181,7 +216,12 @@ def main(settings):
     for entry in entries:
         command = entry["command"]
         # With `args`, the command is a program and no shell reads it
-        found, partly = judge([[command, *entry["args"]]] if "args" in entry else simple_commands(command))
+        if "args" in entry:
+            line = [command, *entry["args"]]
+            found, partly = judge([line])
+            command = shlex.join(line)
+        else:
+            found, partly = judge(*simple_commands(command))
         faults.update(dict.fromkeys(filter(None, found)))
         if partly:
             unread[f"NOT-CHECKED {command}"] = None

@@ -100,7 +100,8 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/audit/scripts/hook_commands.py
 ```
 
 - each `MISSING` or `NOT-EXECUTABLE` line is one missing hook script; read a
-  `NOT-CHECKED` command yourself and never count it as missing
+  `NOT-CHECKED` command yourself and never count it as missing; when the line
+  names an event, open that event in `settings.json` and report the malformed entry
 - every hook command resolves to an executable file
 - `kodflow-hooks` is installed (`claude plugin list` names it) and its `hooks/scripts/on-*.sh` pass `bash -n`
 - no `hooks` entry in `settings.json` still points at a `~/.claude/scripts/*.sh` the plugin replaced (`git-guard.sh`, `rtk-rewrite.sh`, `log.sh`, `session-init.sh`, …) — that is a duplicate hook running in parallel
