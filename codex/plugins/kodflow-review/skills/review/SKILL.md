@@ -9,12 +9,12 @@ description: 'Evidence-bound review of a PR, an MR, a branch, a local diff or a 
   the cause of one bug, /debug.'
 metadata:
   short-description: 'Evidence-bound review of a PR, an MR, a branch, a local diff or a plan:
-    every fi'
+    every'
   generated-from: plugins/*/skills/review
   argument-hint: '[<PR#>|!<MR>|<branch>|<path>|--staged] [--deep] [--loop [N]] [--plan <slug>]
     [--comment] [--full [--merge]]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rcc4d4b3445d9`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rb66c41218b4e`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /review â€” evidence-bound code review
@@ -51,7 +51,7 @@ the arguments
 Setup, run just before you read this:
 
 ```!
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rcc4d4b3445d9"/skills/_shared/scripts/review-setup.sh --session "${CLAUDE_SESSION_ID}" 2>&1 <<'KODFLOW_REVIEW_REQUEST'
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rb66c41218b4e"/skills/_shared/scripts/review-setup.sh --session "${CLAUDE_SESSION_ID}" 2>&1 <<'KODFLOW_REVIEW_REQUEST'
 the arguments
 KODFLOW_REVIEW_REQUEST
 true
@@ -122,7 +122,7 @@ The other files number their steps; the numbers are given here.
 ### 2. Tools (Phase 3)
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rcc4d4b3445d9"/skills/_shared/scripts/review-tiers.sh --env <run.env>
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rb66c41218b4e"/skills/_shared/scripts/review-tiers.sh --env <run.env>
 ```
 
 Run it in the background: on a large project it outlasts the limit of a Bash call.
@@ -148,7 +148,7 @@ the diff holds. A dimension named in the request (`--security`, `--correctness`â
 replaces this choice: only the reviewers that own it. The router names the language specialists:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rcc4d4b3445d9"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rb66c41218b4e"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
 ```
 
 Read `dispatch.md` for the roster, the exit codes of the router, the domain
@@ -183,7 +183,7 @@ with "Targeted review: not an approval."
 Last, at both levels and after the verifier, when `<Tree>` is not the repository:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rcc4d4b3445d9"/skills/_shared/scripts/review-setup.sh --close <run.env>
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rb66c41218b4e"/skills/_shared/scripts/review-setup.sh --close <run.env>
 ```
 
 ## What the full level adds
@@ -206,13 +206,13 @@ bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rcc
    whoever read it. Never copy a printed name into a report.
 
    ```bash
-   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rcc4d4b3445d9"/skills/_shared/scripts/review-manifest.sh --env <run.env>
+   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rb66c41218b4e"/skills/_shared/scripts/review-manifest.sh --env <run.env>
    ```
 
 6. **The verifier.** Its exit code is the verdict's limit (gate 3):
 
    ```bash
-   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rcc4d4b3445d9"/skills/_shared/scripts/review-verify-manifest.sh --repo "<root of the repository>" --base <Base> --head <Head> --manifest "<Scratch>/manifest.json" --det "<Scratch>/det"
+   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rb66c41218b4e"/skills/_shared/scripts/review-verify-manifest.sh --repo "<root of the repository>" --base <Base> --head <Head> --manifest "<Scratch>/manifest.json" --det "<Scratch>/det"
    ```
 
    `COVERAGE LISTED` means that the diff was listed, that each symbol has a line

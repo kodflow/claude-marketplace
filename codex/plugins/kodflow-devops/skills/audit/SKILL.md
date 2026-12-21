@@ -7,11 +7,11 @@ description: 'Check this Claude Code installation: every skill, agent, hook, scr
   or usage problems use /doctor.'
 metadata:
   short-description: 'Check this Claude Code installation: every skill, agent, hook, script
-    and MCP se'
+    and MCP'
   generated-from: plugins/*/skills/audit
   argument-hint: '[--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r45e378f50771`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r83908abe00ed`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /audit — kodflow installation health
@@ -42,7 +42,8 @@ remotes, the freshness of the knowledge base.
 The script reads, in this order: the `installPath` of every enabled plugin
 (`claude plugin list --json`, once per path even when listed for two scopes),
 then `~/.claude/{agents,skills}`, then `<project>/.claude/{agents,skills}`, the
-project being the repository of the current folder. In each root it reads
+project being the repository of the current folder. The copy installed for Codex
+also reads `${CODEX_HOME:-$HOME/.codex}/{agents,skills}`. In each root it reads
 `agents/**/*.md`, `skills/*/SKILL.md` with their supporting files, the hooks and
 the MCP servers, those that a plugin manifest declares included. The `roots` it prints give the count per root: show them.
 A dimension with nothing to look at is `skipped (nothing found)`, never 100, and
@@ -51,7 +52,7 @@ stays out of the average.
 ## Run
 
 ```bash
-python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r45e378f50771"/skills/audit/scripts/audit.py --validate
+python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r83908abe00ed"/skills/audit/scripts/audit.py --validate
 ```
 
 Add `--dimension NAME` once per dimension named in the arguments, from

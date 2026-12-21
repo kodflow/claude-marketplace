@@ -7,11 +7,11 @@ description: 'Price this machine''s past Claude Code sessions from their transcr
   that keep reloading an expired cache. Local workstation only — never in CI.'
 metadata:
   short-description: 'Price this machine''s past Claude Code sessions from their transcripts:
-    per week,'
+    per week'
   generated-from: plugins/*/skills/usage
   argument-hint: '[--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project FRAGMENT] [--json]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r45e378f50771`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r83908abe00ed`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /usage — what the sessions cost
@@ -26,7 +26,7 @@ arithmetic over local files: no API key, no request, no upload, no account
 needed — and nothing it prints came from anywhere but this disk.
 
 ```bash
-python3 "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r45e378f50771"/skills/usage/scripts/usage_report.py
+python3 "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r83908abe00ed"/skills/usage/scripts/usage_report.py
 ```
 
 Pass `--since <Monday four weeks ago>` when the question is about recent weeks.

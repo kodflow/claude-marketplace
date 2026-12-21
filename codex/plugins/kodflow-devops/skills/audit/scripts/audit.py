@@ -16,7 +16,8 @@ Prints ONE JSON object, schema audit/v1:
 Exit 0 with no fault, 1 with faults, 2 on a usage or read error.
 
 It holds only what no other tool checks: the roots that really run (enabled
-plugins, ~/.claude, the project), module links, `plugin:skill` and agent names
+plugins, ~/.claude, the project, and the folder of Codex when it runs this
+script), module links, `plugin:skill` and agent names
 that resolve, hook commands that resolve, agent keys the loader ignores,
 remotes that embed a credential, the freshness of the knowledge base. The
 `plugin` of a root or of a fault is `name@marketplace`: whose it is. Agents and
@@ -50,8 +51,9 @@ PENALTY = {
     "security": {"token-in-remote": 40},
 }
 MODELS = {"sonnet", "opus", "haiku", "fable", "inherit"}
-KNOWN_MD = {"CLAUDE.md", "README.md", "SKILL.md", "INDEX.md", "MEMORY.md", "AGENTS.md", "CHANGELOG.md", "LICENSE.md"}
-SOURCE_KINDS = ("agent", "skill", "command")
+KNOWN_MD = {"CLAUDE.md", "README.md", "SKILL.md", "INDEX.md", "MEMORY.md", "AGENTS.md", "CHANGELOG.md", "LICENSE.md",
+            "REVIEW.md", "CONTRIBUTING.md", "ARCHITECTURE.md"}
+SOURCE_KINDS = ("agent", "skill", "command", "workflow")
 
 
 def load_fields():
@@ -222,6 +224,7 @@ def build_root(kind, base, name, manifest=None, plugin_id=None):
     root["agent_files"] = md_files(base, paths["agents"] or ["agents"], lambda f: f.endswith(".md"))
     root["skill_files"] = skill_files(base, ["skills", *paths["skills"]])
     root["command_files"] = md_files(base, ["commands"], lambda f: f.endswith(".md")) if plugin else []
+    root["workflow_files"] = md_files(base, ["workflows"], lambda f: f.endswith(".js")) if plugin else []
     if plugin:
         root["hook_sources"] = files_of(base, manifest, "hooks", "hooks/hooks.json")
         root["mcp_sources"] = files_of(base, manifest, "mcpServers", ".mcp.json")
@@ -230,6 +233,13 @@ def build_root(kind, base, name, manifest=None, plugin_id=None):
                             if os.path.isfile(p)]
         root["hook_sources"] = [(p, None) for p in root["settings"]]
     return root
+
+
+def codex_home():
+    """The folder of Codex when this script is the copy installed in it, else None."""
+    home = os.path.abspath(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"))
+    inside = HERE.startswith(home + os.sep) or os.path.realpath(HERE).startswith(os.path.realpath(home) + os.sep)
+    return home if inside else None
 
 
 def find_roots(config_dir, project, notes):
@@ -248,6 +258,9 @@ def find_roots(config_dir, project, notes):
     pdir = os.path.join(project, ".claude")
     if os.path.realpath(pdir) != os.path.realpath(config_dir):
         roots.append(build_root("project", pdir, "project"))
+    codex = codex_home()
+    if codex and os.path.realpath(codex) not in map(os.path.realpath, (config_dir, pdir)):
+        roots.append(build_root("codex", codex, "codex"))
     return roots
 
 
@@ -272,6 +285,8 @@ def namespace(roots):
                 continue
         for path in root["command_files"]:
             known["command"].add(root["name"] + ":" + os.path.basename(path)[:-3])
+        for path in root["workflow_files"]:
+            known["workflow"].add(root["name"] + ":" + os.path.basename(path)[:-3])
     return known
 
 
@@ -298,7 +313,7 @@ def dangling_refs(text, line0, known, absent):
 
 
 MD_REF = re.compile(r"`([A-Za-z0-9_./${}-]+\.md)`")
-LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/", "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r45e378f50771/")
+LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/", "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r83908abe00ed/")
 
 
 MD_LINK = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'(][^)]*)?\)")
@@ -308,7 +323,7 @@ FENCE = re.compile(r"\s*(`{3,}|~{3,})")
 def link_targets(line):
     """The relative targets of the Markdown links of a line, without their anchor. Inline code is no link."""
     for m in MD_LINK.finditer(re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", line)):
-        target = unquote(m.group(1).split("#")[0].split("?")[0]).replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r45e378f50771/", "")
+        target = unquote(m.group(1).split("#")[0].split("?")[0]).replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r83908abe00ed/", "")
         if target and not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|/", target) and not re.search(r"[$*<>{}]", target):
             yield target
 
@@ -330,11 +345,11 @@ def module_links(path, text, root):
                     if not any(os.path.exists(os.path.join(b, target)) for b in (skill_dir, root["path"]))]
         for m in MD_REF.finditer(line):
             ref = m.group(1)
-            if ref in KNOWN_MD or "*" in ref or "<" in ref or "$" in ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r45e378f50771/", ""):
+            if ref in KNOWN_MD or "*" in ref or "<" in ref or "$" in ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r83908abe00ed/", ""):
                 continue
             if "/" in ref and not ref.startswith(LOCAL_PREFIX):
                 continue
-            rel = ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r45e378f50771/", "")
+            rel = ref.replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r83908abe00ed/", "")
             bases = [skill_dir, skills_dir, root["path"]]
             if not any(os.path.isfile(os.path.normpath(os.path.join(b, rel))) for b in bases):
                 out.append((n + 1, ref))

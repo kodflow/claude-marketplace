@@ -9,7 +9,7 @@ metadata:
   argument-hint: --init | --plan | --apply | --destroy | --validate | --docs [--module <path>]
     [--all] [--environment <name>]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r45e378f50771`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r83908abe00ed`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /infra - Infrastructure Automation (Terraform, OpenTofu, Terragrunt)
@@ -40,7 +40,7 @@ Steps: peek at the state, validate, plan, apply, document. The commands use `<to
 The one way to read a plan file, from the directory the plan was made in:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r45e378f50771"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r83908abe00ed"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
 ```
 
 One line per change (resources, imports, moves, outputs), then totals: names and actions, never a value. Exit 0 no change, 2 changes, 3 at least one delete or replace, 1 error: the plan failed or cannot be read, never "no change".
