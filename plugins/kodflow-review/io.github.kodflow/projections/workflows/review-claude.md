@@ -9,12 +9,62 @@ Confirm each required capability in the current session. If any is unavailable, 
 Dispatch independent tasks together. Start a dependent task only after its prerequisites have completed and their outputs satisfy the declared contracts.
 Preserve the existing skill's evidence and report format. Keep repository files unchanged on read-only tasks.
 
-## capture-tiers
+## setup
 
 Assign role `kodflow-specialists:developer-executor-quality` with `read` access. Prerequisites: none.
+Timeout: 180 seconds. Retries: 0.
+
+Run the skill's review-setup.sh (skills/_shared/scripts) with --session set to an identifier of this run, --repo set to the repository, and the range base..head on standard input. It writes run.env, files.tsv, profile.json and facts.json in a scratch directory outside the repository. facts.json is what review-verify-manifest.sh --print-facts computes: the files with their class, hunks and changed symbols. Return the absolute paths. Exit 4 means an empty diff and exit 5 a base that was not found: stop there and report it.
+
+Input JSON Schema:
+
+```json
+{
+  "required": [
+    "inputs",
+    "dependencies"
+  ],
+  "type": "object"
+}
+```
+
+Use the default input envelope: `inputs` contains the run input and `dependencies` maps prerequisite task IDs to their outputs.
+
+Output JSON Schema:
+
+```json
+{
+  "properties": {
+    "facts": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "run": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "scratch": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "run",
+    "scratch",
+    "facts"
+  ],
+  "type": "object"
+}
+```
+
+Allow writes only in the designated scratch directory. Keep the reviewed repository read-only.
+
+## capture-tiers
+
+Assign role `kodflow-specialists:developer-executor-quality` with `read` access. Prerequisites: setup.
 Timeout: 9600 seconds. Retries: 0.
 
-Run the existing /review Phase 3 tool invocations from deterministic.md. Keep the default 180-second short and 600-second long caps or lower them so all captures fit the workflow deadline. Write only to its designated scratch directory and keep the repository read-only. Capture each applicable invocation's .out file and _table.tsv, and return paths to those captured files. Do not synthesize captures. Redirect build and cache output into the designated scratch directory, or record the tool's blocked invocation when it cannot run without writing elsewhere.
+Run the skill's review-tiers.sh --env with the run.env of setup. It runs the linters, scanners, build and tests that apply and writes _table.tsv and one .out file for each tool that ran. Keep the default 180-second short and 600-second long caps or lower them so all captures fit the workflow deadline. Keep the repository read-only and never write a capture yourself. Return the paths. When the script refuses to run the project's own code without approval, run it again with --no-exec: the table then names those tools as absent.
 
 Input JSON Schema:
 
@@ -64,10 +114,10 @@ Allow writes only in the designated scratch directory. Keep the reviewed reposit
 
 ## correctness
 
-Assign role `kodflow-specialists:developer-executor-correctness` with `read` access. Prerequisites: none.
+Assign role `kodflow-specialists:developer-executor-correctness` with `read` access. Prerequisites: setup.
 Timeout: 300 seconds. Retries: 1.
 
-Review the selected diff for correctness and regression risk. Cite source locations and concrete failure conditions using the existing /review evidence rules. Return your coverage records from passes.md. Do not modify code or publish comments.
+Review the selected diff for correctness and regression risk. Cite source locations and concrete failure conditions using the existing /review evidence rules. The facts file of setup is your work list: return one reviewed entry for each changed symbol, and for each hunk of a file without symbols, that you read, with a line inside the change and one sentence on what you checked there. Write your output as JSON to reports/correctness.json in the scratch directory before you return it. Do not modify code or publish comments.
 
 Input JSON Schema:
 
@@ -88,18 +138,22 @@ Output JSON Schema:
 ```json
 {
   "properties": {
-    "coverage": {
-      "description": "Actual macro file and micro function or hunk inspection records from passes.md.",
-      "type": "object"
-    },
     "findings": {
       "items": {
         "properties": {
           "confidence": {
-            "minLength": 1,
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "counterexample": {
             "type": "string"
           },
           "evidence": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "file": {
             "minLength": 1,
             "type": "string"
           },
@@ -107,46 +161,90 @@ Output JSON Schema:
             "minimum": 1,
             "type": "integer"
           },
-          "path": {
-            "minLength": 1,
+          "recommendation": {
             "type": "string"
           },
           "severity": {
-            "minLength": 1,
-            "type": "string"
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ]
           },
-          "summary": {
+          "title": {
             "minLength": 1,
             "type": "string"
           }
         },
         "required": [
-          "path",
+          "file",
           "line",
-          "summary",
+          "title",
           "evidence",
+          "counterexample",
+          "recommendation",
           "severity",
           "confidence"
         ],
         "type": "object"
       },
       "type": "array"
+    },
+    "reviewed": {
+      "description": "What the reviewer read, one entry per changed symbol or hunk. The symbol is empty for a hunk.",
+      "items": {
+        "properties": {
+          "checked": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "file": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "line": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "symbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "symbol",
+          "line",
+          "checked"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "status": {
+      "enum": [
+        "complete",
+        "incomplete"
+      ]
     }
   },
   "required": [
+    "status",
     "findings",
-    "coverage"
+    "reviewed"
   ],
   "type": "object"
 }
 ```
+
+Allow writes only in the designated scratch directory. Keep the reviewed repository read-only.
 
 ## defensive-security
 
-Assign role `kodflow-specialists:developer-executor-security` with `read` access. Prerequisites: none.
+Assign role `kodflow-specialists:developer-executor-security` with `read` access. Prerequisites: setup.
 Timeout: 300 seconds. Retries: 1.
 
-Perform a defensive source review of the diff for broken trust boundaries, unsafe defaults, secret exposure and permission regressions. Return source locations, impact, and remediation. Do not attempt exploitation or reproduction of a vulnerability. Return your inspection coverage records. Do not change files or publish comments.
+Perform a defensive source review of the diff for broken trust boundaries, unsafe defaults, secret exposure and permission regressions. Return source locations, impact, and remediation. Do not attempt exploitation or reproduction of a vulnerability. The facts file of setup is your work list: return one reviewed entry for each changed symbol or hunk you read, with a line inside the change and one sentence on what you checked there. Write your output as JSON to reports/defensive-security.json in the scratch directory before you return it. Do not change files or publish comments.
 
 Input JSON Schema:
 
@@ -167,18 +265,22 @@ Output JSON Schema:
 ```json
 {
   "properties": {
-    "coverage": {
-      "description": "Actual macro file and micro function or hunk inspection records from passes.md.",
-      "type": "object"
-    },
     "findings": {
       "items": {
         "properties": {
           "confidence": {
-            "minLength": 1,
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "counterexample": {
             "type": "string"
           },
           "evidence": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "file": {
             "minLength": 1,
             "type": "string"
           },
@@ -186,46 +288,90 @@ Output JSON Schema:
             "minimum": 1,
             "type": "integer"
           },
-          "path": {
-            "minLength": 1,
+          "recommendation": {
             "type": "string"
           },
           "severity": {
-            "minLength": 1,
-            "type": "string"
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ]
           },
-          "summary": {
+          "title": {
             "minLength": 1,
             "type": "string"
           }
         },
         "required": [
-          "path",
+          "file",
           "line",
-          "summary",
+          "title",
           "evidence",
+          "counterexample",
+          "recommendation",
           "severity",
           "confidence"
         ],
         "type": "object"
       },
       "type": "array"
+    },
+    "reviewed": {
+      "description": "What the reviewer read, one entry per changed symbol or hunk. The symbol is empty for a hunk.",
+      "items": {
+        "properties": {
+          "checked": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "file": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "line": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "symbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "symbol",
+          "line",
+          "checked"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "status": {
+      "enum": [
+        "complete",
+        "incomplete"
+      ]
     }
   },
   "required": [
+    "status",
     "findings",
-    "coverage"
+    "reviewed"
   ],
   "type": "object"
 }
 ```
+
+Allow writes only in the designated scratch directory. Keep the reviewed repository read-only.
 
 ## quality
 
-Assign role `kodflow-specialists:developer-executor-quality` with `read` access. Prerequisites: none.
+Assign role `kodflow-specialists:developer-executor-quality` with `read` access. Prerequisites: setup.
 Timeout: 240 seconds. Retries: 1.
 
-Review maintainability, API consistency, and missing tests on the selected diff. Return concrete findings with source locations, evidence, and your inspection coverage records. Do not modify the repository or publish comments.
+Review maintainability, API consistency, and missing tests on the selected diff. Return concrete findings with source locations and evidence. The facts file of setup is your work list: return one reviewed entry for each changed symbol or hunk you read, with a line inside the change and one sentence on what you checked there. Write your output as JSON to reports/quality.json in the scratch directory before you return it. Do not modify the repository or publish comments.
 
 Input JSON Schema:
 
@@ -246,18 +392,22 @@ Output JSON Schema:
 ```json
 {
   "properties": {
-    "coverage": {
-      "description": "Actual macro file and micro function or hunk inspection records from passes.md.",
-      "type": "object"
-    },
     "findings": {
       "items": {
         "properties": {
           "confidence": {
-            "minLength": 1,
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "counterexample": {
             "type": "string"
           },
           "evidence": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "file": {
             "minLength": 1,
             "type": "string"
           },
@@ -265,46 +415,90 @@ Output JSON Schema:
             "minimum": 1,
             "type": "integer"
           },
-          "path": {
-            "minLength": 1,
+          "recommendation": {
             "type": "string"
           },
           "severity": {
-            "minLength": 1,
-            "type": "string"
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ]
           },
-          "summary": {
+          "title": {
             "minLength": 1,
             "type": "string"
           }
         },
         "required": [
-          "path",
+          "file",
           "line",
-          "summary",
+          "title",
           "evidence",
+          "counterexample",
+          "recommendation",
           "severity",
           "confidence"
         ],
         "type": "object"
       },
       "type": "array"
+    },
+    "reviewed": {
+      "description": "What the reviewer read, one entry per changed symbol or hunk. The symbol is empty for a hunk.",
+      "items": {
+        "properties": {
+          "checked": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "file": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "line": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "symbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "symbol",
+          "line",
+          "checked"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "status": {
+      "enum": [
+        "complete",
+        "incomplete"
+      ]
     }
   },
   "required": [
+    "status",
     "findings",
-    "coverage"
+    "reviewed"
   ],
   "type": "object"
 }
 ```
 
+Allow writes only in the designated scratch directory. Keep the reviewed repository read-only.
+
 ## assemble-evidence
 
-Assign role `kodflow-specialists:developer-orchestrator` with `read` access. Prerequisites: capture-tiers, correctness, defensive-security, quality.
+Assign role `kodflow-specialists:developer-executor-quality` with `read` access. Prerequisites: setup, capture-tiers, correctness, defensive-security, quality.
 Timeout: 180 seconds. Retries: 0.
 
-Assemble the existing /review Phase 8 coverage manifest from the actual specialist inspection records, the deterministic outputs captured by capture-tiers, and canonical facts from review-verify-manifest.sh --print-facts. Follow manifest.md and leave missing evidence unverified. Return the manifest and the same capture references for verification.
+Run the skill's review-manifest.sh --env with the run.env of setup. It writes manifest.json from the facts, the tier table and the reports in reports/. Never write or complete the manifest yourself. Return its path and, when the script exits 1, every item it names as missing. A reviewer whose status is not complete is missing too.
 
 Input JSON Schema:
 
@@ -325,91 +519,49 @@ Output JSON Schema:
 ```json
 {
   "properties": {
-    "coverageManifest": {
-      "type": "object"
+    "manifest": {
+      "minLength": 1,
+      "type": "string"
     },
-    "deterministicTierOutput": {
-      "properties": {
-        "captures": {
-          "additionalProperties": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "type": "object"
-        },
-        "directory": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "table": {
-          "minLength": 1,
-          "type": "string"
-        }
+    "missing": {
+      "items": {
+        "type": "string"
       },
-      "required": [
-        "directory",
-        "table",
-        "captures"
-      ],
-      "type": "object"
+      "type": "array"
     }
   },
   "required": [
-    "coverageManifest",
-    "deterministicTierOutput"
+    "manifest",
+    "missing"
   ],
   "type": "object"
 }
 ```
 
+Allow writes only in the designated scratch directory. Keep the reviewed repository read-only.
+
 ## consolidate
 
-Assign role `kodflow-specialists:developer-orchestrator` with `read` access. Prerequisites: correctness, defensive-security, quality, assemble-evidence.
+Assign role `kodflow-specialists:developer-orchestrator` with `read` access. Prerequisites: correctness, defensive-security, quality.
 Timeout: 180 seconds. Retries: 0.
 
-Merge duplicate findings that identify the same cause and source location. Preserve the strongest evidence, severity and confidence and keep unverified findings in the existing Needs Verification tier. Preserve the supplied coverage manifest and deterministic tier capture references without changing their evidence.
+Merge duplicate findings that identify the same cause and source location, then read each one again against the cited code. Preserve the strongest evidence and the highest severity, and keep unverified findings in the existing Needs Verification tier. Reject a finding only when the cited line is absent or says the opposite, and return it under dropped with that line.
 
 Input JSON Schema:
 
 ```json
 {
   "properties": {
-    "coverageManifest": {
-      "type": "object"
-    },
-    "deterministicTierOutput": {
-      "properties": {
-        "captures": {
-          "additionalProperties": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "type": "object"
-        },
-        "directory": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "table": {
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "directory",
-        "table",
-        "captures"
-      ],
-      "type": "object"
-    },
     "findings": {
+      "type": "object"
+    },
+    "inputs": {
       "type": "object"
     }
   },
   "required": [
-    "findings",
-    "coverageManifest",
-    "deterministicTierOutput"
+    "inputs",
+    "findings"
   ],
   "type": "object"
 }
@@ -419,12 +571,6 @@ Resolve each `$from` in these bindings as a JSON Pointer against the default env
 
 ```json
 {
-  "coverageManifest": {
-    "$from": "/dependencies/assemble-evidence/coverageManifest"
-  },
-  "deterministicTierOutput": {
-    "$from": "/dependencies/assemble-evidence/deterministicTierOutput"
-  },
   "findings": {
     "correctness": {
       "$from": "/dependencies/correctness/findings"
@@ -435,6 +581,9 @@ Resolve each `$from` in these bindings as a JSON Pointer against the default env
     "security": {
       "$from": "/dependencies/defensive-security/findings"
     }
+  },
+  "inputs": {
+    "$from": "/inputs"
   }
 }
 ```
@@ -444,33 +593,11 @@ Output JSON Schema:
 ```json
 {
   "properties": {
-    "coverageManifest": {
-      "type": "object"
-    },
-    "deterministicTierOutput": {
-      "properties": {
-        "captures": {
-          "additionalProperties": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "type": "object"
-        },
-        "directory": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "table": {
-          "minLength": 1,
-          "type": "string"
-        }
+    "dropped": {
+      "items": {
+        "type": "object"
       },
-      "required": [
-        "directory",
-        "table",
-        "captures"
-      ],
-      "type": "object"
+      "type": "array"
     },
     "findings": {
       "items": {
@@ -481,8 +608,7 @@ Output JSON Schema:
   },
   "required": [
     "findings",
-    "coverageManifest",
-    "deterministicTierOutput"
+    "dropped"
   ],
   "type": "object"
 }
@@ -490,19 +616,16 @@ Output JSON Schema:
 
 ## verify-and-report
 
-Assign role `kodflow-specialists:developer-executor-correctness` with `read` access. Prerequisites: consolidate.
+Assign role `kodflow-specialists:developer-executor-correctness` with `read` access. Prerequisites: setup, capture-tiers, assemble-evidence, consolidate.
 Timeout: 180 seconds. Retries: 0.
 
-Run the repository's review-verify-manifest.sh against the requested diff and supplied coverage manifest. Pass the captured evidence directory as --det, and check the supplied table and .out file references. Treat a missing verifier, missing captures, failed verification, or incomplete coverage as inconclusive. Render the existing /review report using skills/review/output.md and synthesis.md: walkthrough, verdict, findings by severity and confidence, Needs Verification, deterministic tier table from captured output, and verifier result. Return the report locally without posting any message.
+Run the skill's review-verify-manifest.sh with the values of run.env: --repo, --base, --head, --manifest and the captured evidence directory as --det. A missing verifier, missing captures, a failed verification or an item listed as missing makes the result inconclusive. The verifier shows that the coverage is listed, not that the review is good. Render the existing /review report using skills/review/output.md and synthesis.md. Its first line is "Level: full; not run: <list, or none>". Then walkthrough, verdict, findings by severity and confidence, Needs Verification, dropped findings, the deterministic tier table from captured output, and the verifier result. Return the report locally without posting any message.
 
 Input JSON Schema:
 
 ```json
 {
   "properties": {
-    "coverageManifest": {
-      "type": "object"
-    },
     "deterministicTierOutput": {
       "properties": {
         "captures": {
@@ -527,6 +650,12 @@ Input JSON Schema:
         "captures"
       ],
       "type": "object"
+    },
+    "dropped": {
+      "items": {
+        "type": "object"
+      },
+      "type": "array"
     },
     "findings": {
       "items": {
@@ -536,12 +665,55 @@ Input JSON Schema:
     },
     "inputs": {
       "type": "object"
+    },
+    "manifest": {
+      "properties": {
+        "manifest": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "missing": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "manifest",
+        "missing"
+      ],
+      "type": "object"
+    },
+    "run": {
+      "properties": {
+        "facts": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "run": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "scratch": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "run",
+        "scratch",
+        "facts"
+      ],
+      "type": "object"
     }
   },
   "required": [
     "inputs",
+    "run",
     "findings",
-    "coverageManifest",
+    "dropped",
+    "manifest",
     "deterministicTierOutput"
   ],
   "type": "object"
@@ -552,17 +724,23 @@ Resolve each `$from` in these bindings as a JSON Pointer against the default env
 
 ```json
 {
-  "coverageManifest": {
-    "$from": "/dependencies/consolidate/coverageManifest"
-  },
   "deterministicTierOutput": {
-    "$from": "/dependencies/consolidate/deterministicTierOutput"
+    "$from": "/dependencies/capture-tiers"
+  },
+  "dropped": {
+    "$from": "/dependencies/consolidate/dropped"
   },
   "findings": {
     "$from": "/dependencies/consolidate/findings"
   },
   "inputs": {
     "$from": "/inputs"
+  },
+  "manifest": {
+    "$from": "/dependencies/assemble-evidence"
+  },
+  "run": {
+    "$from": "/dependencies/setup"
   }
 }
 ```
