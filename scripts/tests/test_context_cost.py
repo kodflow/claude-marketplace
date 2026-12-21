@@ -234,6 +234,8 @@ def lines_fixture():
     add(di, True, "- @../_shared/x.md")
     add(di, True, "> @../_shared/x.md")
     add(di, True, "1. @../_shared/x.md")
+    add(di, True, "+ @../_shared/x.md")
+    add(di, True, "1) @../_shared/x.md")
     add(di, True, "@./x.md")
     add(di, False, "- @someone reads it, `@/x` too.")
     add(di, False, "Read `@../_shared/team-mode.md` when it applies.")
