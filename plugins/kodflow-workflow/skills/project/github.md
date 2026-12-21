@@ -102,27 +102,33 @@ default is `master` or `develop` must be checked out on *its* default — forcin
 
 ### CREATE
 
+`--private`, unless the user passed `--public` (Phase 1b). The `symbolic-ref` line
+is only for a repository that is still empty.
+
 ```bash
 gh repo create "<owner>/<name>" --<private|public> --description "<one line>" &&
 gh repo clone "<owner>/<name>" "<CODE_HOME>/<name>" &&
-git -C "<CODE_HOME>/<name>" symbolic-ref HEAD refs/heads/main   # only while the repo is empty
-#                  ^ --private unless the user passed --public (Phase 1b)
+git -C "<CODE_HOME>/<name>" symbolic-ref HEAD refs/heads/main
 ```
 
 Do not pass `--clone` to `gh repo create`: it clones into the folder the session
 started from, not into `CODE_HOME`. Do not change the user's global git
 configuration.
 
-Then Phase 3, then a single initial commit, in one call. Never `git add -A` here.
+Then Phase 3, every file by its absolute path, `docs.sh` run as
+`(cd "<CODE_HOME>/<name>" && bash ...)`: the commit below needs
+`docs/manifest.json`. Then a single initial commit, in one call, that stops when
+`origin` is another repository. Never `git add -A` here.
 
 ```bash
-git -C "<CODE_HOME>/<name>" remote get-url origin   # must name <owner>/<name>; stop otherwise
+case "$(git -C "<CODE_HOME>/<name>" remote get-url origin)" in
+  *[/:]"<owner>/<name>"|*[/:]"<owner>/<name>.git") true ;;
+  *) echo "origin is not <owner>/<name>" >&2; false ;;
+esac &&
 git -C "<CODE_HOME>/<name>" add CLAUDE.md .gitignore docs/manifest.json &&
 git -C "<CODE_HOME>/<name>" commit -m "chore: initialise project workspace" &&
 git -C "<CODE_HOME>/<name>" push -u origin main
 ```
-
-Run `docs.sh` as `(cd "<CODE_HOME>/<name>" && bash ...)`.
 
 Commit messages follow Conventional Commits and carry no AI attribution.
 

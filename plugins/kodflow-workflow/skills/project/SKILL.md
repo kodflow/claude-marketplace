@@ -27,7 +27,7 @@ allowed-tools:
   - "Bash(grep:*)"
   - "Bash(wc:*)"
   - "Bash(date:*)"
-  - "Bash(command:*)"
+  - "Bash(command -v:*)"
   - "Bash(xdg-user-dir:*)"
   - "Read(**/*)"
   - "Glob(**/*)"
@@ -172,7 +172,7 @@ preconditions for each.
 
 | Case | Condition | Outcome |
 |------|-----------|---------|
-| **ADOPT** | `IN_REPO=1` with `REPO_CWD_IS_ROOT=1`, or the Phase 0 decision was *adopt*, or `CODE_HOME/<name>` is a checkout of the target | `cd`, fetch, checkout default branch, pull |
+| **ADOPT** | `IN_REPO=1` with `REPO_CWD_IS_ROOT=1`, or the Phase 0 decision was *adopt*, or `CODE_HOME/<name>` is a checkout of the target | fetch; pull only when clean and on the default branch (`git -C`, never `cd`) |
 | **CLONE** | remote exists, no local copy | clone into `CODE_HOME/<name>` on its default branch |
 | **CREATE** | neither exists | `gh repo create`, clone, initial commit on `main` |
 | **CONFLICT** | `CODE_HOME/<name>` exists but is not that repo | STOP and ask — never overwrite |
@@ -195,10 +195,11 @@ Then, on every case including ADOPT, the documents manifest (`docs/manifest.json
 the list of the project's documents, which ones live elsewhere or are ignored):
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh init
-bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh compute
+(cd "<absolute workspace>" && bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh init)
+(cd "<absolute workspace>" && bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh compute)
 ```
 
+Every file of this phase is written by its absolute path in the workspace.
 `init` never touches an existing manifest. Keep the `missing` ids of `compute`
 for Phase 6.
 
