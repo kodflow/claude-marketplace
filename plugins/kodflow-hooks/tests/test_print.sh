@@ -58,7 +58,8 @@ run $W:plan --help; check "a help table named by a sentence" "$(holds '| `--auto
 S=$HOME/.claude/kodflow/sessions/s1; mkdir -p "$S"
 submit() {
     date +%s > "$S/mod-beat"
-    jq -n -c --arg p "$1" --arg cwd "$T/proj" '{session_id:"s1", hook_event_name:"UserPromptSubmit", cwd:$cwd, prompt:$p}' \
+    # On stdin: Git Bash rewrites an argument that starts with / as a path.
+    printf '%s' "$1" | jq -R -s -c --arg cwd "$T/proj" '{session_id:"s1", hook_event_name:"UserPromptSubmit", cwd:$cwd, prompt:.}' \
         | TMPDIR=$T/tmp "$SH_BIN" "$HOOK" 2>/dev/null
 }
 submit "/flow" >/dev/null

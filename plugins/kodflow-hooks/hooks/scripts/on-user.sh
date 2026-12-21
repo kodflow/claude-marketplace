@@ -271,7 +271,7 @@ UserPromptExpansion)
                     "$(printf '%s' "$INPUT" | jq -r '.command_args // "" | strings' 2>/dev/null)") || exit 0
     NOTE=""
     . "$LIB/msg.sh" 2>/dev/null && { kf_lang "$PROJECT_DIR"; NOTE=$(kf_msg user.printed); }
-    jq -n -c --arg t "$TEXT" --arg n "$NOTE" '{decision:"block", reason:("\n" + $t + (if $n == "" then "" else "\n\n" + $n end) + "\n")}' 2>/dev/null
+    printf '%s' "$TEXT" | jq -R -s -c --arg n "$NOTE" '{decision:"block", reason:("\n" + . + (if $n == "" then "" else "\n\n" + $n end) + "\n")}' 2>/dev/null
     # UserPromptSubmit ran first and raised the triage gate for this message.
     # Claude will not get it, so nothing could settle that cause: take the last
     # one back, under the lock its writer takes.
