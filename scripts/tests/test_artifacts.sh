@@ -28,7 +28,7 @@ find_files() { # name exit-code dir argument...: runs it, checks the exit code
     (cd "$dir" && "$RUN" "$SRC" "$@" > "$T/out" 2> "$T/err"); check "$name: exit code" "$want" "$?"
     [ "$want" = 2 ] || check "$name: nothing on stderr" "" "$(cat "$T/err")"
 }
-key() { sed -n "s/^$1=//p" "$T/out"; }
+key() { sed -n "s/^$1: //p" "$T/out"; }
 is() { check "$1: $2" "$3" "$(key "$2")"; } # name KEY expected
 at() { touch -t "$1" "$2"; }                # YYYYMMDDhhmm file
 
@@ -46,10 +46,12 @@ printf '# Plan\n' > "$C/plans/pay.md"; at 202601021200 "$C/plans/pay.md"
 
 # --- from the root, then from a subfolder -----------------------------------
 find_files "slug" 0 "$R" pay
-check "slug: the seven keys, in order" "ROOT SLUG PLAN CONTEXT GOAL ISSUE GOAL_NEWER " "$(sed 's/=.*//' "$T/out" | tr '\n' ' ')"
+check "slug: the seven keys, in order" "ROOT SLUG PLAN CONTEXT GOAL ISSUE GOAL_NEWER " "$(sed 's/: .*//' "$T/out" | tr '\n' ' ')"
 is "slug" ROOT "$R"; is "slug" SLUG pay; is "slug" PLAN "$C/plans/pay.md"
 is "slug" CONTEXT "$C/contexts/pay.md"; is "slug" GOAL ""; is "slug" GOAL_NEWER 0
 is "slug: a branch: line outside the front matter does not count" ISSUE ""
+# A long path is one word: after `KEY=` the secret filter of kodflow-hooks masks it.
+check "slug: a space parts the key from the path" 1 "$(grep -c '^PLAN: /' "$T/out")"
 find_files "subfolder" 0 "$R/src/deep" pay
 is "subfolder" ROOT "$R"; is "subfolder" PLAN "$C/plans/pay.md"
 
@@ -72,6 +74,10 @@ printf '# Elsewhere\n' > "$R/src/other plan.md"
 find_files "any other file" 0 "$R/src" "other plan.md"
 is "any other file" PLAN "$R/src/other plan.md"; is "any other file" SLUG "other plan"; is "any other file" ROOT "$R"
 find_files "a path that names no file" 3 "$R" docs/pay.md; is "a path that names no file" PLAN ""
+find_files "a path without its extension" 0 "$R/src/deep" .claude/plans/pay
+is "a path without its extension" SLUG pay; is "a path without its extension" PLAN "$C/plans/pay.md"
+find_files "an absolute path without its extension" 0 "$T" "$C/goals/pay"
+is "an absolute path without its extension" GOAL "$C/goals/pay.md"
 
 # --- the most recent plan, a name with a space, history left out -------------
 printf '# Plan\n' > "$C/plans/two words.md"; at 202601051200 "$C/plans/two words.md"
@@ -83,6 +89,9 @@ find_files "history" 3 "$R" old
 
 # --- a linked work tree: ignored files are in the main checkout only ---------
 git -C "$R" worktree add -q "$T/linked tree" -b fix/12-pay
+find_files "work tree, by the research file" 0 "$T/linked tree" .claude/contexts/pay.md
+is "work tree, by the research file" ROOT "$R"; is "work tree, by the research file" PLAN "$C/plans/pay.md"
+is "work tree, by the research file" CONTEXT "$T/linked tree/.claude/contexts/pay.md"
 find_files "work tree" 0 "$T/linked tree/src" pay
 is "work tree" ROOT "$R"; is "work tree" PLAN "$C/plans/pay.md"; is "work tree" GOAL "$C/goals/pay.md"
 is "work tree: the issue of its own branch" ISSUE "$T/linked tree/.claude/issues/slow-pay.md"
@@ -97,13 +106,21 @@ is "work tree with its own plan: not the other place's contract" GOAL ""
 find_files "nothing" 3 "$T/linked tree" unknown
 is "nothing" ROOT "$T/linked tree"; is "nothing" PLAN ""
 is "nothing: the issue is still named" ISSUE "$T/linked tree/.claude/issues/slow-pay.md"
+check "nothing: the newest plans, the work tree first" \
+    "$T/linked tree/.claude/plans/pay.md|$C/plans/two words.md|$C/plans/pay.md|" "$(key RECENT | tr '\n' '|')"
+for n in 1 2 3 4; do printf '# Plan\n' > "$C/plans/more-$n.md"; done
+find_files "nothing, many plans" 3 "$R" unknown; check "nothing, many plans: five at most" 5 "$(key RECENT | wc -l | tr -d ' ')"
+find_files "found" 0 "$R" pay; check "found: no list of plans" "" "$(key RECENT)"
 
 # --- no git repository: /search wrote in the configuration folder ------------
 mkdir -p "$T/plain" "$HOME/.claude/contexts"
 find_files "no repository, no plan" 3 "$T/plain" -; is "no repository, no plan" ROOT "$T/plain"
+check "no repository, no plan: no list" "" "$(key RECENT)"
 printf '# research\n' > "$HOME/.claude/contexts/tls.md"
 find_files "no repository" 0 "$T/plain" tls
 is "no repository" ROOT "$T/plain"; is "no repository" CONTEXT "$HOME/.claude/contexts/tls.md"; is "no repository" ISSUE ""
+find_files "no repository, by the research file" 0 "$T/plain" "$HOME/.claude/contexts/tls.md"
+is "no repository, by the research file" ROOT "$T/plain"
 mkdir -p "$T/config/contexts" "$T/plain/.claude/plans"
 printf '# research\n' > "$T/config/contexts/tls.md"; printf '# Plan\n' > "$T/plain/.claude/plans/tls.md"
 export CLAUDE_CONFIG_DIR="$T/config"
