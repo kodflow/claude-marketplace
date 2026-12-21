@@ -37,19 +37,24 @@ le marketplace suffit à mettre à jour le shell, sans rien retaper.
    `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-permissions-setup --check`, puis rapporter chaque
    ligne telle quelle, script par script. Ne rien modifier.
 2. **`install`** — lancer `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-shell-setup`, puis
-   `kodflow-statusline-setup` et `kodflow-permissions-setup` du même dossier. Chaque script est
-   idempotent : sur une machine déjà câblée il ne fait que comparer une somme de contrôle.
-3. **`uninstall`** — d'abord l'aperçu : `kodflow-permissions-setup --uninstall --check` et
-   `kodflow-statusline-setup --uninstall --check` (rien n'est écrit). Montrer la liste des
-   règles et ce qui serait supprimé, et **demander avant de retirer** : une règle que
-   l'utilisateur voulait aussi à la main partirait avec les autres. Après accord, lancer
-   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-shell-setup --uninstall`, puis
-   `kodflow-statusline-setup --uninstall` et `kodflow-permissions-setup --uninstall`
-   (sauvegarde `settings.json.kodflow-bak.<horodatage>` à chaque écriture). Dire que **les
-   sessions Claude ne sont pas touchées** : les scripts ne retirent que leurs propres liens,
-   leur copie, la status line si elle est à nous et les règles de `permissions.json`.
-   Dire aussi que le hook `SessionStart` remet ces règles au prochain lancement tant que le
-   plugin est installé : il faut désinstaller le plugin, ou poser `KODFLOW_PERMISSIONS=off`.
+   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-statusline-setup` et
+   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-permissions-setup`. Chaque script est idempotent :
+   sur une machine déjà câblée il ne fait que comparer une somme de contrôle.
+3. **`uninstall`** — d'abord l'aperçu, qui n'écrit rien :
+   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-shell-setup --uninstall --check`,
+   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-statusline-setup --uninstall --check` et
+   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-permissions-setup --uninstall --check`. Montrer les
+   trois sorties en entier (liens, copie, ligne de `.zshrc`, status line, règles) et
+   **demander avant de retirer** : une règle que l'utilisateur voulait aussi à la main
+   partirait avec les autres. Après accord, lancer les trois mêmes commandes, dans cet
+   ordre, sans `--check` (les deux dernières sauvegardent `settings.json` en
+   `settings.json.kodflow-bak.<horodatage>` avant de l'écrire). Dire que **les sessions
+   Claude ne sont pas touchées** : les scripts ne retirent que leurs propres liens, leur
+   copie, la status line si elle est à nous et les règles de `permissions.json`.
+   Dire aussi que le hook `SessionStart` repose tout (liens, copie, ligne de `.zshrc`,
+   status line, règles) au prochain lancement tant que le plugin est installé : pour un
+   retrait durable, désinstaller le plugin. `KODFLOW_PERMISSIONS=off` ne coupe que les
+   règles de permission.
 
 ## Ce qu'il faut vérifier et dire
 

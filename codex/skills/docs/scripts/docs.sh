@@ -42,8 +42,10 @@ cmd="${1:-}"
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo '{"error":"not in a git work tree"}'; exit 4; }
 manifest="$root/docs/manifest.json"
 
-manifest_ok() { # 0 when the manifest parses to an object holding an object of documents
-    jq -e 'type == "object" and ((.documents // {}) | type) == "object"' "$manifest" >/dev/null 2>&1
+bad_message="docs/manifest.json does not parse or has an unexpected shape"
+
+manifest_ok() { # 0 when the manifest parses to an object holding one object per document
+    jq -e 'type == "object" and ((.documents // {}) | type == "object" and all(.[]; type == "object"))' "$manifest" >/dev/null 2>&1
 }
 
 manifest_bad() { # 0 when the file exists, is not empty and is not readable as a manifest
@@ -52,7 +54,7 @@ manifest_bad() { # 0 when the file exists, is not empty and is not readable as a
 
 refuse_bad_manifest() { # the commands that write stop here and change nothing
     if manifest_bad; then
-        echo "docs/manifest.json does not parse" >&2
+        echo "$bad_message" >&2
         exit 6
     fi
 }
@@ -97,7 +99,7 @@ $lines
 EOF
     rel="${manifest#"$root"/}"
     err=""
-    manifest_bad && err="docs/manifest.json does not parse"
+    manifest_bad && err="$bad_message"
     jq --arg err "$err" --argjson m "$m" --arg root "$root" --arg rel "$rel" --arg states "$states" \
        --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
         ($states | split(";") | map(select(. != "") | split("=") | {(.[0]): .[1]}) | add) as $s
@@ -136,7 +138,7 @@ case "$cmd" in
         f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/kodflow/sessions/$sid/docs.json"
         if [ -n "$sid" ] && [ -f "$f" ] && jq -e --arg r "$root" '.root == $r' "$f" >/dev/null 2>&1; then
             if manifest_bad; then
-                jq '. + {manifest_error: "docs/manifest.json does not parse"}' "$f"
+                jq --arg err "$bad_message" '. + {manifest_error: $err}' "$f"
             else
                 cat "$f"
             fi

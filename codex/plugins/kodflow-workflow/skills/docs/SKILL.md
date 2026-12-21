@@ -13,7 +13,7 @@ metadata:
   generated-from: plugins/*/skills/docs
   argument-hint: '[<id>[,<id>…]] [--mode ask|context|both] [--help]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3bed93b1a6f0`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2af19012d309`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /docs — the project's missing documents
@@ -83,7 +83,7 @@ ignored.
 ## Phase 0 — State
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3bed93b1a6f0"/skills/docs/scripts/docs.sh state "${CLAUDE_SESSION_ID}"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2af19012d309"/skills/docs/scripts/docs.sh state "${CLAUDE_SESSION_ID}"
 ```
 
 kodflow-hooks' `docs.json` when it exists for this repository, otherwise the
@@ -94,7 +94,7 @@ same shape computed from the catalogue and the manifest: `docs[]` with `id`,
 |------|---------|----|
 | 3 | `jq` missing | say so, stop |
 | 4 | not in a git work tree | say so and point at `/project`, stop |
-| 6 | manifest unreadable (`ignore`, `unignore`, `path`, `init`; `state` adds `manifest_error`) | show the jq error, ask the user to repair it, never rewrite it |
+| 6, or `manifest_error` in the answer | manifest unreadable | run `jq empty docs/manifest.json`, show its error (none: the shape is wrong, `documents` must hold one object per id), ask the user to repair the file, stop; never rewrite it |
 
 Then resolve the targets:
 
@@ -215,7 +215,7 @@ move a document; a run that only writes at default paths leaves no manifest.
 ## Phase 5 — Verify and hand off
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3bed93b1a6f0"/skills/docs/scripts/docs.sh compute
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2af19012d309"/skills/docs/scripts/docs.sh compute
 ```
 
 Each written target must read `ok`, each ignored one `ignored`. Then print

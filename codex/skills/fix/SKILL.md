@@ -108,7 +108,10 @@ vulnerability report or a draft security advisory. GitLab: `glab issue create
 `--data-urlencode "confidential=true"`; the MCP `create_issue` tool has no such
 field, so never use it here. Read the issue back and check that `confidential`
 is true. Neither route available: `--local`, and tell the user. The branch name
-and the commit message must not describe the flaw.
+and the commit message must not describe the flaw. The ledger must not describe
+it either: use a neutral slug and title, keep only the link to the private
+report, and do not commit it before the fix is published. With `--local`, write
+the draft outside the repository, or check that git ignores it.
 
 **Do not diagnose here.** The cause belongs to `/debug`, which will not accept a
 fix without proving one. A guess written into the issue body reads as fact to
@@ -182,7 +185,8 @@ Nothing is created before an explicit yes.
 ### 3 — Create
 
 Per `../_shared/tracker.md` §1, then the ledger at `.claude/issues/<slug>.md`
-with `kind: fix` and a first `### <date> — reported` section.
+with `kind: fix` and a first `### <date> — reported` section. For an exploitable
+defect, the ledger follows phase 1: neutral, link only, not committed.
 
 ### 4 — Extend (re-run)
 

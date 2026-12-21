@@ -103,7 +103,7 @@ Examples:
 | Phase | Module | Description |
 |-------|--------|-------------|
 | 1.0-3.0 | Read `explore.md` | Peek + Decompose + Parallelize |
-| 4.0 | Read `patterns.md` | Pattern consultation + DTO convention |
+| 4.0 | Read `patterns.md` | Pattern consultation |
 | 5.0-6.0 | Read `synthesize.md` | Plan generation + complexity check + validation |
 
 ---
@@ -215,7 +215,6 @@ Phase 4.0: Pattern Consultation
   → Consult ~/.claude/docs/ for applicable patterns
   → Normed domain: the conformance matrix (../_shared/standards.md §4-5) into
     the context file; every Missing row planned or explicitly out of scope
-  → DTO convention reminder (if Go)
 
 Phase 5.0: Synthesize (RLM Pattern)
   → Generate structured plan document

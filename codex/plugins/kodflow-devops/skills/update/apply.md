@@ -25,7 +25,7 @@ retired items are listed with the command that removes each.
 
 The script writes `.template-version` (and `.infra-template-version` for the
 infrastructure profile) only when at least one component of that source was
-compared or copied. A source whose download failed is skipped entirely: nothing
+compared or copied and no write failed. A source whose download failed is skipped entirely: nothing
 is copied from it and its version file stays as it was.
 
 ### 5.8: Cleanup temp directories

@@ -12,7 +12,7 @@ threads included.
 Run the detector first. It is the only source of truth for paths and forge:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3bed93b1a6f0"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2af19012d309"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Then resolve the destination in this order. **Stop at the first that answers.**
@@ -104,6 +104,8 @@ opened: 2026-09-08
 The value is the trail, and a trail you edit is not a trail.
 
 Commit this file. It is shared project knowledge, unlike `.claude/goals/`.
+Exception: the ledger of an exploitable defect stays uncommitted until the fix is
+published (`/fix`, phase 1).
 
 ---
 
@@ -190,22 +192,24 @@ Preconditions, checked before switching:
 Before the preview of an issue or of a comment, read the text for secrets,
 personal data, internal host names, addresses and customer names. Replace each
 with a neutral placeholder, and list the replacements in the preview. The
-ledger is committed, so it holds the redacted text too. State the repository's visibility in the preview: `gh repo view --json
-visibility`, or the visibility of the GitLab project.
+ledger is committed, so it holds the redacted text too. State the repository's
+visibility in the preview: `gh repo view --json visibility`, or the visibility
+of the GitLab project.
 
 ---
 
 ## 6. Exception — `/hunt`
 
 `/hunt` opens issues in batches, unattended, for hours. Showing each one
-before publishing (§5, last row) would stop the hunt at every finding, so the
+before publishing (§5) would stop the hunt at every finding, so the
 preview is replaced — not removed — by **one approval at launch**:
 
 - the user approves the hunt's `scope.json` once; the approval screen states
   that issues will be opened without a per-issue preview, on which
   repositories, with which label (`hunt:<slug>`) and up to which cap;
-- that approval covers every issue `/hunt` opens for that slug, and the comment
-  it adds to a duplicate, and nothing else — not another slug, not an issue opened by any other skill;
+- that approval covers every issue `/hunt` opens for that slug and every comment
+  `/hunt` posts on those issues or on the duplicate it found, and nothing else —
+  not another slug, not an issue opened by any other skill;
 - every other rule of §5 still applies to `/hunt`: search before creating
   (a duplicate becomes a comment), never rewrite a body, never print a token.
 

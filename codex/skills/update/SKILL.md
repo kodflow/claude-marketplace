@@ -95,7 +95,7 @@ republish on an existing version string ([#814](https://github.com/devcontainers
 | `compose` | `.devcontainer/docker-compose.yml` | Update devcontainer service |
 | `mcp-template` | `.devcontainer/images/mcp.json.tpl` | MCP server template |
 | `mcp-fragments` | `.devcontainer/images/mcp-fragments/` | MCP server fragments |
-| `docs` | `.../images/.claude/docs/` | Design patterns KB (170+): absent documents added, older ones refreshed, `learned/` never touched |
+| `docs` | `.../images/.claude/docs/` | Design patterns KB (170+): absent documents added, older ones refreshed, undated ones that differ kept and named, `learned/` never touched |
 | `templates` | `.../images/.claude/templates/` | Project/docs templates |
 | `devcontainer` | `.devcontainer/devcontainer.json` | Feature refs (GHCR): created when absent; when it differs, kept and the difference printed |
 | `dockerfile` | `.devcontainer/Dockerfile` | Image FROM reference |

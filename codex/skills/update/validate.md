@@ -13,8 +13,14 @@
 - It copies a knowledge-base document only when it is absent, or when its
   `verified` date is older than the template's. `docs/learned/`
   is never touched. `reindex.py` then rebuilds the index.
+- It keeps a document with no date to compare. When it differs from the template,
+  the output names it: relay the names. `reindex.py` is a tool, not a document,
+  and is refreshed whenever it differs.
 - It keeps a `devcontainer.json` that differs from the template and prints the
   difference. Show it; the user decides what to take over.
+
+A run that ends with `Update incomplete` exits non-zero: relay the failed downloads
+and the components that could not be written, and never report it as a success.
 
 ---
 
@@ -290,6 +296,13 @@ component_done() {
     echo "  ✓ $1"
 }
 
+# ═══ Report one component that could not be written: the run ends incomplete ═══
+FAILED_COMPONENTS=""
+component_failed() {
+    FAILED_COMPONENTS="$FAILED_COMPONENTS${FAILED_COMPONENTS:+, }$1"
+    echo "  ✗ $1 could not be written"
+}
+
 # ═══ `verified` date of a document's frontmatter (empty when it has none) ═══
 verified_of() {
     local d
@@ -305,6 +318,7 @@ verified_of() {
 # ═══ Knowledge base index ═══
 # reindex.py also rewrites the frontmatter of every document it reads. It runs on
 # a copy and only the two index files come back, so no document changes.
+# -L: a linked document is copied, never written through its link.
 rebuild_docs_index() {
     local docs="$1" copy
     if ! command -v python3 >/dev/null 2>&1; then
@@ -312,7 +326,7 @@ rebuild_docs_index() {
         return 0
     fi
     copy=$(mktemp -d) || return 0
-    if cp -Rp "$docs/." "$copy/" \
+    if cp -RLp "$docs/." "$copy/" \
         && python3 "$docs/reindex.py" "$copy" >/dev/null 2>&1 \
         && jq --arg root "$docs" '.root = $root' "$copy/INDEX.json" > "$copy/INDEX.json.new" \
         && cp -f "$copy/INDEX.json.new" "$docs/INDEX.json" \
@@ -327,7 +341,7 @@ rebuild_docs_index() {
 # ═══ Knowledge base: add what is absent, refresh what is older ═══
 sync_docs() {
     local from="$1" to="$2"
-    local file rel theirs ours
+    local file rel theirs ours undated=""
     local copied=0 kept=0 failed=0
 
     while IFS= read -r -d '' file; do
@@ -335,11 +349,19 @@ sync_docs() {
         case "$rel" in
             learned/*|.*|*/.*) continue ;;
         esac
-        if [ -e "$to/$rel" ] || [ -L "$to/$rel" ]; then
+        if [ "$rel" = "reindex.py" ] && ! cmp -s "$file" "$to/$rel"; then
+            : # a tool, not a document: refreshed whenever it differs
+        elif [ -e "$to/$rel" ] || [ -L "$to/$rel" ]; then
             theirs=$(verified_of "$file")
             ours=$(verified_of "$to/$rel")
             if [ -z "$theirs" ] || [ -z "$ours" ] || [[ ! "$ours" < "$theirs" ]]; then
                 kept=$((kept + 1))
+                if [ -z "$theirs" ] || [ -z "$ours" ]; then
+                    case "$rel" in
+                        INDEX.json|INDEX.md) ;; # rebuilt below
+                        *) cmp -s "$file" "$to/$rel" || undated="$undated${undated:+, }$rel" ;;
+                    esac
+                fi
                 continue
             fi
         fi
@@ -351,9 +373,12 @@ sync_docs() {
     done < <(find "$from" -type f -print0 2>/dev/null)
 
     if [ "$failed" -gt 0 ]; then
-        echo "  ✗ docs: $failed file(s) could not be written"
+        component_failed "docs ($failed file(s))"
     else
         component_done "docs ($copied copied, $kept kept)"
+    fi
+    if [ -n "$undated" ]; then
+        echo "  ⚠ docs: kept although different, no date to compare: $undated"
     fi
 
     if [ -f "$to/reindex.py" ]; then
@@ -371,7 +396,7 @@ refresh_plugins() {
     fi
 
     local list ids id failed="" count=0
-    if ! list=$(claude plugin list --json 2>/dev/null </dev/null) \
+    if ! list=$(claude plugin list --json 2>/dev/null </dev/null) || [ -z "$list" ] \
        || ! ids=$(printf '%s' "$list" | jq -r \
             '.[] | select(.enabled == true and (.id | endswith("@kodflow"))) | .id' 2>/dev/null); then
         echo "  ⚠ plugins: \`claude plugin list --json\` could not be read — nothing refreshed"
@@ -407,7 +432,7 @@ compare_devcontainer_json() {
         if cp "$theirs" "$ours"; then
             component_done "devcontainer.json (created from template)"
         else
-            echo "  ✗ devcontainer.json could not be written"
+            component_failed "devcontainer.json"
         fi
     elif cmp -s "$ours" "$theirs"; then
         component_done "devcontainer.json (same as template)"
@@ -459,8 +484,11 @@ apply_devcontainer_tarball() {
     # Quality scripts (the git pre-commit gate)
     if [ -d "$src/.devcontainer/images/.claude/scripts" ]; then
         mkdir -p "$UPDATE_TARGET/scripts"
-        safe_glob_copy "$src/.devcontainer/images/.claude/scripts/*.sh" "$UPDATE_TARGET/scripts" "+x" \
-            && component_done "hooks (quality scripts)"
+        if safe_glob_copy "$src/.devcontainer/images/.claude/scripts/*.sh" "$UPDATE_TARGET/scripts" "+x"; then
+            component_done "hooks (quality scripts)"
+        else
+            component_failed "hooks (quality scripts)"
+        fi
     fi
 
     # Copies left by a pre-marketplace template shadow their plugin twins, but
@@ -477,51 +505,76 @@ apply_devcontainer_tarball() {
     # Lifecycle stubs (container only)
     if [ "$CONTEXT" = "container" ] && [ -d "$src/.devcontainer/hooks/lifecycle" ]; then
         mkdir -p ".devcontainer/hooks/lifecycle"
-        safe_glob_copy "$src/.devcontainer/hooks/lifecycle/*.sh" ".devcontainer/hooks/lifecycle" "+x" \
-            && component_done "lifecycle"
+        if safe_glob_copy "$src/.devcontainer/hooks/lifecycle/*.sh" ".devcontainer/hooks/lifecycle" "+x"; then
+            component_done "lifecycle"
+        else
+            component_failed "lifecycle"
+        fi
     fi
 
     # Image-embedded hooks (container only)
     if [ "$CONTEXT" = "container" ] && [ -d "$src/.devcontainer/images/hooks" ]; then
         mkdir -p ".devcontainer/images/hooks/shared" ".devcontainer/images/hooks/lifecycle"
-        [ -f "$src/.devcontainer/images/hooks/shared/utils.sh" ] && \
-            cp -f "$src/.devcontainer/images/hooks/shared/utils.sh" ".devcontainer/images/hooks/shared/utils.sh" && \
-            chmod +x ".devcontainer/images/hooks/shared/utils.sh"
-        safe_glob_copy "$src/.devcontainer/images/hooks/lifecycle/*.sh" ".devcontainer/images/hooks/lifecycle" "+x" \
-            && component_done "image-hooks"
+        if [ -f "$src/.devcontainer/images/hooks/shared/utils.sh" ]; then
+            if cp -f "$src/.devcontainer/images/hooks/shared/utils.sh" ".devcontainer/images/hooks/shared/utils.sh"; then
+                chmod +x ".devcontainer/images/hooks/shared/utils.sh"
+            else
+                component_failed "image-hooks (shared/utils.sh)"
+            fi
+        fi
+        if safe_glob_copy "$src/.devcontainer/images/hooks/lifecycle/*.sh" ".devcontainer/images/hooks/lifecycle" "+x"; then
+            component_done "image-hooks"
+        else
+            component_failed "image-hooks"
+        fi
     fi
 
     # Shared utils (container only)
     if [ "$CONTEXT" = "container" ] && [ -f "$src/.devcontainer/hooks/shared/utils.sh" ]; then
         mkdir -p ".devcontainer/hooks/shared"
-        cp -f "$src/.devcontainer/hooks/shared/utils.sh" ".devcontainer/hooks/shared/utils.sh" \
-            && component_done "shared-utils"
+        if cp -f "$src/.devcontainer/hooks/shared/utils.sh" ".devcontainer/hooks/shared/utils.sh"; then
+            component_done "shared-utils"
+        else
+            component_failed "shared-utils"
+        fi
     fi
 
     # p10k (container only)
     if [ "$CONTEXT" = "container" ] && [ -f "$src/.devcontainer/images/.p10k.zsh" ]; then
-        cp -f "$src/.devcontainer/images/.p10k.zsh" ".devcontainer/images/.p10k.zsh" \
-            && component_done "p10k"
+        if cp -f "$src/.devcontainer/images/.p10k.zsh" ".devcontainer/images/.p10k.zsh"; then
+            component_done "p10k"
+        else
+            component_failed "p10k"
+        fi
     fi
 
     # settings.json (container only: on a host it is the user's own file)
     if [ "$CONTEXT" = "container" ] && [ -f "$src/.devcontainer/images/.claude/settings.json" ]; then
-        cp -f "$src/.devcontainer/images/.claude/settings.json" "$UPDATE_TARGET/settings.json" \
-            && component_done "settings"
+        if cp -f "$src/.devcontainer/images/.claude/settings.json" "$UPDATE_TARGET/settings.json"; then
+            component_done "settings"
+        else
+            component_failed "settings"
+        fi
     fi
 
     # MCP template (container only)
     if [ "$CONTEXT" = "container" ] && [ -f "$src/.devcontainer/images/mcp.json.tpl" ]; then
         mkdir -p ".devcontainer/images"
-        cp -f "$src/.devcontainer/images/mcp.json.tpl" ".devcontainer/images/mcp.json.tpl" \
-            && component_done "mcp-template"
+        if cp -f "$src/.devcontainer/images/mcp.json.tpl" ".devcontainer/images/mcp.json.tpl"; then
+            component_done "mcp-template"
+        else
+            component_failed "mcp-template"
+        fi
     fi
 
     # MCP fragments (container only)
     if [ "$CONTEXT" = "container" ] && [ -d "$src/.devcontainer/images/mcp-fragments" ]; then
         mkdir -p ".devcontainer/images/mcp-fragments"
-        safe_glob_copy "$src/.devcontainer/images/mcp-fragments/*.json" ".devcontainer/images/mcp-fragments" \
-            && component_done "mcp-fragments"
+        if safe_glob_copy "$src/.devcontainer/images/mcp-fragments/*.json" ".devcontainer/images/mcp-fragments"; then
+            component_done "mcp-fragments"
+        else
+            component_failed "mcp-fragments"
+        fi
     fi
 
     # Design patterns docs
@@ -532,8 +585,11 @@ apply_devcontainer_tarball() {
     # Templates
     if [ -d "$src/.devcontainer/images/.claude/templates" ]; then
         mkdir -p "$UPDATE_TARGET/templates"
-        cp -rf "$src/.devcontainer/images/.claude/templates/"* "$UPDATE_TARGET/templates/" \
-            && component_done "templates"
+        if cp -rf "$src/.devcontainer/images/.claude/templates/"* "$UPDATE_TARGET/templates/"; then
+            component_done "templates"
+        else
+            component_failed "templates"
+        fi
     fi
 
     # devcontainer.json (container only)
@@ -543,8 +599,11 @@ apply_devcontainer_tarball() {
 
     # Dockerfile (container only)
     if [ "$CONTEXT" = "container" ] && [ -f "$src/.devcontainer/Dockerfile" ]; then
-        cp -f "$src/.devcontainer/Dockerfile" ".devcontainer/Dockerfile" \
-            && component_done "Dockerfile"
+        if cp -f "$src/.devcontainer/Dockerfile" ".devcontainer/Dockerfile"; then
+            component_done "Dockerfile"
+        else
+            component_failed "Dockerfile"
+        fi
     fi
 
     # docker-compose.yml (container only)
@@ -564,8 +623,11 @@ update_compose_from_tarball() {
     fi
 
     if [ ! -f "$compose_file" ]; then
-        cp "$template_compose" "$compose_file" || return 1
-        component_done "compose (created from template)"
+        if cp "$template_compose" "$compose_file"; then
+            component_done "compose (created from template)"
+        else
+            component_failed "compose"
+        fi
         return 0
     fi
 
@@ -573,40 +635,45 @@ update_compose_from_tarball() {
     local temp_volumes=$(mktemp --suffix=.yaml)
     local temp_networks=$(mktemp --suffix=.yaml)
     local backup_file="${compose_file}.backup"
-    cp "$compose_file" "$backup_file"
+    local merged=1
+    if ! cp "$compose_file" "$backup_file"; then
+        rm -f "$temp_services" "$temp_volumes" "$temp_networks"
+        component_failed "compose"
+        return 0
+    fi
 
-    # Extract custom services, volumes, and networks
+    # Extract custom services, volumes, and networks. One step that fails would
+    # lose what the user added, so it restores the backup.
     yq '.services | to_entries | map(select(.key != "devcontainer")) | from_entries' \
-        "$compose_file" > "$temp_services"
-    yq '.volumes // {}' "$compose_file" > "$temp_volumes"
-    yq '.networks // {}' "$compose_file" > "$temp_networks"
+        "$compose_file" > "$temp_services" || merged=0
+    yq '.volumes // {}' "$compose_file" > "$temp_volumes" || merged=0
+    yq '.networks // {}' "$compose_file" > "$temp_networks" || merged=0
 
-    cp "$template_compose" "$compose_file"
+    cp "$template_compose" "$compose_file" || merged=0
 
     # Merge back custom services
     if [ -s "$temp_services" ] && [ "$(yq '. | length' "$temp_services")" != "0" ]; then
-        yq -i ".services *= load(\"$temp_services\")" "$compose_file"
+        yq -i ".services *= load(\"$temp_services\")" "$compose_file" || merged=0
     fi
 
     # Merge back custom volumes
     if [ -s "$temp_volumes" ] && [ "$(yq '. | length' "$temp_volumes")" != "0" ]; then
-        yq -i ".volumes *= load(\"$temp_volumes\")" "$compose_file"
+        yq -i ".volumes *= load(\"$temp_volumes\")" "$compose_file" || merged=0
     fi
 
     # Merge back custom networks
     if [ -s "$temp_networks" ] && [ "$(yq '. | length' "$temp_networks")" != "0" ]; then
-        yq -i ".networks *= load(\"$temp_networks\")" "$compose_file"
+        yq -i ".networks *= load(\"$temp_networks\")" "$compose_file" || merged=0
     fi
 
     rm -f "$temp_services" "$temp_volumes" "$temp_networks"
 
-    if [ -s "$compose_file" ] && yq '.services.devcontainer' "$compose_file" > /dev/null 2>&1; then
+    if [ "$merged" = 1 ] && [ -s "$compose_file" ] && yq '.services.devcontainer' "$compose_file" > /dev/null 2>&1; then
         rm -f "$backup_file"
         component_done "compose (devcontainer replaced, custom preserved)"
     else
         mv "$backup_file" "$compose_file"
-        echo "  ✗ compose validation failed, restored backup"
-        return 1
+        component_failed "compose (merge failed, your file is restored)"
     fi
 }
 
@@ -625,7 +692,7 @@ apply_infra_tarball() {
     for component in $INFRA_COMPONENTS; do
         [ ! -d "$src/$component" ] && continue
 
-        local comp_count=0
+        local comp_count=0 comp_failed=0
         while IFS= read -r -d '' src_file; do
             local rel_path="${src_file#$src/}"
 
@@ -638,6 +705,7 @@ apply_infra_tarball() {
             mkdir -p "$(dirname "$rel_path")"
             if ! cp -f "$src_file" "$rel_path"; then
                 echo "    ✗ $rel_path could not be written"
+                comp_failed=$((comp_failed + 1))
                 continue
             fi
             synced=$((synced + 1))
@@ -649,7 +717,11 @@ apply_infra_tarball() {
         done < <(find "$src/$component" -type f -print0 2>/dev/null)
 
         INFRA_COMPARED=$((INFRA_COMPARED + 1))
-        echo "    ✓ $component/ ($comp_count files)"
+        if [ "$comp_failed" -gt 0 ]; then
+            component_failed "$component/ ($comp_failed file(s))"
+        else
+            echo "    ✓ $component/ ($comp_count files)"
+        fi
     done
 
     if [ "$INFRA_COMPARED" -eq 0 ]; then
@@ -736,10 +808,15 @@ FAILED_SOURCES=""
 DEVCONTAINER_EXTRACT_DIR=""
 INFRA_EXTRACT_DIR=""
 INFRA_COMPARED=0
-if download_tarball "$DEVCONTAINER_TARBALL" "devcontainer-template"; then
+EXTRACT_DIR=""
+if download_tarball "$DEVCONTAINER_TARBALL" "devcontainer-template" && [ -d "$EXTRACT_DIR/.devcontainer" ]; then
     DEVCONTAINER_EXTRACT_DIR="$EXTRACT_DIR"
     CLEANUP_DIRS="$DEVCONTAINER_EXTRACT_DIR"
 else
+    if [ -n "$EXTRACT_DIR" ]; then
+        rm -rf "$EXTRACT_DIR"
+        echo "  ✗ devcontainer-template holds no .devcontainer/"
+    fi
     FAILED_SOURCES=" $DEVCONTAINER_REPO"
 fi
 
@@ -760,7 +837,7 @@ refresh_plugins
 if [ -n "$DEVCONTAINER_EXTRACT_DIR" ]; then
     apply_devcontainer_tarball
 else
-    echo "  ✗ devcontainer-template not downloaded: nothing copied"
+    echo "  ✗ devcontainer-template not usable: nothing copied"
 fi
 
 # Migration: old full hooks to delegation stubs
@@ -770,9 +847,12 @@ if [ "$CONTEXT" = "container" ] && [ -n "$DEVCONTAINER_EXTRACT_DIR" ]; then
         if [ -f "$hook_file" ] && ! grep -q "Delegation stub" "$hook_file"; then
             src_stub="$DEVCONTAINER_EXTRACT_DIR/.devcontainer/hooks/lifecycle/${hook}.sh"
             if [ -f "$src_stub" ]; then
-                cp -f "$src_stub" "$hook_file"
-                chmod +x "$hook_file"
-                echo "  Migrated ${hook}.sh to delegation stub"
+                if cp -f "$src_stub" "$hook_file"; then
+                    chmod +x "$hook_file"
+                    echo "  Migrated ${hook}.sh to delegation stub"
+                else
+                    component_failed "lifecycle (${hook}.sh)"
+                fi
             fi
         fi
     done
@@ -796,27 +876,34 @@ validate_hook_scripts
 echo ""
 
 # Version tracking (use git ls-remote for commit SHA). A version file is written
-# only for a source with at least one component compared or copied.
+# only for a source with at least one component compared or copied, and never
+# after a failed write: the stamp would claim a version that is not there.
 echo "Updating version files..."
 DC_COMMIT=""
 DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-if [ "$DC_COMPARED" -gt 0 ]; then
+if [ -n "$FAILED_COMPONENTS" ]; then
+    echo "  version files not written: a component could not be written"
+elif [ "$DC_COMPARED" -gt 0 ]; then
     DC_COMMIT=$(git ls-remote "https://github.com/$DEVCONTAINER_REPO.git" "$DEVCONTAINER_BRANCH" | cut -c1-7)
-    if [ "$CONTEXT" = "container" ]; then
-        echo "{\"commit\": \"$DC_COMMIT\", \"updated\": \"$DATE\"}" > .devcontainer/.template-version
+    VERSION_FILE="$UPDATE_TARGET/.template-version"
+    [ "$CONTEXT" = "container" ] && VERSION_FILE=".devcontainer/.template-version"
+    if echo "{\"commit\": \"$DC_COMMIT\", \"updated\": \"$DATE\"}" > "$VERSION_FILE"; then
+        echo "  ✓ .template-version ($DC_COMMIT)"
     else
-        echo "{\"commit\": \"$DC_COMMIT\", \"updated\": \"$DATE\"}" > "$UPDATE_TARGET/.template-version"
+        component_failed ".template-version"
     fi
-    echo "  ✓ .template-version ($DC_COMMIT)"
 else
     echo "  .template-version not written: no component compared"
 fi
 
-if [ "$INFRA_COMPARED" -gt 0 ]; then
+if [ -n "$FAILED_COMPONENTS" ]; then
+    :
+elif [ "$INFRA_COMPARED" -gt 0 ]; then
     INFRA_COMMIT=$(git ls-remote "https://github.com/$INFRA_REPO.git" "$INFRA_BRANCH" | cut -c1-7)
-    echo "{\"commit\": \"$INFRA_COMMIT\", \"updated\": \"$DATE\"}" > .infra-template-version
-    echo "  ✓ .infra-template-version ($INFRA_COMMIT)"
+    echo "{\"commit\": \"$INFRA_COMMIT\", \"updated\": \"$DATE\"}" > .infra-template-version \
+        && echo "  ✓ .infra-template-version ($INFRA_COMMIT)" \
+        || component_failed ".infra-template-version"
 elif [ "$PROFILE" = "infrastructure" ]; then
     echo "  .infra-template-version not written: no component compared"
 fi
@@ -834,10 +921,14 @@ list_retired
 
 echo ""
 echo "═══════════════════════════════════════════════"
-if [ -z "$FAILED_SOURCES" ]; then
+if [ -z "$FAILED_SOURCES$FAILED_COMPONENTS" ]; then
     echo "  ✓ Update complete"
-else
+fi
+if [ -n "$FAILED_SOURCES" ]; then
     echo "  ✗ Update incomplete — download failed:$FAILED_SOURCES"
+fi
+if [ -n "$FAILED_COMPONENTS" ]; then
+    echo "  ✗ Update incomplete — not written: $FAILED_COMPONENTS"
 fi
 echo "  Profile: $PROFILE"
 echo "  Method: git tarball"
@@ -848,7 +939,7 @@ else
 fi
 echo "  Version: ${DC_COMMIT:-unchanged}"
 echo "═══════════════════════════════════════════════"
-[ -z "$FAILED_SOURCES" ]
+[ -z "$FAILED_SOURCES$FAILED_COMPONENTS" ]
 ```
 
 ---

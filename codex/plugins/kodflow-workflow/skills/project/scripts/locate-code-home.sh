@@ -27,8 +27,8 @@ if root=$(git rev-parse --show-toplevel 2>/dev/null); then
   # Never echo the remote as stored: a token kept in the URL would land in the
   # transcript. The user part is stripped, and its presence is reported.
   remote=$(git -C "$root" remote get-url origin 2>/dev/null || echo '')
-  emit REPO_REMOTE "$(printf '%s' "$remote" | sed -E 's#://[^/@]+@#://#')"
-  emit REPO_REMOTE_HAS_CREDENTIAL "$(printf '%s' "$remote" | grep -qE '^https?://[^/@]+@' && echo 1 || echo 0)"
+  emit REPO_REMOTE "$(printf '%s' "$remote" | sed -E 's#://[^/]*@#://#')"
+  emit REPO_REMOTE_HAS_CREDENTIAL "$(printf '%s' "$remote" | grep -qE '^https?://[^/]*@|^[a-z+]+://[^/@:]+:[^/]*@' && echo 1 || echo 0)"
   emit REPO_BRANCH "$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null || echo 'DETACHED')"
   emit REPO_DEFAULT_BRANCH "$(git -C "$root" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"
   emit REPO_DIRTY "$(git -C "$root" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"

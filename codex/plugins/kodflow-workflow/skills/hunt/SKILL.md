@@ -14,7 +14,7 @@ metadata:
   generated-from: plugins/*/skills/hunt
   argument-hint: '"<topic>" | --resume <slug> | --status <slug> | --teardown <slug> [--force]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3bed93b1a6f0`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2af19012d309`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /hunt — hunt a topic's defects until a frozen pass finds none
@@ -60,8 +60,8 @@ Usage: /hunt "<topic>"
   Follow  Monitor on `hunt-status <slug> --watch` (one line per event)
   Push    only through hunt-push, only after convergence; never merges
 
-  You approve scope.json once. Every issue the hunt opens after that
-  is covered by that approval (tracker.md, /hunt exception).
+  You approve scope.json once. Every issue the hunt opens or comments
+  after that is covered by that approval (tracker.md, /hunt exception).
 
 Chain:  /hunt → (merge the MRs yourself) → /hunt --status → --teardown
 ════════════════════════════════════════════════════════════════
@@ -164,8 +164,8 @@ Then show it **once**:
    Topic     : <topic>
    Matrix    : <cells> cells · witness: <adapter>
    Budget    : <hunters> hunter · <fixers> fixers · <tokens> heavy tokens
-   Issues    : up to <cap> open at once, labelled hunt:<slug>, opened WITHOUT
-               per-issue preview (this approval covers them — tracker.md, /hunt)
+   Issues    : up to <cap> open at once, labelled hunt:<slug>, opened and
+               commented WITHOUT a preview each time (this approval covers them — tracker.md, /hunt)
    Push      : never before convergence; one MR per repo to <target>; never merged
 
    [1] start   [2] show scope.json   [3] edit a field   [4] cancel
@@ -226,7 +226,7 @@ language of each repository. Root reads the module before entering its phase.
   longer answers, a fresh agent gets a brief rebuilt from the ledger.
 - **Never use a fork** (`subagent_type: "fork"`) — preflight disables it; every
   role starts from a brief, not from root's context.
-- Resolve the plugin path once per session (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r3bed93b1a6f0`) and put it in
+- Resolve the plugin path once per session (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2af19012d309`) and put it in
   every brief; never persist it — it changes with each plugin update.
 - Every brief sets `HUNT_SLUG=<slug>`, `HUNT_REPO=<repo>` and `HUNT_TOKENS` for
   the role's `hunt-queue` calls.

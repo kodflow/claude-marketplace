@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/lint
   argument-hint: '[path] [--fix] [--strict]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rba1ec16366ff`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rd81a4570b7a4`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /lint - Multi-Language Intelligent Linting (RLM Architecture)
@@ -45,7 +45,7 @@ Use the library-documentation tool + the library-documentation tool to:
 **Run `detect-project.sh` to get languages, tools, and build system in ONE call:**
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rba1ec16366ff"/skills/_shared/scripts/detect-project.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rd81a4570b7a4"/skills/_shared/scripts/detect-project.sh
 ```
 
 This returns JSON with `languages[]`, `build_system.targets[]`, `tools{}`, `project_type`.

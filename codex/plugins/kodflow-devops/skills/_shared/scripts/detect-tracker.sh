@@ -24,15 +24,15 @@ emit REPO_ROOT "$root"
 remote=$(git -C "$root" remote get-url origin 2>/dev/null || echo "")
 # Never echo the remote itself: a token embedded in the URL would land in the
 # transcript. Strip any user:password@ before anything is emitted.
-safe_remote=$(printf '%s' "$remote" | sed -E 's#://[^/@]+@#://#')
+safe_remote=$(printf '%s' "$remote" | sed -E 's#://[^/]*@#://#')
 emit REMOTE "$safe_remote"
-emit REMOTE_HAS_CREDENTIAL "$(printf '%s' "$remote" | grep -qE '^https?://[^/@]+@' && echo 1 || echo 0)"
+emit REMOTE_HAS_CREDENTIAL "$(printf '%s' "$remote" | grep -qE '^https?://[^/]*@|^[a-z+]+://[^/@:]+:[^/]*@' && echo 1 || echo 0)"
 
-host=$(printf '%s' "$remote" | sed -E 's#^[a-z+]+://##; s#^[^@]+@##; s#[/:].*$##')
+host=$(printf '%s' "$remote" | sed -E 's#^[a-z+]+://##; s#^[^/]*@##; s#[/:].*$##')
 # Project path with every subgroup kept. A greedy .*[:/] would eat all but the
 # last two segments and turn acme/products/messaging/service into messaging/service,
 # which 404s on every acme project — they are all in subgroups.
-path=$(printf '%s' "$remote" | sed -E 's#^[a-z+]+://##; s#^[^@]+@##; s#^[^/:]+(:[0-9]+)?[/:]##; s#\.git$##')
+path=$(printf '%s' "$remote" | sed -E 's#^[a-z+]+://##; s#^[^/]*@##; s#^[^/:]+(:[0-9]+)?[/:]##; s#\.git$##')
 emit HOST "$host"
 emit PROJECT_PATH "$path"
 emit PROJECT_ENC "$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1], safe=""))' "$path" 2>/dev/null || printf '%s' "$path")"
@@ -54,7 +54,8 @@ emit DEFAULT_BRANCH "$(git -C "$root" symbolic-ref --quiet --short refs/remotes/
 emit CURRENT_BRANCH "$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null || echo DETACHED)"
 emit DIRTY "$(git -C "$root" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
 
-# A branch already named for an issue means this is a RE-RUN on that subject.
+# The issue the branch is named for: a candidate subject, to compare with the
+# request (tracker.md section 3).
 emit BRANCH_ISSUE "$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null | sed -nE 's#^(feature|fix|feat|bugfix)/([0-9]+)-.*#\2#p')"
 
 emit LOCAL_DRAFTS "$([ -d "$root/.drafts" ] && echo 1 || echo 0)"

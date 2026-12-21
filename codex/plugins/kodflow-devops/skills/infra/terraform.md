@@ -289,7 +289,7 @@ docs_workflow:
 
 ## Terragrunt Support
 
-### run-all Commands
+### `run --all` Commands
 
 ```yaml
 terragrunt_commands:
@@ -308,19 +308,24 @@ terragrunt_commands:
     rules:
       - "A unit without a saved plan stops the apply: plan again, never apply without --out-dir"
       - "A --filter given to the plan is given unchanged to the apply"
+      - "A plan made with mock_outputs is never applied: when a unit depends on one that is not deployed yet, plan and apply the dependency first, then plan the dependent unit again"
     options:
       - "--parallelism 3"
 
   destroy_all:
-    command: "terragrunt run-all destroy"
-    confirmation: MANDATORY
+    warning: "Terragrunt adds -auto-approve here too: the saved destroy plans are the only review"
+    1_plan: "terragrunt run --all --out-dir <dir> -- plan -destroy"   # <dir>: absolute path, new and empty
+    2_review: "Show what each unit would destroy"
+    3_confirmation: "MANDATORY, --auto-approve included: AskUserQuestion with the number of units and resources"
+    4_apply: "terragrunt run --all --out-dir <dir> -- apply"
+    5_cleanup: "Remove <dir>"
 ```
 
 ### Dependency Graph
 
 ```yaml
 dependency_analysis:
-  command: "terragrunt graph-dependencies"
+  command: "terragrunt dag graph"
   output: "Show dependency tree"
 ```
 

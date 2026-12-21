@@ -10,7 +10,7 @@ metadata:
   generated-from: plugins/*/skills/update
   argument-hint: '[--check] [--component plugins|hooks|lifecycle|docs|...]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rcda789114662`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rd3bd945ec84e`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # Update - DevContainer Environment Update
@@ -97,7 +97,7 @@ republish on an existing version string ([#814](https://github.com/devcontainers
 | `compose` | `.devcontainer/docker-compose.yml` | Update devcontainer service |
 | `mcp-template` | `.devcontainer/images/mcp.json.tpl` | MCP server template |
 | `mcp-fragments` | `.devcontainer/images/mcp-fragments/` | MCP server fragments |
-| `docs` | `.../images/.claude/docs/` | Design patterns KB (170+): absent documents added, older ones refreshed, `learned/` never touched |
+| `docs` | `.../images/.claude/docs/` | Design patterns KB (170+): absent documents added, older ones refreshed, undated ones that differ kept and named, `learned/` never touched |
 | `templates` | `.../images/.claude/templates/` | Project/docs templates |
 | `devcontainer` | `.devcontainer/devcontainer.json` | Feature refs (GHCR): created when absent; when it differs, kept and the difference printed |
 | `dockerfile` | `.devcontainer/Dockerfile` | Image FROM reference |
