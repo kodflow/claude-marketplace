@@ -65,6 +65,12 @@ run $W:flow ""; check "printing takes it back" "$([ ! -e "$S/triage-pending" ] &
 printf 'prompt 1-1-1\nresume\n' > "$S/triage-pending"; submit "/flow --path" >/dev/null; run $W:flow --path
 check "an older cause stays" "$([ "$(cat "$S/triage-pending")" = "prompt 1-1-1
 resume" ] && echo yes)" "$(cat "$S/triage-pending")"
+printf 'prompt 1-1-1\nprompt 2-2-2\n' > "$S/triage-pending"
+mkdir "$S/.triage.lock.d" && ln -s 1.1 "$S/.triage.lock.d/owner"
+run $W:flow ""
+check "without the lock no cause is rewritten" "$([ "$(grep -c '^prompt ' "$S/triage-pending")" = 2 ] && echo yes)" "$(cat "$S/triage-pending")"
+rm -f "$S/.triage.lock.d/owner"; rmdir "$S/.triage.lock.d"
+printf 'prompt 1-1-1\nresume\n' > "$S/triage-pending"
 submit "/flow where do I start" >/dev/null; run $W:flow "where do I start"
 check "a command left to Claude keeps its cause" "$([ "$(grep -c '^prompt ' "$S/triage-pending")" = 2 ] && echo yes)"
 echo "kodflow cleanup: kept x" > "$S/cleanup-notices"

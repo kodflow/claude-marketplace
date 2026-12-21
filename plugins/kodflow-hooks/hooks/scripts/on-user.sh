@@ -277,7 +277,7 @@ UserPromptExpansion)
     # one back, under the lock its writer takes.
     SDIR=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/kodflow/sessions/$SID
     [ -f "$SDIR/triage-pending" ] && (
-        . "$LIB/lock.sh" 2>/dev/null && kf_lock "$SDIR/.triage.lock.d" 2
+        . "$LIB/lock.sh" 2>/dev/null && kf_lock "$SDIR/.triage.lock.d" 2 || exit 0
         left=$(awk '{ l[NR] = $0 } /^prompt / { last = NR } END { for (i = 1; i <= NR; i++) if (i != last) print l[i] }' "$SDIR/triage-pending" 2>/dev/null)
         if [ -n "$left" ]; then printf '%s\n' "$left" > "$SDIR/triage-pending"
         else rm -f -- "$SDIR/triage-pending" "$SDIR/triage-wrote"; fi
