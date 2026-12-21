@@ -8,6 +8,8 @@
 #   2. collect.py on a fake config dir and a fake marketplace tree: every
 #      attribution path, dedupe across sessions, the filters, malformed lines,
 #      the ledger and its refusals.
+#   3. /review's scripts: the targets, the tools, the manifest and its verifier,
+#      the Stop hook.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 PLUG=$(cd "$HERE/.." && pwd)
@@ -109,127 +111,295 @@ $PY "$COLLECT" --config "$CFG" --tree "$T/nowhere" >/dev/null 2>&1 && bad "a tre
 out=$($PY "$COLLECT" --config "$T/empty" 2>&1); rc=$?
 check "no feedback: exit 0, no output" "$rc:$out" "0:"
 
-echo "== review-verify-manifest doc-sync"
-VERIFY=$PLUG/skills/_shared/scripts/review-verify-manifest.sh
-DS=$T/ds; mkdir -p "$DS/det" "$DS/home"
-# ds_repo NAME: a repo with a base commit holding src/a/x.go; prints nothing.
-ds_repo() {
-    rm -rf "${DS:?}/$1"; mkdir -p "$DS/$1/src/a"
-    git -C "$DS/$1" init -q
-    git -C "$DS/$1" config user.email t@t; git -C "$DS/$1" config user.name t
-    git -C "$DS/$1" config commit.gpgsign false
-    printf 'package a\n' > "$DS/$1/src/a/x.go"
-    git -C "$DS/$1" add -A; git -C "$DS/$1" commit -q -m base
+# ---------------------------------------------------------------------------
+# The scripts of /review. Every repository is built here; the forge and ssh are
+# stand-ins, so nothing leaves the machine.
+# ---------------------------------------------------------------------------
+S=$PLUG/skills/_shared/scripts
+R=$T/r; mkdir -p "$R/home" "$R/tmp" "$R/bin"
+export HOME="$R/home" TMPDIR="$R/tmp" GIT_CONFIG_NOSYSTEM=1
+unset CLAUDE_CONFIG_DIR CLAUDE_PROJECT_DIR XDG_CONFIG_HOME
+for f in gh glab; do printf '#!/bin/sh\nexit 1\n' > "$R/bin/$f"; chmod +x "$R/bin/$f"; done
+# ssh stand-in: the last word is "git-upload-pack 'grp/name.git'".
+cat > "$R/ssh" <<STUB
+#!/bin/sh
+for a; do last=\$a; done
+p=\${last#*\\'}; p=\${p%\\'}
+exec git-upload-pack "$R/srv/\${p#/}"
+STUB
+chmod +x "$R/ssh"
+export PATH="$R/bin:$PATH:$(git --exec-path)" GIT_SSH_COMMAND="$R/ssh"
+gt() { local d=$1; shift; git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -C "$d" "$@"; }
+save() { gt "$1" add -A && gt "$1" commit -q -m "${2:-change}"; }
+newrepo() { rm -rf "${R:?}/$1"; mkdir -p "$R/$1"; git -C "$R/$1" init -q -b main; }
+# setup DIR WORDS: runs review-setup.sh; RC, OUT and the values of run.env.
+SID=s1
+setup() {
+    OUT=$(cd "$1" && printf '%s' "$2" | bash "$S/review-setup.sh" --session "$SID" --repo "$1" 2>&1); RC=$?
+    RUN=$(printf '%s\n' "$OUT" | tail -1)
+    BASE="" HEAD="" TREE="" PATHSPEC="" SCRATCH="" DET="" PLATFORM="" OWNER="" NAME="" PR="" THIRD_PARTY="" CLEANUP=""
+    # shellcheck disable=SC1090
+    if [ "$RC" -eq 0 ] && [ -f "$RUN" ]; then . "$RUN"; fi
 }
-ds_commit() { git -C "$DS/$1" add -A; git -C "$DS/$1" commit -q -m change; }
-# ds_run NAME MANIFEST_JSON [HEAD]: prints the doc-sync lines of the verifier.
-ds_run() {
-    printf '%s\n' "$2" > "$DS/$1.json"
-    HOME="$DS/home" bash "$VERIFY" --repo "$DS/$1" --base "$(git -C "$DS/$1" rev-parse -q --verify HEAD~1 || git -C "$DS/$1" rev-parse HEAD)" \
-        --head "${3:-HEAD}" --manifest "$DS/$1.json" --det "$DS/det" 2>&1 | grep -E '^ *\[(PASS|FAIL)\] doc-sync' | sed 's/^ *//'
-}
-NONE='{"doc_sync":{"claude_md":[]}}'
+paths() { cut -f1 "$SCRATCH/files.tsv" | sort | tr '\n' ' ' | sed 's/ $//'; }
+# frozen DIR: the index, the refs and the status, to compare before and after.
+frozen() { git -C "$1" ls-files -s; git -C "$1" for-each-ref; git -C "$1" status --porcelain; ls "$1/.git" | sort; cksum < "$1/.git/index"; }
 
-ds_repo r1; printf 'package a\n// c\n' > "$DS/r1/src/a/x.go"; ds_commit r1
-check "no CLAUDE.md: not applicable" "$(ds_run r1 "$NONE")" "[PASS] doc-sync: not applicable, no CLAUDE.md on the touched paths"
-GHOST="[FAIL] doc-sync: entry for a file that does not exist at the reviewed revision:"
-check "no CLAUDE.md: an invented entry fails" \
-    "$(ds_run r1 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"I read it"}]}}')" "$GHOST"
+echo "== review-setup: local targets"
+D="$R/a repo"; newrepo "a repo"
+mkdir -p "$D/src" "$D/.claude/plans"
+printf 'module x\n\ngo 1.21\n' > "$D/go.mod"
+printf 'package a\n\nfunc F() int { return 1 }\n' > "$D/src/a.go"
+save "$D" base; B0=$(git -C "$D" rev-parse HEAD)
+gt "$D" switch -qc feat/x
+printf 'package a\n\nfunc F() int { return 2 }\n\nfunc G() {}\n' > "$D/src/a.go"; save "$D"
+B1=$(git -C "$D" rev-parse HEAD)
+gt "$D" switch -q main; echo later > "$D/main-only.txt"; save "$D"; gt "$D" switch -q feat/x
+I0=$(frozen "$D"); setup "$D" ""
+check "a branch: exit 0, merge base and head as shas" "$RC $BASE $HEAD" "0 $B0 $B1"
+check "a base ahead of the branch adds no file" "$(paths)" "src/a.go"
+check "facts: class, hunks and symbols" "$(jq -c '.files[0]|[.path,.class,.hunks,.symbols]' "$SCRATCH/facts.json")" '["src/a.go","code",1,["F","G"]]'
+check "the folder of the run is private and outside" "$(ls -ld "$R/tmp"/kodflow-review-* | cut -c1-10) ${SCRATCH#"$D"}" "drwx------ $SCRATCH"
+check "current names the run" "$(cat "$SCRATCH/../current")" "$RUN"
+check "repository untouched" "$(frozen "$D")" "$I0"
 
-ds_repo r2; printf 'rules\n' > "$DS/r2/CLAUDE.md"; git -C "$DS/r2" add -A; git -C "$DS/r2" commit -q -m claude
-printf 'package a\n// c\n' > "$DS/r2/src/a/x.go"; ds_commit r2
-check "parent CLAUDE.md only: missing entry fails" "$(ds_run r2 "$NONE" | head -1)" \
-    "[FAIL] doc-sync: existing CLAUDE.md absent from doc_sync.claude_md[]:"
-check "parent CLAUDE.md only: current with its line" \
-    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"rules"}]}}')" \
-    "[PASS] doc-sync: all 1 existing CLAUDE.md on the touched paths accounted for"
-check "current without its line fails" \
-    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current"}]}}' | head -1)" \
-    "[FAIL] doc-sync: entry without its proof:"
-check "current with a line absent from the file fails" \
-    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"invented"}]}}' | head -1)" \
-    "[FAIL] doc-sync: entry without its proof:"
-check "current with the line, spaces around" \
-    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"  rules "}]}}')" \
-    "[PASS] doc-sync: all 1 existing CLAUDE.md on the touched paths accounted for"
-check "needs-update with a finding" \
-    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"needs-update","finding":"F-1"}]}}')" \
-    "[PASS] doc-sync: all 1 existing CLAUDE.md on the touched paths accounted for"
-check "created is no status" \
-    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"created"}]}}' | head -1)" \
-    "[FAIL] doc-sync: status not in {current,needs-update,updated}:"
-check "updated but not in the diff fails" \
-    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"updated"}]}}' | head -1)" \
-    "[FAIL] doc-sync: marked updated but absent from the diff:"
+printf '// more\n' >> "$D/src/a.go"; printf 'package a\n' > "$D/src/new b.go"; echo p > "$D/.claude/plans/p.md"
+echo l > "$D/.claude/review-learnings.md"; echo y > "$D/staged.txt"; gt "$D" add staged.txt
+I0=$(frozen "$D"); setup "$D" ""
+check "uncommitted work: new and staged files are read, the plans are not" "$RC $(paths)" "0 src/a.go src/new b.go staged.txt"
+check "uncommitted work: base unchanged, head is a commit" "$BASE $(git -C "$D" cat-file -t "$HEAD") $TREE" "$B0 commit $D"
+check "index, refs and status identical" "$(frozen "$D")" "$I0"
+setup "$D" "--staged"
+check "--staged: only the index, against the last commit" "$RC $BASE $(paths)" "0 $B1 staged.txt"
+check "--staged beside other changes is read in its own tree" "$([ "$TREE" != "$D" ] && [ ! -e "$TREE/src/new b.go" ] && echo own)" own
+eval "$CLEANUP"; check "CLEANUP removes the tree and its registration" "$(git -C "$D" worktree list | wc -l | tr -d ' ')" 1
+check "--staged leaves the index as it was" "$(frozen "$D")" "$I0"
+setup "$D" "src"; check "a path limits the review" "$RC $PATHSPEC $(paths)" "0 src src/a.go src/new b.go"
+setup "$D" "'src/new b.go' please"; check "a quoted path with a space" "$RC $PATHSPEC" "0 src/new b.go"
+setup "$D" "src/new b.go"; check "the same without quotes" "$RC $PATHSPEC" "0 src/new b.go"
+setup "$D" "--loop 3 --deep"; check "--loop 3 is no request" "$RC $PR $PATHSPEC" "0  ."
+setup "$D" "feat/x"; check "a branch by name: its commit, not the uncommitted work" "$RC $HEAD $(paths)" "0 $B1 src/a.go"
+eval "$CLEANUP"
+setup "$D" "main..feat/x"; check "a range" "$RC $BASE $HEAD" "0 $B0 $B1"; eval "$CLEANUP"
+setup "$D" "main...feat/x"; check "a three-dot range" "$RC $BASE $HEAD" "0 $B0 $B1"; eval "$CLEANUP"
+setup "$D" "--plan my-plan"; check "--plan opens nothing" "$RC $OUT" "0 Plan gate: no diff to open."
+setup "$D" "nowhere"; check "an unknown word is refused, never replaced" "$RC" 5
+setup "$D" "\$(touch $R/TRAP) ; touch $R/TRAP2 'x"; check "the words are never run" "$RC $(ls "$R" | grep -c TRAP)" "5 0"
+check "still untouched" "$(frozen "$D")" "$I0"
+N=$(HOME="$R/home" git -C "$D" config user.email); check "no git identity was needed" "$N" ""
 
-printf 'more rules\n' >> "$DS/r2/CLAUDE.md"; printf 'package a\n// d\n' > "$DS/r2/src/a/x.go"; ds_commit r2
-check "diff touches CLAUDE.md: updated accepted" \
-    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"updated"}]}}')" \
-    "[PASS] doc-sync: all 1 existing CLAUDE.md on the touched paths accounted for"
+newrepo clean; echo a > "$R/clean/a"; save "$R/clean"
+setup "$R/clean" ""; check "no change: exit 4, nothing left behind" "$RC $(ls "$R/tmp"/kodflow-review-*/s1 | grep -c current)" "4 0"
+setup "$R/home" ""; check "not a repository: exit 5" "$RC" 5
+bash "$S/review-setup.sh" </dev/null >/dev/null 2>&1; check "no session: usage" "$?" 2
 
-ds_repo r3; printf 'CLAUDE.md\n' > "$DS/r3/.gitignore"; printf 'x\n' > "$DS/r3/CLAUDE.md"
-printf 'package a\n// c\n' > "$DS/r3/src/a/x.go"
-check "ignored CLAUDE.md is not required (working tree)" "$(ds_run r3 "$NONE" WORKTREE)" \
-    "[PASS] doc-sync: not applicable, no CLAUDE.md on the touched paths"
-check "an entry for an ignored CLAUDE.md fails (working tree)" \
-    "$(ds_run r3 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"x"}]}}' WORKTREE)" "$GHOST"
+echo "== review-setup: remotes"
+mkdir -p "$R/srv/grp/sub"
+git clone -q --bare "$D" "$R/srv/grp/sub/pro.j.git" 2>/dev/null
+SRV=$R/srv/grp/sub/pro.j.git; git -C "$SRV" symbolic-ref HEAD refs/heads/main
+C=$R/c; rm -rf "${R:?}/c"; git clone -q git@gitlab.example.com:grp/sub/pro.j.git "$C"; gt "$C" switch -q feat/x
+setup "$C" ""; check "nested group and a name with a dot" "$RC $PLATFORM $OWNER $NAME" "0 gitlab grp/sub pro.j"
+gt "$C" remote set-head origin -d; I0=$(frozen "$C"); setup "$C" ""
+check "no origin/HEAD: the remote is asked" "$RC $BASE" "0 $B0"
+check "no ref appears" "$(frozen "$C")" "$I0"
+GIT_SSH_COMMAND=false setup "$C" ""; check "no origin/HEAD and no network: origin/main" "$RC $BASE" "0 $B0"
+gt "$C" remote set-url origin https://user@github.com:443/o/site.github.io.git
+GIT_SSH_COMMAND=false setup "$C" ""; check "a URL with a user, a port and dots" "$PLATFORM $OWNER $NAME" "github o site.github.io"
+for i in 1 2 3; do gt "$D" commit -q --allow-empty -m "m$i"; done
+gt "$D" push -q "$SRV" HEAD:refs/heads/long
+git clone -q --depth 1 -b long git@gitlab.example.com:grp/sub/pro.j.git "$R/shallow" 2>/dev/null
+setup "$R/shallow" ""; check "a shallow clone is deepened" "$RC $BASE $(paths)" "0 $B0 src/a.go staged.txt"
+git clone -q --depth 1 -b long git@gitlab.example.com:grp/sub/pro.j.git "$R/shallow2" 2>/dev/null
+GIT_SSH_COMMAND=false setup "$R/shallow2" ""; check "a shallow clone that cannot be deepened: exit 5" "$RC" 5
 
-ACC="existing CLAUDE.md on the touched paths accounted for"
-NOPROOF="[FAIL] doc-sync: entry without its proof:"
-ABSENT="[FAIL] doc-sync: existing CLAUDE.md absent from doc_sync.claude_md[]:"
-# ds_cur PATH LINE [PATH LINE]: a manifest of `current` entries.
-ds_cur() {
-    python3 -c 'import json, sys
-a = sys.argv[1:]
-print(json.dumps({"doc_sync": {"claude_md": [{"path": p, "status": "current", "line": l} for p, l in zip(a[::2], a[1::2])]}}))' "$@"
-}
-# ds_block NAME [HEAD]: the listing of passes.md, run from another folder.
-awk '/^# Touched directories \+ ALL/ { on = 1 } /^```/ { on = 0 } on' "$PLUG/skills/review/passes.md" > "$DS/block.sh"
-ds_block() {
-    (cd "$DS/home" && PROJECT_DIR="$DS/$1" HEAD="${2:-HEAD}" BASE="$(git -C "$DS/$1" rev-parse HEAD~1)" LC_ALL=C bash "$DS/block.sh" | tr '\n' '|')
-}
-check "an entry beside the real one, for no file, fails" \
-    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"updated"},{"path":"nope/CLAUDE.md","status":"current","line":"rules"}]}}')" "$GHOST"
+echo "== review-setup: requests"
+# Request 7 goes to `stack`, not to main; request 8 was merged into main.
+gt "$D" switch -qf feat/x; gt "$D" clean -qfd
+printf 'package a\n\nfunc F() int { return 2 }\n\nfunc G() {}\n\nfunc H() {}\n' > "$D/src/a.go"; save "$D"
+P7=$(git -C "$D" rev-parse HEAD)
+gt "$D" push -q "$SRV" "$B1:refs/heads/stack" "HEAD:refs/pull/7/head" "HEAD:refs/merge-requests/7/head"
+gt "$D" switch -q main; gt "$D" merge -q --no-ff -m merge "$P7"; P8=$(git -C "$D" rev-parse HEAD)
+gt "$D" push -q -f "$SRV" "HEAD:refs/heads/main" "$P7:refs/pull/8/head"
+gt "$C" remote set-url origin git@github.com:grp/sub/pro.j.git
+cat > "$R/bin/gh" <<STUB
+#!/bin/sh
+case "\$*" in
+  "pr view 7 "*) echo '{"number":7,"url":"https://github.com/grp/sub/pro.j/pull/7","state":"OPEN","author":{"login":"ann"},"baseRefName":"stack","mergeCommit":null}' ;;
+  "pr view 8 "*) echo '{"number":8,"url":"https://github.com/grp/sub/pro.j/pull/8","state":"MERGED","author":{"login":"ann"},"baseRefName":"main","mergeCommit":{"oid":"$P8"}}' ;;
+  "api user"*) echo "\${ME:-ann}" ;;
+  *) exit 1 ;;
+esac
+STUB
+I0=$(frozen "$C")
+setup "$C" "7 look at H"; check "a request: its head, and the branch it goes to" "$RC $PR $BASE $HEAD $THIRD_PARTY" "0 7 $B1 $P7 0"
+check "a request has its own tree" "$(git -C "$TREE" rev-parse HEAD)" "$P7"; eval "$CLEANUP"
+setup "$C" "8"; check "a merged request: against where main stood" "$RC $PR $BASE $HEAD" "0 8 $B0 $P7"; eval "$CLEANUP"
+check "no ref, no FETCH_HEAD" "$(frozen "$C")" "$I0"
+ME=bob setup "$C" "#7"; check "another author: third party" "$RC $THIRD_PARTY" "0 1"; eval "$CLEANUP"
+setup "$C" "https://github.com/grp/sub/pro.j/pull/7/files"; check "a URL" "$RC $PR $HEAD" "0 7 $P7"; eval "$CLEANUP"
+setup "$C" "https://github.com/else/where/pull/7"; check "the URL of another repository is refused" "$RC" 5
+setup "$C" "9999"; check "an unknown request: exit 5" "$RC" 5
+gt "$C" remote set-url origin git@gitlab.example.com:grp/sub/pro.j.git
+cat > "$R/bin/glab" <<STUB
+#!/bin/sh
+case "\$*" in
+  "mr view 7 "*) echo '{"iid":7,"web_url":"https://gitlab.example.com/grp/sub/pro.j/-/merge_requests/7","state":"opened","author":{"username":"ann"},"target_branch":"stack","diff_refs":{"base_sha":"$B1"}}' ;;
+  "api user") echo '{"username":"ann"}' ;;
+  *) exit 1 ;;
+esac
+STUB
+setup "$C" "--mr 7"; check "a merge request" "$RC $PR $BASE $HEAD $THIRD_PARTY" "0 7 $B1 $P7 0"; eval "$CLEANUP"
+printf '#!/bin/sh\nexit 1\n' > "$R/bin/glab"
+setup "$C" "!7"; check "!7 without a forge client: default base, third party" "$RC $PR $BASE $THIRD_PARTY" "0 7 $B0 1"
+eval "$CLEANUP"
 
-ds_repo r4; mkdir "$DS/r4/old"; printf -- '- Use make test.\n---\n' > "$DS/r4/AGENTS.md"; ln -s AGENTS.md "$DS/r4/CLAUDE.md"
-printf 'old rule\n' > "$DS/r4/old/CLAUDE.md"; printf 'package old\n' > "$DS/r4/old/y.go"; ds_commit r4
-printf 'package a\n// c\n' > "$DS/r4/src/a/x.go"; ds_commit r4
-for h in HEAD WORKTREE; do
-    check "linked CLAUDE.md: a real line passes ($h)" "$(ds_run r4 "$(ds_cur CLAUDE.md '- Use make test.')" $h)" "[PASS] doc-sync: all 1 $ACC"
-    check "linked CLAUDE.md: the name of the target fails ($h)" "$(ds_run r4 "$(ds_cur CLAUDE.md AGENTS.md)" $h)" "$NOPROOF"
-    check "a separator is no proof ($h)" "$(ds_run r4 "$(ds_cur CLAUDE.md ---)" $h)" "$NOPROOF"
+echo "== review-setup: profile"
+# Three agents of the user's, so that the router finds what the profile asks for.
+mkdir -p "$HOME/.claude/agents"
+for a in developer-specialist-go data-specialist-postgres developer-specialist-react; do
+    printf -- '---\nname: %s\ndescription: x\nmodel: opus\neffort: high\n---\n' "$a" > "$HOME/.claude/agents/$a.md"
 done
-git -C "$DS/r4" mv old/y.go src/a/y.go; ds_commit r4
-check "a rename touches its source folder" "$(ds_run r4 "$(ds_cur CLAUDE.md '- Use make test.')")" "$ABSENT"
-check "passes.md lists the source folder of a rename" "$(ds_block r4)" "CLAUDE.md|old/CLAUDE.md|"
-git -C "$DS/r4" rm -q old/CLAUDE.md; ds_commit r4
-check "a deleted CLAUDE.md may be reported" \
-    "$(ds_run r4 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"needs-update","finding":"F-1"},{"path":"old/CLAUDE.md","status":"updated"}]}}')" \
-    "[PASS] doc-sync: all 1 $ACC"
+route() { bash "$S/route-agent.sh" --skill /review --phase review --profile "$SCRATCH/profile.json" 2>/dev/null | grep -oE '(developer|data)-specialist-[a-z]+' | sort -u | tr '\n' ' '; }
+newrepo prof; P=$R/prof; mkdir -p "$P/web"; echo '{"dependencies":{"react":"1"}}' > "$P/web/package.json"; echo '{}' > "$P/package.json"; save "$P"
+echo 'package a' > "$P/a.go"; setup "$P" ""; check "a .go file alone" "$(jq -c '[.languages,.tools]' "$SCRATCH/profile.json")" '[["go"],{"react":false,"postgres":false}]'
+check "and routes to Go only" "$(route)" "developer-specialist-go "
+echo 'select 1;' > "$P/q.sql"; setup "$P" ""; check "a .sql file asks for the database" "$(jq -c '[.languages,.tools.postgres]' "$SCRATCH/profile.json")" '[["go"],true]'
+check "and routes to Go and PostgreSQL" "$(route)" "data-specialist-postgres developer-specialist-go "
+echo 'x' > "$P/web/u.ts"; echo 'x' > "$P/n.h"; setup "$P" ""
+check "react from the nearest package.json" "$(jq -c '[.languages,.tools.react]' "$SCRATCH/profile.json")" '[["c","go","typescript"],true]'
 
-ds_repo r5; mkdir -p "$DS/r5/café"; printf 'root rule\n' > "$DS/r5/CLAUDE.md"; printf 'rule\n' > "$DS/r5/café/CLAUDE.md"; ds_commit r5
-printf 'package c\n' > "$DS/r5/café/x.go"
-for h in WORKTREE HEAD; do
-    [ "$h" = WORKTREE ] || ds_commit r5
-    check "accented folder: an omitted file fails ($h)" "$(ds_run r5 "$(ds_cur CLAUDE.md 'root rule')" $h)" "$ABSENT"
-    check "accented folder: both given ($h)" "$(ds_run r5 "$(ds_cur CLAUDE.md 'root rule' café/CLAUDE.md rule)" $h)" "[PASS] doc-sync: all 2 $ACC"
-    check "accented folder: passes.md lists both ($h)" "$(ds_block r5 $h)" "CLAUDE.md|café/CLAUDE.md|"
-done
-printf 'new rule\n' >> "$DS/r5/café/CLAUDE.md"; ds_commit r5
-check "accented folder: updated accepted" \
-    "$(ds_run r5 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"root rule"},{"path":"café/CLAUDE.md","status":"updated"}]}}')" \
-    "[PASS] doc-sync: all 2 $ACC"
+echo "== review-tiers"
+# Stand-ins for the tools: the table must say what they answered.
+printf '#!/bin/sh\ncase "$1" in vet) echo bad; exit 1 ;; test) echo t >> "%s/ran" ;; esac\nexit 0\n' "$R" > "$R/bin/go"
+printf '#!/bin/sh\necho "$@"\nexit 0\n' > "$R/bin/shellcheck"; chmod +x "$R/bin/go" "$R/bin/shellcheck"
+newrepo tiers; W=$R/tiers; mkdir -p "$W/m/p"; echo 'module y' > "$W/m/go.mod"
+printf 'lint:\n\t@touch linted\n\ntest:\n\t@true\n' > "$W/Makefile"; printf 'linted\n' > "$W/.gitignore"; save "$W"
+printf 'package p\n\nfunc A() {}\n' > "$W/m/p/a.go"; printf '#!/bin/sh\n' > "$W/a b.sh"
+setup "$W" ""; TABLE=$DET/_table.tsv
+tiers() { OUT=$(bash "$S/review-tiers.sh" --env "$RUN" "$@" 2>&1); RC=$?; }
+cell() { awk -F'\t' -v t="$1" '$1 == t { print $2 ":" $3 }' "$TABLE"; }
+tiers; check "exit 0 whatever the tools answer" "$RC" 0
+check "a Go diff gives a go vet row, in its module" "$(cell 'go vet ./... [m]')" "failed:1"
+check "a path with a space reaches the tool" "$(cell 'shellcheck (1 files)') $(cat "$DET/shellcheck__1_files_.out")" "ran:0 ./a b.sh"
+check "a missing tool is absent" "$(PATH=$R/bin:/usr/bin:/bin; cell semgrep)" "$(command -v semgrep >/dev/null || echo absent:)"
+check "make lint runs beside the linters" "$(cell 'make lint')" "ran:0"
+printf 'lint:\n\tgolangci-lint run --fix\n' > "$W/Makefile"; tiers
+check "make lint that fixes files is left out, with the reason" "$(awk -F'\t' '$1 == "make lint" { print $2 ": " $5 }' "$TABLE")" "absent: not run: its recipe changes files (--fix)"
+check "one table per run" "$(grep -c '^make lint' "$TABLE")" 1
+: > "$R/ran"; tiers --no-exec
+check "--no-exec: build, tests and linters of the project stay out" "$(cell 'go vet ./... [m]') $(cell 'go test ./... [m]') $(cell 'shellcheck (1 files)') $(wc -l < "$R/ran" | tr -d ' ')" "absent: absent: ran:0 0"
+sed 's/^THIRD_PARTY=.*/THIRD_PARTY=1/' "$RUN" > "$R/third.env"; KEEP=$RUN; RUN=$R/third.env
+tiers; check "third-party code does not run" "$RC $(cell 'go test ./... [m]') $(wc -l < "$R/ran" | tr -d ' ')" "0 absent: 0"
+tiers --exec-approved; check "until the user agrees" "$(cell 'go test ./... [m]') $(wc -l < "$R/ran" | tr -d ' ')" "ran:0 1"
+RUN=$KEEP; tiers --env "$R/none"; check "no run.env: usage" "$RC" 2
+printf '#!/bin/sh\n[ "$1" != vet ] || sleep 20\n' > "$R/bin/go"
+if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then
+    REVIEW_TOOL_TIMEOUT=1 tiers; check "the time limit holds" "$(cell 'go vet ./... [m]')" "failed:124"
+fi
+printf '#!/bin/sh\nexit 0\n' > "$R/bin/go"
 
-ds_repo r6; mkdir "$DS/r6/a"; printf 'root rule\n' > "$DS/r6/CLAUDE.md"; printf 'a rule\n' > "$DS/r6/a/CLAUDE.md"; ds_commit r6
-printf 'package a\n' > "$DS/r6/a/y.go"; ds_commit r6
-check "a top folder named a: both given" "$(ds_run r6 "$(ds_cur CLAUDE.md 'root rule' a/CLAUDE.md 'a rule')")" "[PASS] doc-sync: all 2 $ACC"
-check "a top folder named a: its file omitted fails" "$(ds_run r6 "$(ds_cur CLAUDE.md 'root rule')")" "$ABSENT"
+echo "== review-manifest and the verifier"
+newrepo man; M=$R/man; mkdir -p "$M/p"
+printf 'rules\nmore\n' > "$M/CLAUDE.md"; echo 'module z' > "$M/go.mod"
+{ printf 'package p\n\n'; for i in 1 2 3 4 5; do printf 'func F%s() int {\n\ta := 1\n\tb := 2\n\tc := 3\n\td := 4\n\te := 5\n\treturn 0\n}\n\n' "$i"; done; } > "$M/p/a.go"
+save "$M"; sed 's/return 0/return 1/' "$M/p/a.go" > "$M/x" && mv "$M/x" "$M/p/a.go"
+SID=gate; setup "$M" ""
+check "an edit in a body belongs to its function" "$(jq -c '.files[0].symbols' "$SCRATCH/facts.json")" '["F1","F2","F3","F4","F5"]'
+bash "$S/review-tiers.sh" --env "$RUN" >/dev/null 2>&1
+# report ONE_CHANGE: five honest entries, then a jq edit of the report.
+report() {
+    jq -n '{status: "complete", findings: [], claude_md: [{path: "CLAUDE.md", status: "current", line: " more"}],
+      reviewed: [["F1",9,"callers accept a one here"],["F2",18,"no caller compares it with zero"],["F3",27,"the test expects this value"],
+                 ["F4",36,"exported and documented as such"],["F5",39,"dead code since the last release"]]
+        | map({file: "p/a.go", symbol: .[0], line: .[1], checked: .[2]})} | '"${1:-.}" > "$SCRATCH/reports/r1.json"
+}
+manifest() { OUT=$(bash "$S/review-manifest.sh" --env "$RUN" 2>&1); RC=$?; }
+verify() { OUT=$(bash "$S/review-verify-manifest.sh" --repo "$REPO" --base "$BASE" --head "$HEAD" --manifest "$SCRATCH/manifest.json" --det "$DET" 2>&1); RC=$?; }
+edit() { jq "$1" "$SCRATCH/manifest.json" > "$SCRATCH/m" && mv "$SCRATCH/m" "$SCRATCH/manifest.json"; }
+# says NAME RC PATTERN
+says() { if [ "$RC" = "$2" ] && printf '%s\n' "$OUT" | grep -q -- "$3"; then ok "$1"; else bad "$1" "want $2 and [$3], got $RC: $OUT"; fi; }
+manifest; says "no report: what is missing is named" 1 'nothing was reviewed'
+report; manifest; says "a full report" 0 'manifest.json'
+verify; says "the word is COVERAGE LISTED" 0 '^COVERAGE LISTED$'
+report 'del(.reviewed[1])'; manifest; says "a missing symbol is named" 1 'not reviewed: F2$'
+report '.reviewed[0].line = 1'; manifest; says "a line outside the hunks and their function" 1 'F1: line 1 is outside'
+report '.reviewed[0].line = 4'; manifest; says "a line of the function around the hunk" 0 .
+report '.reviewed[] |= (.checked = "read \(.symbol), it is fine")'; manifest; says "a sentence copied on five symbols" 1 'the same sentence on 5 symbols'
+report '.reviewed[0:3] |= map(.checked = "same renamed call here")'; manifest; says "three symbols may share one" 0 .
+report '.reviewed[0].checked = ""'; manifest; says "an empty sentence" 1 'F1: `checked` is not a sentence'
+report '.reviewed[0].symbol = "Nope"'; manifest; says "a symbol that is not in the list" 1 'Nope: not a changed symbol'
+report '.status = "partial"'; manifest; says "a report that did not finish" 1 'status is partial'
+verify; says "and it cannot be approved" 2 'FAIL (approval)'
+report '.claude_md = []'; manifest; says "an existing CLAUDE.md nobody read" 1 'CLAUDE.md: exists on a touched path'
+report '.claude_md[0].line = "invented"'; manifest; says "a quoted line that is not in the file" 1 'the quoted line is not in the file'
+report 'del(.claude_md[0].line)'; manifest; says "current without its line" 1 'needs the `line`'
+report '.claude_md = [] | .findings = [{file: "CLAUDE.md", title: "stale"}]'; manifest; says "a finding on it counts as needs-update" 0 .
+report '.claude_md[0].status = "updated"'; manifest; says "updated, but not in the diff" 1 'the diff does not change it'
+report '.claude_md[0].status = "created"'; manifest; says "created is no status" 1 'status created'
+report; manifest
+edit 'del(.tiers[0])'; verify; says "an omitted row" 1 'in the table, not in the manifest'; manifest
+edit '(.tiers[] | select(.tool == "go vet ./...")).status = "absent"'; verify; says "a false absent" 1 'the table says ran, the manifest absent'; manifest
+edit '.tiers += [{tool: "magic", status: "ran", exit: 0, findings: 0}]'; verify; says "an invented tool" 1 'magic: in the manifest, not in the table'; manifest
+edit '.facts.files[0].class = "docs"'; verify; says "a class that git contradicts" 1 'class is "code"'; manifest
+edit '.facts.diff_hash = "0"'; verify; says "another diff" 1 'diff_hash'; manifest
+mv "$DET/_table.tsv" "$DET/kept"; : > "$DET/_table.tsv"; manifest; says "an empty table while the diff has code" 1 'missing or empty while the diff has code'
+mv "$DET/kept" "$DET/_table.tsv"; manifest; says "back to a full run" 0 .
 
-ds_repo r7; printf '/pkg/CLAUDE.md\n' > "$DS/r7/.gitignore"; mkdir "$DS/r7/pkg" "$DS/r7/lib"; ds_commit r7
-printf 'x\n' > "$DS/r7/pkg/CLAUDE.md"; printf 'package p\n' > "$DS/r7/pkg/z.go"; printf 'lib rule\n' > "$DS/r7/lib/CLAUDE.md"
-check "passes.md: an ignored file is left out, an untracked one listed" "$(ds_block r7 WORKTREE)" "lib/CLAUDE.md|"
-check "a new untracked CLAUDE.md is updated by the change" \
-    "$(ds_run r7 '{"doc_sync":{"claude_md":[{"path":"lib/CLAUDE.md","status":"updated"}]}}' WORKTREE)" "[PASS] doc-sync: all 1 $ACC"
+echo "== review-stop-gate"
+# gate MESSAGE [active] [session]: the decision, or nothing.
+gate() {
+    jq -n --arg m "$1" --argjson a "${2:-false}" --arg s "${3:-gate}" '{session_id: $s, stop_hook_active: $a, last_assistant_message: $m}' |
+        bash "$S/review-stop-gate.sh" > "$R/g"; printf '%s ' "$?"; jq -r '.decision' "$R/g"
+}
+check "APPROVE with a verifier that passes" "$(gate 'Verdict: APPROVE')" "0 "
+mv "$SCRATCH/manifest.json" "$SCRATCH/kept"
+check "APPROVE without a manifest" "$(gate "$(printf 'Level: full\n\n**Verdict:** APPROVE (5/5)\n')")" "0 block"
+check "the reason names it" "$(jq -r .reason "$R/g" | grep -c 'has no manifest')" 1
+check "a score before the word" "$(gate 'Verdict: 5/5 - APPROVE')" "0 block"
+check "a second refusal in the same turn" "$(gate 'Verdict: APPROVE' true)" "0 block"
+check "then silence" "$(gate 'Verdict: APPROVE' true)" "0 "
+check "the next turn counts again" "$(gate 'Verdict: APPROVE')" "0 block"
+check "another verdict" "$(gate 'Verdict: INCONCLUSIVE, not APPROVE')" "0 "
+check "the word elsewhere in the message" "$(gate 'I would APPROVE this.')" "0 "
+check "no review open in this session" "$(gate 'Verdict: APPROVE' false other)" "0 "
+check "unreadable input" "$(printf 'no json' | bash "$S/review-stop-gate.sh"; echo $?)" 0
+mkdir "$R/nojq"; for f in bash cat dirname id; do ln -s "$(command -v "$f")" "$R/nojq/$f"; done
+check "without jq" "$(printf '{}' | PATH=$R/nojq bash "$S/review-stop-gate.sh"; echo $?)" 0
+mv "$SCRATCH/kept" "$SCRATCH/manifest.json"; report 'del(.reviewed[1])'; manifest
+check "APPROVE with a verifier that fails: its output is the reason" "$(gate 'Verdict: APPROVE') $(jq -r .reason "$R/g" | grep -c 'not reviewed: F2')" "0 block 1"
+setup "$M" "nowhere"; check "APPROVE after a target that was not found" "$RC $(gate 'Verdict: APPROVE')" "5 0 block"
+
+echo "== review-verify-manifest: CLAUDE.md"
+# cm REPO WITH_CLAUDE_MD: a repository whose one function changes, with its report.
+cmrepo() {
+    newrepo "$1"; mkdir -p "$R/$1/src"
+    [ -z "$2" ] || printf 'rules\n' > "$R/$1/CLAUDE.md"
+    [ "$2" != ignored ] || printf 'CLAUDE.md\n' > "$R/$1/.gitignore"
+    printf 'package a\n\nfunc F() int {\n\treturn 0\n}\n' > "$R/$1/src/x.go"; save "$R/$1"
+    printf 'package a\n\nfunc F() int {\n\treturn 1\n}\n' > "$R/$1/src/x.go"
+    setup "$R/$1" ""; bash "$S/review-tiers.sh" --env "$RUN" >/dev/null 2>&1
+}
+cmreport() {
+    jq -n '{status: "complete", findings: [], claude_md: [],
+      reviewed: [{file: "src/x.go", symbol: "F", line: 4, checked: "callers accept a one here"}]} | '"${1:-.}" > "$SCRATCH/reports/r1.json"
+    manifest; verify
+}
+cmrepo cm0 ""; cmreport; says "no CLAUDE.md on the touched paths: not applicable" 0 'not applicable, no CLAUDE.md on the touched paths'
+cmreport '.claude_md = [{path: "CLAUDE.md", status: "current", line: "invented"}]'
+says "an invented entry changes nothing" 0 'not applicable, no CLAUDE.md on the touched paths'
+cmrepo cm1 yes
+cmreport '.claude_md = [{path: "CLAUDE.md", status: "needs-update", finding: "F-1"}]'; says "needs-update with a finding" 0 .
+cmreport '.claude_md = [{path: "CLAUDE.md", status: "needs-update"}]'; says "needs-update without a finding" 1 'needs a `finding`'
+cmrepo cm2 ignored
+cmreport; says "a CLAUDE.md that git ignores is not required in the working tree" 0 'not applicable, no CLAUDE.md on the touched paths'
+
+echo "== review-verify-manifest: names"
+newrepo odd; O=$R/odd; mkdir -p "$O/d é"; printf 'gone\n' > "$O/d é/gone f.sh"; printf 'a\n' > "$O/old name.sh"; save "$O"
+rm "$O/d é/gone f.sh"; git -C "$O" mv "old name.sh" "new name.sh"; printf 'f() {\n:\n}\n' > "$O/d é/n w.sh"; printf 'a\0b' > "$O/b in"
+printf 'import sys\nsys.exit(9)\n' > "$O/json.py"
+setup "$O" ""; check "spaces, accents, a deletion, a rename, a binary, a trap" \
+    "$RC $(jq -c '[.files[]|[.path,.class,.hunks,.symbols]]|sort' "$SCRATCH/facts.json")" \
+    '0 [["b in","binary",0,[]],["d é/gone f.sh","code",1,[]],["d é/n w.sh","code",1,["f"]],["json.py","code",1,[]],["new name.sh","rename",0,[]]]'
 
 echo
 echo "kodflow-review: $pass passed, $fail failed"
