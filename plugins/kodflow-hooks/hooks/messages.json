@@ -124,6 +124,10 @@
     "en": "kodflow-hooks: the task tools did not load. They are a mod and need Claude Code 2.1.293 or later (or run /reload-plugins); tasks are not tracked this session.",
     "fr": "kodflow-hooks : les outils de tâches ne sont pas chargés. C'est un mod, il faut Claude Code 2.1.293 ou plus (ou /reload-plugins) ; les tâches ne sont pas suivies dans cette session."
   },
+  "user.printed": {
+    "en": "Printed by kodflow-hooks: Claude was not called and has not seen this text. KODFLOW_PRINT=off to go through Claude.",
+    "fr": "Affiché par kodflow-hooks : Claude n'a pas été appelé et n'a pas vu ce texte. KODFLOW_PRINT=off pour passer par Claude."
+  },
   "user.beat_lost": {
     "en": "kodflow-hooks: the mods are unloaded (the task tools are gone): run /reload-plugins. The triage gate is lifted meanwhile.",
     "fr": "kodflow-hooks : les mods sont déchargés (plus d'outils de tâches) : lancer /reload-plugins. Le tri des messages est suspendu d'ici là."

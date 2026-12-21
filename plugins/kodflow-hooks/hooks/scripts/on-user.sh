@@ -1,5 +1,6 @@
 #!/bin/bash
-# on-user.sh — UserPromptSubmit and Notification: the human-facing edge.
+# on-user.sh — UserPromptSubmit, UserPromptExpansion and Notification: the
+# human-facing edge.
 # Sequence: GATE → TRANSFORM (context Claude reads with the prompt) → OBSERVE.
 set +e
 # Git for Windows: jq -b, and kf_unixpath for the paths Claude Code sends
@@ -57,6 +58,14 @@ UserPromptSubmit)
             or startswith("<teammate-message ")
             or startswith("[SYSTEM NOTIFICATION - NOT USER INPUT]")
           then "1" else "" end' 2>/dev/null)
+
+    # A command that UserPromptExpansion may answer itself, just after this
+    # event: Claude would not see what is said with it, so what is said once
+    # (cleanup notices, an idle epic, the first prompt after a compaction)
+    # waits for the next prompt.
+    MAYPRINT=""
+    [ "${KODFLOW_PRINT:-}" = off ] || MAYPRINT=$(printf '%s' "$INPUT" | jq -r '(.prompt // "")
+        | if test("^/(kodflow-workflow:)?(flow( |$)|[a-z-]+ +--help *$)") then "1" else "" end' 2>/dev/null)
 
     # The task tools are the mod's (hooks/mod/register.ts): everything below
     # that sends the model to them waits for its beat, written just before
@@ -116,7 +125,7 @@ UserPromptSubmit)
     # The plan and the goal carry their age; one older than 30 days is left
     # out, except on the first prompt after a compaction.
     _now=$(date +%s) _all=""
-    if [ -z "$SYSTURN" ] && [ -f "$STATE/compacted" ]; then _all=1; rm -f -- "$STATE/compacted" 2>/dev/null; fi
+    if [ -z "$SYSTURN$MAYPRINT" ] && [ -f "$STATE/compacted" ]; then _all=1; rm -f -- "$STATE/compacted" 2>/dev/null; fi
     _age() {
         local m
         m=$(stat -c %Y "$1" 2>/dev/null) || m=$(stat -f %m "$1" 2>/dev/null)
@@ -186,7 +195,7 @@ UserPromptSubmit)
         _add() { [ -n "$1" ] && ctx="${ctx:+$ctx$NL}$1"; }
         _say() { return 1; }
         . "$LIB/say.sh" 2>/dev/null
-        KF_SAY_FILE=$STATE/user-said _say idle "${idle#*$'\x1f'}" user.epics.idle epics="${idle%%$'\x1f'*}"
+        [ -n "$MAYPRINT" ] || KF_SAY_FILE=$STATE/user-said _say idle "${idle#*$'\x1f'}" user.epics.idle epics="${idle%%$'\x1f'*}"
     fi
 
     # What the cleanup after a completed task or epic did, or left and why
@@ -196,7 +205,7 @@ UserPromptSubmit)
     # cleanup-notices.rest, read first next time, and counted here, so none
     # is lost and none is cut. Only this hook writes the .rest file.
     rest=$SDIR/cleanup-notices.rest
-    if [ -s "$SDIR/cleanup-notices" ] || [ -s "$rest" ]; then
+    if [ -z "$MAYPRINT" ] && { [ -s "$SDIR/cleanup-notices" ] || [ -s "$rest" ]; }; then
         taken=$SDIR/.cleanup-notices.$$
         : > "$taken" 2>/dev/null
         [ -s "$rest" ] && cat "$rest" >> "$taken" 2>/dev/null
@@ -250,6 +259,29 @@ UserPromptSubmit)
     [ "$GOALSET" = 1 ] && ctx="${ctx:+$ctx$NL}$(kf_msg user.goal_set)"
     jq -n -c --arg c "$ctx" --arg m "$msg" '{hookSpecificOutput:{hookEventName:"UserPromptSubmit",additionalContext:$c}}
         + (if $m == "" then {} else {systemMessage:$m} end)' 2>/dev/null
+    _log ;;
+
+UserPromptExpansion)
+    # A typed command whose answer is stored text (lib/print.sh) is printed
+    # here and never reaches Claude. Claude Code shows it as a blocked command,
+    # so the last line says what happened and how to turn it off.
+    [ "${KODFLOW_PRINT:-}" != off ] || exit 0
+    . "$LIB/print.sh" 2>/dev/null || exit 0
+    TEXT=$(kf_print "$(printf '%s' "$INPUT" | jq -r '.command_name // "" | strings' 2>/dev/null)" \
+                    "$(printf '%s' "$INPUT" | jq -r '.command_args // "" | strings' 2>/dev/null)") || exit 0
+    NOTE=""
+    . "$LIB/msg.sh" 2>/dev/null && { kf_lang "$PROJECT_DIR"; NOTE=$(kf_msg user.printed); }
+    jq -n -c --arg t "$TEXT" --arg n "$NOTE" '{decision:"block", reason:("\n" + $t + (if $n == "" then "" else "\n\n" + $n end) + "\n")}' 2>/dev/null
+    # UserPromptSubmit ran first and raised the triage gate for this message.
+    # Claude will not get it, so nothing could settle that cause: take the last
+    # one back, under the lock its writer takes.
+    SDIR=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/kodflow/sessions/$SID
+    [ -f "$SDIR/triage-pending" ] && (
+        . "$LIB/lock.sh" 2>/dev/null && kf_lock "$SDIR/.triage.lock.d" 2
+        left=$(awk '{ l[NR] = $0 } /^prompt / { last = NR } END { for (i = 1; i <= NR; i++) if (i != last) print l[i] }' "$SDIR/triage-pending" 2>/dev/null)
+        if [ -n "$left" ]; then printf '%s\n' "$left" > "$SDIR/triage-pending"
+        else rm -f -- "$SDIR/triage-pending" "$SDIR/triage-wrote"; fi
+    ) 2>/dev/null
     _log ;;
 
 Notification)
