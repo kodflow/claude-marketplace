@@ -22,11 +22,13 @@ is told to write its findings to a file, so it needs `Write` too. An absent
 `tools` key inherits every tool; `disallowedTools` removes `Write` whatever
 `tools` says.
 """
-import pathlib, re, sys, yaml
+import json, pathlib, re, sys, yaml
 
-AGENT_KEYS = {"name","description","tools","disallowedTools","model","permissionMode",
-              "maxTurns","skills","mcpServers","hooks","memory","background","effort",
-              "isolation","color","initialPrompt","experimental"}
+# The agent keys are held once, in the file the audit skill ships and reads too.
+AGENT_FIELDS = json.loads((pathlib.Path(__file__).resolve().parents[1]
+                           / "plugins/kodflow-devops/skills/audit/data/agent-fields.json").read_text(encoding="utf-8"))
+AGENT_KEYS = set(AGENT_FIELDS["agent_keys"])
+IGNORED_IN_PLUGIN = set(AGENT_FIELDS["ignored_in_plugin"])
 SKILL_KEYS = {"name","description","when_to_use","argument-hint","arguments",
               "disable-model-invocation","user-invocable","allowed-tools",
               "disallowed-tools","model","effort","context","agent","background",
@@ -122,13 +124,14 @@ def main(root):
         if not fm.get("name"): faults.append(f"{rel}: missing name")
         elif not re.fullmatch(r"[a-z0-9-]+", str(fm["name"])): faults.append(f"{rel}: name must be lowercase-with-hyphens")
         if not fm.get("description"): faults.append(f"{rel}: missing description")
-        if isinstance(fm.get("tools"), list): faults.append(f"{rel}: tools must be a comma-separated string")
+        if bad := sorted(set(fm) & IGNORED_IN_PLUGIN):
+            faults.append(f"{rel}: {bad} are ignored on a plugin agent")
         m = fm.get("model")
         if bad := model_fault(rel, m): faults.append(bad)
         if bad := effort_fault(rel, fm.get("effort")): faults.append(bad)
         if m is not None and any(t in str(m).lower() for t in gated):
             faults.append(f"{rel}: pins the gated model {m!r} — no agent may (model-policy.md §6)")
-        if not isinstance(fm.get("tools"), list) and (bad := scratch_write_fault(rel, fm, body)):
+        if bad := scratch_write_fault(rel, fm, body):
             faults.append(bad)
 
     for f in sorted(root.rglob("skills/*/SKILL.md")):

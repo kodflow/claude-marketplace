@@ -1,0 +1,9 @@
+{
+  "agent_keys": [
+    "name", "description", "tools", "disallowedTools", "model", "permissionMode",
+    "maxTurns", "skills", "mcpServers", "hooks", "memory", "background", "effort",
+    "isolation", "color", "initialPrompt", "omitClaudeMd", "autoCompactWindow", "experimental"
+  ],
+  "ignored_in_plugin": ["hooks", "mcpServers", "permissionMode"],
+  "not_agent_fields": ["teamRole", "teamSafe", "context", "allowed-tools"]
+}

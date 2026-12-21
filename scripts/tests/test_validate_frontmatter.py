@@ -131,6 +131,20 @@ for name, fm, body in (
     rc, out = run(fixture(agent_fm=fm, agent_body=body))
     check(f"passes {name}", rc == 0, out)
 
+# The agent keys of current Claude Code: a YAML list for tools, the two newer
+# keys, and the three fields a plugin agent ignores.
+for name, fm in (
+    ("tools as a YAML list", agent("[Read, Grep]")),
+    ("omitClaudeMd and autoCompactWindow", agent() + "omitClaudeMd: true\nautoCompactWindow: 100000\n"),
+):
+    rc, out = run(fixture(agent_fm=fm))
+    check(f"passes {name}", rc == 0, out)
+for key in ("hooks: {}", "mcpServers: {}", "permissionMode: plan"):
+    rc, out = run(fixture(agent_fm=agent() + key + "\n"))
+    check(f"refuses {key.split(':')[0]} on a plugin agent", rc == 1 and "ignored on a plugin agent" in out, out)
+rc, out = run(fixture(agent_fm=agent("[Read, Bash]"), agent_body=scope("Bash(go test:*)")))
+check("a YAML list of tools goes through the scratch-write check", rc == 1 and LACK in out, out)
+
 rc, out = run(pathlib.Path(__file__).resolve().parents[2])
 check("this repository passes", rc == 0, out)
 
