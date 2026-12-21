@@ -190,15 +190,25 @@ cat > "$vrepo/docs/product/glossary.md" <<'MD'
 À confirmer : le sens de B.
 MD
 git -C "$vrepo" add -A && git -C "$vrepo" commit -qm init
+edit() { sed "$1" "$2" > "$2.new" && mv "$2.new" "$2"; }
 vdocs() { (cd "$vrepo" && "$RUN" "$SRC" "$@"); }
 vdocs verify glossary >/dev/null; check "verify: links from the document's folder pass" "0" "$?"
 check "verify: counts" "2 1 1" "$(vdocs verify glossary | jq -r '"\(.links) \(.confirm) \(.header_confirm)"')"
-sed -i 's|(../../src/a.go#L3)|(../../src/a.go#L9)|' "$vrepo/docs/product/glossary.md"
+edit 's|(../../src/a.go#L3)|(../../src/a.go#L9)|' "$vrepo/docs/product/glossary.md"
 vdocs verify glossary >/dev/null; check "verify: a line past the end" "7" "$?"
-sed -i 's|(../../src/a.go#L9)|(src/a.go#L3)|' "$vrepo/docs/product/glossary.md"
+edit 's|(../../src/a.go#L9)|(src/a.go#L3)|' "$vrepo/docs/product/glossary.md"
 check "verify: a path from the root is broken" "1" "$(vdocs verify glossary | jq '.broken | length')"
-sed -i 's|(src/a.go#L3)|(../../src/a.go#L3)|; s|À confirmer : 1\.|À confirmer : 3.|' "$vrepo/docs/product/glossary.md"
+edit 's|(src/a.go#L3)|(../../src/a.go#L3)|; s|À confirmer : 1\.|À confirmer : 3.|' "$vrepo/docs/product/glossary.md"
 vdocs verify glossary >/dev/null; check "verify: header count differs" "7" "$?"
+printf 'sense of B\n' > "$vrepo/src/my note.md"
+printf '# T\n\n## Sources\n\n- [a](<../../src/my note.md>)\n- [b](../../src/my%%20note.md)\n' > "$vrepo/docs/product/glossary.md"
+git -C "$vrepo" add -A && git -C "$vrepo" commit -qm spaces
+check "verify: <...> and %20 name a file with a space" "2 0" "$(vdocs verify glossary | jq -r '"\(.links) \(.broken | length)"')"
+printf '# T\n\nA claim with nothing behind it.\n' > "$vrepo/docs/product/glossary.md"
+check "verify: a document with no source" "no source" "$(vdocs verify glossary | jq -r '.reason')"
+vdocs verify glossary >/dev/null; check "verify: no source exits 7" "7" "$?"
+printf '# T\n\nA claim (déduit).\n' > "$vrepo/docs/product/glossary.md"
+vdocs verify glossary >/dev/null; check "verify: a deduction is a source" "0" "$?"
 vdocs verify prd >/dev/null; check "verify: not written" "8" "$?"
 vdocs verify nope >/dev/null 2>&1; check "verify: unknown id" "5" "$?"
 

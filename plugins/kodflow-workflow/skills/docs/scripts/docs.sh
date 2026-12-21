@@ -14,7 +14,7 @@
 #        docs.sh drift    [<id>…]         written documents whose subject has new commits
 # Exit 0 = answered · 2 = usage · 3 = jq missing · 4 = not in a git work tree
 #      5 = unknown document id · 6 = manifest unreadable (nothing is changed)
-#      7 = verify found a broken link or a wrong count · 8 = the document is not written
+#      7 = verify found a broken link, a wrong count or no source · 8 = the document is not written
 # ============================================================================
 # The catalogue (../catalogue.json) is a byte copy of kodflow-hooks'
 # hooks/docs-catalog.json, diffed in CI: a plugin is installed alone and cannot read a sibling's
@@ -190,13 +190,14 @@ verify() { # id -> JSON on the Sources links and the À confirmer count of the d
         */) files="$(cd "$root" && find "${p%/}" -type f -name '*.md' | sort)" ;;
         *)  files="$p" ;;
     esac
-    links=0; confirm=0; header=0; has_header=0
+    links=0; confirm=0; header=0; has_header=0; deduced=0
     broken=""; mismatch=""
-    for f in $files; do
+    while IFS= read -r f; do
         [ -s "$root/$f" ] || continue
         dir="$(dirname "$root/$f")"
         n="$(grep -cE '^([-*] +)?À confirmer' "$root/$f")"
         confirm=$((confirm + n))
+        deduced=$((deduced + $(grep -c '(déduit)' "$root/$f")))
         h="$(grep -m1 -E '^> .*À confirmer : [0-9]+' "$root/$f" | sed -E 's/.*À confirmer : ([0-9]+).*/\1/')"
         if [ -n "$h" ] && [ "$1" != adr ]; then
             has_header=1; header=$((header + h))
@@ -207,6 +208,8 @@ verify() { # id -> JSON on the Sources links and the À confirmer count of the d
             | grep -oE '\]\([^)]+\)' | sed -E 's/^\]\((.*)\)$/\1/')"
         while IFS= read -r t; do
             [ -n "$t" ] || continue
+            case "$t" in '<'*'>') t="${t#?}"; t="${t%?}" ;; esac
+            t="${t//\%20/ }"
             case "$t" in *://*|mailto:*|\#*) continue ;; esac
             links=$((links + 1))
             file="${t%%#*}"
@@ -228,15 +231,21 @@ verify() { # id -> JSON on the Sources links and the À confirmer count of the d
         done <<KF_LINKS_END
 $targets
 KF_LINKS_END
-    done
+    done <<KF_FILES_END
+$files
+KF_FILES_END
+    reason=""
+    [ $((links + deduced + confirm)) -gt 0 ] || reason="no source"
     jq -n --arg id "$1" --argjson links "$links" --argjson confirm "$confirm" \
-        --arg header "$header" --argjson has "$has_header" --arg broken "$broken" --arg mismatch "$mismatch" '
+        --arg header "$header" --argjson has "$has_header" --arg broken "$broken" --arg mismatch "$mismatch" \
+        --arg reason "$reason" '
         {id: $id, links: $links,
          broken: ($broken | split("\n") | map(select(. != ""))),
          confirm: $confirm,
          header_confirm: (if $has == 1 then ($header | tonumber) else null end),
-         count_mismatch: ($mismatch | split("\n") | map(select(. != "")))}'
-    [ -z "$broken" ] && [ -z "$mismatch" ]
+         count_mismatch: ($mismatch | split("\n") | map(select(. != ""))),
+         reason: (if $reason == "" then null else $reason end)}'
+    [ -z "$broken" ] && [ -z "$mismatch" ] && [ -z "$reason" ]
 }
 
 drift() { # [id...] -> JSON array of the written documents whose subject has commits since

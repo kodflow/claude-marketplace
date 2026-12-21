@@ -269,7 +269,9 @@ bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh verify <id>
 
 Exit 7 means a link points at no tracked file, a line number is past the end
 of its file, or the header's `À confirmer` count differs from the lines: fix the
-citation from the source and run it again. A citation that cannot be repaired
+citation from the source and run it again. It also exits 7, with the reason
+`no source`, on a document with no link, no `(déduit)` and no `À confirmer` line:
+cite what was read. A citation that cannot be repaired
 becomes `À confirmer`. This proves each citation exists, not that it supports
 the sentence beside it.
 
