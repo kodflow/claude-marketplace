@@ -213,7 +213,7 @@ The subject already exists. Nothing is rewritten.
 ### 5 — Branch
 
 Per `../_shared/tracker.md` §4: `feature/<iid>-<slug>` from the default branch.
-Refuse over a dirty tree. Skip entirely under `--no-branch`.
+Refuse over a dirty tree; the notes under `.claude/contexts`, `.claude/plans` and `.claude/goals` do not make it dirty. Skip entirely under `--no-branch`.
 
 ### 6 — Hand off
 
