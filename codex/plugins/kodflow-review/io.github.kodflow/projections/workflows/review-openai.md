@@ -429,7 +429,7 @@ Allow writes only in the designated scratch directory. Keep the reviewed reposit
 Assign role `developer-executor-quality` with `read` access. Prerequisites: setup.
 Timeout: 600 seconds. Retries: 1.
 
-Review maintainability, API consistency, and missing tests on the selected diff. Return concrete findings with source locations and evidence. The facts file of setup is your work list: return one reviewed entry for each changed symbol or hunk you read, with a line inside the change and one sentence on what you checked there. Then check each CLAUDE.md that exists in the folders of the changed files and in their parents: return in claude_md its path with status current and a line quoted from the file, or needs-update and the title of your finding. Write your output as JSON to reports/quality.json in the scratch directory before you return it. Do not modify the repository or publish comments.
+Review maintainability, API consistency, and missing tests on the selected diff. Return concrete findings with source locations and evidence. The facts file of setup is your work list: return one reviewed entry for each changed symbol or hunk you read, with a line inside the change and one sentence on what you checked there. Then check each CLAUDE.md that exists in the folders of the changed files and in their parents, or in the .claude folder of one of these; leave out vendor, node_modules, third_party and testdata. Return in claude_md its path with status current and one whole line copied from the file, or needs-update and the title of your finding. Write your output as JSON to reports/quality.json in the scratch directory before you return it. Do not modify the repository or publish comments.
 
 Input JSON Schema:
 

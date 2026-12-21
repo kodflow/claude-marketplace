@@ -6,7 +6,7 @@ Every path below `.claude/` starts at the root of the repository: `$REPO`, from 
 
 ## Fix brief
 
-Fixes are not applied by `/review`. With `--loop`, it writes `.claude/plans/review-fixes-{timestamp}.md`; `kodflow-workflow:refine` compacts it into a goal contract and prints the `/goal` line; the user types it, and the language specialist of each file applies the fixes. `--loop` stops there after each pass. The brief of the fixing agent holds two rules:
+Fixes are not applied by `/review`. With `--loop`, it writes `.claude/plans/review-fixes-{timestamp}.md`; `refine` compacts it into a goal contract and prints the `/goal` line; the user types it, and the language specialist of each file applies the fixes. `--loop` stops there after each pass. The brief of the fixing agent holds two rules:
 
 - A finding with more than one acceptable fix goes to the user as a question. The fixing agent never settles it, and the final report lists it as decided by the user or still open.
 - A fix that needs a new mechanism (store, queue, protocol step, background task) is not written inside the loop: it becomes a question to the user or its own change.

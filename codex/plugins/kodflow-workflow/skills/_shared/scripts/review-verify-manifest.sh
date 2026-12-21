@@ -33,9 +33,11 @@
 #              exit and count, each tool that ran left its .out file, and
 #              one declared absent left none.
 #   doc-sync   each CLAUDE.md that exists at HEAD on the touched directories
-#              and their parents is listed: `current` with a line that stands
-#              in the file, `needs-update` with a finding, or `updated` when the
-#              diff changes it.
+#              and their parents is listed: `current` with a whole line of the
+#              file, `needs-update` with a finding, or `updated` when the diff
+#              changes it. <dir>/.claude/CLAUDE.md counts for <dir>. One in a
+#              third-party folder is not asked for, nor one without a word. An
+#              entry for a file that does not exist fails.
 #   approval   `uninspected` is empty.
 #
 # Exit: 0 COVERAGE LISTED | 1 a check failed | 2 valid, `uninspected` not empty
@@ -511,6 +513,24 @@ def check_tiers():
     report("tiers", bad, "%d rows match the captured output" % len(table))
 
 
+# Third-party text is never the project's instructions. The scripts of /warmup
+# hold the same list.
+THIRD_PARTY = re.compile(r"(^|/)(vendor|node_modules|third_party|testdata)/")
+
+
+def has_word(s):
+    return any(c.isalnum() for c in s)
+
+
+def text_at_head(path):
+    """The text of a file, read through a symbolic link; empty for a link whose
+    target is missing or outside the repository."""
+    out = git("cat-file", "--batch", "--follow-symlinks", data=("%s:%s\n" % (head, path)).encode())
+    first, _, rest = out.partition(b"\n")
+    words = first.split(b" ")
+    return text(rest[:int(words[2])]) if len(words) == 3 and words[1] == b"blob" else ""
+
+
 def check_doc_sync():
     changed = set()
     for f in files:
@@ -519,14 +539,18 @@ def check_doc_sync():
     for p in changed:
         d = os.path.dirname(p)
         while d:
-            needed.add(d + "/CLAUDE.md")
+            needed.update((d + "/CLAUDE.md", d + "/.claude/CLAUDE.md"))
             d = os.path.dirname(d)
-        needed.add("CLAUDE.md")
+        needed.update(("CLAUDE.md", ".claude/CLAUDE.md"))
     listed = set(text(x) for x in git("ls-tree", "-r", "-z", "--name-only", "--full-tree",
                                       head).split(b"\0"))
-    needed &= listed
+    # A file without a word has no line to quote.
+    body = dict((p, text_at_head(p)) for p in needed & listed if not THIRD_PARTY.search(p))
+    needed = set(p for p in body if has_word(body[p]))
     have = dict((rel(e.get("path")), e) for e in rows("claude_md"))
-    bad = []
+    # A file that the change deletes is in the diff, and may be reported.
+    bad = ["%s: listed, but there is no such file at the reviewed commit" % p
+           for p in sorted(have) if p not in listed and p not in changed]
     for p in sorted(needed):
         e = have.get(p)
         status = e.get("status") if e else None
@@ -534,11 +558,10 @@ def check_doc_sync():
             bad.append("%s: exists on a touched path, not listed" % p)
         elif status == "current":
             quoted = str(e.get("line") or "").strip()
-            body = text(git("cat-file", "blob", "%s:%s" % (head, p))).split("\n")
             if not quoted:
                 bad.append("%s: `current` needs the `line` that was checked" % p)
-            elif quoted not in [l.strip() for l in body]:
-                bad.append("%s: the quoted line is not in the file" % p)
+            elif not has_word(quoted) or quoted not in [l.strip() for l in body[p].splitlines()]:
+                bad.append("%s: the quoted `line` is not a whole line of the file" % p)
         elif status == "needs-update":
             if not str(e.get("finding") or "").strip():
                 bad.append("%s: `needs-update` needs a `finding`" % p)

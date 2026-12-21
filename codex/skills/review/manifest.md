@@ -30,11 +30,11 @@
   it; `line` inside a changed hunk or the function around it; `checked`, one sentence on
   what was verified there. Written by whoever read the code.
 - `claude_md`: optional. One entry per CLAUDE.md that exists on the touched folders and
-  their parents (`passes.md`, Phase 5.7): `current` with a line quoted from the file, or
-  `needs-update` with the id of the finding. The script itself adds `updated` for one that
-  the diff changes, and `needs-update` for one that a finding names. You do this
-  check yourself and write it in `reports/claude-md.json`, a report with `status` and
-  `claude_md` alone.
+  their parents (`passes.md`, Phase 5.7): `current` with `line`, one whole line of
+  the file, copied as it stands, list marker included; or `needs-update` with the id of
+  the finding. The script itself adds `updated` for one that the diff changes, and
+  `needs-update` for one that a finding names. You do this check yourself and write it in
+  `reports/claude-md.json`, a report with `status` and `claude_md` alone.
 
 ## The manifest
 
@@ -59,7 +59,7 @@ entry for code that nobody opened: the check would pass and the review would be 
 | facts | the hash, the hunks, a class or a list of symbols is not what git gives |
 | coverage | a changed symbol has no entry; an entry has a symbol that did not change, a line outside the change, or no sentence; the same sentence stands on more than three symbols |
 | tiers | the table is missing or empty while the diff has code; a row is missing, or its status, exit or count differs; the output of a tool is not there, or is there for a tool declared absent |
-| doc-sync | an existing CLAUDE.md on a touched path is not listed, or lacks its proof |
+| doc-sync | an existing CLAUDE.md on a touched path is not listed, or lacks its proof; an entry names a file that does not exist |
 | approval | `uninspected` is not empty |
 
 | Exit | Means | Verdict |
