@@ -38,6 +38,7 @@ remplace, donc vérifier ici doublerait ce travail et cognerait l'API pour rien.
 kodflow-statusline-setup --check       # ce qui est installé, et où pointe le réglage
 kodflow-statusline-setup --force       # réinstaller par-dessus
 kodflow-statusline-setup --uninstall   # retirer le binaire, et le réglage s'il est à nous
+kodflow-statusline-setup --uninstall --check  # l'aperçu : rien n'est écrit ni supprimé
 ```
 
 ## Règles de permission
@@ -73,9 +74,16 @@ le texte de la commande : c'est un premier filtre, pas une barrière ; seul `hun
 censé pousser, et seulement après convergence.
 
 ```bash
-kodflow-permissions-setup --check   # ce qui manque, sans rien écrire
-KODFLOW_PERMISSIONS=off             # coupe la fusion (hook compris)
+kodflow-permissions-setup --check             # ce qui manque, sans rien écrire
+kodflow-permissions-setup --uninstall --check # ce qui serait retiré, sans rien écrire
+kodflow-permissions-setup --uninstall         # retire exactement ces règles des deux listes
+KODFLOW_PERMISSIONS=off                       # coupe la fusion (hook compris)
 ```
+
+`--uninstall` garde toute autre règle, dans son ordre, passe par le même lien symbolique, la
+même sauvegarde et le même renommage atomique, et liste ce qu'il retire. Tant que le plugin
+est installé, le hook remet les règles au lancement suivant : désinstaller le plugin ou poser
+`KODFLOW_PERMISSIONS=off` d'abord.
 
 La liste ne s'allonge que par PR sur `permissions.json`, jamais à la main sur une machine.
 
@@ -191,6 +199,10 @@ configuration jetables : la suite ne peut pas voir une vraie session, encore moi
 ```bash
 claude-sessions --help          # ce que ça fait
 kodflow-shell-setup --uninstall # retire liens, copie et ligne de .zshrc
+kodflow-statusline-setup --uninstall   # status line : binaire et réglage s'il est à nous
+kodflow-permissions-setup --uninstall  # règles de permission livrées
 ```
+
+`/shell uninstall` enchaîne les trois, après avoir montré la liste des règles et demandé.
 
 Les sessions Claude ne sont jamais touchées par la désinstallation.

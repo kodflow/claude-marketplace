@@ -412,6 +412,19 @@ print '{"statusLine":{"type":"command","command":"/opt/autre"}}' > $sl
 run_sl $fakehome >/dev/null 2>&1 || true
 is "ne touche pas une status line étrangère" "$(jq -c .statusLine $sl)" '{"type":"command","command":"/opt/autre"}'
 
+# --uninstall --check : un aperçu, rien n'est écrit ni supprimé
+print '{"statusLine":{"type":"command","command":"'$fakehome'/.local/bin/status-line"},"model":"opus"}' > $sl
+before=$(cksum < $sl)
+out=$(HOME=$fakehome CLAUDE_CONFIG_DIR=$fakehome/.claude $ROOT/bin/kodflow-statusline-setup --uninstall --check 2>&1); rc=$?
+is "--uninstall --check : code 0" "$rc" "0"
+has "--uninstall --check : annonce le réglage" "$out" "à retirer : statusLine de settings.json"
+has "--uninstall --check : annonce le binaire" "$out" "à supprimer : $fakehome/.local/bin/status-line"
+is "--uninstall --check : settings.json intact" "$(cksum < $sl)" "$before"
+[[ -x $fakehome/.local/bin/status-line ]] && ok "--uninstall --check : binaire gardé" || ko "--uninstall --check : binaire gardé" "supprimé"
+run_sl $fakehome --uninstall >/dev/null 2>&1
+[[ ! -e $fakehome/.local/bin/status-line ]] && is "--uninstall : réglage retiré, autre clé gardée" "$(jq -c . $sl)" '{"model":"opus"}' \
+  || ko "--uninstall : binaire supprimé" "encore présent"
+
 # --- 16. règles de permission : fusion dans settings.json -------------------
 print -r -- "permissions"
 run_pm() {
@@ -481,6 +494,36 @@ is "forme inattendue : code 0, fichier intact" "$rc $(cksum < $st)" "0 $before"
 print '{}' > $st
 KODFLOW_PERMISSIONS=off run_pm $fh --quiet >/dev/null 2>&1
 is "KODFLOW_PERMISSIONS=off : rien écrit" "$(cat $st)" "{}"
+
+# --uninstall : retire exactement les règles livrées, rien d'autre
+print '{"permissions":{"allow":["Bash(ls:*)","Bash(git merge:*)","Bash(gh pr merge:*)","Bash(zz:*)"],"deny":["Bash(rm:*)"]},"env":{"A":"1"},"autoMode":{"allow":["Z","Bash(lourd:*)"],"soft_deny":["Y"]}}' > $st
+before=$(cksum < $st); nb=$(nbak)
+out=$(run_pm $fh --uninstall --check 2>&1); rc=$?
+is "--uninstall --check : code 0" "$rc" "0"
+has "--uninstall --check : liste ce qui partirait" "$out" "Bash(gh pr merge:*)"
+is "--uninstall --check : rien écrit" "$(cksum < $st)" "$before"
+is "--uninstall --check : pas de sauvegarde" "$(nbak)" "$nb"
+rm -f -- $fh/.claude/settings.json.kodflow-bak.*(N); nb=0
+run_pm $fh --uninstall --quiet >/dev/null 2>&1; rc=$?
+is "--uninstall : code 0" "$rc" "0"
+is "--uninstall : permissions.allow, autres règles et ordre gardés" "$(jq -c .permissions.allow $st)" '["Bash(ls:*)","Bash(zz:*)"]'
+is "--uninstall : autoMode.allow nettoyé" "$(jq -c .autoMode.allow $st)" '["Z"]'
+is "--uninstall : deny, env, soft_deny intacts" "$(jq -c '[.permissions.deny,.env,.autoMode.soft_deny]' $st)" '[["Bash(rm:*)"],{"A":"1"},["Y"]]'
+is "--uninstall : sauvegarde faite" "$(nbak)" "$((nb + 1))"
+after=$(cksum < $st); nb=$(nbak)
+run_pm $fh --uninstall --quiet >/dev/null 2>&1
+is "--uninstall : second passage sans effet ni sauvegarde" "$(cksum < $st) $(nbak)" "$after $nb"
+KODFLOW_PERMISSIONS=off run_pm $fh --uninstall --quiet >/dev/null 2>&1; rc=$?
+is "--uninstall : fonctionne avec KODFLOW_PERMISSIONS=off" "$rc" "0"
+
+# lien symbolique (dotfiles) : le lien reste un lien
+mkdir -p $fh/dot
+print '{"permissions":{"allow":["Bash(git merge:*)","Bash(ls:*)"]}}' > $fh/dot/settings.json
+rm -f $st; ln -s $fh/dot/settings.json $st
+run_pm $fh --uninstall --quiet >/dev/null 2>&1
+[[ -L $st ]] && ok "--uninstall : settings.json reste un lien" || ko "--uninstall : settings.json reste un lien" "fichier ordinaire"
+is "--uninstall : écrit à travers le lien" "$(jq -c .permissions.allow $fh/dot/settings.json)" '["Bash(ls:*)"]'
+rm -f $st
 
 # --- 17. rm : une session précise -------------------------------------------
 # Défaut NON, à l'inverse de clean : un id tapé ou choisi sur TAB est une cible

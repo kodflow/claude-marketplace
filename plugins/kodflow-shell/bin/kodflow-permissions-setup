@@ -10,8 +10,11 @@
 #   kodflow-permissions-setup            merge, verbose
 #   kodflow-permissions-setup --quiet    same, silent unless something failed (hook)
 #   kodflow-permissions-setup --check    report what is missing, change nothing
+#   kodflow-permissions-setup --uninstall
+#                                        remove exactly the shipped rules from both lists,
+#                                        keep every other rule in its order (--check: preview)
 #
-# KODFLOW_PERMISSIONS=off switches it off. Fails open: an unreadable settings.json
+# KODFLOW_PERMISSIONS=off switches the merge off (the removal still works). Fails open: an unreadable settings.json
 # or a missing jq is a message on stderr and exit 0, never a broken file.
 set -u
 # Git for Windows: a native jq.exe writes CRLF unless --binary, and a value
@@ -27,12 +30,13 @@ RULES=$SRC/permissions.json
 CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 SETTINGS=$CLAUDE_CONFIG_DIR/settings.json
 
-QUIET=0; CHECK=0
+QUIET=0; CHECK=0; UNINSTALL=0
 for a in "$@"; do
     case "$a" in
         --quiet|-q)  QUIET=1 ;;
         --check|-c)  CHECK=1 ;;
-        --help|-h)   sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --uninstall) UNINSTALL=1 ;;
+        --help|-h)   sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)           echo "kodflow-permissions-setup: option inconnue $a" >&2; exit 2 ;;
     esac
 done
@@ -40,7 +44,7 @@ done
 say()  { [ "$QUIET" -eq 1 ] || printf '%s\n' "$*"; }
 warn() { printf '%s\n' "kodflow-permissions: $*" >&2; }
 
-[ "${KODFLOW_PERMISSIONS:-}" = off ] && { say "désactivé (KODFLOW_PERMISSIONS=off)"; exit 0; }
+[ "$UNINSTALL" -eq 0 ] && [ "${KODFLOW_PERMISSIONS:-}" = off ] && { say "désactivé (KODFLOW_PERMISSIONS=off)"; exit 0; }
 command -v jq >/dev/null 2>&1 || { warn "jq absent, règles non reportées"; exit 0; }
 jq -e 'type == "object"' "$RULES" >/dev/null 2>&1 || { warn "$RULES illisible"; exit 0; }
 
@@ -76,23 +80,37 @@ MERGE='
   | add(["permissions","allow"]; $r[0].permissions.allow // [])
   | add(["autoMode","allow"];    $r[0].autoMode.allow    // [])'
 
+# Removes exactly the shipped entries; a list that is absent stays absent.
+DROP='
+  def drop($path; $gone):
+    if (getpath($path) | type) == "array"
+    then setpath($path; getpath($path) - $gone) else . end;
+  drop(["permissions","allow"]; $r[0].permissions.allow // [])
+  | drop(["autoMode","allow"];    $r[0].autoMode.allow    // [])'
+[ "$UNINSTALL" -eq 1 ] && MERGE=$DROP
+
 # /dev/null yields no input, hence the `// {}` on a slurped empty array.
 SRCJSON=$(jq -s '.[0] // {}' "$CURRENT" 2>/dev/null) || { warn "$SETTINGS illisible"; exit 0; }
 NEW=$(printf '%s' "$SRCJSON" | jq --slurpfile r "$RULES" "$MERGE" 2>/dev/null) \
     || { warn "fusion impossible, $SETTINGS laissé tel quel"; exit 0; }
 
-MISSING=$(jq -n --argjson a "$SRCJSON" --argjson b "$NEW" '
+if [ "$UNINSTALL" -eq 1 ]; then
+    A=$NEW; B=$SRCJSON
+else
+    A=$SRCJSON; B=$NEW
+fi
+MISSING=$(jq -n --argjson a "$A" --argjson b "$B" '
     [["permissions","allow"],["autoMode","allow"]][] as $p
     | ($b | getpath($p) // []) - ($a | getpath($p) // [])
     | map($p[0] + ": " + .)[]' -r)
 
 if [ -z "$MISSING" ]; then
-    say "à jour : aucune règle à ajouter"
+    if [ "$UNINSTALL" -eq 1 ]; then say "aucune règle livrée à retirer"; else say "à jour : aucune règle à ajouter"; fi
     exit 0
 fi
 
 if [ "$CHECK" -eq 1 ]; then
-    say "règles manquantes dans $SETTINGS :"
+    if [ "$UNINSTALL" -eq 1 ]; then say "règles à retirer de $SETTINGS :"; else say "règles manquantes dans $SETTINGS :"; fi
     printf '%s\n' "$MISSING" | sed 's/^/  /'
     say "(--check : rien n'a été modifié)"
     exit 0
@@ -113,6 +131,6 @@ if [ -e "$TARGET" ]; then
 fi
 mv -f "$TMP" "$TARGET" 2>/dev/null || { rm -f "$TMP"; warn "remplacement impossible"; exit 0; }
 
-say "règles ajoutées à $SETTINGS :"
+if [ "$UNINSTALL" -eq 1 ]; then say "règles retirées de $SETTINGS :"; else say "règles ajoutées à $SETTINGS :"; fi
 printf '%s\n' "$MISSING" | sed 's/^/  /'
 exit 0

@@ -14,7 +14,7 @@
 #   kodflow-statusline-setup --quiet    same, silent unless something failed
 #   kodflow-statusline-setup --check    report, change nothing
 #   kodflow-statusline-setup --force    reinstall even if present
-#   kodflow-statusline-setup --uninstall
+#   kodflow-statusline-setup --uninstall           (with --check: preview only)
 set -u
 # Git for Windows: a native jq.exe writes CRLF unless --binary, and a value
 # read back with -r would never equal the one compared with
@@ -72,6 +72,17 @@ TARGET=$BINDIR/$BIN_NAME$EXT
 
 # ── uninstall ───────────────────────────────────────────────────────────────
 if [ "$UNINSTALL" -eq 1 ]; then
+    # --check previews: nothing is written, nothing is deleted
+    if [ "$CHECK" -eq 1 ]; then
+        if [ -f "$SETTINGS" ] && command -v jq >/dev/null 2>&1; then
+            current=$(jq -r '.statusLine.command // ""' "$SETTINGS" 2>/dev/null)
+            case "$current" in
+                "$TARGET"|"$TARGET "*) printf 'à retirer : statusLine de settings.json\n' ;;
+            esac
+        fi
+        [ -f "$TARGET" ] && printf 'à supprimer : %s\n' "$TARGET"
+        exit 0
+    fi
     # Only unpoint the setting when it points at our own binary: the user may
     # have configured another status line since, and that is theirs to keep.
     if [ -f "$SETTINGS" ] && command -v jq >/dev/null 2>&1; then
