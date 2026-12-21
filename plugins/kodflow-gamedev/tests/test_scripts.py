@@ -741,6 +741,11 @@ class FakeMeshy:
             if self.leak:     # a server that echoes the header back must not get the key printed
                 return FakeResp(400, json.dumps({"message": f"bad {auth}"}).encode())
             return FakeResp(202, b'{"result": "task-1"}')
+        if "/openapi/v1/balance" in url:
+            return FakeResp(200, b'{"balance": 120, "monthly_credits": 20, "permanent_credits": 100}')
+        if "/openapi/v2/tasks?" in url:
+            return FakeResp(200, json.dumps({"data": [{"id": "task-9", "status": "SUCCEEDED", "created_at": 1793448000000,
+                                                       "input": {"prompt": "a bronze kopis"}}], "has_more": False}).encode())
         st = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
         if st == 503:
             return FakeResp(503, b"", {"Retry-After": "1"})
@@ -832,6 +837,28 @@ class Meshy(unittest.TestCase):
                               FakeMeshy(statuses=("IN_PROGRESS",)))
         self.assertEqual(rc, 3, err)
         self.assertIn("do not create it again", err)
+
+    def test_list_and_balance_only_read(self):
+        fake = FakeMeshy()
+        rc, out, err = self.cli(["list", "--endpoint", "rigging", "--limit", "5"], fake)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads(out)["tasks"], [{"task_id": "task-9", "status": "SUCCEEDED",
+                                                     "created": "2026-10-31", "prompt": "a bronze kopis"}])
+        self.assertEqual(fake.seen[0][:2], ("GET", "https://api.meshy.ai/openapi/v2/tasks?type=rig&page_size=5&sort_by=-created_at"))
+        rc, out, err = self.cli(["balance"], fake)
+        self.assertEqual((rc, json.loads(out)["balance"]), (0, 120), err)
+        self.assertEqual({m for m, _, _ in fake.seen}, {"GET"})
+        os.environ.pop("MESHY_API_KEY")
+        self.assertEqual(self.cli(["balance"], FakeMeshy())[0], 1)       # no key, no call
+        os.environ["MESHY_API_KEY"] = self.KEY
+        self.assertEqual(self.cli(["list", "--endpoint", "remesh"], lambda r, t: FakeResp(401, b'{"message": "no"}'))[0], 1)
+
+    def test_a_create_with_no_answer_points_to_list(self):
+        def down(req, timeout):
+            raise OSError("timed out")
+        rc, _, err = self.cli(["create", "--endpoint", "text-to-3d", "--params", str(self.params)], down)
+        self.assertEqual(rc, 1)
+        self.assertIn("list --endpoint text-to-3d", err)
 
     def test_undetermined_licence_is_refused_before_any_download_or_credit(self):
         for plan in (None, "", "trial", "unknown"):

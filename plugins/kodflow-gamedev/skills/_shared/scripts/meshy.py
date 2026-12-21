@@ -6,6 +6,8 @@
     python3 -I meshy.py fetch  --endpoint text-to-3d --task-id ID --plan pro --asset hero
     python3 -I meshy.py run    --endpoint text-to-3d --params req.json --plan pro --asset hero
     python3 -I meshy.py inspect art/meshy/<sha256>.glb
+    python3 -I meshy.py list    --endpoint text-to-3d [--limit 10]
+    python3 -I meshy.py balance
 
 The API facts this script follows are in ../meshy-api.md; the licence rule in
 ../licence-policy.md (section "Meshy outputs").
@@ -14,6 +16,10 @@ The key is read from MESHY_API_KEY only: there is no option for it, it is sent
 to https://api.meshy.ai only (never to a download host), and it is masked in
 every line this script prints. --dry-run builds the request and prints it
 without a key and without a network call.
+
+list and balance only read: they change nothing and cost nothing. list shows the
+newest tasks of an endpoint (id, status, creation date, start of the prompt), to
+find a task whose create got no answer; balance shows the credits left.
 
 A create is sent once: after a timeout or a 5xx the task may exist anyway, so
 the script stops and says so instead of creating a second, charged task.
@@ -78,6 +84,10 @@ PLANS = {
     "free": ("CC-BY-4.0", "3D model generated with Meshy (meshy.ai), CC BY 4.0"),
     "pro": PAID, "premium": PAID, "ultra": PAID, "studio": PAID, "enterprise": PAID,
 }
+# name -> the `type` of GET /openapi/v2/tasks (meshy-api.md, "Tasks").
+LIST_TYPES = {"text-to-3d": "text-to-3d", "image-to-3d": "image-to-3d",
+              "multi-image-to-3d": "multi-image-to-3d", "remesh": "remesh",
+              "retexture": "retexture", "rigging": "rig", "animations": "animate"}
 TERMINAL_BAD = ("FAILED", "CANCELED")
 IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"))
 TEXT_FORMATS = ("obj", "mtl", "stl", "usdz", "3mf")
@@ -278,14 +288,46 @@ def create(client, name, sent):
     try:
         st, _, doc = client.call("POST", path, sent)
     except (OSError, socket.timeout) as e:
-        raise Refused(f"create sent, no answer ({e}): the task may exist. List the newest "
-                      f"{name} tasks (sort_by=-created_at) before creating it again")
+        raise Refused(f"create sent, no answer ({e}): the task may exist. Run `list --endpoint "
+                      f"{name}` before creating it again")
     if st is not None and 200 <= st < 300 and isinstance(doc, dict) and isinstance(doc.get("result"), str):
         return doc["result"]
     if st is not None and 400 <= st < 500:
         raise Refused(f"create refused, status {st}: {message_of(doc)} (no task was created)")
-    raise Refused(f"create answered status {st}: the task may exist. List the newest {name} "
-                  "tasks (sort_by=-created_at) before creating it again")
+    raise Refused(f"create answered status {st}: the task may exist. Run `list --endpoint "
+                  f"{name}` before creating it again")
+
+
+def list_tasks(client, name, limit=10):
+    """The newest tasks of an endpoint: id, status, creation day, start of the prompt."""
+    endpoint(name)
+    limit = max(1, min(100, int(limit)))
+    path = f"/openapi/v2/tasks?type={LIST_TYPES[name]}&page_size={limit}&sort_by=-created_at"
+    try:
+        st, _, doc = client.call("GET", path)
+    except (OSError, socket.timeout) as e:
+        raise Refused(f"list: no answer ({e})")
+    if st != 200 or not isinstance(doc, dict) or not isinstance(doc.get("data"), list):
+        raise Refused(f"list answered status {st}: {message_of(doc)}")
+    rows = []
+    for t in doc["data"]:
+        if not isinstance(t, dict):
+            continue
+        inp = t.get("input") if isinstance(t.get("input"), dict) else {}
+        prompt = t.get("prompt") if isinstance(t.get("prompt"), str) else prompt_of(inp)
+        rows.append({"task_id": t.get("id"), "status": t.get("status"),
+                     "created": day_of(t.get("created_at")), "prompt": (prompt or "")[:80]})
+    return rows
+
+
+def balance(client):
+    try:
+        st, _, doc = client.call("GET", "/openapi/v1/balance")
+    except (OSError, socket.timeout) as e:
+        raise Refused(f"balance: no answer ({e})")
+    if st != 200 or not isinstance(doc, dict) or not isinstance(doc.get("balance"), int):
+        raise Refused(f"balance answered status {st}: {message_of(doc)}")
+    return {k: doc[k] for k in ("balance", "monthly_credits", "permanent_credits", "monthly_resets_at") if k in doc}
 
 
 def retry_after(headers):
@@ -598,12 +640,22 @@ def main(argv=None, opener=urlopen, clock=time.monotonic, sleep=time.sleep):
             s.add_argument("--asset", required=True, help="the asset's slug")
             s.add_argument("--outputs", default="*glb*", help="comma-separated globs on output labels")
             s.add_argument("--out", default=str(OUT_DIR))
+    s = sub.add_parser("list")
+    s.add_argument("--endpoint", required=True, choices=sorted(ENDPOINTS))
+    s.add_argument("--limit", type=int, default=10, help="1 to 100 (default 10)")
+    sub.add_parser("balance")
     s = sub.add_parser("inspect")
     s.add_argument("glb")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "inspect":
             out(inspect(a.glb))
+            return 0
+        if a.cmd == "list":
+            out({"endpoint": a.endpoint, "tasks": list_tasks(Client(api_key(), opener), a.endpoint, a.limit)})
+            return 0
+        if a.cmd == "balance":
+            out(balance(Client(api_key(), opener)))
             return 0
         root = pathlib.Path(a.root).resolve()
         if a.cmd in ("create", "run"):

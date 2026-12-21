@@ -15,6 +15,7 @@ allowed-tools:
 - Bash(python3 -I:*)
 - Bash(git rev-parse:*)
 - Bash(mktemp:*)
+- Skill
 ---
 
 # /meshy — a generated asset the game can use
@@ -54,6 +55,11 @@ The key is never printed, passed as an argument or written anywhere. Missing:
 tell the owner to export `MESHY_API_KEY` in the shell that starts Claude Code,
 and stop after the dry run of step 3.
 
+A task already created for this asset is kept in
+`.cache/meshy/tasks/<task id>.json` (endpoint, parameters, prompt). When one
+holds this request, offer to resume it at `wait` or `fetch` before asking for a
+new one: its files expire three days after creation.
+
 ## 2. The request
 
 One `Agent` call, `subagent_type: "kodflow-gamedev:asset-specialist-meshy"`,
@@ -76,7 +82,15 @@ python3 -I "$M" run --dry-run --endpoint <endpoint> --params "$ROOT/docs/anim/as
 
 Show the owner: the endpoint, the prompt, the parameters that matter
 (model type, polycount, pose, PBR, formats), the credits of every step, and
-the licence the dry run prints. Ask with `AskUserQuestion`: go, change the
+the licence the dry run prints. With the key set, run `balance` and show the credits left
+next to the credits asked; not enough: stop.
+
+```bash
+python3 -I "$M" balance
+```
+
+When `then` holds a paid step, say that the chain pauses after the first
+result for the owner to look at it. Ask with `AskUserQuestion`: go, change the
 request (back to step 2 with their words), or stop. **No go, no call**: in a
 non-interactive run, stop here.
 
@@ -84,13 +98,23 @@ non-interactive run, stop here.
 
 ```bash
 python3 -I "$M" create --endpoint <endpoint> --params <request file> --root "$ROOT"
-python3 -I "$M" wait   --endpoint <endpoint> --task-id <id> --max-wait 540 --root "$ROOT"
+python3 -I "$M" wait   --endpoint <endpoint> --task-id <id> --max-wait 3600 --root "$ROOT"
 python3 -I "$M" fetch  --endpoint <endpoint> --task-id <id> --plan <plan> --asset <slug> --root "$ROOT"
 ```
 
-- `wait` exits 3 while the task runs: call it again with the same id, up to
-  60 minutes from creation. Never `create` again for the same request; after
-  a refused create, report the script's words.
+- Run `wait` with `run_in_background: true`: the session is told when it
+  exits, so do not poll and do not start a second wait. Exit 0: `fetch`.
+  Exit 3: an hour has passed, tell the owner and keep the id. Exit 1: report
+  the script's words. Never `create` again for the same request.
+- A `create` with no answer, or a 5xx, may still have made a charged task:
+  run `list --endpoint <endpoint>`, show the owner the entries created since
+  the attempt, resume the matching one at `wait`, and create again only on
+  the owner's word.
+- When `then` holds a paid step, `fetch` the first result and `inspect` it
+  before that step. Show the owner the file path, the triangle count, the
+  size and the height axis next to what was asked, with the credits still to
+  be spent, and ask with `AskUserQuestion`: continue, change the request
+  (back to step 2), or stop. Always ask: the shape can be judged only by eye.
 - A step of `then` waits on the task before it: put that task id in its
   request file (`input_task_id`, `preview_task_id` or `rig_task_id`), then
   create, wait and fetch it the same way.
@@ -125,3 +149,8 @@ consumed, and the attribution when the licence asks for one. Import into the
 engines is the project's code: name the file and the settings the review
 gave, change no scene. `art/meshy/` goes through the owner's normal review;
 `docs/anim/assets/` goes to the trail PR (`../_shared/trail.md`).
+
+Last, ask with `AskUserQuestion`: good, bad, or nothing to note. On good or
+bad, call `kodflow-gamedev:anim-feedback` through the `Skill` tool with
+`<asset-slug>`, the scope `area:asset` and the owner's words; the subject is
+`docs/anim/assets/<slug>.judgement.json`. In a non-interactive run, skip it.

@@ -113,7 +113,14 @@ and 11)
   timeout does not cancel the task. Keep the task id, never create it again.
 - A create that timed out or returned `5xx` may still have created the
   task, and there is no idempotency key: list the newest tasks
-  (`sort_by=-created_at`) before creating it again. A `4xx` created nothing.
+  (`meshy.py list`) before creating it again. A `4xx` created nothing.
+- Listing, read on **2026-12-21** (docs.meshy.ai/llms-full.txt, "List
+  tasks"): `GET /openapi/v2/tasks?type=<type>&page_size=10&sort_by=-created_at`
+  answers `{"data": [task, …], "has_more": bool}`, newest first. `type` is
+  the task's own type: `rig` for rigging and `animate` for animations, the
+  other endpoint names unchanged. The per-endpoint list route is being
+  replaced by this one. `meshy.py balance` reads `GET /openapi/v1/balance`
+  (`balance`, `monthly_credits`, `permanent_credits`).
 - Credits are charged at creation; only `FAILED` refunds them. `DELETE`
   cancels a `PENDING` task only (`409` once `IN_PROGRESS`).
 - Timestamps are Unix **milliseconds**. Each task reports
