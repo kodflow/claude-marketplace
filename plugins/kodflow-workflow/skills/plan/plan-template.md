@@ -66,7 +66,7 @@ Out: <what must not be touched>
 
 | Field | Values |
 |-------|--------|
-| `status` | `draft`, `approved` |
+| `status` | `draft`, `approved`. A plan rewritten by a debate stays `approved`: the user asked for the debate, answered its questions and types the /goal line. `/plan --goal` puts it back to `draft`, as its step 3 says |
 | `review` | `none`, `review`, `challenge:converged`, `challenge:rewritten-unreviewed`, `challenge:review-incomplete` |
 | `risk` | `low`, `medium`, `high` (data, access, a public contract, a hard rollback), `critical` (a loss that cannot be undone) |
 | `Decided by` | `user`, `plan` |

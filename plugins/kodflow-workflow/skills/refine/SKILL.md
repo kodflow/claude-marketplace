@@ -54,7 +54,7 @@ makes the work start from it. It implements nothing and leaves the plan as it is
 
 ## Step 1 — Mode
 
-One word or a path: pass it, quoted, to the finder. No argument: pass `-`.
+One word or a path: pass it, quoted, to the finder. No argument: pass `-`. Run it with this command alone in its call.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}"/skills/plan/scripts/artifacts.sh "<slug or path>"
@@ -103,7 +103,7 @@ COMPILE only. Read the review, risk and status fields of the plan's front matter
 | Plan | Do |
 |---|---|
 | `review: review` or `review: challenge:converged` | compile |
-| no review, risk low, medium or missing | compile, and say in one line that nobody reviewed the plan |
+| no review, risk low, medium or missing | compile, and say in one line that nobody reviewed the plan; say nothing of a missing review for a `review-fixes-*` plan, which comes out of a review |
 | no review with risk high or critical, or `challenge:rewritten-unreviewed`, or `challenge:review-incomplete` | ask once: Debate it first, `kodflow-workflow:challenge` (recommended) / Review it first, `kodflow-review:review --plan <slug>` / Compile as it is |
 
 A plan with `status: draft` is not approved: say it in the same line or question.

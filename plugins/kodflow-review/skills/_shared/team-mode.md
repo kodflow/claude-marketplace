@@ -60,14 +60,12 @@ Notice: persistent `TMUX` capability can downgrade to `TEAMS_INPROCESS` runtime 
 
 ## 3. Runtime detection (canonical block)
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/team-mode-primitives.sh`: it prints the mode, one of `TEAMS_TMUX`, `TEAMS_INPROCESS`, `SUBAGENTS`. Sourced, the file only defines `detect_runtime_mode` and the other primitives. A skill that needs the mode starts with:
+The `SKILL.md` of each skill that needs the mode holds the command that prints it (`${CLAUDE_PLUGIN_ROOT}` is replaced in a `SKILL.md` only, so this file and the files beside it cannot run it). The script prints one of three answers:
 
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/team-mode-primitives.sh
-```
-
-- `TEAMS_TMUX` or `TEAMS_INPROCESS`: go to the TEAMS execution.
+- `TEAMS_TMUX` or `TEAMS_INPROCESS`: Agent Teams are available; go to the TEAMS execution.
 - `SUBAGENTS`: go to the SUBAGENTS fallback.
+
+Sourced, the script only defines `detect_runtime_mode` and the other primitives.
 
 `detect_runtime_mode` does NOT trust `.team-capability` alone. It performs a live probe:
 1. Read capability file (hint)

@@ -23,8 +23,14 @@ allowed-tools:
 - AskUserQuestion
 - WebFetch(*)
 - WebSearch(*)
-- mcp__github__*
-- mcp__playwright__*
+- mcp__github__get_file_contents
+- mcp__github__issue_read
+- mcp__github__pull_request_read
+- mcp__github__search_code
+- mcp__github__search_issues
+- mcp__github__list_issues
+- mcp__github__list_pull_requests
+- mcp__github__list_commits
 - Write(.claude/plans/*.md)
 - Edit(.claude/plans/*.md)
 - Write(.claude/contexts/*.md)
@@ -97,7 +103,8 @@ It prints ROOT, PLAN, CONTEXT, GOAL and ISSUE, absolute paths, empty when absent
 (exit 3: only ISSUE can be set). Read before exploring:
 
 - CONTEXT, and ISSUE when it is about this subject: what they settle is not
-  asked again. A `--context=` that finds no file: say so and list the newest
+  asked again. The Acceptance lines of the issue become the criteria of the plan
+  word for word, and its Out of scope lines go under Scope, Out. A `--context=` that finds no file: say so and list the newest
   ones; do not take another subject's research.
 - PLAN, or an unfinished plan on the same subject that the brief lists under
   another name: name it to the user and update it, keeping its slug. If PLAN is
@@ -241,7 +248,7 @@ One of the two, never both.
      corrects the plan in place. If it is not in the skill list, say that the
      review did not run and go to 4. Never replace it by `code-review`.
   2. Read the plan again, print what the review changed in five lines at most,
-     and set `review: review`.
+     and check that `review: review` is set (the review sets it on READY).
   3. Stop for a new approval, with `status: draft`, when a decision, the scope or
      a risky step changed, or when its verdict is not READY. Otherwise go on.
   4. Call `Skill(skill="kodflow-workflow:refine", args="<slug>")`.

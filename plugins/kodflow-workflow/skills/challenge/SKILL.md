@@ -47,7 +47,9 @@ allowed-tools:
 
 # /challenge — debate the plan, lock the directive
 
+<request>
 $ARGUMENTS
+</request>
 
 A plan that has never been argued with is a first draft. This skill spends a
 bounded number of rounds trying to break one, rewrites it between rounds, and
@@ -139,7 +141,7 @@ Chain:  /kodflow-workflow:plan → /challenge → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
-**If `$ARGUMENTS` contains `--help`:** print it and STOP.
+**If the request is exactly `--help`:** print it and STOP.
 
 ---
 
@@ -159,7 +161,7 @@ Chain:  /kodflow-workflow:plan → /challenge → /goal
 ## Phase 0 — load the plan
 
 Resolve the argument to a plan: pass a slug or a path, quoted, or `-` when there
-is none, to the finder.
+is none, to the finder, with this command alone in its call.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}"/skills/plan/scripts/artifacts.sh "<slug or path>"
