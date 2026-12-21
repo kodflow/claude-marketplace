@@ -13,7 +13,7 @@ metadata:
   argument-hint: <query> | --append <query> | --refresh <topic> | --status [<slug>] | --list
     | --clear [<slug> | --all]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rad4ca36b500f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r02e0759a202b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /search — research that answers, with its sources
@@ -80,7 +80,7 @@ context file, and do the rest. Do not print the list unless a part is ambiguous.
 
 ## Step 1 — the local base
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rad4ca36b500f"/skills/search/scripts/base-state.sh 2>&1 || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r02e0759a202b"/skills/search/scripts/base-state.sh 2>&1 || true`
 
 If a command is shown above instead of its output, run it once, exactly as
 written.
@@ -222,7 +222,7 @@ base, Sources. Print its absolute path.
 
 **Hand-off.** When the user asks for a plan, or orders a change too large to do
 without one, call
-`the /plan skill`.
+`the /plan skill with the arguments "--context=<slug> <the request in one sentence>"`.
 When the request only announces an implementation, in any language, print the
 line to type:
 `/plan --context=<slug> <the request in one sentence>`.

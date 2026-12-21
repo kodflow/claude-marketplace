@@ -47,8 +47,8 @@ List what the message asks, in the user's words, in three groups:
 - **Action**: something to do. When it depends on a fact, get that fact first.
 
 An action the message orders is done in this run, once its facts are in. Go
-through `kodflow-workflow:fix`, `kodflow-workflow:feature` or
-`kodflow-workflow:plan` only when the user asks for an issue, a branch or a
+through `fix`, `feature` or
+`plan` only when the user asks for an issue, a branch or a
 plan, or when the change is too large to do safely without one; do not open an
 issue for a small ordered change. An action the message only suggests is
 proposed at the end.
@@ -220,7 +220,7 @@ base, Sources. Print its absolute path.
 
 **Hand-off.** When the user asks for a plan, or orders a change too large to do
 without one, call
-`the /plan skill`.
+`the /plan skill with the arguments "--context=<slug> <the request in one sentence>"`.
 When the request only announces an implementation, in any language, print the
 line to type:
 `/plan --context=<slug> <the request in one sentence>`.

@@ -167,8 +167,8 @@ and list each choice in the answer.
 ## 7. Who writes
 
 The main thread measures, shows and asks; subagents write. With kodflow-hooks,
-a write from the main thread in a repository is refused: never retry it, never
-work around it. Without kodflow-hooks and for three files or fewer, write
+the main thread may not write these files in a repository: never retry a refused
+write, never work around it. Without kodflow-hooks and for three files or fewer, write
 directly.
 
 | Files (CLAUDE.md and what a split creates) | Writer |
