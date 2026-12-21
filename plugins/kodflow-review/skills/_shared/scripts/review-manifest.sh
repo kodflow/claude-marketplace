@@ -59,7 +59,7 @@ except OSError:
     pass
 
 def rel(p):
-    p = str(p or "").strip()
+    p = str(p or "")                         # a name may start or end with a space
     for r in sorted(roots, key=len, reverse=True):
         if p.startswith(r):
             return p[len(r):]

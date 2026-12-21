@@ -503,7 +503,7 @@ print(json.dumps([{"path": p, "status": "current", "line": l} for p, l in zip(a[
 }
 good() { printf '[PASS] doc-sync: %s CLAUDE.md listed|' "$1"; }
 # listing: the block of passes.md that lists the files to check.
-awk '/^# The touched folders/ { on = 1 } /^```/ { on = 0 } on' "$PLUG/skills/review/passes.md" > "$R/listing"
+awk '/^bash .*review-verify-manifest/ { on = 1 } /^```/ { on = 0 } on' "$PLUG/skills/review/passes.md" > "$R/listing"
 listing() { (cd "$R/home" && . "$RUN" && . "$R/listing") | LC_ALL=C sort | tr '\n' '|'; }
 # docrepo NAME: a first commit on main, then the branch of the change.
 docrepo() { save "$R/$1" first; gt "$R/$1" switch -qc change; }
@@ -518,7 +518,7 @@ check "a separator is no proof" "$(doc CLAUDE.md --- | cut -c1-6)" "[FAIL]"
 check "an entry beside the real one, for no file" "$(doc CLAUDE.md '- Use make test.' nope/CLAUDE.md x)" "[FAIL] doc-sync:|nope/CLAUDE.md: listed, but there is no such file at the reviewed commit|"
 gt "$Q" mv old/y.go src/y.go; setup "$Q" ""
 check "a rename touches its source folder" "$(doc CLAUDE.md '- Use make test.')" "[FAIL] doc-sync:|old/CLAUDE.md: exists on a touched path, not listed|"
-check "passes.md lists the source folder of a rename" "$(listing)" "CLAUDE.md|old/CLAUDE.md|src/CLAUDE.md|"
+check "passes.md lists the source folder of a rename" "$(listing)" "CLAUDE.md|old/CLAUDE.md|"
 gt "$Q" rm -q old/CLAUDE.md; setup "$Q" ""
 check "a deleted CLAUDE.md may be reported" "$(docj '[{"path":"CLAUDE.md","status":"needs-update","finding":"F-1"},{"path":"old/CLAUDE.md","status":"updated"}]')" "$(good 1)"
 
@@ -539,6 +539,33 @@ check "nor asked for" "$(doc .claude/CLAUDE.md 'root rule' api/.claude/CLAUDE.md
 check ".claude/CLAUDE.md of a touched folder omitted" "$(doc .claude/CLAUDE.md 'root rule')" "[FAIL] doc-sync:|api/.claude/CLAUDE.md: exists on a touched path, not listed|"
 mkdir "$Q/myvendor"; echo 'my rule' > "$Q/myvendor/CLAUDE.md"
 setup "$Q" ""; check "a folder whose name only ends like one is asked for" "$(doc .claude/CLAUDE.md 'root rule' api/.claude/CLAUDE.md 'api rule')" "[FAIL] doc-sync:|myvendor/CLAUDE.md: exists on a touched path, not listed|"
+
+# Names that git or a line-based reader would change: a line break, a space at an end, a quote.
+newrepo nm; Q=$R/nm; NL="$(printf 'a\nb')"; echo 'root rule' > "$Q/CLAUDE.md"
+for d in "$NL" " lead" "trail " 'q"t'; do mkdir "$Q/$d"; echo "rule of it" > "$Q/$d/CLAUDE.md"; echo a > "$Q/$d/x.go"; done
+mkdir "$Q/$NL/in" "$Q/dir" "$Q/dir/CLAUDE.md"; ln -s ../CLAUDE.md "$Q/$NL/in/CLAUDE.md"; echo a > "$Q/$NL/in/x.go"; echo a > "$Q/dir/CLAUDE.md/x.go"
+docrepo nm; for d in "$NL" "$NL/in" " lead" "trail " 'q"t' dir/CLAUDE.md; do echo b > "$Q/$d/x.go"; done; setup "$Q" ""
+check "odd names are listed, a folder named CLAUDE.md is not" "$(listing)" ' lead/CLAUDE.md|"a\nb/CLAUDE.md"|"a\nb/in/CLAUDE.md"|CLAUDE.md|q"t/CLAUDE.md|trail /CLAUDE.md|'
+all() { doc CLAUDE.md 'root rule' " lead/CLAUDE.md" 'rule of it' "trail /CLAUDE.md" 'rule of it' 'q"t/CLAUDE.md' 'rule of it' "$NL/in/CLAUDE.md" 'rule of it' "$@"; }
+check "all of them given" "$(all "$NL/CLAUDE.md" 'rule of it')" "$(good 6)"
+check "the one with a line break omitted" "$(all | grep -c 'exists on a touched path, not listed')" 1
+check "and with a line that it does not hold" "$(all "$NL/CLAUDE.md" 'invented' | grep -c 'not a whole line of the file')" 1
+jq -n '{status: "complete", claude_md: [{path: " lead/CLAUDE.md", status: "current", line: "rule of it"}]}' > "$SCRATCH/reports/claude-md.json"
+manifest; check "review-manifest keeps the space of a name" "$(jq -r '.claude_md[0].path' "$SCRATCH/manifest.json")" " lead/CLAUDE.md"
+
+# A lookup that fails is said, never read as a file without a word.
+mkdir "$R/fakegit"; cat > "$R/fakegit/git" <<EOF
+#!/bin/sh
+case "\$*" in *--follow-symlinks*) cat >/dev/null; echo "x missing" ;; *) exec "$(command -v git)" "\$@" ;; esac
+EOF
+chmod +x "$R/fakegit/git"; newrepo lost; Q=$R/lost; echo 'root rule' > "$Q/CLAUDE.md"; echo a > "$Q/x.go"; docrepo lost; echo b > "$Q/x.go"; setup "$Q" ""
+check "a file that git does not give fails" "$(PATH="$R/fakegit:$PATH"; doc CLAUDE.md 'root rule')" "[FAIL] doc-sync:|CLAUDE.md: git did not give its text|"
+check "and the listing says so" "$(PATH="$R/fakegit:$PATH"; listing 2>&1 | grep -c 'git did not give "CLAUDE.md"')" 1
+
+# `updated` is checked for a file that nothing asks for.
+newrepo up; Q=$R/up; mkdir "$Q/a" "$Q/b"; echo 'b rule' > "$Q/b/CLAUDE.md"; echo a > "$Q/a/x.go"; docrepo up; echo b > "$Q/a/x.go"; setup "$Q" ""
+check "updated on an untouched path fails" "$(docj '[{"path":"b/CLAUDE.md","status":"updated"}]')" "[FAIL] doc-sync:|b/CLAUDE.md: \`updated\`, but the diff does not change it|"
+check "current on an untouched path passes" "$(docj '[{"path":"b/CLAUDE.md","status":"current","line":"b rule"}]' | cut -c1-6)" "[PASS]"
 
 echo "== review-verify-manifest: names"
 newrepo odd; O=$R/odd; mkdir -p "$O/d é"; printf 'gone\n' > "$O/d é/gone f.sh"; printf 'a\n' > "$O/old name.sh"; save "$O"
