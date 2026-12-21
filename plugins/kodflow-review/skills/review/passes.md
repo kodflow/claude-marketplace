@@ -187,14 +187,15 @@ contradicts. Each entry is a finding owned by `developer-commentator` (or a gene
 specialist), with a **cited doc line that contradicts the new code** as the required
 counterexample (a `contract-diff`: doc claim vs actual behavior).
 
-**MICRO — CLAUDE.md re-synchronization (touched-folders + ancestors).** Compute the
-required CLAUDE.md set and check each file against the change, by the rules of
+**MICRO — CLAUDE.md re-synchronization (touched folders + ancestors).** Only the CLAUDE.md
+files that exist count: at the reviewed revision, or in the working tree when that is what is
+reviewed. Compute them and check each against the change, by the rules of
 `/kodflow-workflow:warmup update`: no line may be false after it:
 
 ```bash
-# Touched directories + ALL ancestor directories up to the repo root.
-# Scope is touched-folders+ancestors, NOT the whole repo. The repo root maps to
-# the bare "CLAUDE.md". This is EXACTLY what the verifier's doc-sync check recomputes.
+# Touched directories + ALL ancestor directories up to the repo root, then keep the
+# CLAUDE.md files that exist. The repo root maps to the bare "CLAUDE.md". This is
+# EXACTLY what the verifier's doc-sync check recomputes.
 DOC_DIRS="$(
   printf '%s\n' "$CHANGED_FILES" | while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -205,26 +206,29 @@ DOC_DIRS="$(
     done
   done | sort -u
 )"
-# Derive the required CLAUDE.md path per dir ("." -> repo-root "CLAUDE.md").
 printf '%s\n' "$DOC_DIRS" | while IFS= read -r d; do
-  [ "$d" = "." ] && echo "CLAUDE.md" || echo "$d/CLAUDE.md"
+  [ "$d" = "." ] && p="CLAUDE.md" || p="$d/CLAUDE.md"
+  git cat-file -e "$HEAD_REV:$p" 2>/dev/null && echo "$p"   # WORKTREE: test -f "$p"
 done | sort -u
 ```
 
-For each required CLAUDE.md that exists: correct a line the change made false, and add a
-rule or a pitfall the change introduces when Claude would get it wrong without the line and
-could not find it by reading the code. Never add a tree or a list of files. Otherwise it is
-`current`. **A folder that has no CLAUDE.md is a suggestion, never a finding**: record it as
-`created` and put one line in the plan, "run `/kodflow-workflow:warmup update` to create
-`<dir>/CLAUDE.md`"; it carries no severity and never changes the verdict. Route every
-CLAUDE.md/doc edit to the docs/commentator specialist (`developer-commentator`) — see `dimensions.md`
-dimension "Documentation & CLAUDE.md sync".
+For each such file: correct a line the change made false, and add a rule or a pitfall the
+change introduces when Claude would get it wrong without the line and could not find it by
+reading the code. Never add a tree or a list of files. Record `current` with the line you
+checked, or `needs-update` with the id of the finding that asks for the edit. Create no
+CLAUDE.md. None exists on the touched paths: nothing to record, and the verifier answers
+"not applicable". Count the touched folders without one and end the report with one line,
+"N touched folders have no CLAUDE.md; run `/kodflow-workflow:warmup update`"; it carries no
+severity and never changes the verdict. Route every CLAUDE.md/doc edit to the
+docs/commentator specialist (`developer-commentator`) — see `dimensions.md` dimension
+"Documentation & CLAUDE.md sync".
 
 **Emit into the manifest + plan.** Record the outcome in `coverage_manifest.doc_sync`
-(§Phase 8): per required CLAUDE.md a `{path, status: updated|created|current}` entry, plus
-the stale `docs[]`. The non-LLM verifier RECOMPUTES the required CLAUDE.md set from the diff
-and **FAILS (exit 1, INVALID) if any required folder's CLAUDE.md is absent** from
-`doc_sync.claude_md[]` or carries a status outside `{updated,created,current}`. The concrete
-edits go into `.claude/plans/review-fixes-{ts}.md`, applied by `/refine` -> `/goal`.
+(§Phase 8): per existing CLAUDE.md a `{path, status: current|needs-update|updated}` entry
+(`line` for current, `finding` for needs-update), plus the stale `docs[]`. The non-LLM
+verifier RECOMPUTES the set of existing CLAUDE.md files from the diff and **FAILS (exit 1,
+INVALID) if one is absent** from `doc_sync.claude_md[]`, lacks its `line` or `finding`, or
+carries another status; an entry marked `updated` whose path is not in the diff also fails.
+The concrete edits go into `.claude/plans/review-fixes-{ts}.md`, applied by `/refine` -> `/goal`.
 
 ---
