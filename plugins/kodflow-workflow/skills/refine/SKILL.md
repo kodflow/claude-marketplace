@@ -72,7 +72,7 @@ even when ROOT is another folder.
 |---|---|
 | several words | DESCRIBE |
 | PLAN found, and no GOAL or GOAL_NEWER 0 | COMPILE from the plan |
-| GOAL found, and no PLAN or GOAL_NEWER 1 | CHECK: copy the contract to `.history` (command in step 5), validate it, repair only what fails, change nothing else |
+| GOAL found, and no PLAN or GOAL_NEWER 1 | CHECK: copy the contract to `.history` (command in step 5), check its CONTEXT against the code and validate it (step 5), repair only what the validator refuses, change nothing else |
 | only CONTEXT found | stop: "research without a plan: run `/kodflow-workflow:plan --context=<slug>`" |
 | one word or a path, nothing found | stop: "No plan or contract named <argument>", then the RECENT lines |
 | no argument | the newest plan: name it, then the rows above |
@@ -166,6 +166,12 @@ Read `../challenge/prompt.md`, the one definition of the format, and
   plan, cited by path.
 - **A plan in another layout**: map its sections by meaning.
 
+Compare each statement of CONTEXT about the code (a file, a symbol, a value, a
+behaviour) with the file it names: one search or one read each. A false one comes
+first in step 6, with the `file:line` that contradicts it. In COMPILE and
+DESCRIBE, correct it. In CHECK the text is the user's: leave it, and ask whether
+to correct it.
+
 Then run the validator:
 
 ```bash
@@ -178,8 +184,8 @@ lines, print no `/goal` line, and say what the plan lacks.
 
 ## Step 6 — Hand over
 
-Print what the user must know first: the gaps, the contradictions, the
-unreviewed plan, one line each. Then, last and in this order:
+Print what the user must know first: the false statements of CONTEXT, the gaps,
+the contradictions, the unreviewed plan, one line each. Then, last and in this order:
 
 1. the absolute path of the contract, and of the former one in `.history` if any;
 2. the output of the validator, verbatim;
