@@ -70,8 +70,10 @@ the original. Delete the copy at the end: it may hold local secrets.
 **Git history or the whole build environment needed** (`git bisect`): one
 general-purpose worker (`[general-purpose-ok]`, `model: "sonnet"`,
 `effort: "medium"`) in its own detached worktree. Its brief carries one
-hypothesis, the single change, the command, the uncommitted diff to apply first,
-and "return the raw output, conclude nothing".
+hypothesis, the single change, the command, the uncommitted diff when the
+experiment needs it, and "return the raw output, conclude nothing". `git bisect`
+starts from a clean worktree: the check script applies the diff and takes it out
+again (`techniques.md`, section 4). Remove the worktree at the end.
 
 **The fix, with `--fix`**: the same kind of worker (`model: "opus"` for concurrency
 or a protocol), on the ticket's branch or `fix/<iid>-<slug>`: regression test seen

@@ -1,7 +1,8 @@
 # Techniques by symptom
 
-Read the one section that matches the symptom. Run every command in the
-disposable copy, and check a flag with the tool's own help when it is refused.
+Read the one section that matches the symptom. Run every command that writes in
+the disposable copy; read-only Git commands run in the repository. Check a
+flag with the tool's own help when it is refused.
 
 - [1. Flaky test, intermittent failure](#1-flaky-test-intermittent-failure)
 - [2. Race, wrong order](#2-race-wrong-order)
@@ -78,10 +79,15 @@ process alive. Same stacks: blocked. Different stacks: a loop, or only slow.
 | Runtime | Command |
 |---|---|
 | Go, with `net/http/pprof` | `curl -s 'http://<host>/debug/pprof/goroutine?debug=2'` |
-| Go, without | `printf 'goroutines -t\nquit\nn\n' \| dlv attach <pid> --allow-non-terminal-interactive=true` (the `n` keeps the process alive) |
+| Go, without | the `dlv` command below |
 | Python | `py-spy dump --pid <pid>` (root for a process that is not a child) |
 | JVM | `jcmd <pid> Thread.print -l`, or `jstack -l <pid>` |
 | Native | `gdb -p <pid> -batch -ex 'thread apply all bt'` |
+
+```bash
+# the last n answers "kill the process?": it stays alive
+printf 'goroutines -t\nquit\nn\n' | dlv attach <pid> --allow-non-terminal-interactive=true
+```
 
 SIGQUIT in Go prints every goroutine once and kills the process: use it for a
 single dump. For a hung test, `go test -timeout 30s` prints them the same way.
@@ -106,6 +112,16 @@ git bisect reset
 - `check.sh` exits 0 for good, 1 for bad, 125 when the commit cannot be tested:
   `make || exit 125`. An exit code above 127 stops the bisection.
 - Keep the script and the new test outside the tree: older commits lack them.
+- The bug needs the uncommitted diff: start from a clean worktree and let the
+  script put the diff in and take it out, so that the next checkout is not blocked:
+
+  ```bash
+  git apply --index "$DIFF" || exit 125      # DIFF: git diff --binary HEAD (tracked files only)
+  <reproduction>; rc=$?
+  git apply --index -R "$DIFF" || exit 128   # stops the bisection: clean the worktree first
+  exit $rc
+  ```
+
 - Verify both ends by hand first. An intermittent bug needs enough runs per
   commit (section 1), or one lucky pass sends the search the wrong way.
 
@@ -166,7 +182,7 @@ not returned yet. Growth must continue after the warm-up.
 
 - Go: `go test -run '^$' -bench <name> -cpuprofile cpu.out`, then
   `go tool pprof -top cpu.out`; on a server `/debug/pprof/profile?seconds=30`.
-- Python: `py-spy record -o profile.svg --pid <pid>`. Node: `node --cpu-prof <script>`.
+- Python: `py-spy record --duration 30 -o profile.svg --pid <pid>`. Node: `node --cpu-prof <script>`.
 - JVM: `jcmd <pid> JFR.start duration=60s filename=rec.jfr`.
 - CPU idle while it is slow: it waits. Go: `/debug/pprof/block` and `mutex` (off
   until the program sets their rate). Database: `EXPLAIN` on the slow query, and
