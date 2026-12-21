@@ -27,20 +27,21 @@ JSON object.
 
 ## Command scope
 
-No shell. Read, Glob and Grep only, on the project and on the plugin root the
-brief names. Every file goes back to the main thread inside your answer.
+No shell. Read, Glob and Grep only, on the project and the plugin root the
+brief names, and on the scratch files it names by full path. Every file goes back to the main thread inside your answer.
 
 ## Inputs
 
 - the **move slug**, the **tradition** (which martial area governs), the
   **weapon**, the clip names to measure on, and the project's `fps`;
-- the **panel**: one `panel-member/v1` object per member, or a status
+- the **panel**: the full path of one `panel-member/v1` file per member (read
+  every one; say which you could not open), or a status
   `failed` / `timeout` for a member that did not answer. The panel is the
   director (you), `anatomy-specialist-biomechanics`, the six
   `martial-specialist-*`, `animation-specialist-combat`, `rig-specialist-ik`,
   `engine-specialist-threejs` and/or `engine-specialist-godot`, and
   `reference-specialist-imagery` when references were asked;
-- the **source check** (`source-check/v1` from `cache-source.py`): which
+- the **source check**, a path too (`source-check/v1` from `cache-source.py`): which
   excerpt was found on its page (`exact`, `normalised`) and which was not;
 - the **plugin root**, to Read `skills/_shared/panel-output.md`,
   `move-constraints.schema.json`, `rom-table.json`, `source-map.md`;
