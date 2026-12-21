@@ -7,7 +7,7 @@ description: 'Open a defect as a tracked issue: observed, expected, steps and sc
   find the cause use /debug.'
 metadata:
   short-description: 'Open a defect as a tracked issue: observed, expected, steps and scope,
-    plus a br'
+    plus a'
   generated-from: plugins/*/skills/fix
   argument-hint: <what is broken> [--no-branch] [--local] [--status]
 ---

@@ -8,7 +8,6 @@ description: Turn a plan, an existing contract or a one-line description into a 
   edited by hand. Not to question a plan (/challenge).
 metadata:
   short-description: Turn a plan, an existing contract or a one-line description into a /goal
-    directi
   generated-from: plugins/*/skills/refine
   argument-hint: <slug> | "<description>" [--bare | --full <slug> | --from-contract <slug>]
     [--slug <name>] [--lenses light|full] [--triplet | --square]

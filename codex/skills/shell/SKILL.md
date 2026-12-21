@@ -5,8 +5,7 @@ description: 'Install, check or remove what kodflow-shell puts on this machine: 
   is not found or runs an old version, after changing shells, or before removing the plugin.
   The SessionStart hook already keeps it in sync.'
 metadata:
-  short-description: 'Install, check or remove what kodflow-shell puts on this machine: super-claude
-    a'
+  short-description: 'Install, check or remove what kodflow-shell puts on this machine: super-claude'
   generated-from: plugins/*/skills/shell
   argument-hint: '[check|install|uninstall]'
 ---

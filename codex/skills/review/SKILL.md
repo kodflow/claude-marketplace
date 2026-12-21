@@ -8,7 +8,7 @@ description: 'Evidence-bound review of a PR, an MR, a local diff or a plan: ever
   for vulnerabilities only, /security-review; to find the cause of one bug, /debug.'
 metadata:
   short-description: 'Evidence-bound review of a PR, an MR, a local diff or a plan: every
-    finding cite'
+    finding'
   generated-from: plugins/*/skills/review
   argument-hint: '[<PR#>|<branch>|<path>] [--loop] [--plan <slug>] [--comment] [--full [--merge]]'
 ---

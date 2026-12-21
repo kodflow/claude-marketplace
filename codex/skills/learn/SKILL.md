@@ -5,7 +5,7 @@ description: Extract reusable patterns from the current session and save them to
   worth keeping, a pitfall worth remembering, a convention the project settled on.
 metadata:
   short-description: Extract reusable patterns from the current session and save them to the
-    local kn
+    local
   generated-from: plugins/*/skills/learn
   argument-hint: '[<description>] | --list | --status'
 ---

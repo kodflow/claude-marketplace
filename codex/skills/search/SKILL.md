@@ -8,7 +8,7 @@ description: 'Research a technology, API or practice: a sourced answer in the ch
   Not to read this repository''s own code.'
 metadata:
   short-description: 'Research a technology, API or practice: a sourced answer in the chat
-    and, for a '
+    and, for a'
   generated-from: plugins/*/skills/search
   argument-hint: <query> | --append <query> | --refresh <topic> | --status [<slug>] | --list
     | --clear [<slug> | --all]
@@ -110,9 +110,14 @@ repository's top level: list it with `ls -t` before researching.
 
 When unsure, it is VERSIONED. In a git repository, find the version in use
 before searching:
-`git grep -n "<library>" -- '*go.mod' '*package.json' '*Cargo.toml' '*pyproject.toml' '*requirements*.txt'`
+`git grep -n "<library>" -- '*go.mod' '*package.json' '*Cargo.toml' '*pyproject.toml' '*requirements*.txt' '*pom.xml' '*build.gradle*' '*Gemfile' '*composer.json' '*.csproj' '*mix.exs' '*pubspec.yaml'`
 (`git -C <path> grep …` when the question is about another repository).
-It goes into the query and into the Versions table as "in use here".
+A manifest may give a range; the lock file beside it (`package-lock.json`,
+`pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, `poetry.lock`, `uv.lock`,
+`Gemfile.lock`, `composer.lock`) gives the version installed. Search it for that
+one name, a few lines at most (`git grep -n -m3 -A2`). Write both when they
+differ. None found: say so in the Versions table.
+The version goes into the query and into the Versions table as "in use here".
 
 Split the question into independent tasks: one per gap, plus one per stale
 document you rely on. Six at most; merge those that overlap.

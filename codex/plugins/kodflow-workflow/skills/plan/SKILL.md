@@ -5,12 +5,11 @@ description: 'Design an implementation plan from the codebase before any code: e
   commands. Use when before a feature, refactor or migration that spans several files. Not
   for a one-file change whose steps are obvious, nor to judge an existing plan (kodflow-workflow:challenge).'
 metadata:
-  short-description: 'Design an implementation plan from the codebase before any code: explore,
-    compar'
+  short-description: 'Design an implementation plan from the codebase before any code: explore'
   generated-from: plugins/*/skills/plan
   argument-hint: <description> [--context[=<slug>]] [--goal [--fast]] [--auto]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r02e0759a202b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0535d77df1b6`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /plan - Claude Code Planning Mode (RLM Architecture)
@@ -114,7 +113,7 @@ Examples:
 Before Phase 3.0 (Parallelize), run `detect_runtime_mode`:
 
 ```bash
-bash -c '. "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r02e0759a202b/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'
+bash -c '. "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0535d77df1b6/skills/_shared/scripts/team-mode-primitives.sh"; detect_runtime_mode'
 ```
 
 Only when it answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, read
@@ -161,7 +160,7 @@ The plan file gives a short rationale for each choice, one or two lines, under a
 What `explore.md` calls the brief command (read-only, under a second):
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r02e0759a202b"/skills/warmup/scripts/brief.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0535d77df1b6"/skills/warmup/scripts/brief.sh
 ```
 
 ---
@@ -169,7 +168,7 @@ bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r
 ## Project documents
 
 Before Phase 2, read the documents of `docs/manifest.json` (state:
-`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r02e0759a202b"/skills/docs/scripts/docs.sh compute`,
+`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0535d77df1b6"/skills/docs/scripts/docs.sh compute`,
 the `ok` ones) that concern the subject, as well as the ADRs: requirements
 for a feature, data schema for storage, threat model for auth or secrets,
 quality and testing for the acceptance criteria. A plan that contradicts one
@@ -282,7 +281,7 @@ Read `../_shared/model-policy.md` and resolve the tiers **before** writing the
 plan:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r02e0759a202b"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0535d77df1b6"/skills/_shared/scripts/detect-models.sh
 ```
 
 Every plan carries the allocation, in one line under its constraints:

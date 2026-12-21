@@ -10,7 +10,7 @@ description: 'Hunt every defect of one topic across one or several repositories 
   cells with a runnable witness each.'
 metadata:
   short-description: Hunt every defect of one topic across one or several repositories until
-    a full p
+    a full
   generated-from: plugins/*/skills/hunt
   argument-hint: '"<topic>" | --resume <slug> | --status <slug> | --teardown <slug> [--force]'
 ---

@@ -7,7 +7,7 @@ description: 'Price this machine''s past Claude Code sessions from their transcr
   that keep reloading an expired cache. Local workstation only — never in CI.'
 metadata:
   short-description: 'Price this machine''s past Claude Code sessions from their transcripts:
-    per week,'
+    per week'
   generated-from: plugins/*/skills/usage
   argument-hint: '[--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project FRAGMENT] [--json]'
 ---

@@ -6,7 +6,7 @@ description: Open a feature as a tracked issue with checkable acceptance criteri
   changes what it is. For wrong existing behaviour use /fix.
 metadata:
   short-description: Open a feature as a tracked issue with checkable acceptance criteria,
-    plus a bra
+    plus a
   generated-from: plugins/*/skills/feature
   argument-hint: <what the feature is> [--no-branch] [--local] [--status]
 ---

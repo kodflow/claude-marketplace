@@ -48,6 +48,8 @@ code_files() {
       '*.sh' '*.bash' '*.zsh' '*.bats' '*.ps1' '*.sql' '*.proto' '*.graphql' '*.tf' '*.hcl' '*.j2' '*.mk' '*Dockerfile*' '*Makefile' \
       '*.yml' '*.yaml' '*.toml' '*.ini' '*.cfg' '*.conf' '*.json'
     git ls-files -s | awk '$1 == "100755" { sub(/^[^\t]*\t/, ""); if ($0 !~ /\.[^\/]*$/) print }'
+    git ls-files --others --exclude-standard | awk '!/\.[^\/]*$/' \
+      | while IFS= read -r f; do if [ -f "$f" ] && [ -x "$f" ]; then printf '%s\n' "$f"; fi; done
   } | command grep -vE "$VENDORED"'|(^|[/"])(__pycache__|migrations|cassettes|__snapshots__|\.[^/]+)/|(^|[/"])([^/]*-lock|npm-shrinkwrap|packages\.lock)\.json"?$' \
     | sort -u
 }
@@ -165,8 +167,12 @@ dated() {
 # Sections with their start line and bytes, ignoring `#` lines inside fenced
 # code blocks (a shell comment is not a heading).
 outline() {
-  LC_ALL=C awk '/^[ \t]*(```|~~~)/ { fence = !fence }
-       !fence && /^#(#?#?) / { if (h) printf "%d\t%d\t%s\n", start, bytes, h
+  # A fence closes on its own character, at least as long, with nothing after.
+  LC_ALL=C awk '{ was = fence }
+       was != "" { s = $0; gsub(/^[ \t]+|[ \t\r]+$/, "", s)
+         if (index(s, fence) == 1) { gsub(substr(fence, 1, 1), "", s); if (s == "") fence = "" } }
+       was == "" && /^[ \t]*(```|~~~)/ { match($0, /(```+|~~~+)/); fence = substr($0, RSTART, RLENGTH) }
+       fence == "" && /^#(#?#?) / { if (h) printf "%d\t%d\t%s\n", start, bytes, h
                                h = $0; start = NR; bytes = 0 }
        { bytes += length($0) + 1 }
        END { if (h) printf "%d\t%d\t%s\n", start, bytes, h }' "$1"
@@ -175,7 +181,7 @@ outline() {
 # A file name present in at least 3 sibling folders and absent from the parent's
 # CLAUDE.md. Prints: <sibling count>\t<parent>\t<file name>
 conventions() {
-  git ls-files | awk -F/ 'NF>2 { p=$0; sub("/[^/]+/[^/]+$","",p); k=p "\t" $NF
+  git ls-files | awk -F/ 'NF>1 { p=$0; if (NF>2) sub("/[^/]+/[^/]+$","",p); else p="."; k=p "\t" $NF
       if (!((k,$(NF-1)) in s)) { s[k,$(NF-1)]=1; n[k]++ } }
     END { for (k in n) if (n[k]>=3) print n[k] "\t" k }' \
     | while IFS="$(printf '\t')" read -r c par f; do

@@ -8,7 +8,7 @@ description: One compact table, in French, of where the session's work stands â€
   what to unblock. --loop keeps it fresh while you do something else.
 metadata:
   short-description: One compact table, in French, of where the session's work stands â€” open
-    epics an
+    epics
   generated-from: plugins/*/skills/recap
   argument-hint: '[--loop [N] | --stop | --help]'
 ---

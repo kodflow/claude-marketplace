@@ -5,8 +5,7 @@ description: 'Design an implementation plan from the codebase before any code: e
   commands. Use when before a feature, refactor or migration that spans several files. Not
   for a one-file change whose steps are obvious, nor to judge an existing plan (/challenge).'
 metadata:
-  short-description: 'Design an implementation plan from the codebase before any code: explore,
-    compar'
+  short-description: 'Design an implementation plan from the codebase before any code: explore'
   generated-from: plugins/*/skills/plan
   argument-hint: <description> [--context[=<slug>]] [--goal [--fast]] [--auto]
 ---
