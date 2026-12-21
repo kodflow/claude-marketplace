@@ -222,5 +222,10 @@ is "no rtk on PATH is not an error" "$STATUS" "0"
 has "the rtk line says why" "$OUT" "rtk: not reported"
 has "the re-prime total is printed" "$OUT" "re-primes total"
 
+# --- 11. the audit and ktn scripts (their own suites, run as units) --------
+echo "audit.py and ktn-check.sh"
+if OUT="$(python3 "$ROOT/tests/test_audit.py" 2>&1)"; then ok "audit.py: every case passes"; else ko "audit.py" "$(printf '%s' "$OUT" | grep FAIL | head -5)"; fi
+if OUT="$(bash "$ROOT/tests/test_ktn_check.sh" 2>&1)"; then ok "ktn-check.sh: every case passes"; else ko "ktn-check.sh" "$(printf '%s' "$OUT" | grep FAIL | head -5)"; fi
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
