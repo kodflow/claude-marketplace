@@ -24,7 +24,7 @@
       "name": "coderabbit",
       "description": "CodeRabbit review and autofix skills with its hosted MCP server (OAuth sign-in), pinned to an upstream commit. Opt-in: not part of the default installation.",
       "category": "review",
-      "source": {"url": "https://github.com/coderabbitai/skills.git", "sha": "218590c03ecb1eee32e457870d90234656d591e4"},
+      "source": {"url": "https://github.com/coderabbitai/skills.git", "sha": "16ce59ebc3fb0c2115f3dab8f6f564073f7df675"},
       "installByDefault": false,
       "targets": ["claude"]
     }
