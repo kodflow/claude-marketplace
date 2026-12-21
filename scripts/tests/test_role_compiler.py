@@ -30,7 +30,7 @@ PILOT = "developer-executor-correctness"
 # CodeRabbit #168 identified these intentional changes to the migrated body.
 # Their historical hashes remain in the migration fixture.
 REVIEWED_INSTRUCTIONS = {
-    "asset-specialist-meshy", "martial-specialist-unarmed", "rig-specialist-ik",
+    "asset-specialist-meshy", "gamedev-animation-director", "martial-specialist-unarmed", "rig-specialist-ik",
     "developer-commentator-worker", "developer-executor-correctness", "developer-executor-shell",
     "developer-executor-design", "developer-executor-quality", "developer-executor-security", "developer-specialist-go",
     "developer-specialist-cpp", "developer-specialist-nodejs", "developer-specialist-react", "developer-specialist-review",
