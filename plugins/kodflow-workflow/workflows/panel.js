@@ -69,9 +69,12 @@ const claimOf = (p, name) => {
   return mine ? mine.claim || p.claim : null
 }
 
+// The objections a reviewer owes a verdict on
+const assigned = r => round < 2 ? [] : prior.filter(p => claimOf(p, r.name) !== null)
+
 const history = r => {
   if (round < 2) return 'This is round 1: "prior" is an empty list.'
-  const yours = prior.filter(p => claimOf(p, r.name) !== null)
+  const yours = assigned(r)
   return `Previous round: the plan reviewed last round is ${scratch}/plan-r${round - 1}.md, its triage ${scratch}/triage-r${round - 1}.md.
 Judge from these and the prior objections below, never from your memory of earlier rounds.
 
@@ -151,8 +154,18 @@ const answers = await parallel(reviewers.map(r => () => r.agentType
   ? agent(brief(r), { label: r.name, phase: 'Argue', schema: ANSWER, agentType: r.agentType })
   : agent(brief(r), { label: r.name, phase: 'Argue', schema: ANSWER, model: 'opus', effort: 'high' })))
 
-const missing = reviewers.filter((_, i) => !answers[i]).map(r => r.name)
-if (missing.length) log(`did not review: ${missing.join(', ')}`)
+// An ID left without its verdict is a fix nobody checked: the reviewer that owed
+// it counts as missing, like one that did not answer.
+const silent = reviewers.filter((_, i) => !answers[i]).map(r => r.name)
+if (silent.length) log(`did not review: ${silent.join(', ')}`)
+const unjudged = reviewers.flatMap((r, i) => {
+  if (!answers[i]) return []
+  const judged = (answers[i].prior || []).map(v => v.id)
+  const ids = assigned(r).map(p => p.id).filter(id => !judged.includes(id))
+  return ids.length ? [{ by: r.name, ids }] : []
+})
+for (const u of unjudged) log(`no verdict from ${u.by} on ${u.ids.join(', ')}`)
+const missing = reviewers.map(r => r.name).filter(name => silent.includes(name) || unjudged.some(u => u.by === name))
 
 // The author and the number come last: a reviewer that adds these fields to its
 // answer does not replace them.
@@ -161,6 +174,7 @@ const each = field => answers.flatMap((a, i) => ((a && a[field]) || []).map(x =>
 return {
   round,
   missing,
+  unjudged,
   objections: each('objections').map(o => ({ ...o, id: `R${round}-${++n}` })),
   prior: each('prior'),
 }

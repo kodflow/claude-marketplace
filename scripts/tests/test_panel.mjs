@@ -122,6 +122,37 @@ test("round 2 hands every reviewer the record, and its own claims to judge", asy
   assert.deepEqual(result.prior.map((p) => p.by), ["architect", "sceptic", go.name]);
 });
 
+test("a reviewer that leaves out a verdict on an ID of its own is missing", async () => {
+  const prior = [
+    { id: "R1-1", disposition: "accepted", claim: "a", remedy: "r", where: "S1", by: ["architect", "sceptic"] },
+    { id: "R1-2", disposition: "accepted", claim: "b", remedy: "r", where: "S2", by: "sceptic" },
+  ];
+  const fixed = (id) => ({ id, verdict: "fixed", reason: "r" });
+  const round2 = (answers) => run({ ...base, round: 2, prior }, (name) =>
+    ({ objections: name === "sceptic" ? [objection("new")] : [], prior: (answers[name] || []).map(fixed) }));
+
+  const partial = await round2({ architect: ["R1-1"], sceptic: ["R1-1"] });
+  assert.deepEqual(partial.result.missing, ["sceptic"]);
+  assert.deepEqual(partial.result.unjudged, [{ by: "sceptic", ids: ["R1-2"] }]);
+  assert.deepEqual(partial.logs, ["no verdict from sceptic on R1-2"]);
+  assert.deepEqual(partial.result.objections.map((o) => o.by), ["sceptic"]);
+  assert.deepEqual(partial.result.prior.map((p) => [p.id, p.by]), [["R1-1", "architect"], ["R1-1", "sceptic"]]);
+
+  // The verdict on an ID of somebody else does not replace its own
+  assert.deepEqual((await round2({ architect: ["R1-2"], sceptic: ["R1-1", "R1-2"] })).result.missing, ["architect"]);
+
+  // A specialist with no ID owes nothing; in round 1 nobody does
+  const whole = await round2({ architect: ["R1-1"], sceptic: ["R1-2", "R1-1"] });
+  assert.deepEqual([whole.result.missing, whole.result.unjudged, whole.logs], [[], [], []]);
+  assert.deepEqual((await run({ ...base, prior })).result.missing, []);
+
+  // One that did not answer at all is said once
+  const silent = await run({ ...base, round: 2, prior }, (name) =>
+    name === "sceptic" ? null : { objections: [], prior: [fixed("R1-1")] });
+  assert.deepEqual([silent.result.missing, silent.result.unjudged], [["sceptic"], []]);
+  assert.deepEqual(silent.logs, ["did not review: sceptic"]);
+});
+
 test("arguments given as text are read, missing ones refused", async () => {
   assert.equal((await run(JSON.stringify(base))).calls.length, 3);
   await assert.rejects(run({ plan: "/s/p.md", scratch: "/s", reviewers: [] }), /needs plan, scratch and reviewers/);
