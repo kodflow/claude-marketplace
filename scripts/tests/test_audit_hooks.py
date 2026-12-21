@@ -42,6 +42,10 @@ def main():
             "/usr/bin/env A=1 cat", "echo '$(x)'", "sh", "python3 -", "cat | sh -s x", "sh --version",
             "sh -euo pipefail ~/.claude/hooks/ok.sh", "bash -o pipefail +x ~/.claude/hooks/ok.sh",
             f"cd /somewhere && {h}/hooks/ok.sh && cat && sh {h}/hooks/ok.sh",
+            # Claude Code replaces its own placeholders, whatever quotes them
+            "python3 '${CLAUDE_PROJECT_DIR}/x.py'", {"command": "python3", "args": ["${CLAUDE_PROJECT_DIR}/x.py"]},
+            "A=1; sh \"$HOME/.claude/hooks/ok.sh\"", "HOME=/nowhere sh ~/.claude/hooks/ok.sh",
+            "export HOME; sh \"$HOME/.claude/hooks/ok.sh\"", "cat \"\\$HOME\"", "~/'.claude/my hooks/ok.sh'",
         ]
         broken = {
             f"{h}/hooks/no.sh": f"MISSING {h}/hooks/no.sh",
@@ -64,6 +68,12 @@ def main():
             "/definitely-absent/env cat": "MISSING /definitely-absent/env",
             "echo cd; ./nope": "MISSING ./nope",
             "grep cd /etc/passwd; sh nope.sh": "MISSING nope.sh",
+            # Single quotes expand nothing, double quotes no `~`
+            "sh '~/.claude/hooks/ok.sh'": "MISSING ~/.claude/hooks/ok.sh",
+            'sh "~/.claude/hooks/ok.sh"': "MISSING ~/.claude/hooks/ok.sh",
+            "sh '$HOME/.claude/hooks/ok.sh'": "MISSING $HOME/.claude/hooks/ok.sh",
+            'sh "\\$HOME/.claude/hooks/ok.sh"': "MISSING $HOME/.claude/hooks/ok.sh",
+            "sh \\~/.claude/hooks/ok.sh": "MISSING ~/.claude/hooks/ok.sh",
         }
         unread = [
             "cat 'open", "$UNSET_HERE/x.sh", "for f in a b; do cat $f; done", 'x="$(cat y)"; cat', "[[ -f x && -f y ]]",
@@ -79,6 +89,10 @@ def main():
             "readonly PATH=/x; no-such-program-here", "find . -name x -exec cat {} \\;",
             "f() { cat; }; f", "case x in a) cat;; b) cat;; esac", "cat <<EOF\nno-such-program-here\nEOF",
         ]
+        # A name that the line itself has changed
+        unread += [f'{before}; sh {word}' for before in ("export HOME=/nowhere", "HOME=/nowhere", "unset HOME",
+                   "declare -x HOME=/nowhere", "read -r HOME") for word in ('"$HOME/.claude/hooks/ok.sh"', "~/.claude/hooks/ok.sh")]
+        unread += ["unset PATH; cat", "~'x'/ok.sh", "export HOME=/nowhere; sh ${HOME}/x"]
         # node may be absent where this runs: a stand-in, given by its path
         (h / "node").write_text("#!/bin/sh\n")
         (h / "node").chmod(0o755)
@@ -112,6 +126,13 @@ def main():
         wrong += [("beside a malformed matcher", got)] if got[0] != no else []
         got = run({"command": "sh", "args": ["-c", ";"]})
         wrong += [("the arguments are printed", got)] if got != ["NOT-CHECKED sh -c ';'"] else []
+        for arg in ("~/.claude/hooks/ok.sh", "$HOME/.claude/hooks/ok.sh"):
+            got = run({"command": "sh", "args": [arg]})
+            wrong += [("args are not expanded", got)] if got != [f"MISSING {arg}"] else []
+        got = run({"command": "sh", "args": ["${CLAUDE_PLUGIN_DATA}/x.sh"]})
+        wrong += [("a placeholder without a value", got)] if got != ["NOT-CHECKED sh '${CLAUDE_PLUGIN_DATA}/x.sh'"] else []
+        got = run('export HOME=/nowhere; sh "$HOME/x"; no-such-program-here')
+        wrong += [("the other commands are still read", got)] if got[:1] != ["MISSING no-such-program-here"] or len(got) != 2 else []
         totals = run("cat", f"sh {h}/hooks/no.sh", "cat 'open")
         wrong += [("three at once", totals)] if len(totals) != 2 else []
         for text, want in (("{}", "0 hook command(s), 0 fault(s), 0 not checked"), ('{"hooks": null}', "0 hook"),
@@ -119,7 +140,7 @@ def main():
                            ('{"hooks": "x"}', "NOT-CHECKED "), ('{"hooks": {"Stop": null}}', "0 hook")):
             if not (got := run(text=text)) or not got[-1].startswith(want):
                 wrong.append((text, got))
-    total = len(sound) + len(broken) + len(unread) + len(both) + 2 * len(shapes) + 10
+    total = len(sound) + len(broken) + len(unread) + len(both) + 2 * len(shapes) + 14
     for command, got in wrong:
         print(f"  FAIL {command!r}: {got}")
     print(f"audit hooks: {total - len(wrong)}/{total} cases correct")

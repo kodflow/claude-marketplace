@@ -4,7 +4,7 @@
 Nothing real is read: the config dir, the project and the code home are all
 given on the command line, and a stub `claude` answers `plugin list`.
 """
-import json, os, pathlib, subprocess, sys, tempfile
+import datetime, json, os, pathlib, subprocess, sys, tempfile
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "skills/audit/scripts/audit.py"
 PASS = FAIL = 0
@@ -33,6 +33,7 @@ class Box:
         for d in (self.conf, self.proj, self.code, self.bin):
             d.mkdir(parents=True)
         self.plugins = []
+        self.cwd = None
 
     def plugin(self, name, enabled=True, twice=False):
         base = self.tmp / "cache" / name
@@ -45,15 +46,16 @@ class Box:
         for name, base, enabled, twice in self.plugins:
             entry = {"id": name + "@m", "enabled": enabled, "installPath": str(base)}
             listed += [entry, entry] if twice else [entry]
-        write(self.bin / "claude", "#!/bin/sh\n[ \"$1 $2\" = \"plugin list\" ] && cat <<'EOF'\n%s\nEOF\n" % json.dumps(listed), 0o755)
+        write(self.bin / "claude", "#!/bin/sh\n[ \"$1 $2\" = \"plugin list\" ] && cat <<'EOF'\n%s\nEOF\n"
+              "[ \"$1 $2\" = \"plugin validate\" ] && cat \"%s/validate.json\"\nexit 0\n" % (json.dumps(listed), self.tmp), 0o755)
 
     def run(self, *args, claude=True):
         if claude:
             self.stub_claude()
         env = {"PATH": str(self.bin) + ":/usr/bin:/bin", "HOME": str(self.tmp / "home")}
-        done = subprocess.run([sys.executable, "-I", str(SCRIPT), "--project", str(self.proj),
+        done = subprocess.run([sys.executable, "-I", str(SCRIPT), *(["--project", str(self.proj)] if not self.cwd else []),
                                "--config-dir", str(self.conf), "--code-home", str(self.code), *args],
-                              capture_output=True, text=True, env=env)
+                              capture_output=True, text=True, env=env, cwd=self.cwd)
         self.out, self.rc, self.err = done.stdout, done.returncode, done.stderr
         try:
             self.data = json.loads(done.stdout)
@@ -117,7 +119,92 @@ def main():
               [f["code"] for f in faults] == ["module-link"] and "missing.md" in faults[0]["message"], box.out)
         check("the fault carries the line", faults[0]["line"] == 5, faults)
         check("a fault gives exit 1", box.rc == 1)
-        check("the score drops", box.dim("skills")["score"] == 80)
+        check("the only skill is at fault: 0", box.dim("skills")["score"] == 0)
+        write(base / "skills/t/SKILL.md", "---\nname: t\ndescription: d\n---\nBody\n")
+        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\n`missing.md` `gone.md` `lost.md`\n")
+        box.run()
+        check("one skill of two at fault, whatever its number of faults: 50", box.dim("skills")["score"] == 50, box.out)
+
+        # -- Markdown links, and the supporting files
+        box = Box(tmp + "/mdlinks")
+        base = box.plugin("kodflow-demo")
+        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\n"
+              "[good](sub.md) [anchor](sub.md#part) [web](https://x.example/a.md) [mail](mailto:a@b.c) [here](#top)\n"
+              "`[code](nowhere.md)`\n```\n[fenced](nowhere.md)\n```\n[the rest](missing.md \"title\") and [other](gone/x.txt#y)\n")
+        write(base / "skills/s/sub.md", "x\n\ndispatch `kodflow-demo:gone` agent\n")
+        box.run()
+        got = sorted((os.path.basename(f["path"]), f["line"], f["code"], f["message"].split("`")[1]) for f in box.dim("skills")["faults"])
+        check("dead Markdown links are found, the others are not; a dead name in a supporting file is found",
+              got == [("SKILL.md", 10, "module-link", "gone/x.txt"), ("SKILL.md", 10, "module-link", "missing.md"),
+                      ("sub.md", 3, "dangling-skill", "kodflow-demo:gone")], got)
+        check("a fault says whose plugin it is", box.dim("skills")["faults"][0]["plugin"] == "kodflow-demo@m", box.out)
+
+        # -- a plugin that is not enabled here
+        box = Box(tmp + "/partial")
+        base = box.plugin("kodflow-demo")
+        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\n/kodflow-other:x, then `kodflow-other:y`\n")
+        box.run()
+        check("a name of a plugin that is not enabled is a note, not a fault", box.rc == 0 and
+              "kodflow-other is not enabled here: 2 reference(s) to it are not checked" in box.data["notes"], box.out)
+
+        # -- claude plugin validate
+        box = Box(tmp + "/validate")
+        base = box.plugin("kodflow-demo")
+        bare = box.plugin("kodflow-bare")
+        (bare / ".claude-plugin/plugin.json").unlink()
+        write(base / "agents/a.md", "---\nname: a\ndescription: \"open\n---\nBody\n")
+        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\nBody\n")
+        write(box.tmp / "validate.json", json.dumps({"success": False, "manifest": {"file": "x", "errors": []}, "contents": [
+            {"file": str(base / "agents/a.md"), "type": "agent", "errors": [{"path": "frontmatter", "message": "does not parse"}]}]}))
+        box.run("--validate")
+        check("an agent whose YAML does not parse is a fault of `agents`, with its file",
+              [(f["path"], f["code"]) for f in box.dim("agents")["faults"]] == [(str(base / "agents/a.md"), "plugin-validate")]
+              and box.dim("agents")["score"] == 0 and box.dim("skills")["score"] == 100, box.out)
+        check("a plugin without a manifest is not validated", str(bare) not in box.out.split('"dimensions"')[1], box.out)
+        write(box.tmp / "validate.json", "oops")
+        box.run("--validate")
+        check("an answer that is no JSON is a note", any("validate gave no result" in n for n in box.data["notes"]), box.out)
+
+        # -- a manifest adds to the default folders
+        box = Box(tmp + "/manifest")
+        base = box.plugin("kodflow-demo")
+        write(base / ".claude-plugin/plugin.json", json.dumps({"name": "kodflow-demo", "skills": ["./extra", "./one"],
+              "hooks": ["./other.json", {"Stop": [{"hooks": [{"type": "command", "command": "/gone/b"}]}]}],
+              "mcpServers": {"in": {"command": "/gone/c"}}}))
+        for where in ("skills/s", "extra/e", "one"):
+            write(base / where / "SKILL.md", "no frontmatter\n")
+        for name, target in (("hooks/hooks.json", "/gone/a"), ("other.json", "/gone/d")):
+            write(base / name, json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": target}]}]}}))
+        box.run()
+        check("the default skills and the listed ones are read", box.dim("skills")["checked"] == 3, box.out)
+        check("so are the default hooks, the listed file and the inline ones",
+              sorted(f["message"] for f in box.dim("hooks")["faults"]) == ["missing: /gone/a", "missing: /gone/b", "missing: /gone/d"], box.out)
+        check("so are the MCP servers of the manifest", box.codes("mcp") == ["mcp-command-missing"], box.out)
+
+        # -- MCP commands with a variable
+        box = Box(tmp + "/mcp")
+        write(box.proj / ".mcp.json", json.dumps({"mcpServers": {
+            "a": {"command": "${HOME}/gone"}, "b": {"command": "${UNSET_HERE:-/gone/too}"}, "c": {"command": "${UNSET_HERE}/x"}}}))
+        box.run()
+        check("a variable is replaced, its default too", box.codes("mcp") == ["mcp-command-missing"] * 2 and box.dim("mcp")["checked"] == 2, box.out)
+        check("one without a value is a note", any("server c " in n and "not followed" in n for n in box.data["notes"]), box.out)
+
+        # -- shapes that are not the expected ones
+        box = Box(tmp + "/shapes")
+        write(box.proj / ".mcp.json", '{"mcpServers": ["x"]}')
+        write(box.conf / "mcp.json", '{"mcpServers": {"l": {"command": ["x"]}}}')
+        write(box.conf / "docs/INDEX.json", '{"documents": ["x"]}')
+        (box.code / "closed").mkdir()
+        (box.code / "closed").chmod(0)
+        box.run()
+        (box.code / "closed").chmod(0o755)
+        check("malformed MCP files are faults, not a traceback", box.data is not None and box.codes("mcp") == ["unreadable"] * 2, box.err)
+        check("a malformed index is a fault", box.data is not None and box.codes("knowledge") == ["unreadable"], box.err)
+        if os.getuid():
+            check("a folder that cannot be listed is a note", any("cannot be listed" in n for n in box.data["notes"]), box.out)
+        write(box.conf / "docs/INDEX.json", "[]")
+        box.run()
+        check("an index that is a list too", box.data is not None and box.codes("knowledge") == ["unreadable"], box.err)
 
         # -- plugin:skill and agent names
         box = Box(tmp + "/names")
@@ -145,6 +232,13 @@ def main():
         box.run()
         check("permissionMode is fine on a user agent", not any("user.md" in f["path"] for f in box.dim("agents")["faults"]))
 
+        write(base / "agents/bad.md", "---\nname: bad # the name\ndescription: \"\"\nmodel: sonnet # pinned\n---\nB\n")
+        write(base / "agents/ok.md", "---\nname: ok\ndescription: |\n  text # kept\nmodel: 'opus' # pinned\n---\nB\n")
+        (box.conf / "agents/user.md").unlink()
+        box.run()
+        check("a comment after a value is no part of it; an empty description is a fault",
+              [f["message"] for f in box.dim("agents")["faults"]] == ["`description` is missing or empty"], box.out)
+
         # -- hooks: a quoted path, a missing one, a hook that is not executable
         box = Box(tmp + "/hooks")
         base = box.plugin("kodflow-demo")
@@ -165,14 +259,17 @@ def main():
         for name, url in (("leaky", "https:" + "//alice:s3cretpass@example.com/team/leaky.git"),
                           ("tokenish", "https:" + "//ghp" + "_AbCdEf0123456789@example.com/x.git"),
                           ("clean", "https://example.com/team/clean.git"),
+                          ("push", "https://example.com/team/push.git"),
                           ("ssh", "ssh://git@example.com/team/ssh.git")):
             repo = box.code / name
             repo.mkdir()
             subprocess.run(["git", "init", "-q", str(repo)], check=True)
             subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
+        subprocess.run(["git", "-C", str(box.code / "push"), "remote", "set-url", "--push", "origin",
+                        "https:" + "//alice:s3cretpass@example.com/team/push.git"], check=True)
         box.run()
-        check("two remotes with a credential are found, the others not",
-              [os.path.basename(f["path"]) for f in box.dim("security")["faults"]] == ["leaky", "tokenish"], box.out)
+        check("the remotes with a credential are found, a push address included, the others not",
+              [os.path.basename(f["path"]) for f in box.dim("security")["faults"]] == ["leaky", "push", "tokenish"], box.out)
         check("no part of a credential or of a URL is printed",
               not any(s in box.out for s in ("s3cretpass", "alice", "ghp_", "example.com")), box.out)
         check("the directory scanned is printed", str(box.code) in box.out)
@@ -189,6 +286,14 @@ def main():
         box.run()
         check("an expired document is named", box.codes("knowledge") == ["expired"], box.out)
         check("stale and expired lower the score", box.dim("knowledge")["score"] == 100 - 17 - 33, box.dim("knowledge"))
+        today = datetime.date.today()
+        ago = lambda days: (today - datetime.timedelta(days=days)).isoformat()
+        write(box.conf / "docs/INDEX.json", json.dumps({"by_status": {"fresh": 3}, "documents": [
+            {"path": n + ".md", "status": "fresh", "verified": ago(d), "ttl_days": 90} for n, d in (("a", 400), ("b", 100), ("c", 90))]}))
+        os.utime(box.conf / "docs/INDEX.json", (9999999999, 9999999999))
+        box.run()
+        check("the freshness is the one of today, not of the index", box.dim("knowledge").get("counts") ==
+              {"fresh": 1, "stale": 1, "expired": 1} and box.codes("knowledge") == ["expired"], box.dim("knowledge"))
 
         # -- settings
         box = Box(tmp + "/settings")
@@ -198,6 +303,17 @@ def main():
         write(box.conf / "settings.json", json.dumps({"env": {"A": "1", "B": 2}}))
         box.run()
         check("a non-string env value is a fault", box.codes("settings") == ["env-not-string"], box.out)
+
+        # -- settings.local.json, and a run from a subfolder of the project
+        box = Box(tmp + "/local")
+        write(box.proj / ".claude/settings.local.json", json.dumps({"env": {"B": 2}, "hooks": {"Stop": [{"hooks": [
+            {"type": "command", "command": "/gone/x.sh"}]}]}}))
+        subprocess.run(["git", "init", "-q", str(box.proj)], check=True)
+        (box.proj / "sub").mkdir()
+        box.cwd = box.proj / "sub"
+        box.run()
+        check("settings.local.json is read, from a subfolder too",
+              box.codes("settings") == ["env-not-string"] and box.codes("hooks") == ["hook-missing"], box.out)
 
         # -- --dimension and usage
         box.run("--dimension", "settings")

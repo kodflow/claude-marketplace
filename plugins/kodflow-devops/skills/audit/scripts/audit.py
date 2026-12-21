@@ -9,7 +9,8 @@ Prints ONE JSON object, schema audit/v1:
     {"schema": "audit/v1", "notes": [...],
      "roots": [{"path", "kind", "name", "agents", "skills", "hooks"}],
      "dimensions": [{"name", "status": "scored"|"skipped", "score", "checked",
-                     "faults": [{"path", "line", "code", "message"}]}],
+                     "faults": [{"path", "line", "code", "message", "plugin"}],
+                     "counts" (knowledge), "reason" (skipped)}],
      "overall": <int or null>}
 
 Exit 0 with no fault, 1 with faults, 2 on a usage or read error.
@@ -17,14 +18,18 @@ Exit 0 with no fault, 1 with faults, 2 on a usage or read error.
 It holds only what no other tool checks: the roots that really run (enabled
 plugins, ~/.claude, the project), module links, `plugin:skill` and agent names
 that resolve, hook commands that resolve, agent keys the loader ignores,
-remotes that embed a credential, the freshness of the knowledge base. A
+remotes that embed a credential, the freshness of the knowledge base. The
+`plugin` of a root or of a fault is `name@marketplace`: whose it is. Agents and
+skills score the share of their files without a fault; the other dimensions
+lose fixed points per fault; knowledge loses the share of its old documents. A
 dimension with nothing to look at is `skipped` and left out of the average.
-`claude plugin validate` (with --validate) covers the manifest and unreadable
-frontmatter; it does not report unknown agent keys. YAML is not parsed: only
+`claude plugin validate` (with --validate, for a plugin that has a manifest)
+covers that manifest and unreadable files; it does not report unknown agent keys. YAML is not parsed: only
 the top-level keys and their scalars are read, and YAML validity is left to
 `validate`. A remote's URL is never printed, nor a command's arguments.
 """
 import argparse
+import datetime
 import json
 import os
 import re
@@ -32,21 +37,17 @@ import shutil
 import subprocess
 import sys
 import importlib.util
+from urllib.parse import unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIMENSIONS = ["agents", "skills", "hooks", "mcp", "settings", "security", "knowledge"]
 
 # Points taken off 100 per fault, by code. A code absent from the table costs 10.
 PENALTY = {
-    "agents": {"frontmatter": 10, "unknown-key": 10, "ignored-in-plugin": 10, "bad-model": 10,
-               "dangling-agent": 15, "dangling-skill": 15},
-    "skills": {"frontmatter": 10, "module-link": 20, "skill-long": 10, "skill-big": 10, "description-long": 10,
-               "dangling-skill": 15, "dangling-agent": 15, "plugin-validate": 10},
     "hooks": {"hook-missing": 25, "hook-not-executable": 25, "unreadable": 10},
     "mcp": {"mcp-command-missing": 20, "unreadable": 10},
     "settings": {"settings-parse": 30, "env-not-string": 5},
     "security": {"token-in-remote": 40},
-    "knowledge": {},
 }
 MODELS = {"sonnet", "opus", "haiku", "fable", "inherit"}
 KNOWN_MD = {"CLAUDE.md", "README.md", "SKILL.md", "INDEX.md", "MEMORY.md", "AGENTS.md", "CHANGELOG.md", "LICENSE.md"}
@@ -109,8 +110,18 @@ def frontmatter(path):
     return keys, "\n".join(lines[end + 1:]), end + 2, None
 
 
+QUOTED_SCALAR = re.compile(r"""'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)\"""")
+
+
 def scalar(key):
-    return key["raw"].strip().strip("'\"") if key else ""
+    """The text of a scalar, without its quotes, its block mark or a comment that follows it."""
+    raw = key["raw"].strip() if key else ""
+    quoted = QUOTED_SCALAR.match(raw)
+    if quoted:
+        return (quoted[1] or quoted[2] or "").strip()
+    if raw[:1] in ("|", ">"):
+        return re.sub(r"^[|>][-+0-9]*\s*", "", raw)
+    return re.split(r"(?:^|\s)#", raw, maxsplit=1)[0].strip().strip("'\"")
 
 
 # -- roots -------------------------------------------------------------------
@@ -151,14 +162,29 @@ def plugin_entries(config_dir, notes):
     return out
 
 
-def manifest_paths(manifest, key, default):
-    """The files or folders a plugin manifest gives for `key`, else the default one."""
+def declared(manifest, key):
+    """What a manifest gives for `key`, as a list: paths, and inline objects."""
     value = manifest.get(key)
-    if isinstance(value, str):
-        value = [value]
-    if isinstance(value, list):
-        return [p for p in value if isinstance(p, str)]
-    return [default]
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def files_of(base, manifest, key, default):
+    """The default file, then what the manifest adds to it: (path, None) or (path of the manifest, inline object)."""
+    found = []
+    for item in [default, *declared(manifest, key)]:
+        if isinstance(item, dict):
+            found.append((manifest_file(base), item))
+        elif isinstance(item, str) and (path := os.path.normpath(os.path.join(base, item)), None) not in found \
+                and os.path.isfile(path) and path.endswith(".json"):
+            found.append((path, None))
+    return found
+
+
+def manifest_file(base):
+    path = os.path.join(base, ".claude-plugin", "plugin.json")
+    return path if os.path.isfile(path) else os.path.join(base, "plugin.json")
 
 
 def md_files(base, rels, pattern):
@@ -173,33 +199,36 @@ def md_files(base, rels, pattern):
     return sorted(found)
 
 
-def build_root(kind, base, name, manifest=None, settings=None):
+def skill_files(base, rels):
+    """Each folder of skills, or folder of one skill, that `rels` names."""
+    found = []
+    for rel in rels:
+        folder = os.path.normpath(os.path.join(base, rel))
+        if not os.path.isdir(folder):
+            continue
+        inside = sorted(os.listdir(folder)) if os.access(folder, os.R_OK | os.X_OK) else []
+        for path in [os.path.join(folder, d, "SKILL.md") for d in ["", *inside]]:
+            if os.path.isfile(path) and path not in found:
+                found.append(path)
+    return found
+
+
+def build_root(kind, base, name, manifest=None, plugin_id=None):
+    """A plugin manifest replaces the default `agents` folder; it adds to the skills, the hooks and the MCP servers."""
     manifest = manifest or {}
     plugin = kind == "plugin"
-    root = {"kind": kind, "path": base, "name": name, "settings": settings, "manifest": manifest}
-    root["agent_files"] = md_files(base, manifest_paths(manifest, "agents", "agents") if plugin else ["agents"],
-                                   lambda f: f.endswith(".md"))
-    skill_files = []
-    for rel in manifest_paths(manifest, "skills", "skills") if plugin else ["skills"]:
-        folder = os.path.normpath(os.path.join(base, rel))
-        if os.path.isdir(folder):
-            skill_files += [os.path.join(folder, d, "SKILL.md") for d in sorted(os.listdir(folder))
-                            if os.path.isfile(os.path.join(folder, d, "SKILL.md"))]
-    root["skill_files"] = skill_files
+    root = {"kind": kind, "path": base, "name": name, "plugin": plugin_id}
+    paths = {key: [p for p in declared(manifest, key) if isinstance(p, str)] for key in ("agents", "skills")}
+    root["agent_files"] = md_files(base, paths["agents"] or ["agents"], lambda f: f.endswith(".md"))
+    root["skill_files"] = skill_files(base, ["skills", *paths["skills"]])
     root["command_files"] = md_files(base, ["commands"], lambda f: f.endswith(".md")) if plugin else []
-    hooks = []
     if plugin:
-        value = manifest.get("hooks")
-        if isinstance(value, dict):
-            hooks.append(("inline", value))
-        for rel in [value] if isinstance(value, str) else value if isinstance(value, list) else [None]:
-            path = os.path.normpath(os.path.join(base, rel or "hooks/hooks.json"))
-            if isinstance(rel, str) or value is None or isinstance(value, list):
-                if os.path.isfile(path):
-                    hooks.append((path, None))
-    elif settings and os.path.isfile(settings):
-        hooks.append((settings, None))
-    root["hook_sources"] = hooks
+        root["hook_sources"] = files_of(base, manifest, "hooks", "hooks/hooks.json")
+        root["mcp_sources"] = files_of(base, manifest, "mcpServers", ".mcp.json")
+    else:
+        root["settings"] = [p for p in (os.path.join(base, f) for f in ("settings.json", "settings.local.json"))
+                            if os.path.isfile(p)]
+        root["hook_sources"] = [(p, None) for p in root["settings"]]
     return root
 
 
@@ -207,26 +236,25 @@ def find_roots(config_dir, project, notes):
     roots = []
     for base, pid in plugin_entries(config_dir, notes):
         manifest = {}
-        mpath = os.path.join(base, ".claude-plugin", "plugin.json")
-        if not os.path.isfile(mpath):
-            mpath = os.path.join(base, "plugin.json")
+        mpath = manifest_file(base)
         try:
             manifest = read_json(mpath) if os.path.isfile(mpath) else {}
         except (OSError, ValueError):
             notes.append("unreadable manifest: " + mpath)
         name = manifest.get("name") if isinstance(manifest, dict) else None
         roots.append(build_root("plugin", base, name or pid.split("@")[0] or os.path.basename(base),
-                                manifest if isinstance(manifest, dict) else {}))
-    roots.append(build_root("user", config_dir, "user", settings=os.path.join(config_dir, "settings.json")))
+                                manifest if isinstance(manifest, dict) else {}, pid))
+    roots.append(build_root("user", config_dir, "user"))
     pdir = os.path.join(project, ".claude")
     if os.path.realpath(pdir) != os.path.realpath(config_dir):
-        roots.append(build_root("project", pdir, "project", settings=os.path.join(pdir, "settings.json")))
+        roots.append(build_root("project", pdir, "project"))
     return roots
 
 
 def namespace(roots):
-    """The ids `plugin:name` that exist, by kind."""
+    """The ids `plugin:name` that exist, by kind, and the plugins that were read."""
     known = {k: set() for k in SOURCE_KINDS}
+    known["plugins"] = {root["name"] for root in roots if root["kind"] == "plugin"}
     for root in roots:
         if root["kind"] != "plugin":
             continue
@@ -238,6 +266,10 @@ def namespace(roots):
             known["agent"].add(root["name"] + ":" + (scalar(keys.get("name")) or os.path.basename(path)[:-3]))
         for path in root["skill_files"]:
             known["skill"].add(root["name"] + ":" + os.path.basename(os.path.dirname(path)))
+            try:
+                known["skill"].add(root["name"] + ":" + scalar(frontmatter(path)[0].get("name")))
+            except (OSError, UnicodeDecodeError):
+                continue
         for path in root["command_files"]:
             known["command"].add(root["name"] + ":" + os.path.basename(path)[:-3])
     return known
@@ -248,13 +280,17 @@ def namespace(roots):
 REF = re.compile(r"(?<![\w:.-])(kodflow-[a-z0-9-]+):([a-z0-9][a-z0-9-]*)")
 
 
-def dangling_refs(text, line0, known):
-    """(line, id, code) of every kodflow `plugin:name` that resolves to nothing."""
+def dangling_refs(text, line0, known, absent):
+    """(line, id, code) of every kodflow `plugin:name` that resolves to nothing. A
+    name of a plugin that is not enabled here is counted in `absent`, not judged."""
     out = []
     for n, line in enumerate(text.split("\n")):
         for m in REF.finditer(line):
             ident = m.group(1) + ":" + m.group(2)
             if any(ident in known[k] for k in SOURCE_KINDS):
+                continue
+            if m.group(1) not in known["plugins"]:
+                absent[m.group(1)] = absent.get(m.group(1), 0) + 1
                 continue
             as_agent = "subagent_type" in line[:m.start()] or "agent" in line[max(0, m.start() - 12):m.start()].lower()
             out.append((line0 + n, ident, "dangling-agent" if as_agent else "dangling-skill"))
@@ -265,12 +301,33 @@ MD_REF = re.compile(r"`([A-Za-z0-9_./${}-]+\.md)`")
 LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/", "${CLAUDE_PLUGIN_ROOT}/")
 
 
+MD_LINK = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'(][^)]*)?\)")
+FENCE = re.compile(r"\s*(`{3,}|~{3,})")
+
+
+def link_targets(line):
+    """The relative targets of the Markdown links of a line, without their anchor. Inline code is no link."""
+    for m in MD_LINK.finditer(re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", line)):
+        target = unquote(m.group(1).split("#")[0].split("?")[0]).replace("${CLAUDE_PLUGIN_ROOT}/", "")
+        if target and not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|/", target) and not re.search(r"[$*<>{}]", target):
+            yield target
+
+
 def module_links(path, text, root):
-    """(line, ref) of every backticked *.md that points into the plugin and does not exist."""
+    """(line, ref) of every backticked *.md that points into the plugin, and of every
+    relative Markdown link outside a fenced block, that does not exist."""
     skill_dir = os.path.dirname(path)
     skills_dir = os.path.dirname(skill_dir)
-    out = []
+    out, fence = [], None
     for n, line in enumerate(text.split("\n")):
+        mark = FENCE.match(line)
+        if fence is None and mark:
+            fence = mark.group(1)
+        elif fence is not None and mark and mark.group(1).startswith(fence):
+            fence = None
+        elif fence is None:
+            out += [(n + 1, target) for target in link_targets(line)
+                    if not any(os.path.exists(os.path.join(b, target)) for b in (skill_dir, root["path"]))]
         for m in MD_REF.finditer(line):
             ref = m.group(1)
             if ref in KNOWN_MD or "*" in ref or "<" in ref or "$" in ref.replace("${CLAUDE_PLUGIN_ROOT}/", ""):
@@ -309,8 +366,8 @@ def check_agents(ctx):
             elif not re.fullmatch(r"[a-z0-9-]+", name):
                 faults.append(fault(path, keys["name"]["line"], "frontmatter",
                                     "`name` must be lowercase with hyphens, no colon"))
-            if not keys.get("description"):
-                faults.append(fault(path, 1, "frontmatter", "`description` is missing"))
+            if not scalar(keys.get("description")) and not (keys.get("description") or {}).get("items"):
+                faults.append(fault(path, 1, "frontmatter", "`description` is missing or empty"))
             for key, info in keys.items():
                 if key not in FIELDS["agent_keys"]:
                     why = "is not an agent field" if key in FIELDS["not_agent_fields"] else "is unknown"
@@ -322,58 +379,98 @@ def check_agents(ctx):
             model = scalar(keys.get("model"))
             if model and model not in MODELS and not model.startswith("claude-"):
                 faults.append(fault(path, keys["model"]["line"], "bad-model", "unknown model `%s`" % model))
-            for line, ident, code in dangling_refs(body, body_line, ctx["known"]):
+            for line, ident, code in dangling_refs(body, body_line, ctx["known"], ctx["absent"]):
                 faults.append(fault(path, line, code, "`%s` resolves to nothing" % ident))
+    faults += ctx["validated"]["agents"]
+    ctx["at_fault"]["agents"] = len({f["path"] for f in faults})
     return faults, checked
 
 
 def check_skills(ctx):
-    faults, checked = [], 0
+    """A fault in a supporting file counts against its skill, one in a manifest against that manifest."""
+    faults, checked, bad = [], 0, set()
     for root in ctx["roots"]:
         for path in root["skill_files"]:
             checked += 1
-            try:
-                keys, body, body_line, err = frontmatter(path)
-            except (OSError, UnicodeDecodeError) as e:
-                faults.append(fault(path, 0, "frontmatter", "unreadable: " + str(e)))
-                continue
-            if err:
-                faults.append(fault(path, 1, "frontmatter", err))
-                continue
-            size = len(" ".join(scalar(keys.get("description")).split())) + \
-                len(" ".join(scalar(keys.get("when_to_use")).split()))
-            if size > 1536:
-                faults.append(fault(path, 1, "description-long",
-                                    "description and when_to_use hold %d characters, the limit is 1536" % size))
-            if body.count("\n") > 500:
-                faults.append(fault(path, 1, "skill-long", "%d lines, over the 500 of the guidance" % body.count("\n")))
-            if len(body) > 20000:
-                faults.append(fault(path, 1, "skill-big",
-                                    "%d characters: what lies beyond 20000 is cut after a compaction" % len(body)))
-            for line, ident, code in dangling_refs(body, body_line, ctx["known"]):
-                faults.append(fault(path, line, code, "`%s` resolves to nothing" % ident))
-            for md in [path] + [os.path.join(d, f) for d, _s, fs in os.walk(os.path.dirname(path))
-                                for f in sorted(fs) if f.endswith(".md") and os.path.join(d, f) != path]:
-                try:
-                    text = body if md == path else read_text(md)
-                except (OSError, UnicodeDecodeError):
-                    continue
-                first = body_line if md == path else 1
-                for line, ref in module_links(md, text, root):
-                    faults.append(fault(md, first + line - 1, "module-link", "`%s` does not exist" % ref))
-        if ctx["validate"] and root["kind"] == "plugin":
-            done = run(["claude", "plugin", "validate", "--json", root["path"]])
-            if done is not None and done.stdout.strip():
-                try:
-                    report = json.loads(done.stdout)
-                except ValueError:
-                    report = None
-                if isinstance(report, dict) and report.get("success") is False:
-                    errors = (report.get("manifest") or {}).get("errors") or ["validation failed"]
-                    for e in errors:
-                        faults.append(fault(root["path"], 0, "plugin-validate",
-                                            str(e.get("message", e) if isinstance(e, dict) else e)))
+            before = len(faults)
+            check_skill(ctx, root, path, faults)
+            if len(faults) > before:
+                bad.add(path)
+    for f in ctx["validated"]["skills"]:
+        faults.append(f)
+        owner = next((s for r in ctx["roots"] for s in r["skill_files"]
+                      if f["path"].startswith(os.path.dirname(s) + os.sep)), f["path"])
+        checked += owner == f["path"] and owner not in bad
+        bad.add(owner)
+    ctx["at_fault"]["skills"] = len(bad)
     return faults, checked
+
+
+def check_skill(ctx, root, path, faults):
+    try:
+        keys, body, body_line, err = frontmatter(path)
+    except (OSError, UnicodeDecodeError) as e:
+        faults.append(fault(path, 0, "frontmatter", "unreadable: " + str(e)))
+        return
+    if err:
+        faults.append(fault(path, 1, "frontmatter", err))
+        return
+    size = len(" ".join(scalar(keys.get("description")).split())) + len(" ".join(scalar(keys.get("when_to_use")).split()))
+    if size > 1536:
+        faults.append(fault(path, 1, "description-long",
+                            "description and when_to_use hold %d characters, the limit is 1536" % size))
+    if body.count("\n") > 500:
+        faults.append(fault(path, 1, "skill-long", "%d lines, over the 500 of the guidance" % body.count("\n")))
+    if len(body) > 20000:
+        faults.append(fault(path, 1, "skill-big",
+                            "%d characters: what lies beyond 20000 is cut after a compaction" % len(body)))
+    for md in [path] + [os.path.join(d, f) for d, _s, fs in os.walk(os.path.dirname(path))
+                        for f in sorted(fs) if f.endswith(".md") and os.path.join(d, f) != path]:
+        if md != path and any(md.startswith(os.path.dirname(s) + os.sep) for s in root["skill_files"]
+                              if s != path and s.startswith(os.path.dirname(path) + os.sep)):
+            continue                                        # another skill, below a skill at the root of its plugin
+        try:
+            text = body if md == path else read_text(md)
+        except (OSError, UnicodeDecodeError):
+            continue
+        first = body_line if md == path else 1
+        for line, ident, code in dangling_refs(text, first, ctx["known"], ctx["absent"]):
+            faults.append(fault(md, line, code, "`%s` resolves to nothing" % ident))
+        for line, ref in module_links(md, text, root):
+            faults.append(fault(md, first + line - 1, "module-link", "`%s` does not exist" % ref))
+
+
+def validate(roots, notes):
+    """What `claude plugin validate` finds, by dimension: the file at fault says which. A
+    plugin without a manifest is described by its marketplace, and is left alone."""
+    found = {"agents": [], "skills": [], "hooks": []}
+    roots = [r for r in roots if r["kind"] == "plugin" and os.path.isfile(os.path.join(r["path"], ".claude-plugin", "plugin.json"))]
+    if roots and not shutil.which("claude"):
+        notes.append("claude is not on PATH: no plugin was validated")
+        return found
+    for root in roots:
+        done = run(["claude", "plugin", "validate", "--json", root["path"]], 60)
+        try:
+            report = json.loads(done.stdout) if done is not None else None
+        except ValueError:
+            report = None
+        if not isinstance(report, dict):
+            notes.append("claude plugin validate gave no result for " + root["path"])
+            continue
+        before = sum(map(len, found.values()))
+        for part in [report.get("manifest"), *(report.get("contents") or [])]:
+            part = part if isinstance(part, dict) else {}
+            path = part.get("file") or manifest_file(root["path"])
+            real = os.path.realpath(path)
+            if real in map(os.path.realpath, root["agent_files"]) or part.get("type") == "agent":
+                name = "agents"
+            else:
+                name = "hooks" if part.get("type") == "hooks" else "skills"
+            for e in part.get("errors") or []:
+                found[name].append(fault(path, 0, "plugin-validate", str(e.get("message", e) if isinstance(e, dict) else e)))
+        if report.get("success") is False and sum(map(len, found.values())) == before:
+            found["skills"].append(fault(manifest_file(root["path"]), 0, "plugin-validate", "validation failed"))
+    return found
 
 
 def hook_line(path, command):
@@ -404,7 +501,7 @@ def check_hooks(ctx):
                 os.environ.pop(PLUGIN_ROOT_VAR, None)
             try:
                 if inline is not None:
-                    entries, malformed = hooks.entries_in(inline.get("hooks") or inline)
+                    entries, malformed = hooks.entries_in(inline.get("hooks", inline))
                 else:
                     entries, malformed = hooks.hook_entries(source)
             except (OSError, ValueError, AttributeError) as e:
@@ -421,31 +518,55 @@ def check_hooks(ctx):
                 faults.append(fault(source, hook_line(source, command), code,
                                     "%s: %s" % ("missing" if kind == "MISSING" else "not executable", target)))
     ctx["hooks_not_checked"] = not_checked
-    return faults, checked
+    seen = {f["path"] for f in faults if f["code"] == "unreadable"}
+    return faults + [f for f in ctx["validated"]["hooks"] if f["path"] not in seen], checked
+
+
+def expanded(value, plugin):
+    """A value of an MCP file with its variables replaced, `${NAME:-default}` included, or None when one has no value."""
+    def of(m):
+        found = plugin if m[1] == PLUGIN_ROOT_VAR else os.environ.get(m[1])
+        return found or m[2] or m[0]
+    value = re.sub(r"\$\{(\w+)(?::-([^}]*))?\}", of, value)
+    return None if "$" in value else os.path.expanduser(value)
+
+
+def servers_in(data):
+    """The servers of an MCP file or of an inline map. Raises ValueError on another shape."""
+    if isinstance(data, dict):
+        data = data.get("mcpServers") or data.get("servers") or {}
+    if not isinstance(data, dict):
+        raise ValueError("its servers are not an object")
+    return data
 
 
 def check_mcp(ctx):
     faults, checked = [], 0
-    files = [os.path.join(ctx["config_dir"], "mcp.json"), os.path.join(ctx["project"], ".mcp.json")]
-    files += [os.path.join(r["path"], ".mcp.json") for r in ctx["roots"] if r["kind"] == "plugin"]
-    for path in files:
-        if not os.path.isfile(path):
-            continue
-        plugin = next((r["path"] for r in ctx["roots"] if r["kind"] == "plugin" and path.startswith(r["path"] + os.sep)), "")
+    sources = [(p, None, "") for p in (os.path.join(ctx["config_dir"], "mcp.json"), os.path.join(ctx["project"], ".mcp.json"))
+               if os.path.isfile(p)]
+    sources += [(path, inline, r["path"]) for r in ctx["roots"] if r["kind"] == "plugin" for path, inline in r["mcp_sources"]]
+    for path, inline, plugin in sources:
         try:
-            servers = read_json(path).get("mcpServers") or read_json(path).get("servers") or {}
-        except (OSError, ValueError, AttributeError) as e:
+            data = read_json(path) if inline is None else {"mcpServers": inline}
+            if plugin and isinstance(data, dict) and not {"mcpServers", "servers"} & set(data):
+                data = {"mcpServers": data}                 # a plugin's file may hold the map itself
+            servers = servers_in(data)
+        except (OSError, ValueError) as e:
             faults.append(fault(path, 0, "unreadable", "cannot be read: " + str(e)))
             continue
         for name, server in servers.items():
             command = server.get("command") if isinstance(server, dict) else None
+            if not isinstance(server, dict) or command is not None and not isinstance(command, str):
+                faults.append(fault(path, 0, "unreadable", "server `%s` is malformed" % name))
+                continue
             if not command:
-                checked += 1 if isinstance(server, dict) and server.get("url") else 0
+                checked += 1 if server.get("url") else 0
+                continue
+            command = expanded(command, plugin)
+            if command is None:
+                ctx["notes"].append("mcp: server %s of %s is not followed: read it by hand" % (name, path))
                 continue
             checked += 1
-            command = os.path.expanduser(command.replace("${CLAUDE_PLUGIN_ROOT}", plugin))
-            if "$" in command:
-                continue
             found = os.path.isfile(command) and os.access(command, os.X_OK) if "/" in command else shutil.which(command)
             if not found:
                 faults.append(fault(path, 0, "mcp-command-missing",
@@ -455,9 +576,7 @@ def check_mcp(ctx):
 
 def check_settings(ctx):
     faults, checked = [], 0
-    for path in (os.path.join(ctx["config_dir"], "settings.json"), os.path.join(ctx["project"], ".claude", "settings.json")):
-        if not os.path.isfile(path):
-            continue
+    for path in [p for r in ctx["roots"] for p in r.get("settings", [])]:
         checked += 1
         try:
             data = read_json(path)
@@ -513,13 +632,18 @@ def check_security(ctx):
         if os.path.exists(os.path.join(p1, ".git")):
             repos.append(p1)
             continue
-        for second in sorted(os.listdir(p1)):
+        try:
+            inside = sorted(os.listdir(p1))
+        except OSError as e:
+            ctx["notes"].append("security: %s cannot be listed (%s)" % (p1, e.strerror))
+            continue
+        for second in inside:
             p2 = os.path.join(p1, second)
             if os.path.isdir(p2) and os.path.exists(os.path.join(p2, ".git")):
                 repos.append(p2)
     faults = []
     for repo in repos:
-        done = run(["git", "-C", repo, "config", "--get-regexp", r"^remote\..*\.url$"], 10)
+        done = run(["git", "-C", repo, "config", "--get-regexp", r"^remote\..*\.(push)?url$"], 10)
         if done is None or done.returncode != 0:
             continue
         if any(leaks(line.split(None, 1)[1]) for line in done.stdout.splitlines() if " " in line):
@@ -529,29 +653,43 @@ def check_security(ctx):
     return faults, len(repos)
 
 
+def status_of(doc):
+    """fresh up to the time to live of the document, stale up to twice that, then expired: today, not when it was indexed."""
+    try:
+        age = (datetime.date.today() - datetime.date.fromisoformat(str(doc["verified"]))).days
+        ttl = int(doc["ttl_days"])
+    except (KeyError, TypeError, ValueError):
+        return doc.get("status") if doc.get("status") in ("fresh", "stale") else "expired"
+    return "fresh" if age <= ttl else "stale" if age <= 2 * ttl else "expired"
+
+
 def check_knowledge(ctx):
-    index = os.path.join(ctx["config_dir"], "docs", "INDEX.json")
+    docs_dir = os.path.join(ctx["config_dir"], "docs")
+    index = os.path.join(docs_dir, "INDEX.json")
     if not os.path.isfile(index):
         return None
     try:
         data = read_json(index)
+        docs = data.get("documents") if isinstance(data, dict) else None
+        if not isinstance(docs, list) or not all(isinstance(d, dict) for d in docs):
+            raise ValueError("`documents` is not a list of objects")
     except (OSError, ValueError) as e:
         return [fault(index, 0, "unreadable", "cannot be read: " + str(e))], 0
-    docs = data.get("documents") or []
-    faults = []
+    faults, counts = [], {"fresh": 0, "stale": 0, "expired": 0}
     for doc in docs:
-        if doc.get("status") == "expired":
-            faults.append(fault(os.path.join(ctx["config_dir"], "docs", doc.get("path", "")), 0, "expired",
+        status = status_of(doc)
+        counts[status] += 1
+        if status == "expired":
+            faults.append(fault(os.path.join(docs_dir, str(doc.get("path", ""))), 0, "expired",
                                 "expired: refresh it with /kodflow-workflow:search --refresh <topic>"))
     newest = 0
-    docs_dir = os.path.join(ctx["config_dir"], "docs")
     for d, _s, files in os.walk(docs_dir):
         for f in files:
-            if f.endswith(".md") and f not in ("INDEX.md", "README.md"):
+            if f.endswith(".md") and f not in ("INDEX.md", "README.md") and os.path.isfile(os.path.join(d, f)):
                 newest = max(newest, os.path.getmtime(os.path.join(d, f)))
     if newest > os.path.getmtime(index):
         faults.append(fault(index, 0, "index-stale", "older than its newest source document"))
-    ctx["by_status"] = data.get("by_status") or {}
+    ctx["counts"] = counts
     return faults, len(docs)
 
 
@@ -561,53 +699,71 @@ CHECKS = {"agents": check_agents, "skills": check_skills, "hooks": check_hooks, 
 
 def score(name, faults, checked, ctx):
     if name == "knowledge":
+        if not ctx.get("counts"):
+            return 0
         total = max(checked, 1)
-        counts = ctx.get("by_status") or {}
-        stale = counts.get("stale", 0) * 100.0 / total
-        expired = counts.get("expired", 0) * 100.0 / total
+        stale = ctx["counts"]["stale"] * 100.0 / total
+        expired = ctx["counts"]["expired"] * 100.0 / total
         value = 100 - stale / 2 - expired - (10 if any(f["code"] == "index-stale" for f in faults) else 0)
         return max(0, int(round(value)))
+    if name in ctx["at_fault"]:
+        return max(0, 100 * (checked - ctx["at_fault"][name]) // max(checked, 1))
     return max(0, 100 - sum(PENALTY[name].get(f["code"], 10) for f in faults))
 
 
 def main(argv):
     parser = argparse.ArgumentParser(prog="audit.py", description=__doc__.split("\n")[1])
     parser.add_argument("--dimension", action="append", choices=DIMENSIONS, help="repeatable; default all")
-    parser.add_argument("--project", default=os.getcwd())
+    parser.add_argument("--project", default=None, help="default: the repository of the current folder, else that folder")
     parser.add_argument("--config-dir", default=os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"))
     parser.add_argument("--code-home", default=None)
     parser.add_argument("--validate", action="store_true", help="also run `claude plugin validate` per plugin")
     args = parser.parse_args(argv)
-    for flag in ("project",):
-        if not os.path.isdir(getattr(args, flag)):
-            print("audit.py: --%s %s is not a directory" % (flag, getattr(args, flag)), file=sys.stderr)
-            return 2
+    if args.project is None:
+        top = run(["git", "rev-parse", "--show-toplevel"], 10)
+        args.project = top.stdout.strip() if top is not None and top.returncode == 0 and top.stdout.strip() else os.getcwd()
+    if not os.path.isdir(args.project):
+        print("audit.py: --project %s is not a directory" % args.project, file=sys.stderr)
+        return 2
     notes = []
     config_dir = os.path.abspath(args.config_dir)
     project = os.path.abspath(args.project)
     roots = find_roots(config_dir, project, notes)
     ctx = {"roots": roots, "known": namespace(roots), "config_dir": config_dir, "project": project,
-           "validate": args.validate, "notes": notes, "code_home": code_home(args.code_home, project, notes)}
+           "notes": notes, "at_fault": {}, "absent": {}, "code_home": code_home(args.code_home, project, notes)}
     wanted = args.dimension or DIMENSIONS
+    ctx["validated"] = validate(roots, notes) if args.validate and {"agents", "skills", "hooks"} & set(wanted) \
+        else {"agents": [], "skills": [], "hooks": []}
     dimensions = []
     for name in DIMENSIONS:
         if name not in wanted:
             continue
-        result = CHECKS[name](ctx)
+        reason = "nothing found"
+        try:
+            result = CHECKS[name](ctx)
+        except Exception as e:                              # one dimension must not take the others with it
+            result, reason = None, "the check stopped: %s: %s" % (type(e).__name__, e)
+            notes.append("%s: %s" % (name, reason))
         if result is None or (result[1] == 0 and not result[0]):
             dimensions.append({"name": name, "status": "skipped", "score": None, "checked": 0, "faults": [],
-                               "reason": "nothing found"})
+                               "reason": reason})
             continue
         faults, checked = result
+        for f in faults:
+            f["plugin"] = next((r["plugin"] for r in roots if r["plugin"] and f["path"].startswith(r["path"] + os.sep)), None)
         dimensions.append({"name": name, "status": "scored", "score": score(name, faults, checked, ctx),
                            "checked": checked, "faults": faults})
+        if name == "knowledge":
+            dimensions[-1]["counts"] = ctx.get("counts")
     scored = [d["score"] for d in dimensions if d["status"] == "scored"]
     if ctx.get("hooks_not_checked"):
         notes.append("hooks: %d command(s) are not followed by this reader: read them by hand" % ctx["hooks_not_checked"])
+    for name, count in sorted(ctx["absent"].items()):
+        notes.append("%s is not enabled here: %d reference(s) to it are not checked" % (name, count))
     out = {
         "schema": "audit/v1",
         "notes": notes,
-        "roots": [{"path": r["path"], "kind": r["kind"], "name": r["name"], "agents": len(r["agent_files"]),
+        "roots": [{"path": r["path"], "kind": r["kind"], "name": r["name"], "plugin": r["plugin"], "agents": len(r["agent_files"]),
                    "skills": len(r["skill_files"]), "hooks": len(r["hook_sources"])} for r in roots],
         "dimensions": dimensions,
         "overall": int(round(sum(scored) / len(scored))) if scored else None,
