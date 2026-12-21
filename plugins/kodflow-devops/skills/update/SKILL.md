@@ -33,7 +33,7 @@ bash "${CLAUDE_PLUGIN_ROOT}"/skills/update/scripts/update.sh --check
 | `--check` | Compare, write nothing |
 | `--component NAME[,NAME]` | These components only. The version file is then left alone |
 | `--target project\|home\|all` | The project (default), `~/.claude`, or both. On a host, `--check` alone shows both |
-| `--replace NAME[,NAME]` | Take the template's version of the files changed here, for these components |
+| `--replace NAME[,NAME]` | Take the template's version of the files changed here, for these components. In a repository, only a file with no uncommitted change; elsewhere, after a copy in the `backups/` folder that the script prints |
 | `--diff` | Print the difference of every file changed here |
 | `--fix-features` | Repair the features (see below); updates no file from the template |
 | `--help` | Print the options and the component names |
@@ -44,8 +44,9 @@ Exit code: 0 up to date or updated, 10 something differs (`--check`), 1 error.
 
 1. `--help` in the arguments: run the script with `--help`, show its output, stop.
 2. Run `--check` with the user's `--component` and `--target`. Show one table:
-   target, component, state, files. Then the files changed here, the
-   `devcontainer.json` difference and the warnings. The user asked for `--check`,
+   target, component, state, files. Then every file the script named (changed,
+   newer, read-only, removed here), the `devcontainer.json` difference and the
+   warnings. The user asked for `--check`,
    or nothing differs: stop here. (Plugins are not compared; without
    `--component` or with `--component plugins`, go on to refresh them.)
 3. Ask with AskUserQuestion, in one call, only what applies:
@@ -64,12 +65,16 @@ Exit code: 0 up to date or updated, 10 something differs (`--check`), 1 error.
 |-------|---------|
 | `same` | Nothing to do |
 | `absent` | The project has none of these files: they will be added |
-| `differs` | The template moved and nobody changed the files here: they will be refreshed |
+| `differs` | Files are missing here (`removed here, will be added back` names those deleted since the last run), or the template moved and nobody changed them: they will be added or refreshed |
 | `local-changes` | Changed here, or never written by this script: kept and named |
-| `not-compared` | A merge is impossible (the reason follows): kept |
+| `not-compared` | A merge is impossible, or a link takes the folder or the file out of the project (the reason follows): nothing written |
 
 On its first run in a project the script has no record of what it wrote, so every
 file that differs reads `local-changes`.
+
+Three kinds of files stay whatever is asked, `--replace` included, and are named:
+a document with a later date here, a read-only file, a file that a link takes out
+of the project.
 
 ## Writing in the project
 
@@ -81,9 +86,10 @@ sonnet, effort low) with its own worktree. The text goes in the pull request of 
 change it explains; only a text with no change under way gets its own. Otherwise
 write directly, on a branch.
 
-Commit `.template-version` and `.template-files` with the update: the second lists
-the checksums of what the script wrote, and tells the next run which files nobody
-changed.
+Commit `.template-version` and `.template-files` (in `.devcontainer/`) with the
+update: the second lists the checksums of what the script wrote, and tells the next
+run which files nobody changed. `~/.claude/` holds the same two files for the home
+target: leave them there.
 
 ## Components
 
@@ -96,10 +102,10 @@ changed.
 | `shared-utils` | `.devcontainer/hooks/shared/utils.sh` | |
 | `p10k` | `.devcontainer/images/.p10k.zsh` | |
 | `settings` | `.devcontainer/images/.claude/settings.json` | `~/.claude/settings.json` is never written |
-| `compose` | `.devcontainer/docker-compose.yml` | The `devcontainer` service comes from the template; other services, volumes and networks are merged back (needs `yq`) |
+| `compose` | `.devcontainer/docker-compose.yml` | The `devcontainer` service comes from the template; everything else of the project (services, volumes, networks, secrets, configs, `name`, `x-*`) is merged over it (needs `yq`) |
 | `mcp-template`, `mcp-fragments` | `.devcontainer/images/` | |
 | `features` | `.devcontainer/features/` | |
-| `docs` | `.devcontainer/images/.claude/docs/`, `~/.claude/docs/` | Refreshed when the template's `verified` date is later; `learned/` never touched |
+| `docs` | `.devcontainer/images/.claude/docs/`, `~/.claude/docs/` | Same rule as every file: refreshed when nobody changed it here. Never replaced when its `verified` date is later here; `learned/` never touched. The index is rebuilt with the template's `reindex.py` |
 | `templates` | `.devcontainer/images/.claude/templates/`, `~/.claude/templates/` | |
 | `devcontainer` | `.devcontainer/devcontainer.json` | `devcontainer.local.json` is merged over the template (needs `node`). Without it, a file that differs is kept and its difference printed |
 | `dockerfile` | `.devcontainer/Dockerfile` | |
@@ -126,7 +132,9 @@ template's, and counts those it could not read as `unknown`: say how many.
   looks outdated after an update, tell the user to run "Dev Containers: Rebuild
   Without Cache": a plain rebuild reuses the cached layer. `--fix-features`
   refreshes the caches first, but it empties the Docker build cache of the whole
-  machine: run it only after a yes to that exact question.
+  machine and deletes `~/.devcontainer/features` (left alone when the home folder is
+  itself a project) and `~/.cache/devcontainer-cli/features`: run it only after a yes
+  to a question that names all three.
 - **In the template repository**, whose files the script leaves alone, `changed
   since version X` means a forgotten version bump: the registry keeps the old code.
   Propose the repair. On a yes: create the branch

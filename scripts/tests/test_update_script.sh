@@ -131,13 +131,13 @@ cat > "$bin/yq" <<'SH'
 #!/bin/bash
 [ "${FAKE_YQ:-ok}" = ok ] || exit 1
 if [ "$1" = "-i" ]; then
-    part="${2%% *}"; part="${part#.}"; file="${2#*load(\"}"; file="${file%\")}"
-    jq --slurpfile o "$file" ".$part = ((.$part // {}) * \$o[0])" "$3" > "$3.new" && mv "$3.new" "$3"
+    file="${2#*load(\"}"; file="${file%\")}"
+    jq --slurpfile o "$file" '. * $o[0]' "$3" > "$3.new" && mv "$3.new" "$3"
 else
     jq "$1" "$2"
 fi
 SH
-printf '#!/bin/bash\necho "docker $*" >> "$FAKE_LOG"\nexit 1\n' > "$bin/docker"
+printf '#!/bin/bash\necho "docker $*" >> "$FAKE_LOG"\nexit "${FAKE_DOCKER:-1}"\n' > "$bin/docker"
 chmod +x "$bin"/*
 
 n=0
@@ -184,6 +184,7 @@ check "(a) --check: exit" "10" "$rc"
 check "(a) --check writes nothing" "$before" "$(state "$h" "$p")"
 has "(a) --check: one line per component" "hooks | local-changes | 2 files"
 has "(a) --check: docs" "docs | local-changes | 4 files"
+has "(a) --check: a newer document is named" "newer here, kept: docs/creational/newer.md"
 run --target home
 check "(a) exit" "0" "$rc"
 has "(a) complete" "✓ Update complete: home"
@@ -204,11 +205,12 @@ check "(a) linked notes indexed" "2" "$(jq '[.docs[] | select(. == "learned/n.md
 check "(a) index names the real folder" "$D" "$(jq -r .root "$D/INDEX.json")"
 check "(a) template's learned/ not copied" "no" "$([ -e "$D/learned/theirs.md" ] && echo yes || echo no)"
 check "(a) newer document kept" "$s_newer" "$(sum "$D/creational/newer.md")"
-check "(a) older document refreshed" "template" "$(tail -1 "$D/creational/old.md")"
+check "(a) older document this script never wrote: kept" "mine" "$(tail -1 "$D/creational/old.md")"
+has "(a) and named" "docs/creational/old.md"
 check "(a) absent document added" "template" "$(tail -1 "$D/creational/absent.md")"
 check "(a) undated document kept" "# my readme" "$(cat "$D/README.md")"
 has "(a) undated document named" "changed here: docs/README.md"
-check "(a) reindex.py refreshed" "0" "$(cmp -s "$img/docs/reindex.py" "$D/reindex.py"; echo $?)"
+check "(a) a reindex.py of the user is kept" "# tool of an older template" "$(cat "$D/reindex.py")"
 check "(a) version stamped from the tarball" "abcdef1" "$(jq -r .commit "$h/.claude/.template-version")"
 # What the script wrote and nobody changed follows the template; the rest stays.
 cp -R "$t" "$tmp/kodflow-devcontainer-template-abcdef2"; t2="$tmp/kodflow-devcontainer-template-abcdef2"
@@ -219,6 +221,83 @@ check "(a) changed script still kept" "echo mine" "$(cat "$h/.claude/scripts/lin
 run --target home --source "$t2" --component hooks --replace hooks
 check "(a) --replace takes the template's" "echo newer" "$(cat "$h/.claude/scripts/lint.sh")"
 check "(a) and only for the component named" "# my template" "$(cat "$h/.claude/templates/project/t.md")"
+check "(a) the replaced file was copied first" "echo mine" "$(cat "$h/.claude/backups"/update-*/scripts/lint.sh)"
+has "(a) and the folder is said" "replaced files were copied first to $h/.claude/backups/update-"
+check "(a) only what was replaced is copied" "1" "$(find "$h/.claude/backups" -type f | wc -l | tr -d ' ')"
+rm -r "$h/.claude/backups"; echo busy > "$h/.claude/backups"; echo 'echo mine again' > "$h/.claude/scripts/lint.sh"
+run --target home --source "$t2" --component hooks --replace hooks
+check "(a) no copy, no replacement" "echo mine again" "$(cat "$h/.claude/scripts/lint.sh")"
+check "(a) and it is a failure" "1" "$rc"
+
+# --- (a2) documents that this script wrote, then a later template -------------
+box; D="$h/.claude/docs"
+run --target home
+cp -R "$t" "$tmp/kodflow-devcontainer-template-abcdef3"; t3="$tmp/kodflow-devcontainer-template-abcdef3"
+for d in old newer absent; do doc "$d" 2026-07-01 later > "$t3/.devcontainer/images/.claude/docs/creational/$d.md"; done
+echo 'MY OWN NOTE' >> "$D/creational/old.md"
+doc newer 2026-12-20 'MY RESEARCH' > "$D/creational/newer.md"
+run --check --target home --source "$t3" --component docs
+has "(a2) an edited document is announced" "docs | local-changes | 2 files"
+run --target home --source "$t3" --component docs
+check "(a2) an edited document with an old date is kept" "MY OWN NOTE" "$(tail -1 "$D/creational/old.md")"
+has "(a2) and named" "changed here: docs/creational/old.md"
+check "(a2) one nobody changed is refreshed" "later" "$(tail -1 "$D/creational/absent.md")"
+run --target home --source "$t3" --component docs --replace docs
+check "(a2) --replace takes the template's" "later" "$(tail -1 "$D/creational/old.md")"
+check "(a2) never over a later date" "MY RESEARCH" "$(tail -1 "$D/creational/newer.md")"
+has "(a2) and says so" "newer here, kept: docs/creational/newer.md"
+sed 's/^title:.*/title: "rewritten by reindex"/' "$D/creational/absent.md" > "$tmp/a" && cat "$tmp/a" > "$D/creational/absent.md"
+run --check --target home --source "$t3" --component docs
+check "(a2) a frontmatter that reindex.py rewrote is no change" "0" "$rc"
+
+# --- (a3) read-only files and a full disk -------------------------------------
+if [ "$(id -u)" -ne 0 ]; then
+    box; D="$h/.claude/docs"; mkdir -p "$p/.devcontainer" "$p/.vscode"
+    run --target all
+    chmod 444 "$D/creational/old.md" "$p/.devcontainer/Dockerfile"
+    echo 'FROM later' > "$t3/.devcontainer/Dockerfile"
+    echo '{"a":2}' > "$p/real.json"; chmod 444 "$p/real.json"; rm "$p/.vscode/settings.json"; ln -s ../real.json "$p/.vscode/settings.json"
+    run --target all --source "$t3" --replace docs,dockerfile,vscode
+    check "(a3) a read-only document stays" "template" "$(tail -1 "$D/creational/old.md")"
+    has "(a3) and is named" "read-only, kept: docs/creational/old.md"
+    check "(a3) a read-only Dockerfile stays, with its mode" "FROM scratch 1" "$(cat "$p/.devcontainer/Dockerfile") $(find "$p/.devcontainer/Dockerfile" -perm 444 | wc -l | tr -d ' ')"
+    run --component vscode
+    check "(a3) a link to a read-only file stays" '{"a":2} yes' "$(cat "$p/real.json") $([ -L "$p/.vscode/settings.json" ] && echo yes)"
+    has "(a3) and is named" "read-only, kept: .vscode/settings.json"
+    # A cp that writes half of a file and fails, like a full disk
+    mkdir -p "$tmp/full"; printf '#!/bin/bash\n[ "$1" = -p ] && exec /bin/cp "$@"\nfor to in "$@"; do :; done\nprintf half > "$to"; exit 1\n' > "$tmp/full/cp"; chmod +x "$tmp/full/cp"
+    chmod 644 "$p/real.json"
+    path="$tmp/full:$bin:$PATH" run --component vscode --source "$t"
+    path=""
+    check "(a3) a failed write leaves the file whole" '1 {"a":2}' "$rc $(cat "$p/real.json")"
+    check "(a3) and nothing beside it" "0" "$(find "$p" -name '*.kf-new*' | wc -l | tr -d ' ')"
+    run --component vscode --source "$t"
+    check "(a3) a good one goes through the link" "2 yes" "$(jq .a "$p/real.json") $([ -L "$p/.vscode/settings.json" ] && echo yes)"
+fi
+
+# --- (a4) links that leave the project ----------------------------------------
+box; mkdir -p "$p/.devcontainer/images/.claude"
+ln -s "$h/.claude/docs" "$p/.devcontainer/images/.claude/docs"
+echo 'FROM mine' > "$h/shared"; ln -s "$h/shared" "$p/.devcontainer/Dockerfile"
+before="$(state "$h")"
+run --component docs,dockerfile --replace dockerfile
+check "(a4) nothing is written behind the links" "$before" "$(state "$h")"
+has "(a4) the folder is named" ".devcontainer/images/.claude/docs is a link to"
+has "(a4) the file too" ".devcontainer/Dockerfile is a link to"
+check "(a4) exit" "1" "$rc"
+
+# --- (a5) in a repository, --replace needs what git holds ---------------------
+box; mkdir -p "$p/.devcontainer"; echo 'FROM mine' > "$p/.devcontainer/Dockerfile"
+gp() { git -C "$p" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@" >/dev/null 2>&1; }
+gp init; gp add -A; gp commit -m one
+echo 'FROM not-committed' > "$p/.devcontainer/Dockerfile"
+run --component dockerfile --replace dockerfile
+check "(a5) uncommitted changes are kept" "FROM not-committed" "$(cat "$p/.devcontainer/Dockerfile")"
+has "(a5) and named" "not committed, kept (commit it, then --replace): .devcontainer/Dockerfile"
+gp commit -am two
+run --component dockerfile --replace dockerfile
+check "(a5) once committed, replaced" "FROM scratch" "$(cat "$p/.devcontainer/Dockerfile")"
+check "(a5) without a copy" "no" "$([ -e "$p/.devcontainer/backups" ] && echo yes || echo no)"
 
 # --- (b) the download fails, or brings nothing -------------------------------
 box
@@ -311,7 +390,7 @@ box
 P="$p/.devcontainer"
 mkdir -p "$P/hooks/lifecycle" "$p/.vscode"
 echo '{"image":"mine","features":{"ghcr.io/kodflow/devcontainer-features/rust:1":{}}}' > "$P/devcontainer.json"
-echo '{"services":{"devcontainer":{"image":"old"},"mine":{"image":"db"}},"volumes":{"data":{"k":1}}}' > "$P/docker-compose.yml"
+echo '{"services":{"devcontainer":{"image":"old"},"mine":{"image":"db"}},"volumes":{"data":{"k":1}},"networks":null,"name":"mine","secrets":{"pw":{"file":"x"}},"configs":{"c":{"file":"y"}},"x-common":{"a":1}}' > "$P/docker-compose.yml"
 echo '# mine' > "$P/hooks/lifecycle/initialize.local.sh"
 echo 'FROM mine' > "$P/Dockerfile"
 echo '{"a":2,"nested":{"x":2},"b":3}' > "$p/.vscode/settings.json"
@@ -344,6 +423,8 @@ run --replace compose,dockerfile
 check "(e) compose: the devcontainer service is the template's" "template" "$(jq -r .services.devcontainer.image "$P/docker-compose.yml")"
 check "(e) compose: the project's service stays" "db" "$(jq -r .services.mine.image "$P/docker-compose.yml")"
 check "(e) compose: its volume too" "1" "$(jq -r .volumes.data.k "$P/docker-compose.yml")"
+check "(e) compose: name, secrets, configs and x-* too" '["mine","x","y",1]' "$(jq -c '[.name, .secrets.pw.file, .configs.c.file, ."x-common".a]' "$P/docker-compose.yml")"
+check "(e) compose: an empty key does not erase the template's" "true" "$(jq 'has("networks") | not' "$P/docker-compose.yml")"
 check "(e) Dockerfile replaced on demand" "FROM scratch" "$(cat "$P/Dockerfile")"
 echo '{"features":{"ghcr.io/kodflow/devcontainer-features/rust:1":{}}}' > "$P/devcontainer.local.json"
 run --replace devcontainer
@@ -366,6 +447,12 @@ check "(e) failed compose merge: file kept" '{"services":{"mine":{}}}' "$(cat "$
 printf '{\n  // mine\n  "a": 2\n}\n' > "$p/.vscode/settings.json"; s_vs="$(sum "$p/.vscode/settings.json")"
 run --component vscode
 check "(e) vscode with comments kept" "$s_vs" "$(sum "$p/.vscode/settings.json")"
+# files of the project that were deleted on purpose
+rm "$P/features/languages/go/install.sh"
+run --check --component features
+has "(e) a deleted file is named" "removed here, will be added back: .devcontainer/features/languages/go/install.sh"
+run --component features
+has "(e) and named when it is added back" "removed here, added back: .devcontainer/features/languages/go/install.sh"
 # from a subfolder of the repository
 git -C "$p" init -q; mkdir -p "$p/sub"; q="$p"; p="$p/sub"
 run --check --target project
@@ -445,6 +532,14 @@ cp "$dc/devcontainer.json" "$p/.devcontainer/"
 run --fix-features FAKE_TAGS='"1.2.0"'
 check "(i) caches: no docker daemon is an error" "1" "$rc"
 check "(i) caches: nothing pruned" "0" "$(grep -c prune "$h/calls.log")"
+# The caches of the user go, the features of a home folder that is a project stay.
+mkdir -p "$h/.devcontainer/features/x" "$h/.cache/devcontainer-cli/features/x"
+run --fix-features FAKE_DOCKER=0 REBUILD_REQUEST_FILE="$h/request.json" FAKE_TAGS='"1.2.0"'
+check "(i) caches: emptied" "0 no no" "$rc $([ -e "$h/.devcontainer/features" ] && echo yes || echo no) $([ -e "$h/.cache/devcontainer-cli/features" ] && echo yes || echo no)"
+check "(i) caches: the request is written" "rebuild_no_cache" "$(jq -r .action "$h/request.json")"
+mkdir -p "$h/.devcontainer/features/mine"; cp "$dc/devcontainer.json" "$h/.devcontainer/"; p="$h"
+run --fix-features FAKE_DOCKER=0 REBUILD_REQUEST_FILE="$h/request.json" FAKE_TAGS='"1.2.0"'
+check "(i) caches: a home that is a project keeps its features" "0 yes" "$rc $([ -e "$h/.devcontainer/features/mine" ] && echo yes || echo no)"
 
 # The template repository itself: its files are left alone, a forgotten bump is found.
 box; rm -rf "$p"; cp -R "$t" "$p"

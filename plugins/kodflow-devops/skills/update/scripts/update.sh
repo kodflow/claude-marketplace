@@ -4,8 +4,12 @@
 # Rule for every file: add what is absent, refresh what still is what this
 # script last wrote, keep and name everything else. The checksums of what it
 # wrote sit beside each version file (.template-files), so a file changed here,
-# or one it never wrote, is replaced only when --replace names its component.
-# Nothing is deleted. ~/.claude/settings.json is never read nor written.
+# or one it never wrote, is replaced only when --replace names its component:
+# after a copy in ~/.claude/backups, and in a project only when git holds it.
+# A document with a later date here, a read-only file and one that a link takes
+# out of the project are never replaced. No file is deleted. --fix-features
+# empties caches: see update-feature-refresh.sh. ~/.claude/settings.json is
+# never read nor written.
 
 set -uo pipefail
 
@@ -109,6 +113,7 @@ if [ ! -d "$ROOT/.devcontainer" ]; then
     top="$(git rev-parse --show-toplevel 2>/dev/null)" && [ -d "$top" ] && ROOT="$(cd "$top" && pwd)"
 fi
 cd "$ROOT" || die "cannot enter $ROOT"
+ROOT_REAL="$(pwd -P)"
 
 DO_PROJECT=0 DO_HOME=0
 case "$TARGET" in
@@ -164,15 +169,19 @@ REPORT="$WORK/report"
 # open_target LABEL BASE RECORD: what follows is relative to BASE
 open_target() {
     LABEL="$1" BASE="$2" RECORD="$3"
-    COMPARED=0 WRITE_FAILED=0
+    COMPARED=0 WRITE_FAILED=0 BACKUP=""
     SEEN="$WORK/seen"
     : > "$SEEN"
 }
 
+KINDS="local readonly outside uncommitted newer removed"
+
 begin() {
+    local kind
     NAME="$1"
     N_TOTAL=0 N_ABSENT=0 N_DIFFERS=0 N_WRITTEN=0 N_FAILED=0 N_LOCAL=0
-    LOCAL="" PROBLEM="" REPLACE=0
+    N_NEWER=0 PROBLEM="" REPLACE=0
+    for kind in $KINDS; do : > "$WORK/names.$kind"; done
     if in_list "$1" "$REPLACED"; then REPLACE=1; fi
 }
 
@@ -196,17 +205,109 @@ untouched() {
     shipped_by_image "$1" "$2"
 }
 
-keep_local() { # REL OURS THEIRS
+# was_written REL: this script wrote it once
+was_written() {
+    [ -f "$RECORD" ] && P="$1" awk '{ sub(/^[0-9]+ [0-9]+ /, "") } $0 == ENVIRON["P"] { f = 1 } END { exit !f }' "$RECORD"
+}
+
+# keep KIND REL: the file stays as it is, and finish names it
+keep() {
     N_LOCAL=$((N_LOCAL + 1))
-    if [ "$N_LOCAL" -le 20 ]; then LOCAL="$LOCAL${LOCAL:+, }$1"; fi
+    printf '%s\n' "$2" >> "$WORK/names.$1"
+}
+
+name_all() { # KIND TEXT
+    local count
+    count="$(wc -l < "$WORK/names.$1" | tr -d ' ')"
+    [ "$count" -gt 0 ] || return 0
+    printf '      %s: %s' "$2" "$(head -20 "$WORK/names.$1" | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
+    if [ "$count" -gt 20 ]; then printf ' and %s more' "$((count - 20))"; fi
+    echo
+}
+
+# followed PATH: the path that its links lead to
+followed() {
+    local path="$1" to n=0
+    while [ -L "$path" ] && [ "$n" -lt 40 ]; do
+        to="$(readlink "$path")"
+        case "$to" in /*) path="$to" ;; *) path="$(dirname "$path")/$to" ;; esac
+        n=$((n + 1))
+    done
+    printf '%s' "$path"
+}
+
+# real_folder PATH: the physical folder of PATH, or of the nearest one that exists
+real_folder() {
+    local dir="$1"
+    while [ ! -d "$dir" ]; do dir="$(dirname "$dir")"; done
+    (cd "$dir" && pwd -P)
+}
+
+# leaves_project PATH: links take it out of the project. In ~/.claude they are the user's choice.
+SEEN_DIR="" SEEN_REAL=""
+leaves_project() {
+    local path="$1"
+    [ "$LABEL" != home ] || return 1
+    if [ -L "$path" ]; then path="$(followed "$path")"; fi
+    [ -d "$path" ] || path="$(dirname "$path")"
+    if [ "$path" != "$SEEN_DIR" ]; then SEEN_DIR="$path"; SEEN_REAL="$(real_folder "$path")"; fi
+    case "$SEEN_REAL/" in "$ROOT_REAL"/*) return 1 ;; esac
+}
+
+# out_of_project PATH: the same for a whole component, which is then left alone
+out_of_project() {
+    leaves_project "$1" || return 1
+    PROBLEM="${1#"$BASE"/} is a link to $SEEN_REAL, out of the project, nothing written"
+}
+
+# may_write DST REL: false for a file that must stay whatever was asked
+may_write() {
+    if leaves_project "$1"; then keep outside "$2"; return 1; fi
+    if [ -e "$1" ] && [ ! -w "$1" ]; then keep readonly "$2"; return 1; fi
+}
+
+# may_replace DST REL: --replace is about to lose what the user wrote. Git must
+# hold it; where there is no git, a copy is made first.
+may_replace() {
+    local real dir
+    real="$(followed "$1")"; dir="$(dirname "$real")"
+    if [ "$LABEL" != home ] && git -C "$dir" rev-parse --show-toplevel >/dev/null 2>&1; then
+        if git -C "$dir" ls-files --error-unmatch -- "$real" >/dev/null 2>&1 \
+            && [ -z "$(git -C "$dir" status --porcelain -- "$real" 2>&1)" ]; then return 0; fi
+        keep uncommitted "$2"
+        return 1
+    fi
+    [ "$CHECK" = 0 ] || return 0
+    if [ -z "$BACKUP" ]; then
+        BACKUP="${RECORD%/*}/backups/update-$(date -u +%Y%m%dT%H%M%SZ)"
+        if [ -e "$BACKUP" ]; then BACKUP="$BACKUP-$$"; fi
+    fi
+    if mkdir -p "$(dirname "$BACKUP/$2")" && cp -p "$1" "$BACKUP/$2"; then return 0; fi
+    N_FAILED=$((N_FAILED + 1))
+    return 1
+}
+
+keep_local() { # REL OURS THEIRS
+    keep local "$1"
     if [ "$DIFF" = 1 ]; then
         echo "  difference of $1 (- here, + template):"
         diff -u "$2" "$3" 2>&1 | sed 's/^/     /'
     fi
 }
 
+# put SRC DST: DST is replaced in one step, so a full disk leaves it whole. Its
+# mode stays, and a link still leads to it.
+put() {
+    local real new
+    real="$(followed "$2")"; new="$real.kf-new.$$"
+    if [ -e "$real" ] && [ ! -w "$real" ]; then return 1; fi
+    if { [ ! -e "$real" ] || cp -p "$real" "$new"; } && cp "$1" "$new" && mv -f "$new" "$real"; then return 0; fi
+    rm -f "$new"
+    return 1
+}
+
 write_file() { # SRC DST REL
-    if mkdir -p "$(dirname "$2")" && cp -f "$1" "$2"; then
+    if mkdir -p "$(dirname "$2")" && put "$1" "$2"; then
         case "$2" in *.sh) chmod +x "$2" ;; esac
         N_WRITTEN=$((N_WRITTEN + 1))
         remember "$3" "$2"
@@ -219,11 +320,17 @@ sync_file() { # SRC DST
     local rel="${2#"$BASE"/}"
     N_TOTAL=$((N_TOTAL + 1))
     if [ ! -e "$2" ] && [ ! -L "$2" ]; then
+        if leaves_project "$2"; then keep outside "$rel"; return 0; fi
         N_ABSENT=$((N_ABSENT + 1))
+        if was_written "$rel"; then printf '%s\n' "$rel" >> "$WORK/names.removed"; fi
     elif cmp -s "$1" "$2"; then
         remember "$rel" "$2"
         return 0
-    elif [ "$REPLACE" = 1 ] || untouched "$rel" "$2"; then
+    elif untouched "$rel" "$2"; then
+        may_write "$2" "$rel" || return 0
+        N_DIFFERS=$((N_DIFFERS + 1))
+    elif [ "$REPLACE" = 1 ]; then
+        if ! may_write "$2" "$rel" || ! may_replace "$2" "$rel"; then return 0; fi
         N_DIFFERS=$((N_DIFFERS + 1))
     else
         keep_local "$rel" "$2" "$1"
@@ -251,7 +358,7 @@ sync_tree() { # DIR DST
 
 # finish: print the component's line, from what was counted
 finish() {
-    local state changed=$((N_ABSENT + N_DIFFERS + N_LOCAL)) more=""
+    local state changed=$((N_ABSENT + N_DIFFERS + N_LOCAL)) newer=""
     if [ "$N_TOTAL" = 0 ] && [ -z "$PROBLEM" ]; then
         state="not-shipped"
     elif [ -n "$PROBLEM" ]; then
@@ -265,7 +372,7 @@ finish() {
     else
         state="differs"
     fi
-    if [ "$N_LOCAL" -gt 20 ]; then more=" and $((N_LOCAL - 20)) more"; fi
+    if [ "$N_NEWER" -gt 0 ]; then newer=", $N_NEWER newer here"; fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$LABEL" "$NAME" "$state" "$changed" "$N_WRITTEN" "$N_FAILED" "$N_LOCAL" >> "$REPORT"
 
     if [ "$state" = "not-shipped" ]; then
@@ -286,9 +393,14 @@ finish() {
     elif [ "$N_LOCAL" -gt 0 ]; then
         echo "  ⚠ $NAME: $N_WRITTEN written, $N_LOCAL kept"
     else
-        echo "  ✓ $NAME ($N_WRITTEN written, $((N_TOTAL - N_WRITTEN)) already the same)"
+        echo "  ✓ $NAME ($N_WRITTEN written, $((N_TOTAL - N_WRITTEN - N_NEWER)) already the same$newer)"
     fi
-    if [ "$N_LOCAL" -gt 0 ]; then echo "      changed here: $LOCAL$more"; fi
+    name_all local "changed here"
+    name_all readonly "read-only, kept"
+    name_all outside "a link takes it out of the project, kept"
+    name_all uncommitted "not committed, kept (commit it, then --replace)"
+    name_all newer "newer here, kept"
+    name_all removed "removed here, $([ "$CHECK" = 1 ] && echo "will be added back" || echo "added back")"
 }
 
 # close_target VERSION_FILE COMMIT: record what was written, stamp the version.
@@ -337,8 +449,13 @@ verified_of() {
 # reindex.py also rewrites the frontmatter of every document it reads. It runs
 # on a copy and only the two index files come back, so no document changes.
 # -L: a linked document is copied, never written through its link.
-rebuild_docs_index() { # DOCS ROOT_WRITTEN_IN_THE_INDEX
+# The template's script runs, never one that the user may have changed.
+rebuild_docs_index() { # DOCS ROOT_WRITTEN_IN_THE_INDEX REINDEX
     local docs="$1" copy="$WORK/index"
+    if [ ! -f "$3" ]; then
+        echo "  ⚠ docs: index not rebuilt, the template ships no reindex.py"
+        return 0
+    fi
     if ! command -v python3 >/dev/null 2>&1; then
         echo "  ⚠ docs: python3 absent, index not rebuilt"
         return 0
@@ -347,10 +464,10 @@ rebuild_docs_index() { # DOCS ROOT_WRITTEN_IN_THE_INDEX
     if mkdir "$copy" 2>/dev/null \
         && cp -RLp "$docs/." "$copy/" \
         && chmod -R u+w "$copy" \
-        && python3 "$docs/reindex.py" "$copy" >/dev/null 2>&1 \
+        && python3 "$3" "$copy" >/dev/null 2>&1 \
         && jq --arg root "$2" '.root = $root' "$copy/INDEX.json" > "$copy/INDEX.json.new" \
         && [ -f "$copy/INDEX.md" ]; then
-        if cp -f "$copy/INDEX.json.new" "$docs/INDEX.json" && cp -f "$copy/INDEX.md" "$docs/INDEX.md"; then
+        if put "$copy/INDEX.json.new" "$docs/INDEX.json" && put "$copy/INDEX.md" "$docs/INDEX.md"; then
             echo "  ✓ docs index rebuilt"
         else
             WRITE_FAILED=1
@@ -358,12 +475,16 @@ rebuild_docs_index() { # DOCS ROOT_WRITTEN_IN_THE_INDEX
             echo "  ✗ docs index could not be written"
         fi
     else
-        echo "  ⚠ docs: index not rebuilt. Run: python3 $(printf '%q %q' "$docs/reindex.py" "$docs")"
+        echo "  ⚠ docs: index not rebuilt: reindex.py failed on a copy of $docs"
     fi
 }
 
-# A dated document is refreshed when the template's date is later. learned/ is
-# the user's. The two index files are rebuilt, not copied over.
+body_of() { awk 'NR == 1 && /^---\r?$/ { f = 1; next } f && /^---\r?$/ { f = 0; next } !f' "$1"; }
+
+# A document with a later date here is never replaced; one with the same date
+# and the same text is the same, since reindex.py rewrites the frontmatter. The
+# rest follows the rule of every file. learned/ is the user's. The two index
+# files are rebuilt, not copied over.
 sync_docs() { # FROM TO
     local file rel theirs ours
     while IFS= read -r -d '' file; do
@@ -373,13 +494,12 @@ sync_docs() { # FROM TO
             case "$rel" in INDEX.json|INDEX.md) continue ;; esac
             theirs="$(verified_of "$file")"
             ours="$(verified_of "$2/$rel")"
-            if [ "$rel" = "reindex.py" ] || { [ -n "$theirs" ] && [ -n "$ours" ] && [[ "$ours" < "$theirs" ]]; }; then
-                N_TOTAL=$((N_TOTAL + 1))
-                cmp -s "$file" "$2/$rel" && continue
-                N_DIFFERS=$((N_DIFFERS + 1))
-                [ "$CHECK" = 1 ] || write_file "$file" "$2/$rel" "${2#"$BASE"/}/$rel"
+            if [ -n "$theirs" ] && [[ "$ours" > "$theirs" ]]; then
+                N_TOTAL=$((N_TOTAL + 1)) N_NEWER=$((N_NEWER + 1))
+                printf '%s\n' "${2#"$BASE"/}/$rel" >> "$WORK/names.newer"
                 continue
-            elif [ -n "$theirs" ] && [ -n "$ours" ] && [ "$REPLACE" = 0 ]; then
+            elif [ -n "$theirs" ] && [ "$ours" = "$theirs" ] && ! cmp -s "$file" "$2/$rel" \
+                && [ "$(body_of "$file")" = "$(body_of "$2/$rel")" ]; then
                 N_TOTAL=$((N_TOTAL + 1))
                 continue
             fi
@@ -417,11 +537,12 @@ sync_devcontainer_json() {
     fi
 }
 
-# The devcontainer service comes from the template; the other services, the
-# volumes and the networks of the project are merged over it.
+# The devcontainer service comes from the template; everything else of the
+# project (services, volumes, networks, secrets, configs, name, x-*) is merged
+# over it.
 sync_compose() {
     local theirs="$1/.devcontainer/docker-compose.yml" ours="$ROOT/.devcontainer/docker-compose.yml"
-    local merged="$WORK/compose.yaml" part
+    local merged="$WORK/compose.yaml" over="$WORK/over.yaml"
     [ -f "$theirs" ] || return 0
     if [ ! -f "$ours" ] || cmp -s "$theirs" "$ours"; then
         sync_file "$theirs" "$ours"
@@ -431,15 +552,9 @@ sync_compose() {
         PROBLEM="docker-compose.yml cannot be merged (yq is absent), file kept"
         return 0
     fi
-    if cp "$theirs" "$merged" \
-        && yq '.services | to_entries | map(select(.key != "devcontainer")) | from_entries' "$ours" > "$WORK/services.yaml" \
-        && yq '.volumes // {}' "$ours" > "$WORK/volumes.yaml" \
-        && yq '.networks // {}' "$ours" > "$WORK/networks.yaml"; then
-        for part in services volumes networks; do
-            [ "$(yq '. | length' "$WORK/$part.yaml")" != 0 ] || continue
-            yq -i ".$part *= load(\"$WORK/$part.yaml\")" "$merged" || { PROBLEM="merge failed"; break; }
-        done
-    else
+    if ! cp "$theirs" "$merged" \
+        || ! yq 'del(.services.devcontainer) | with_entries(select(.value != null))' "$ours" > "$over" \
+        || ! yq -i ". *= load(\"$over\")" "$merged"; then
         PROBLEM="merge failed"
     fi
     if [ -n "$PROBLEM" ] || [ ! -s "$merged" ] || ! yq '.services.devcontainer' "$merged" >/dev/null 2>&1; then
@@ -458,6 +573,7 @@ sync_vscode() {
         && [ -s "$merged" ]; then
         N_TOTAL=$((N_TOTAL + 1))
         if ! jq -en --slurpfile m "$merged" --slurpfile u "$ours" '$m[0] == $u[0]' >/dev/null 2>&1; then
+            may_write "$ours" ".vscode/settings.json" || return 0
             N_DIFFERS=$((N_DIFFERS + 1))
             [ "$CHECK" = 1 ] || write_file "$merged" "$ours" ".vscode/settings.json"
         fi
@@ -470,6 +586,23 @@ sync_vscode() {
 sync_component() { # NAME SRC CLAUDE_DIR
     local dc="$2/.devcontainer" here="$ROOT/.devcontainer" claude="$2/.devcontainer/images/.claude"
     begin "$1"
+    case "$1" in
+        hooks) out_of_project "$3/scripts" ;;
+        docs|templates) out_of_project "$3/$1" ;;
+        settings) out_of_project "$3/settings.json" ;;
+        lifecycle) out_of_project "$here/hooks/lifecycle" ;;
+        image-hooks) out_of_project "$here/images/hooks/shared" || out_of_project "$here/images/hooks/lifecycle" ;;
+        shared-utils) out_of_project "$here/hooks/shared/utils.sh" ;;
+        p10k) out_of_project "$here/images/.p10k.zsh" ;;
+        mcp-template) out_of_project "$here/images/mcp.json.tpl" ;;
+        mcp-fragments) out_of_project "$here/images/mcp-fragments" ;;
+        features) out_of_project "$here/features" ;;
+        dockerfile) out_of_project "$here/Dockerfile" ;;
+        devcontainer) out_of_project "$here/devcontainer.json" ;;
+        compose) out_of_project "$here/docker-compose.yml" ;;
+        vscode) out_of_project "$ROOT/.vscode/settings.json" ;;
+    esac
+    if [ -n "$PROBLEM" ]; then finish; return 0; fi
     case "$1" in
         hooks) sync_glob "$claude/scripts" '*.sh' "$3/scripts" ;;
         docs) sync_docs "$claude/docs" "$3/docs" ;;
@@ -509,13 +642,15 @@ sync_target() { # LABEL BASE CLAUDE_DIR STATE_DIR COMPONENTS
     for name in $5; do
         if wants "$name"; then sync_component "$name" "$DC_DIR" "$3"; fi
     done
-    if [ "$CHECK" = 0 ] && wants docs && [ -f "$3/docs/reindex.py" ]; then
+    name="$DC_DIR/.devcontainer/images/.claude/docs/reindex.py"
+    if [ "$CHECK" = 0 ] && wants docs && [ -d "$3/docs" ]; then
         if [ "$1" = home ]; then
-            rebuild_docs_index "$3/docs" "$3/docs"
+            rebuild_docs_index "$3/docs" "$3/docs" "$name"
         elif awk -F '\t' -v l="$1" '$1 == l && $2 == "docs" && $5 > 0 { f = 1 } END { exit !f }' "$REPORT"; then
-            rebuild_docs_index "$3/docs" "${3#"$2"/}/docs"
+            rebuild_docs_index "$3/docs" "${3#"$2"/}/docs" "$name"
         fi
     fi
+    if [ -n "$BACKUP" ]; then echo "  replaced files were copied first to $BACKUP"; fi
     list_legacy "$3"
     close_target "$4/.template-version" "$(commit_of "$DC_DIR")"
 }
@@ -541,6 +676,7 @@ sync_infra() {
     for name in $INFRA_COMPONENTS; do
         wants "$name" || continue
         begin "$name"
+        if out_of_project "$ROOT/$name"; then finish; continue; fi
         while IFS= read -r -d '' file; do
             rel="${file#"$INFRA_DIR"/}"
             if is_protected "$rel"; then
@@ -551,6 +687,7 @@ sync_infra() {
         done < <(find "$INFRA_DIR/$name" -type f -print0 2>/dev/null)
         finish
     done
+    if [ -n "$BACKUP" ]; then echo "  replaced files were copied first to $BACKUP"; fi
     if [ -n "$missing" ]; then echo "  protected, absent here, not created: $missing"; fi
     close_target "$ROOT/.infra-template-version" "$(commit_of "$INFRA_DIR")"
 }
