@@ -50,7 +50,29 @@ export const SECRET_VARS = [
   "DATABASE_URL",
 ] as const;
 
-type Shape = { kind: string; re: RegExp; group?: number };
+type Shape = {
+  kind: string;
+  re: RegExp;
+  group?: number;
+  /** True when the match at `at` in `text` is no secret and stays. */
+  keep?: (text: string, at: number) => boolean;
+};
+
+const GO_PASS = /PASS: \S+ \(\d+\.\d+s\)/y;
+
+/**
+ * Whether the PASS at `at` opens what `go test` prints for a test that passes:
+ * the start of a line, blanks for a subtest, "--- PASS: ", the name, then the
+ * duration in brackets. Anywhere else a `pass:` holds a value to mask.
+ */
+function goPass(text: string, at: number): boolean {
+  if (!text.startsWith("--- ", at - 4)) return false;
+  let i = at - 5;
+  while (i >= 0 && (text[i] === " " || text[i] === "\t")) i--;
+  if (i >= 0 && text[i] !== "\n") return false;
+  GO_PASS.lastIndex = at;
+  return GO_PASS.test(text);
+}
 
 // Assembled so this file does not read as a credential to a line scanner.
 const PEM = `-----BEGIN [A-Z0-9 ]*PRIV${"ATE"} KEY-----[\\s\\S]*?-----END [A-Z0-9 ]*PRIV${"ATE"} KEY-----`;
@@ -89,9 +111,9 @@ export const SHAPES: readonly Shape[] = [
   { kind: "url-credentials", re: /:\/\/[^/\s:@]+:([^/\s:@]{3,})@/g, group: 1 },
   {
     kind: "assignment",
-    // Not the line `go test` prints for a test that passes: "--- PASS: TestName".
-    re: /\b(?<!--- (?=PASS: ))(pass(?:word|wd)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)(["']?\s*[:=]\s*["']?)([^\s"'`,;]{8,})/gi,
+    re: /\b(pass(?:word|wd)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)(["']?\s*[:=]\s*["']?)([^\s"'`,;]{8,})/gi,
     group: 3,
+    keep: goPass,
   },
 ];
 
@@ -189,6 +211,7 @@ function maskText(
     out = out.replace(s.re, (...m: any[]) => {
       if (s.group === undefined) return tag(s.kind);
       const whole: string = m[0];
+      if (s.keep?.(m[m.length - 1], m[m.length - 2])) return whole;
       const part: string | undefined = m[s.group];
       if (!part || part.startsWith("[masked:")) return whole;
       return (

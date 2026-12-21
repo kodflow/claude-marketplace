@@ -141,8 +141,8 @@ variable of the session (`SECRET_VARS`), a credential by its shape (provider
 prefixes, `Bearer`, private key blocks, `user:password@`, `password=…`), and a
 token of 20 characters or more, letters and digits mixed, above 4.3 bits per
 character, unless it is a hash, a UUID, a path, an integrity digest or base64
-of plain text. The line of a Go test that passes (`--- PASS: ` and its name)
-stays. A masked value is gone, nothing keeps it. An errored result
+of plain text. The line `go test` prints for a test that passes (at the
+start of a line, `--- PASS: `, the name, the duration) stays. A masked value is gone, nothing keeps it. An errored result
 with a secret is withheld with the masked text. Past 2 000 000 characters or
 1.5 s, the result comes back as it was (fail open). A `{type:"image"}`
 block is left whole, not read as text: its `data` is base64 pixels, which the
