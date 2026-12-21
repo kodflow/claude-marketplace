@@ -221,7 +221,7 @@ skills barely call each other, they hand each other files.
                      only with neither                   no forge and no note store
 
   /adr             docs/adr/NNNN-kebab-title.md          the decision map at
-                     docs/adr/README.md (the index)      SessionStart, docs_search
+                     docs/adr/README.md (if it exists)   SessionStart, docs_search
 
   /docs            docs/<the catalogue>                  /plan  /challenge  /refine
                                                          the SessionStart index

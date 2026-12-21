@@ -244,8 +244,8 @@ architecture. After a compaction, kodflow-hooks shows the open log again.
 
 | | |
 |---|---|
-| reads | the existing `docs/adr/` decisions and numbering, on every branch |
-| writes | `docs/adr/NNNN-kebab-title.md` · `docs/adr/README.md` when the repository has one · the superseded ADR's status · the ADR number in the PR or commit body |
+| reads | the existing `docs/adr/` decisions of the work tree · the numbers taken on every branch |
+| writes | `docs/adr/NNNN-kebab-title.md` · `docs/adr/README.md` when the repository has one · the status of the superseded or amended ADR · the ADR number in the PR or commit body |
 | after | `/plan` · `/debug` — both only **suggest** it |
 | then | nothing. A leaf: two arrows in, none out. |
 | gate | its first step is a refusal gate — not every change is a decision |
@@ -263,7 +263,7 @@ gap, so a future maintainer does not have to re-derive it.
 
 | | |
 |---|---|
-| reads | the session log, else the git history, else the live conversation |
+| reads | the live conversation · the errors repeated in the session log · the git history |
 | writes | `~/.claude/docs/learned/<name>.md` and the index |
 | after | — |
 | then | — |
@@ -282,11 +282,11 @@ out before you are ever asked.
 
 | | |
 |---|---|
-| reads | `<config>/kodflow/sessions/*/agent-feedback.jsonl` (kodflow-hooks, SubagentStop) · a worktree of kodflow/claude-marketplace at its default branch · the ledger |
+| reads | `<config>/kodflow/sessions/*/agent-feedback.jsonl` (kodflow-hooks, SubagentStop) · an extract of the default branch of kodflow/claude-marketplace · the ledger |
 | writes | one branch and one PR on kodflow/claude-marketplace · `<config>/kodflow/improve/handled.tsv` (one verdict per need) |
 | after | the Stop hook's agent-feedback proposal — it suggests it |
 | then | the user reviews and merges the PR |
-| gate | **nothing is opened or recorded before your answer**; each need judged against the current tree (fixed, open, out of scope); no feedback quoted and no session detail in the PR; never merges |
+| gate | **nothing is opened or recorded before your answer**, except the state of a pull request already delivered; each need judged against the current tree (fixed, open, out of scope); no feedback quoted and no session detail in the PR; never merges |
 | loop | the ledger: a need judged once is not asked about again |
 
 ---
@@ -450,7 +450,7 @@ Several words instead of a skill name print the table by intent.
 | | |
 |---|---|
 | reads | every open issue of the target (default `kodflow/ktn-linter`) · every closed issue labelled `lazy` and closed not planned, with its closing comment · the project's `CLAUDE.md` for its commands and the host's heavy-work wrapper |
-| writes | `${XDG_STATE_HOME:-~/.local/state}/ktn-issues/<owner>-<repo>/` (ledger, `run.env`, baseline-red list, one scratch directory per issue) · lazy closures (comment, label `lazy`, not planned) · one commit per fixed issue · one branch and one PR per train |
+| writes | `${XDG_STATE_HOME:-~/.local/state}/ktn-issues/<owner>-<repo>/` (ledger, `run.env`, baseline-red list, defects seen in other rules, one scratch directory per issue) · lazy closures (comment, label `lazy`, not planned) · one commit per fixed issue · one branch and one PR per train |
 | after | nothing — this is an entry point |
 | then | `/code-review` at max · `/kodflow-review:review` · the user merges the PRs |
 | gate | features, epics, blocked and human-only issues are listed, not fixed (`--all-kinds` adds the features); precedent before verdict; every fix seen red first, with a negative control checked in both directions; a review round that tries to break each new exemption, run before the first push; never merges |
