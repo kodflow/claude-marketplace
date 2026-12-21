@@ -109,6 +109,63 @@ $PY "$COLLECT" --config "$CFG" --tree "$T/nowhere" >/dev/null 2>&1 && bad "a tre
 out=$($PY "$COLLECT" --config "$T/empty" 2>&1); rc=$?
 check "no feedback: exit 0, no output" "$rc:$out" "0:"
 
+echo "== review-verify-manifest doc-sync"
+VERIFY=$PLUG/skills/_shared/scripts/review-verify-manifest.sh
+DS=$T/ds; mkdir -p "$DS/det"
+# ds_repo NAME: a repo with a base commit holding src/a/x.go; prints nothing.
+ds_repo() {
+    rm -rf "${DS:?}/$1"; mkdir -p "$DS/$1/src/a"
+    git -C "$DS/$1" init -q
+    git -C "$DS/$1" config user.email t@t; git -C "$DS/$1" config user.name t
+    git -C "$DS/$1" config commit.gpgsign false
+    printf 'package a\n' > "$DS/$1/src/a/x.go"
+    git -C "$DS/$1" add -A; git -C "$DS/$1" commit -q -m base
+}
+ds_commit() { git -C "$DS/$1" add -A; git -C "$DS/$1" commit -q -m change; }
+# ds_run NAME MANIFEST_JSON [HEAD]: prints the doc-sync lines of the verifier.
+ds_run() {
+    printf '%s\n' "$2" > "$DS/$1.json"
+    HOME=$(mktemp -d) bash "$VERIFY" --repo "$DS/$1" --base "$(git -C "$DS/$1" rev-parse -q --verify HEAD~1 || git -C "$DS/$1" rev-parse HEAD)" \
+        --head "${3:-HEAD}" --manifest "$DS/$1.json" --det "$DS/det" 2>&1 | grep -E '^ *\[(PASS|FAIL)\] doc-sync' | sed 's/^ *//'
+}
+NONE='{"doc_sync":{"claude_md":[]}}'
+
+ds_repo r1; printf 'package a\n// c\n' > "$DS/r1/src/a/x.go"; ds_commit r1
+check "no CLAUDE.md: not applicable" "$(ds_run r1 "$NONE")" "[PASS] doc-sync: not applicable, no CLAUDE.md on the touched paths"
+check "no CLAUDE.md: an invented entry changes nothing" \
+    "$(ds_run r1 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current"}]}}')" \
+    "[PASS] doc-sync: not applicable, no CLAUDE.md on the touched paths"
+
+ds_repo r2; printf 'rules\n' > "$DS/r2/CLAUDE.md"; git -C "$DS/r2" add -A; git -C "$DS/r2" commit -q -m claude
+printf 'package a\n// c\n' > "$DS/r2/src/a/x.go"; ds_commit r2
+check "parent CLAUDE.md only: missing entry fails" "$(ds_run r2 "$NONE" | head -1)" \
+    "[FAIL] doc-sync: existing CLAUDE.md absent from doc_sync.claude_md[]:"
+check "parent CLAUDE.md only: current with its line" \
+    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current","line":"rules"}]}}')" \
+    "[PASS] doc-sync: all 1 existing CLAUDE.md on the touched paths accounted for"
+check "current without its line fails" \
+    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"current"}]}}' | head -1)" \
+    "[FAIL] doc-sync: entry without its proof:"
+check "needs-update with a finding" \
+    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"needs-update","finding":"F-1"}]}}')" \
+    "[PASS] doc-sync: all 1 existing CLAUDE.md on the touched paths accounted for"
+check "created is no status" \
+    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"created"}]}}' | head -1)" \
+    "[FAIL] doc-sync: status not in {current,needs-update,updated}:"
+check "updated but not in the diff fails" \
+    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"updated"}]}}' | head -1)" \
+    "[FAIL] doc-sync: marked updated but absent from the diff:"
+
+printf 'more rules\n' >> "$DS/r2/CLAUDE.md"; printf 'package a\n// d\n' > "$DS/r2/src/a/x.go"; ds_commit r2
+check "diff touches CLAUDE.md: updated accepted" \
+    "$(ds_run r2 '{"doc_sync":{"claude_md":[{"path":"CLAUDE.md","status":"updated"}]}}')" \
+    "[PASS] doc-sync: all 1 existing CLAUDE.md on the touched paths accounted for"
+
+ds_repo r3; printf 'CLAUDE.md\n' > "$DS/r3/.gitignore"; printf 'x\n' > "$DS/r3/CLAUDE.md"
+printf 'package a\n// c\n' > "$DS/r3/src/a/x.go"
+check "ignored CLAUDE.md is not required (working tree)" "$(ds_run r3 "$NONE" WORKTREE)" \
+    "[PASS] doc-sync: not applicable, no CLAUDE.md on the touched paths"
+
 echo
 echo "kodflow-review: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
