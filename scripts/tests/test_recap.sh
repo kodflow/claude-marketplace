@@ -225,6 +225,22 @@ mkdir -p "$cfg/kodflow/sessions/bad"; echo 'not json' > "$cfg/kodflow/sessions/b
 check "malformed tasks.json reads as empty" "0" \
       "$(CLAUDE_CONFIG_DIR="$cfg" "$RUN" "$SRC" state bad | jq '.tasks | length')"
 
+# A forge that does not answer costs one time limit a round, not one a request.
+slow="$cfg/slow"; mkdir -p "$slow" "$cfg/kodflow/sessions/slow"
+cat > "$slow/gh" <<'SH'
+#!/bin/sh
+echo call >> "$FAKE/calls"
+exec sleep 30
+SH
+chmod +x "$slow/gh"
+printf '%s\n' '{"version":2,"epics":[{"id":1,"title":"S"}],"tasks":[{"id":"1","epic":1,"subject":"s","status":"pending","description":"a/b#1 a/b#2 a/b#3"}]}' \
+    > "$cfg/kodflow/sessions/slow/tasks.json"
+FAKE="$slow" PATH="$slow:$PATH" CLAUDE_CONFIG_DIR="$cfg" "$RUN" "$SRC" watch slow 1 >/dev/null 2>&1 &
+spid=$!
+sleep 14
+kill "$spid" 2>/dev/null; wait "$spid" 2>/dev/null
+check "watch: a silent host is asked once a round" "1" "$(wc -l < "$slow/calls" | tr -d ' ')"
+
 # seen: first call new, same table same, changed table new, stdin too.
 t1='| Qui | Tâche |
 | toi | #2 go |'

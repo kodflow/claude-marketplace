@@ -273,29 +273,37 @@ ci_def='def github_ci: (.statusCheckRollup // []) as $c
   def line($n; $draft; $ci): "#\($n) \(if .state | ascii_downcase | IN("open", "opened") then (if $draft then "brouillon " else "" end) + $ci else .state | ascii_downcase end)";'
 
 github_view() { # repo number
-    limited gh pr view "$2" -R "$1" --json number,state,isDraft,statusCheckRollup \
-        | jq -r "$ci_def"' line(.number; .isDraft; github_ci)' 2>/dev/null
+    local out
+    out="$(limited gh pr view "$2" -R "$1" --json number,state,isDraft,statusCheckRollup)" || return
+    printf '%s' "$out" | jq -r "$ci_def"' line(.number; .isDraft; github_ci)' 2>/dev/null
 }
 gitlab_view() { # host project number
-    limited glab mr view "$3" -R "https://$1/$2" --output json \
-        | jq -r "$ci_def"' line(.iid; .draft; gitlab_ci)' 2>/dev/null
+    local out
+    out="$(limited glab mr view "$3" -R "https://$1/$2" --output json)" || return
+    printf '%s' "$out" | jq -r "$ci_def"' line(.iid; .draft; gitlab_ci)' 2>/dev/null
 }
 
 # The requests a state names, one line each: key<TAB>text. The text is `?`
 # when the forge did not answer, `none` when the branch has no open request.
+# A host whose call times out (124 from timeout(1), 143 from the kill) gets no
+# other call in this round. A call that only fails does not count: a wrong
+# number must not silence the other requests of its host.
 requests() {
     printf '%s' "$1" | jq -r '
         [ (.agents[].worktrees[] | select((.forge | IN("github", "gitlab")) and .branch != "" and .project != "")
            | [.forge, .host, .project, "branch", .branch]),
           (.tasks[].prs[] | [.forge // "github", .host // "github.com", .repo, "number", (.number | tostring)]) ]
         | unique | .[:20][] | join("\u001f")' 2>/dev/null |
+    { down=" "
     while IFS="$(printf '\037')" read -r forge host project kind ref; do
-        got="" n="$ref"
+        got="" n="$ref" rc=0
+        case "$down" in *" $host "*) printf '%s %s %s\t?\n' "$project" "$kind" "$ref"; continue ;; esac
         if [ "$kind" = branch ]; then
             case "$forge" in
                 github) list="$(limited gh pr list -R "$project" --head "$ref" --state open --json number)" ;;
                 gitlab) list="$(limited glab mr list -R "https://$host/$project" --source-branch "$ref" --output json)" ;;
             esac
+            rc=$?
             n="$(printf '%s' "$list" | jq -r 'if type == "array" then (.[0].number // .[0].iid // "none") else empty end' 2>/dev/null)"
         fi
         case "$n" in
@@ -304,11 +312,13 @@ requests() {
             *)    case "$forge" in
                       github) got="$(github_view "$project" "$n")" ;;
                       gitlab) got="$(gitlab_view "$host" "$project" "$n")" ;;
-                  esac ;;
+                  esac
+                  rc=$? ;;
         esac
         [ -n "$got" ] || got="?"
+        case "$rc" in 124|143) down="$down$host " ;; esac
         printf '%s %s %s\t%s\n' "$project" "$kind" "$ref" "$got"
-    done
+    done; }
 }
 
 # Compare with the last reading. A request the forge did not give keeps its
