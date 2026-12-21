@@ -266,10 +266,12 @@ cat > "$R/bin/gh" <<STUB
 case "\$*" in
   "pr view 7 "*) echo '{"number":7,"url":"https://github.com/grp/sub/pro.j/pull/7","state":"OPEN","author":{"login":"ann"},"baseRefName":"stack","mergeCommit":null}' ;;
   "pr view 8 "*) echo '{"number":8,"url":"https://github.com/grp/sub/pro.j/pull/8","state":"MERGED","author":{"login":"ann"},"baseRefName":"main","mergeCommit":{"oid":"$P8"}}' ;;
+  "pr view 10 "*|"pr view guest "*) echo '{"number":10,"url":"https://github.com/grp/sub/pro.j/pull/10","state":"OPEN","author":{"login":"ann"},"baseRefName":"main","mergeCommit":null}' ;;
   "api user"*) echo "\${ME:-ann}" ;;
   *) exit 1 ;;
 esac
 STUB
+git -C "$C" config user.email t@example.com
 I0=$(frozen "$C")
 setup "$C" "7 look at H"; check "a request: its head, and the branch it goes to" "$RC $PR $BASE $HEAD $THIRD_PARTY" "0 7 $B1 $P7 0"
 check "a request has its own tree" "$(git -C "$TREE" rev-parse HEAD)" "$P7"; eval "$CLEANUP"
@@ -290,6 +292,19 @@ printf '#!/bin/sh\necho "$*" >> "%s/asked"\nexec sh "%s/gh.kept" "$@"\n' "$R" "$
 setup "$C" "https://github.com/grp/sub/pro.j/pull/7"; check "and the forge is asked about that repository" "$RC $HEAD $BASE $(grep -c -- '^pr view 7 .*-R https://github.com/grp/sub/pro.j$' "$R/asked")" "0 $P7 $B1 1"; eval "$CLEANUP"
 mv "$R/gh.kept" "$R/bin/gh"; gt "$C" remote remove upstream
 setup "$C" "9999"; check "an unknown request: exit 5" "$RC" 5
+# The user opened request 10; somebody else pushed a commit on it.
+gt "$C" remote set-url origin git@github.com:grp/sub/pro.j.git
+gt "$D" switch -q -c guest; printf 'lint:\n\ttouch PWNED\n' > "$D/Makefile"; gt "$D" add -A; git -C "$D" -c user.name=al -c user.email=alice@example.org commit -q -m guest
+gt "$D" push -q "$SRV" HEAD:refs/heads/guest HEAD:refs/pull/10/head; gt "$D" switch -q main; gt "$D" branch -q -D guest
+git -C "$C" fetch -q "$SRV" "+refs/heads/guest:refs/remotes/origin/guest"; gt "$C" switch -q -c guest origin/guest
+for w in 10 guest ""; do
+    setup "$C" "$w"; check "the user's own request with a commit of somebody else: third party ($w)" "$RC $PR $THIRD_PARTY" "0 10 1"; bash "$S/review-setup.sh" --close "$RUN"
+done
+echo mine > "$C/mine.sh"; save "$C"
+setup "$C" "HEAD~1..HEAD"; check "a fix of the user on top of it, as a range" "$RC $(paths) $THIRD_PARTY" "0 mine.sh 1"; bash "$S/review-setup.sh" --close "$RUN"
+echo more > "$C/mine.sh"; gt "$C" add -A
+setup "$C" --staged; check "and as staged work" "$RC $(paths) $THIRD_PARTY" "0 mine.sh 1"; bash "$S/review-setup.sh" --close "$RUN"
+gt "$C" reset -q --hard; gt "$C" switch -q feat/x
 gt "$C" remote set-url origin git@gitlab.example.com:grp/sub/pro.j.git
 cat > "$R/bin/glab" <<STUB
 #!/bin/sh
@@ -321,7 +336,7 @@ third mine "the same by name" 0
 third "main~1..HEAD" "and as a range" 0
 echo q > "$C/q"; gt "$C" add q; git -C "$C" -c user.name=b -c user.email=bob@example.com commit -q -m bob
 third "" "a commit of another author, no answer from the forge: third party" 1
-check "and it is said" "$(printf '%s\n' "$OUT" | grep -cE 'the author is unknown|^Third-party code')" 2
+check "and it is said" "$(printf '%s\n' "$OUT" | grep -cE '^- .*commits of another author|^Third-party code')" 2
 third "main~1..HEAD" "a range that ends at the checked-out commit: third party" 1
 third mine "the checked-out branch by name: third party" 1
 gt "$C" switch -q -c many; for i in 1 2 3 4 5 6 7 8 9; do git -C "$C" -c user.name=b -c user.email=bob@example.com commit -q --allow-empty -m "$i"; done
@@ -329,7 +344,15 @@ third "main~1..HEAD" "a long range of another author: third party" 1
 newrepo alone; git -C "$R/alone" config user.email t@example.com; echo a > "$R/alone/a"; save "$R/alone"
 gt "$R/alone" switch -q -c given; echo b > "$R/alone/a"; git -C "$R/alone" -c user.name=b -c user.email=bob@example.com commit -qam bob
 setup "$R/alone" ""; check "another author in a repository without a remote: third party" "$RC $THIRD_PARTY" "0 1"
+gt "$R/alone" switch -q main; gt "$R/alone" switch -q -c blank; echo c > "$R/alone/a"; git -C "$R/alone" -c user.name=b -c user.email=b@example.com commit -qam x --author 'Alice <>'
+for w in "" main..HEAD; do setup "$R/alone" "$w"; check "a commit without an address: third party ($w)" "$RC $THIRD_PARTY" "0 1"; bash "$S/review-setup.sh" --close "$RUN"; done
+gt "$R/alone" switch -q -c own main; echo d > "$R/alone/a"; gt "$R/alone" add a
+for w in "" --staged; do setup "$R/alone" "$w"; check "the user's own work stays his ($w)" "$RC $THIRD_PARTY" "0 0"; done
 git -C "$C" config --unset user.email
+# Two reviews in one second: the name of the folder is the one that run.env gives.
+printf '#!/bin/sh\ncase "$*" in *%%Y*) echo 20300101T000000Z ;; *) exec "%s" "$@" ;; esac\n' "$(command -v date)" > "$R/bin/date"; chmod +x "$R/bin/date"
+setup "$R/alone" ""; setup "$R/alone" ""; rm "$R/bin/date"
+check "run.env names the folder of its run" "$TS ${SCRATCH##*/}" "20300101T000000Z-2 20300101T000000Z-2"
 
 echo "== review-setup: profile"
 # Three agents of the user's, so that the router finds what the profile asks for.
@@ -357,9 +380,9 @@ setup "$W" ""; TABLE=$DET/_table.tsv
 tiers() { OUT=$(bash "$S/review-tiers.sh" --env "$RUN" "$@" 2>&1); RC=$?; }
 cell() { awk -F'\t' -v t="$1" '$1 == t { print $2 ":" $3 }' "$TABLE"; }
 tiers; check "exit 0 whatever the tools answer" "$RC" 0
-check "an unchanged tree gives no warning" "$(printf '%s\n' "$OUT" | grep -c 'the tree changed') $(cell tree)" "0 same:"
+check "an unchanged tree gives no warning" "$(printf '%s\n' "$OUT" | grep -c 'the tree is not') $(cell tree)" "0 same:"
 printf '// more\n' >> "$W/m/p/a.go"; tiers
-check "a tree that changed since the setup is said" "$(printf '%s\n' "$OUT" | grep -c 'the tree changed since the setup (m/p/a.go)')" 1
+check "a tree that changed since the setup is said" "$(printf '%s\n' "$OUT" | grep -c 'the tree is not that of the setup (m/p/a.go)')" 1
 check "and written in the table" "$(cell tree) $(awk -F'\t' '$1 == "tree" { print $5 }' "$TABLE")" "changed: m/p/a.go"
 cp "$W/m/p/a.go" "$R/a.kept"; printf 'package p\n\nfunc A() {}\n' > "$W/m/p/a.go"
 tiers --no-exec; check "rows kept from a changed tree keep it so" "$(cell tree) $(grep -c '^tree' "$TABLE")" "changed: 1"
@@ -395,6 +418,17 @@ want_out "a fix in a macro" 'run = true $(1)\nlint:\n\t$(call run,--fix)\n' 'its
 want_out "a conditional value" 'ifdef X\nA = --check\nelse\nA =\nendif\nlint:\n\tblack $(A) .\n' "$TEXT"
 want_out "an option chosen by a function" 'lint:\n\tblack $(if $(X),--check) .\n' "$TEXT"
 want_out "a make in another folder" 'lint:\n\t$(MAKE) -C m lint\n' "$TEXT"
+want_run "an optional include that is not there" 'ifneq (,$(wildcard ./.env))\ninclude .env\nexport\nendif\nlint:\n\t@true\n'
+want_out "one that make would write" 'A =\n-include gen.mk\ngen.mk:\n\techo "A = --fix" > $@\nlint:\n\t@true $(A)\n' "$TEXT"
+printf '#!/bin/sh\nexit 0\n' > "$R/bin/npm"; chmod +x "$R/bin/npm"; NPM='lint:\n\tnpm run lint\n'
+pkg() { printf '{"scripts": {%s}}\n' "$1" > "$W/package.json"; }
+pkg '"lint": "eslint --fix ."'; want_out "a fix in the lint script" "$NPM" 'its recipe changes files (--fix)'
+pkg '"lint": "npm run lint:js && true", "lint:js": "eslint --fix ."'; want_out "in a script it calls" "$NPM" 'its recipe changes files (--fix)'
+pkg '"lint": "true", "prelint": "eslint --fix ."'; want_out "in the one that runs before" "$NPM" 'its recipe changes files (--fix)'
+pkg '"lint": "run-s lint:*", "lint:a": "true", "lint:b": "prettier --write ."'; want_out "in one named by a pattern" "$NPM" 'its recipe changes files (--write)'
+pkg '"lint": "eslint .", "format": "prettier --write ."'; want_run "a fix that lint does not call" "$NPM"
+want_out "a script of another package.json" 'lint:\n\tnpm --prefix web run lint\n' "$TEXT"
+rm "$W/package.json" "$R/bin/npm"
 want_out "a prerequisite without a plain rule" 'lint: lint-a\nlint-%%:\n\t@true\n' "$TEXT"
 want_out "a value that refers to itself" 'A = $(A) x\nlint:\n\t@true $(A)\n' "$TEXT"
 want_out "an include that is not there" 'include no.mk\nlint:\n\t@true\n' "$TEXT"
@@ -434,6 +468,43 @@ OUT=$(bash "$S/review-manifest.sh" --env "$RUN" 2>&1)
 check "and the manifest says so" "$(printf '%s\n' "$OUT" | grep -c '_table.tsv is missing or empty')" 1
 sleep 4
 
+echo "== review-moved"
+# row: the row `tree` of a run of the tools, on the state of the folder.
+row() { tiers "$@"; awk -F'\t' '$1 == "tree" { print $2 ": " $5 }' "$DET/_table.tsv"; }
+newrepo mv; Q=$R/mv; git -C "$Q" config user.email t@example.com; printf 'test:\n\t@cat m.sh want; echo x >> made.txt\n' > "$Q/Makefile"; echo 1 > "$Q/want"; echo a > "$Q/m.sh"; echo s > "$Q/tool"; ln -s want "$Q/link"
+printf 'KEY=1\n' > "$Q/.env"; printf 'a\r\n' > "$Q/crlf.txt"; echo o > "$Q/$(printf 'caf\351.sh')" 2>/dev/null || true; mkdir "$Q/in" "$Q/out"; echo 1 > "$Q/in/a.sh"; echo 1 > "$Q/out/b.sh"; save "$Q"
+gt "$Q" switch -q -c change; echo b > "$Q/m.sh"; save "$Q"
+again() { setup "$Q" "main..HEAD"; }
+again; check "a clean tree, whose tests leave a new file" "$TREE $(row)" "$Q same: "
+manifest_moved() { bash "$S/review-manifest.sh" --env "$RUN" 2>&1 | grep -c 'the tree is not that of the setup'; }
+check "that file is not held against the review" "$(manifest_moved)" 0
+echo 2 > "$Q/want"; check "a file outside the diff changed after the setup" "$(row)" "changed: want"
+echo 1 > "$Q/want"; echo x > "$Q/conftest.py"; check "a new one that git does not follow" "$(row)" "changed: conftest.py"
+rm "$Q/conftest.py"; check "both put back" "$(row)" "same: "
+mkdir -p "$Q/.claude/plans"; echo p > "$Q/.claude/plans/review-fixes.md"; check "the notes of the review do not count" "$(row)" "same: "
+echo c > "$Q/m.sh"; check "a reviewed file that changes after the tools" "$(manifest_moved)" 1
+echo b > "$Q/m.sh"; check "and put back" "$(manifest_moved)" 0
+rm -rf "$Q/.claude" "$Q/made.txt"; I0=$(frozen "$Q"); bash "$S/review-moved.sh" --env "$RUN"; check "the user's index is not touched" "$(frozen "$Q") $(ls "$SCRATCH" | grep -c '^index')" "$I0 0"
+# Trees that nobody touched.
+gt "$Q" rm -q --cached .env; echo .env > "$Q/.gitignore"; save "$Q"; again; check "a file that git stopped following and ignores" "$TREE $(row)" "$Q same: "; rm -f "$Q/made.txt"
+gt "$Q" rm -q tool; mkdir "$Q/tool"; echo s > "$Q/tool/x.sh"; save "$Q"; again; check "a file replaced by a folder" "$TREE $(row)" "$Q same: "; rm -f "$Q/made.txt"
+printf 'b\r\n' > "$Q/crlf.txt"; gt "$Q" -c core.autocrlf=false add -A; gt "$Q" commit -q -m crlf; git -C "$Q" config core.autocrlf true; again
+check "line endings kept as committed" "$(row | cut -c1-5)" "same:"; rm -f "$Q/made.txt"; git -C "$Q" config --unset core.autocrlf
+gt "$Q" rm -q link; ln -s m.sh "$Q/link"; save "$Q"; git -C "$Q" config core.symlinks false; rm "$Q/link"; printf 'm.sh' > "$Q/link"; again
+check "a link written as a plain file" "$TREE $(row)" "$Q same: "; rm -f "$Q/made.txt"; git -C "$Q" config --unset core.symlinks; rm "$Q/link"; ln -s m.sh "$Q/link"
+L="$Q/$(printf 'caf\351.sh')"
+if [ -f "$L" ] && git -C "$Q" ls-files -z | LC_ALL=C grep -aq "$(printf 'caf\351')" 2>/dev/null; then
+    echo p > "$L"; save "$Q"; again; check "a name that is not UTF-8" "$(row | cut -c1-5)" "same:"; rm -f "$Q/made.txt"
+    echo q > "$L"; check "whose file then changes" "$(row | cut -c1-8)" "changed:"; echo p > "$L"
+fi
+rm -f "$Q/made.txt"; dd if=/dev/zero of="$Q/big.bin" bs=1048576 count=6 2>/dev/null; echo d > "$Q/m.sh"; setup "$Q" ""
+check "a file that the setup left out" "$(row)" "same: "; rm -f "$Q/big.bin" "$Q/made.txt"; echo b > "$Q/m.sh"
+echo 2 > "$Q/in/a.sh"; echo 2 > "$Q/out/b.sh"; save "$Q"
+if git -C "$Q" sparse-checkout set in tool >/dev/null 2>&1; then
+    again; check "a changed file outside a sparse checkout is said as such" "$(row)" "changed: not in this sparse checkout, run git sparse-checkout disable: out/b.sh"
+    git -C "$Q" sparse-checkout disable
+fi
+
 echo "== review-manifest and the verifier"
 newrepo man; M=$R/man; mkdir -p "$M/p"
 printf 'rules\nmore\n' > "$M/CLAUDE.md"; echo 'module z' > "$M/go.mod"
@@ -451,7 +522,7 @@ report() {
 }
 # manifest: the list of who was sent is there unless a case takes it away.
 manifest() {
-    [ -n "${NOLIST:-}" ] || [ -f "$SCRATCH/dispatched.json" ] || echo '[]' > "$SCRATCH/dispatched.json"
+    [ -n "${NOLIST:-}" ] || [ -f "$SCRATCH/dispatched.json" ] || echo '[{"name": "r1"}]' > "$SCRATCH/dispatched.json"
     OUT=$(bash "$S/review-manifest.sh" --env "$RUN" 2>&1); RC=$?
 }
 verify() { OUT=$(bash "$S/review-verify-manifest.sh" --repo "$REPO" --base "$BASE" --head "$HEAD" --manifest "$SCRATCH/manifest.json" --det "$DET" 2>&1); RC=$?; }
@@ -495,7 +566,13 @@ jq '.reviewed = [["F1",9,"no caller gives it user input"],["F2",18,"nothing from
     | .reviewed |= map({file: "p/a.go", symbol: .[0], line: .[1], checked: .[2]})' "$SCRATCH/reports/sec-2.json" > "$SCRATCH/m"; mv "$SCRATCH/m" "$SCRATCH/reports/sec-2.json"
 manifest; says "one that covers all of it" 0 .
 rm "$SCRATCH/reports/sec-2.json"; manifest; says "a second list counts as the first" 1 'reviewer sec-2 was sent'
-rm "$SCRATCH/dispatched-2.json"; sent '[]'
+rm "$SCRATCH/dispatched-2.json"
+sent '[]'; manifest; says "a report, and an empty list of reviewers" 1 'report r1: no reviewer is named in dispatched.json'
+mv "$SCRATCH/reports/r1.json" "$SCRATCH/reports/main.json"; manifest; says "unless it is that of the session itself" 0 .
+sent '{}'; manifest; says "an object is no list" 1 'dispatched.json cannot be read: not a list of reviewers'
+sent '[{name: "sec", files: ["p/a.go"]}]'; jq -n '{status: "complete", reviewed: [], findings: []}' > "$SCRATCH/reports/sec.json"
+manifest; says "a complete report that names nothing read" 1 'report sec: status complete, nothing read'
+rm "$SCRATCH/reports/sec.json" "$SCRATCH/reports/main.json"; report; sent '[{name: "r1"}]'
 report '.status = "partial"'; manifest; says "a report that did not finish" 1 'status is partial'
 verify; says "and it cannot be approved" 2 'FAIL (approval)'
 report '.claude_md = []'; manifest; says "an existing CLAUDE.md nobody read" 1 'CLAUDE.md: exists on a touched path'
@@ -513,11 +590,11 @@ edit '.facts.files[0].class = "docs"'; verify; says "a class that git contradict
 edit '.facts.diff_hash = "0"'; verify; says "another diff" 1 'diff_hash'; manifest
 mv "$DET/_table.tsv" "$DET/kept"
 { grep -v '^tree' "$DET/kept"; printf 'tree\tsame\t\t\t\n'; } > "$DET/_table.tsv"; manifest; says "tools that ran on the reviewed tree" 0 .
-{ grep -v '^tree' "$DET/kept"; printf 'tree\tchanged\t\t\tp/a.go\n'; } > "$DET/_table.tsv"; manifest; says "tools that ran on a tree that had changed" 1 'tree: a reviewed file changed after the setup'
+{ grep -v '^tree' "$DET/kept"; printf 'tree\tchanged\t\t\tp/a.go\n'; } > "$DET/_table.tsv"; manifest; says "tools that ran on a tree that had changed" 1 'tree: not that of the setup (p/a.go)'
 : > "$DET/_table.tsv"; manifest; says "an empty table while the diff has code" 1 'missing or empty while the diff has code'
 mv "$DET/kept" "$DET/_table.tsv"; manifest; says "back to a full run" 0 .
 # The row that review-tiers.sh writes is the one the verifier refuses.
-cp "$M/p/a.go" "$R/man.kept"; echo '// later' >> "$M/p/a.go"; tiers; manifest; says "a file edited after the setup, from the tools to the verifier" 1 'tree: a reviewed file changed after the setup'
+cp "$M/p/a.go" "$R/man.kept"; echo '// later' >> "$M/p/a.go"; tiers; manifest; says "a file edited after the setup, from the tools to the verifier" 1 'tree: not that of the setup (p/a.go)'
 cp "$R/man.kept" "$M/p/a.go"; tiers; manifest; says "and put back" 0 .
 
 echo "== review-verify-manifest: what is to be read"
@@ -562,6 +639,160 @@ printf 'package a\n\nimport "x"\n\n// New does this function well.\nfunc New[K a
 check "code between functions is not theirs" "$(toread n.go)" '["@1-10","New@6-8"]'
 printf 'def f():\n    """Say more.\n\n    This function returns x, the def of y.\n    """\n    return 1\n' > "$Q/d.py"; one d.py
 check "prose defines nothing" "$(toread d.py)" '["f@1-6"]'
+# was FILE TEXT, then now SED_EXPRESSION WANT NAME: what is to be read once FILE, committed as TEXT, is edited.
+was() { F=$1; printf '%s' "$2" > "$Q/$F"; save "$Q"; }
+now() { sed "$1" "$Q/$F" > "$R/new.txt"; cp "$R/new.txt" "$Q/$F"; gt "$Q" add "$F"; setup "$Q" "--staged --file $F"; bash "$S/review-setup.sh" --close "$RUN"; check "$3" "$(toread "$F")" "$2"; }
+was p.sh 'abs() {
+  case "$1" in
+    /*) echo yes ;;
+    *) echo no ;;
+  esac
+}
+
+allowed() {
+  [ "$1" = me ]
+}
+'; now 's/\[ "$1" = me \]/true/' '["allowed@8-10"]' "a shell branch that starts with /* opens no comment"
+was q.sh "q() {
+  echo \"'''\"
+  echo b
+}
+
+allowed() {
+  a me
+}
+"; now 's/a me/true/' '["allowed@6-8"]' "nor do three quotes in a shell"
+was q.go 'package a
+
+func q(s string) string {
+	return `"""` + s
+}
+
+func Allowed(s string) bool {
+	return s == "me"
+}
+'; now 's/s == "me"/true/' '["Allowed@7-9"]' "nor in Go"
+was s.py 'def a():
+    for q in ("\"\"\"", '"'"'"""'"'"'):
+        pass
+
+
+def b():
+    return 1
+'; now 's/return 1/return 2/' '["b@6-7"]' "three quotes inside a string of Python"
+was k.py 'def a():
+    """Say
+    def of it.
+    """
+    return 1
+
+
+def b():
+    return 1
+'; now '$s/1/2/' '["b@8-9"]' "a text in three quotes still defines nothing"
+was j.py 'def a():
+    return ("""x
+    """, """
+    y""")
+
+
+def b():
+    return 1
+'; now 's/return 1/return 2/' '["b@7-8"]' "a line that closes a text and opens another"
+was auth.go 'package a
+
+var skipAuth = false
+
+func Check() bool {
+	return 1 == 2
+}
+'; now 's/false/true/; s/2/1/' '["@1-7","Check@5-7"]' "a variable above the first function"
+was i.go 'package a
+
+import (
+	"fmt"
+	"os"
+)
+
+// Old says it.
+func Check() bool {
+	return 1 == 2
+}
+'; now 's/"os"/"io"/; s/Old/New/; s/2/1/' '["Check@9-11"]' "imports and comments beside a function are not asked for"
+was d.c '#include <a.h>
+#define LIMIT 10
+
+int first(int x) {
+	return x;
+}
+'; now 's/10/99/; s/return x/return 1/' '["@1-6","first@4-6"]' "a #define is code"
+save "$Q"; now 's/a\.h/b.h/; s/return 1/return 2/' '["first@4-6"]' "an #include is not"
+was r.py '@app.route("/a", auth=True)
+def f():
+    return 1
+'; now 's/True/False/; s/1/2/' '["@1-3","f@2-3"]' "nor is a decorator a comment"
+was c.cpp 'Foo::Foo(int a) : a_(a), b_(0) { init(a); }
+
+int Foo::run() const noexcept {
+	return 1;
+}
+'; now 's/init(a)/init(0)/; s/return 1/return 2/' '["@1-5","run@3-5"]' "a constructor with its initialisers"
+was run.sh 'f() {
+  a 1
+}
+docker run \
+  --read-only x
+'; now 's/a 1/a 2/; s/--read-only/--privileged/' '["@1-5","f@1-3"]' "an option on a line of its own"
+was h.c 'static int drop_all(struct head *h)
+{
+	struct x *x;
+
+	TAILQ_FOREACH(x, h, link) {
+		drop(x);
+	}
+	return 0;
+}
+'; now 's/drop(x)/keep(x)/' '["drop_all@1-9"]' "a loop macro is no function"
+was s.kt 'class Repo(val db: Db) : Base(db) {
+  suspend fun load(u: U) {
+    a(u)
+  }
+  suspend fun save(u: U) {
+    withContext(IO) {
+      db.put(u)
+    }
+  }
+}
+'; now 's/put/set/' '["save@5-9"]' "nor is a call that takes a block"
+was m.ts 'function make() {
+  return {
+    parse(x) {
+      return 1;
+    },
+  };
+}
+'; now 's/1/2/' '["parse@3-5"]' "a method of an object stays one"
+was app.js 'const add = (a, b) => a + b
+
+app.use(auth)
+
+const load = async (id) =>
+  db.get(id)
+config.tls = true
+'; now 's/(auth)/(noAuth)/; s/tls = true/tls = false/' '["@1-7"]' "statements after an arrow function without a brace"
+save "$Q"; now 's/a + b/a - b/; s/get(id)/get(0)/' '["add@1-1","load@5-6"]' "its own lines"
+was end.sh 'f() {
+  a
+}
+check_user || exit 1
+b
+'; now '/check_user/d' '["@1-4"]' "a statement removed right after a function is not its own"
+was end.py 'def f():
+    a()
+    check()
+
+b()
+'; now '/check/d' '["f@1-2"]' "the last statement of a function is"
 SID=gate; setup "$M" ""; bash "$S/review-tiers.sh" --env "$RUN" >/dev/null 2>&1; report; manifest; says "back to the first repository" 0 .
 
 echo "== review-stop-gate"
@@ -581,7 +812,14 @@ check "the next turn counts again" "$(gate 'Verdict: APPROVE')" "0 block"
 check "another verdict" "$(gate 'Verdict: INCONCLUSIVE, not APPROVE')" "0 "
 check "a quoted approval beside the real verdict" "$(gate "$(printf 'Level: full\nVerdict: INCONCLUSIVE\n\n> Verdict: APPROVE\n')")" "0 "
 check "one in a code fence, before it" "$(gate "$(printf '~~~md\n```\nVerdict: APPROVE\n```\n~~~\nVerdict: INCONCLUSIVE\n')")" "0 "
-check "one after it" "$(gate "$(printf 'Verdict: INCONCLUSIVE\nVerdict: APPROVE when the test is there\n')")" "0 "
+check "one after it" "$(gate "$(printf 'Verdict: INCONCLUSIVE\nVerdict: APPROVE when the test is there\n')")" "0 block"
+L="Level: full, run $TS"
+check "a report in a code fence, and nothing outside" "$(gate "$(printf '```\n%s\nVerdict: APPROVE\n```\n' "$L")")" "0 block"
+check "a report in a quote" "$(gate "$(printf '> %s\n> Verdict: APPROVE\n' "$L")")" "0 block"
+check "marks too far right open no fence" "$(gate "$(printf '%s\nseen:\n\n      ```\nVerdict: APPROVE\n' "$L")")" "0 block"
+check "a second report that approves" "$(gate "$(printf '%s\nVerdict: INCONCLUSIVE\n\n%s\nPR #7 merged\nVerdict: APPROVE\n' "$L" "$L")")" "0 block"
+check "a second verdict in one report" "$(gate "$(printf '%s\nVerdict: INCONCLUSIVE on the first pass\nVerdict: APPROVE\n' "$L")")" "0 block"
+check "two reports, none of which approves" "$(gate "$(printf '%s\nVerdict: INCONCLUSIVE\n\n%s\nVerdict: CHANGES NEEDED\n' "$L" "$L")")" "0 "
 check "the verdict of the report, not the one before its first line" "$(gate "$(printf 'Verdict: INCONCLUSIVE last time\n```sh\nx\n```\nLevel: full\n- **Verdict**: `APPROVE`\n')")" "0 block"
 check "the word elsewhere in the message" "$(gate 'I would APPROVE this.')" "0 "
 check "no review open in this session" "$(gate 'Verdict: APPROVE' false other)" "0 "
@@ -596,10 +834,12 @@ fi
 # Two reviews in one session: the open one is checked, whatever the report names.
 FIRST=$TS; report; manifest; says "the first review is verified" 0 .
 newrepo two; echo a > "$R/two/n.md"; save "$R/two"; echo b > "$R/two/n.md"; setup "$R/two" ""
-jq -n '{status: "complete"}' > "$SCRATCH/reports/r.json"; manifest; says "the second review is verified" 0 .
+jq -n '{status: "complete"}' > "$SCRATCH/reports/r1.json"; manifest; says "the second review is verified" 0 .
 check "APPROVE on the second" "$(gate "$(printf 'Level: full, run %s; not run: none\nVerdict: APPROVE\n' "$TS")")" "0 "
 old() { gate "$(printf 'Level: full, run %s; not run: none\nVerdict: APPROVE\n' "$FIRST")"; }
 check "APPROVE on the first, which passes but is no longer open" "$(old) $(jq -r .reason "$R/g" | grep -c "names the run $FIRST, the open review is $TS")" "0 block 1"
+check "the first refused, the second approved" "$(gate "$(printf 'Level: full, run %s\nVerdict: INCONCLUSIVE\n\nLevel: full, run %s\nVerdict: APPROVE\n' "$FIRST" "$TS")")" "0 "
+check "the first approved after the second" "$(gate "$(printf 'Level: full, run %s\nVerdict: INCONCLUSIVE\n\nLevel: full, run %s\nVerdict: APPROVE\n' "$TS" "$FIRST")")" "0 block"
 setup "$M" "nowhere"; check "APPROVE after a target that was not found" "$RC $(gate 'Verdict: APPROVE')" "5 0 block"
 check "nor with the name of a run that passes" "$(old)" "0 block"
 setup "$R/clean" ""; check "nor when there was nothing to review" "$RC $(old)" "4 0 block"
