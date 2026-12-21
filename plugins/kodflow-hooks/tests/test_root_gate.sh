@@ -67,6 +67,10 @@ git -C "$CFG" init -q
 run "$(file "$CFG/projects/-home-x/memory/note.md")";       expect_rc "memory inside a repo still allowed" 0
 run "$(file "$CFG/settings.json" Edit)";                    expect_rc "settings inside a repo still allowed" 0
 run "$(file "$CFG/agents/x.md")";                           expect_rc "other files of that repo denied" 2
+mkdir -p "$CFG/agents/deep" "$CFG/projects/p/memory"; ln -s "$CFG/agents/deep" "$CFG/projects/p/memory/link"
+run "$(file "$CFG/projects/p/memory/link/../x.md")";        expect_rc "link/.. under memory/ refused in that repo" 2
+run "$(file "$CFG/agents/../settings.json" Edit)";          expect_rc "a settings path holding .. refused in that repo" 2
+rm -rf "$CFG/agents" "$CFG/projects/p"
 rm -rf "$CFG/.git"
 
 echo "== the commands /project gives for a new repository pass with the user's exception"
@@ -146,7 +150,10 @@ run "$(file "$T/repo/docs/adr/feedback/20261030-120000-run-guard-ab12.md")"; exp
 run "$(file "$T/repo/docs/anim/sources/x/y.md")";           expect_rc "enabled here: ** crosses directories" 0
 run "$(file "$T/repo/docs/other.md")";                      expect_rc "enabled here: a path no glob matches denied" 2
 run "$(file "$T/repo/node_modules/pkg/docs/anim/x.md")";    expect_rc "a glob matches from the root only (node_modules/…/docs/anim denied)" 2
-run "$(file "$T/repo/src/../docs/anim/n.md")";              expect_rc "a .. path is judged after normalisation (allowed)" 0
+run "$(file "$T/repo/src/../docs/anim/n.md")";              expect_rc "a .. path that comes back into the glob denied" 2
+mkdir -p "$T/repo/docs/anim" "$T/repo/src/deep"; ln -s "$T/repo/src/deep" "$T/repo/docs/anim/link"
+run "$(file "$T/repo/docs/anim/link/../main.rs")";          expect_rc "link/.. under an allowed glob denied" 2
+rm -f "$T/repo/docs/anim/link"; rm -rf "$T/repo/src"
 run "$(file "$T/repo/docs/anim/../../src/main.rs")";        expect_rc "a .. path out of the glob denied" 2
 run "$(file "$T/repo/notes/a.md")";                         expect_rc "a plugin of another marketplace grants nothing" 2
 run "$(file "$REPO2/docs/anim/x.md")";                      expect_rc "enabled in repo, a write in repo2 denied" 2

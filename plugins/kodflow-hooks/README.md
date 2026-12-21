@@ -451,9 +451,10 @@ thread on a matching path is let through only in a repository whose own
 `enabledPlugins["<plugin>@kodflow"]` to `true`: installed but not enabled
 there, enabled in another repository, a match deeper than the root
 (`node_modules/…/docs/anim`), a path into `.git`, or a settings file `jq`
-cannot read are all refused. The path is judged after lexical normalisation,
-like every other. The list is the plugin's data: these hooks name no
-plugin.
+cannot read are all refused. A path typed with `..` gets no exception, neither
+this one nor the notes, the memory or the configuration files: the hook removes
+`link/..` as text while the write follows the link. The list is the plugin's
+data: these hooks name no plugin.
 
 The Stop rule closes the other side: a main-agent task `in_progress` on an
 epic with no running subagent attributed to it (`agents.json` `epic`, not

@@ -1324,7 +1324,7 @@ _root_session_note() {
 _root_note_hint() {
     case "$1" in
         */.claude/contexts*|*/.claude/plans*|*/.claude/goals*)
-            printf '%s' "Notes are the exception: a .md file in .claude/contexts, .claude/plans or .claude/goals (no symbolic link in the path) is written from the main thread." ;;
+            printf '%s' "Notes are the exception: a .md file in .claude/contexts, .claude/plans or .claude/goals (no symbolic link and no .. in the path) is written from the main thread." ;;
     esac
 }
 
@@ -1336,7 +1336,7 @@ _root_note_hint() {
 # when they live inside a repository.
 _root_gate_edit() {
     [ "$ROOT_MAIN" = 1 ] || return 0
-    local f=${FILE:-$NB} cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude} part d
+    local f=${FILE:-$NB} cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude} part d dots=0
     [ -n "$f" ] || return 0
     [[ $f = /* ]] || f=${CWD:-$PWD}/$f
     local -a out=()
@@ -1349,16 +1349,19 @@ _root_gate_edit() {
     f="/${out[*]}"
     unset IFS
     cfg=${cfg%/}
-    case "$f" in
+    # `link/..` was removed above as text, while the write follows the link: a
+    # path typed with `..` gets none of the exceptions below.
+    case "/${FILE:-$NB}/" in */../*) dots=1 ;; esac
+    [ "$dots" = 1 ] || case "$f" in
         "$cfg"/projects/*/memory/*|"$cfg"/settings.json|"$cfg"/settings.local.json|"$cfg"/CLAUDE.md|"$HOME"/CLAUDE.md) return 0 ;;
     esac
     d=${f%/*}
     while :; do
         if [ -e "${d:-}/.git" ]; then
-            _root_write_allowed "$f" "${d:-}" && return 0
-            # `link/..` was removed above as text, while the write follows the
-            # link: a path typed with `..` is never taken for a note.
-            case "/${FILE:-$NB}/" in */../*) ;; *) _root_session_note "$f" && return 0 ;; esac
+            if [ "$dots" = 0 ]; then
+                _root_write_allowed "$f" "${d:-}" && return 0
+                _root_session_note "$f" && return 0
+            fi
             _root_deny "$f is inside the git work tree ${d:-/}." "$(_root_note_hint "$f")"
         fi
         [ -z "$d" ] && break
