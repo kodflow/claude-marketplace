@@ -31,7 +31,7 @@ Source of truth — overrides the cache on divergence.
 | `TEAMS_INPROCESS` | Live probe PASS: teams usable but tmux absent or terminal incompatible/unknown |
 | `SUBAGENTS` | Live probe FAIL on any team prerequisite — legacy `Task`-tool dispatching |
 
-### Terminal classification (heuristic, maintained by tests)
+### Terminal classification (heuristic)
 
 | Class | Signals | Action |
 |---|---|---|
@@ -210,7 +210,7 @@ Predictable names so users can reference them and `/audit` can track them.
 |---|---|
 | `/review` | `reviewer-correctness`, `reviewer-security`, `reviewer-design`, `reviewer-quality`, `reviewer-shell` |
 | `/docs` | `docs-architect`, `docs-agents`, `docs-commands`, `docs-hooks`, `docs-config`, `docs-structure`, `docs-mcp`, `docs-patterns`, `docs-languages` |
-| `/goal` | `impl-<language>` (picked from plan parallelization table) |
+| `/goal` | `impl-<language>` (one per step that the plan's `Depends on` lets run in parallel) |
 | `/infra` | `cloud-aws`, `cloud-gcp`, `cloud-azure`, `cloud-hashicorp` |
 | `/test` | `test-e2e`, `test-unit`, `test-integration` |
 

@@ -3,9 +3,6 @@
 # team-mode-primitives.sh
 # =============================================================================
 # Single source of truth for Agent Teams runtime primitives.
-# Sourced by:
-#   - Hooks: task-created.sh, task-completed.sh, teammate-idle.sh
-#   - Unit tests: .devcontainer/tests/unit/test-*.sh
 #
 # Run as a script (bash team-mode-primitives.sh) it prints detect_runtime_mode;
 # sourced, it only defines the functions below.
@@ -32,7 +29,7 @@ team_mode_debug_log() {
 }
 
 # -----------------------------------------------------------------------------
-# Terminal classification (heuristic, maintained by regression tests)
+# Terminal classification (heuristic)
 # -----------------------------------------------------------------------------
 # Priority: known-incompatible > known-compatible > unknown
 # Output: one of known-compatible | known-incompatible | unknown
