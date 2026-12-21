@@ -141,7 +141,7 @@ def strip_tags(s):
     # Commons repeats some values in a hidden span ("Unknown author<span style=
     # "display: none;">Unknown author</span>"): the hidden copy is not text.
     s = re.sub(r"(?is)<(\w+)[^>]*display:\s*none[^>]*>.*?</\1>", " ", s or "")
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s)).strip()
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
 
 
 def commons_licence(meta):
@@ -287,7 +287,7 @@ def confirm(a, getter=get):
     if not rec.get("page"):
         raise Refused("this entry has no description page to check the sentence on")
     body, _ = getter(rec["page"], limit=2 * 1024 * 1024)
-    text = html.unescape(strip_tags(body.decode("utf-8", "replace")))
+    text = strip_tags(body.decode("utf-8", "replace"))
     squeeze = lambda t: re.sub(r"\s+", "", t).casefold()      # a tag may split a sentence
     if squeeze(excerpt) not in squeeze(text):
         raise Refused(f"the sentence is not on {rec['page']}")

@@ -554,6 +554,9 @@ class References(unittest.TestCase):
         self.assertEqual(fx.commons_licence({"LicenseShortName": {"value": "CC BY-SA 4.0"}, "Artist": {"value": "<a>Me</a>"}}), ("CC-BY-SA-4.0", "Me"))
         hidden = 'Unknown author<span style="display: none;">Unknown author</span>'
         self.assertEqual(fx.commons_licence({"LicenseShortName": {"value": "Public domain"}, "Artist": {"value": hidden}}), ("PD", "Unknown author"))
+        amp = "<a href='/x'>Hill &amp; Adamson</a>,&nbsp;Dept. of Prints &lt;UK&gt;"
+        self.assertEqual(fx.commons_licence({"LicenseShortName": {"value": "Public domain"}, "Artist": {"value": amp}}),
+                         ("PD", "Hill & Adamson , Dept. of Prints <UK>"))
 
     def test_a_thumbnail_is_the_same_file(self):
         thumb = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Plate.png/1600px-Plate.png"
