@@ -84,5 +84,23 @@ done
 # The three copies are byte for byte the same.
 check "mirrors identical" "1" "$(cd "$ROOT/plugins" && cksum ./*/skills/_shared/scripts/detect-tracker.sh | awk '{print $1$2}' | sort -u | wc -l | tr -d ' ')"
 
+# tracker-state.sh: the detector's lines, then one LEDGER line per ledger file,
+# and exit 0 in a repository, with or without remote, and outside any.
+for plugin in kodflow-workflow kodflow-review kodflow-devops; do
+    script="$ROOT/plugins/$plugin/skills/_shared/scripts/tracker-state.sh"
+    r="$tmp/state.$plugin"
+    git init -q "$r" && mkdir -p "$r/.claude/issues"
+    printf -- '---\nslug: a\n---\n\n## Exchange log\n' > "$r/.claude/issues/a.md"
+    printf 'no heading\n' > "$r/.claude/issues/b.md"
+    out="$(cd "$r" && HOME="$tmp" bash "$script"; echo "rc=$?")"
+    check "$plugin: state: exit code" "rc=0" "$(printf '%s\n' "$out" | tail -1)"
+    check "$plugin: state: detector lines" "1" "$(printf '%s\n' "$out" | grep -c '^LEDGER_COUNT=2$')"
+    check "$plugin: state: ledger with a heading" "1" "$(printf '%s\n' "$out" | grep -c '^LEDGER .*/a\.md | ## Exchange log$')"
+    check "$plugin: state: ledger without a heading" "1" "$(printf '%s\n' "$out" | grep -c '^LEDGER .*/b\.md | $')"
+    out="$(cd "$tmp" && HOME="$tmp" bash "$script"; echo "rc=$?")"
+    check "$plugin: state: outside a repository" "rc=0" "$(printf '%s\n' "$out" | tail -1)"
+done
+check "state mirrors identical" "1" "$(cd "$ROOT/plugins" && cksum ./*/skills/_shared/scripts/tracker-state.sh | awk '{print $1$2}' | sort -u | wc -l | tr -d ' ')"
+
 printf '%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
