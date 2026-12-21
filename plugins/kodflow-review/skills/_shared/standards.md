@@ -102,7 +102,7 @@ issue body, the goal contract's constraints, the review report.
 | `/search` | a query on a standard | the clause text at its version, tier 1; an unreachable source is section 3, never a memory answer |
 | `/plan` | before Phase 1 (probe), Phase 4 (consultation) | the matrix in `.claude/contexts/<slug>.md`; every `Missing` row in the plan or explicitly out of scope |
 | `/feature`, `/fix` | before the specialist check (1.5) | the matrix in the issue body; for `/fix`, "is it a defect" answered by the clause |
-| `/refine` | Phase 3 | each `Missing` row becomes an acceptance criterion or a stated non-goal; BLOCKED rows go in `# CONSTRAINTS` |
+| `/refine` | step Write | each `Missing` row becomes an acceptance criterion or a stated non-goal; BLOCKED rows go in `## CONSTRAINTS` |
 | `/challenge` | Phase 0, reference sources | the clause text in every brief; an objection on a normed topic cites the clause |
 | `/review` | the conformance pass (`passes.md`, Phase 5.4) | both directions over the clauses the diff touches |
 | `/debug` | Phase 1, expected behaviour | the expected behaviour stated from the clause, not from the old code |
