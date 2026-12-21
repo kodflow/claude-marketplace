@@ -32,7 +32,7 @@ PILOT = "developer-executor-correctness"
 REVIEWED_INSTRUCTIONS = {
     "asset-specialist-meshy", "martial-specialist-unarmed", "rig-specialist-ik",
     "developer-commentator-worker", "developer-executor-correctness", "developer-executor-shell",
-    "developer-executor-design", "developer-executor-security", "developer-specialist-go",
+    "developer-executor-design", "developer-executor-quality", "developer-executor-security", "developer-specialist-go",
     "developer-specialist-cpp", "developer-specialist-nodejs", "developer-specialist-react",
     "developer-specialist-zig", "devops-executor-linux", "devops-specialist-docker",
     "devops-specialist-infrastructure", "devops-specialist-security", "os-specialist-debian",

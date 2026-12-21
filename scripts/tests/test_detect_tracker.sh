@@ -33,7 +33,7 @@ run() { # script url
 
 for plugin in kodflow-workflow kodflow-review kodflow-devops; do
     script="$ROOT/plugins/$plugin/skills/_shared/scripts/detect-tracker.sh"
-    for case in "user and password|https://user:s3cr3t@example.com/a/b.git|1|https://example.com/a/b.git" \
+    for case in "user and password|https://user:changeme@example.com/a/b.git|1|https://example.com/a/b.git" \
                 "token alone|https://s3cr3t@example.com/a/b.git|1|https://example.com/a/b.git" \
                 "ssh url|ssh://git@example.com/a/b.git|0|ssh://example.com/a/b.git" \
                 "scp form|git@example.com:a/b.git|0|git@example.com:a/b.git" \

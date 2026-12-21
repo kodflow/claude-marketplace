@@ -174,7 +174,7 @@ remote_case() { # name url expected-flag expected-remote
     check "(e) $1: remote" "$4" "$(key REPO_REMOTE "$out")"
     case "$out" in *s3cr3t*) check "(e) $1: secret not printed" clean leaked ;; *) check "(e) $1: secret not printed" clean clean ;; esac
 }
-remote_case "user and password" "https://user:s3cr3t@example.com/a/b.git" 1 "https://example.com/a/b.git"
+remote_case "user and password" "https://user:changeme@example.com/a/b.git" 1 "https://example.com/a/b.git"
 remote_case "token alone" "https://s3cr3t@example.com/a/b.git" 1 "https://example.com/a/b.git"
 remote_case "ssh url" "ssh://git@example.com/a/b.git" 0 "ssh://example.com/a/b.git"
 remote_case "scp form" "git@example.com:a/b.git" 0 "git@example.com:a/b.git"
