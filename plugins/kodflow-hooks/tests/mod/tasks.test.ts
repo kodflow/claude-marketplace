@@ -516,6 +516,22 @@ test("subject: task_update and task_assign_human cut it the same way", () => {
   expect(s.task("2").description).toBe("Approve the reboot of the storage server");
 });
 
+test("subject: a renamed task drops the whole of its old title from the description", () => {
+  const s = session();
+  s.run("task_create", { subject: "Short", epic: 1, description: "detail" });
+  s.run("task_update", { id: "1", subject: "Rework the notice of the stale plugins" });
+  s.run("task_update", { id: "1", subject: "Rewrite the notice of the ageing plugins" });
+  expect(s.task("1").description).toBe("Rewrite the notice of the ageing plugins\n\ndetail");
+  s.run("task_update", { id: "1", subject: "Notice" });
+  expect(s.task("1").subject).toBe("Notice");
+  expect(s.task("1").description).toBe("detail");
+  // A long first line that is not the old title stays
+  const own = "A first line of its own, longer than any title\nmore";
+  s.run("task_update", { id: "1", description: own });
+  s.run("task_update", { id: "1", subject: "Other" });
+  expect(s.task("1").description).toBe(own);
+});
+
 test("a longer subject already in the file is kept as written, never rewritten", () => {
   const before = JSON.stringify({
     version: 2,

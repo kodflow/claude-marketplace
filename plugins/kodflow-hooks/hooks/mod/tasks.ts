@@ -241,6 +241,15 @@ function withFull(description: unknown, full: string): string {
   return text ? `${full}\n\n${text}` : full;
 }
 
+/** The description without its first line when that is the whole of a title that was cut. */
+function withoutFull(description: unknown, subject: unknown): unknown {
+  const text = pyStr(or(description, ""));
+  const first = text.split("\n", 1)[0]!;
+  if (codePoints(first) <= MAX_SUBJECT || checkSubject(first).subject !== subject)
+    return description;
+  return text.slice(first.length).replace(/^\n\n?/, "");
+}
+
 /** What the answer says of a title that was cut. */
 const cutNote = (title: Subject): string =>
   title.full === undefined
@@ -849,7 +858,11 @@ function taskUpdate(agent: string, args: Obj): Step {
         delete task.worker_id;
       }
       if (truthy(status)) task.status = status;
-      if (title) task.subject = title.subject;
+      if (title) {
+        // The whole of the old title goes with it
+        task.description = withoutFull(task.description, task.subject);
+        task.subject = title.subject;
+      }
       if (args.description !== undefined && args.description !== null)
         task.description = args.description;
       if (title?.full !== undefined)
@@ -1342,7 +1355,7 @@ export const TOOLS: readonly {
         subject: {
           type: "string",
           maxLength: MAX_SUBJECT,
-          description: "New title, 30 characters at most.",
+          description: "New title, 30 characters at most, cut beyond.",
         },
         description: { type: "string" },
         worker: {
@@ -1428,7 +1441,7 @@ export const TOOLS: readonly {
           type: "string",
           maxLength: MAX_SUBJECT,
           description:
-            'What the user must do, imperative, 30 characters at most ("Go for NAS reboot").',
+            'What the user must do, imperative, 30 characters at most, cut beyond ("Go for NAS reboot").',
         },
         description: {
           type: "string",
