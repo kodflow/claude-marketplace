@@ -142,10 +142,10 @@ CI rejects any generated file that lags behind its source. First regenerate
 the copies your change feeds, then stage, then stamp and build:
 
 ```bash
-make sync-shared                         # after editing kodflow-workflow's skills/_shared, the source of its two copies
 python3 scripts/sync_plan_review_mode.py # after editing Plan review mode
 python3 scripts/build-routing-index.py   # after editing the Keywords of specialists.md
 python3 scripts/build-tier-table.py      # after editing model-policy.md section 2
+make sync-shared                         # after editing kodflow-workflow's skills/_shared, or any script above: they write there
 uv run --project scripts python scripts/pluginctl.py roles   # after editing a role's instructions.md (or the sync above)
 git add -A
 python3 scripts/stamp-versions.py        # file list from the index (stage new files), bytes from the working tree
@@ -184,11 +184,11 @@ The same script checks how the skills hand over to each other:
 
 | Check | Reports |
 |---|---|
-| `skill_call` | a `Skill(skill="x")` that names no plugin |
-| `typed_name` | `/project`, `/plan`, `/recap`, `/usage`, `/update`, `/review` or `/debug` without its plugin where the user types it: bare, these open Claude Code's own commands |
-| `placeholder` | an unescaped `$1` in a `SKILL.md`, which the host replaces with a word of the request |
+| `skill_call` | a `Skill(skill="x")` or `Skill("x")` that names a skill of this repository without its plugin |
+| `typed_name` | `/project`, `/plan`, `/recap`, `/usage`, `/update`, `/review` or `/debug` without its plugin where the user types it, or in a skill's `description` or `when_to_use`: bare, these open Claude Code's own commands |
+| `placeholder` | an unescaped `$0` or `$1` in a `SKILL.md` that declares no `arguments`: the host replaces it with a word of the request |
 | `chain_order` | a chain that reaches `/challenge` or `/refine` without a plan, or goes through both |
-| `dead_include` | a line starting with `@../`, which includes nothing |
+| `dead_include` | a line that starts with `@../x` or `@./x`, after a list or quote mark too: it includes nothing |
 | `missing_file` | a script or data file a skill names that exists nowhere, and a file its `SKILL.md` never names |
 
 A finding is a warning until its check is named in `COST_CHECKS_STRICT`
