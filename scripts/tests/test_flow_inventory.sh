@@ -81,6 +81,35 @@ got="$(CLAUDE_PLUGIN_ROOT="$t4/plugins/kodflow-workflow" CODEX_HOME="$t4/none" \
     bash "$t4/plugins/kodflow-workflow/skills/flow/scripts/flow-inventory.sh" --names-only | tr '\n' ' ')"
 check "a space in the path does not empty the inventory" "flow plan " "$got"
 
+# --- Layout 5: a clone, run with nothing in the environment ------------------
+t5="$(mktemp -d)"
+r5="$t5/kodflow-src/plugins"
+for p in workflow shell gamedev; do mkdir -p "$r5/kodflow-$p/skills"; done
+mkskill "$r5/kodflow-workflow/skills" flow
+mkskill "$r5/kodflow-shell/skills" shell
+mkskill "$r5/kodflow-gamedev/skills" move
+mkskill "$t5/kodflow-other/plugins/kodflow-workflow/skills" elsewhere   # a second checkout beside it
+install -D "$SRC" "$r5/kodflow-workflow/skills/flow/scripts/flow-inventory.sh"
+got="$(env -u CLAUDE_PLUGIN_ROOT HOME="$t5/home" CODEX_HOME="$t5/none" \
+    bash "$r5/kodflow-workflow/skills/flow/scripts/flow-inventory.sh" | grep -v '^#' | tr '\t\n' '= ')"
+check "a clone without the variable, every plugin named" \
+    "flow=kodflow-workflow move=kodflow-gamedev shell=kodflow-shell " "$got"
+
+# --- Layout 6: the retired revision is the newer folder ----------------------
+# Marking a revision as retired touches its folder, so the date alone picks it.
+t6="$(mktemp -d)"
+c6="$t6/.claude/plugins/cache/kodflow/kodflow-workflow"
+mkdir -p "$c6/aaaa/skills" "$c6/bbbb/skills"
+mkskill "$c6/aaaa/skills" retired
+mkskill "$c6/bbbb/skills" flow
+: > "$c6/aaaa/.orphaned_at"
+touch -t 203001010000 "$c6/aaaa"
+touch -t 202001010000 "$c6/bbbb"
+install -D "$SRC" "$t6/run/flow-inventory.sh"
+got="$(CLAUDE_PLUGIN_ROOT="$c6/bbbb" HOME="$t6" CODEX_HOME="$t6/none" \
+    bash "$t6/run/flow-inventory.sh" --names-only | tr '\n' ' ')"
+check "a retired revision is never picked, even the newer one" "flow " "$got"
+
 # --- Totals line -----------------------------------------------------------
 mkdir -p "$repo/plugins/kodflow-specialists/agents" "$repo/plugins/kodflow-hooks/hooks/scripts"
 printf -- '---\nname: a\n---\n' > "$repo/plugins/kodflow-specialists/agents/a.md"
@@ -90,6 +119,8 @@ got="$(CLAUDE_PLUGIN_ROOT="$repo/plugins/kodflow-workflow" CODEX_HOME="$t1/none"
     bash "$repo/plugins/kodflow-workflow/skills/flow/scripts/flow-inventory.sh" | tail -1)"
 check "totals count agents and hook scripts across plugins" \
     "# totals: skills=3 agents=2 hook-scripts=1" "$got"
+
+rm -rf "$t1" "$t2" "$t3" "$(dirname "$t4")" "$t5" "$t6"
 
 printf 'flow-inventory: %d/%d layouts correct\n' "$pass" "$((pass + fail))"
 [ "$fail" -eq 0 ]
