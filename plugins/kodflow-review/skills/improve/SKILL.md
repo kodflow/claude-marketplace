@@ -83,7 +83,7 @@ behind) and never a stale local `main`.
    `kodflow-workflow:project` keeps checkouts; with none, `git clone` it into
    the scratch directory.
 3. To judge, extract the default branch with
-   `git archive origin/<default> | tar -x -C <scratch>/tree` and use that as
+   `mkdir -p <scratch>/tree && git archive origin/<default> | tar -x -C <scratch>/tree` and use that as
    `TREE`. Read history in the clone with `git log origin/<default> -- <target>`:
    an archive has none. The worktree is created only in Phase 6, by the
    worker; the clone's own checkout is never touched.
@@ -104,9 +104,10 @@ First step: list the needs whose last ledger line is still `delivered`, as
 awk -F '\t' '{v[\$1]=\$2; r[\$1]=\$4} END {for (k in v) if (v[k]=="delivered") print r[k], k}' "$LEDGER" 2>/dev/null | sort
 ```
 
-For each PR number there, `gh pr view <n> --json state`. CLOSED without a merge:
+For each PR number there, `gh pr view <n> -R kodflow/claude-marketplace --json state`. CLOSED without a merge:
 `--reopen <n>`, which puts its needs back to `open`. MERGED: `--mark <key>=fixed`
 for each of its keys, so that it is not asked about again.
+With `--check`, only list these needs and the state of their pull request; write nothing.
 
 Run `--summary` first: one line per kind (targets, entries, needs), no text.
 Judge `--kind agent,skill,hook,plugin` needs one by one. Then read `brief` and
@@ -140,8 +141,8 @@ targets, distinct needs, entries. With more than about thirty needs, propose
 ## Phase 3 — One verdict per need
 
 Read the target file in `TREE` (all of it: a need is often met two sections
-away from where the subagent looked), and `git log --since=<first ts> --
-<target>` for what changed since the reports. Each need gets exactly one
+away from where the subagent looked), and `git -C <clone> log
+--since=<first ts> origin/<default> -- <target>` for what changed since the reports. Each need gets exactly one
 verdict:
 
 | Verdict | When | Evidence to show |
@@ -278,7 +279,7 @@ out of scope.
 
 | Action | Status |
 |--------|--------|
-| Open, push or record before the user's answer | FORBIDDEN |
+| Open or push before the user's answer, or record a verdict other than the state of an already delivered pull request (Phase 2) | FORBIDDEN |
 | Merge the pull request, or push to the default branch | FORBIDDEN |
 | Quote a subagent's feedback, or any session detail, in the repository | FORBIDDEN |
 | Edit a generated file or a mirror instead of its source | FORBIDDEN |

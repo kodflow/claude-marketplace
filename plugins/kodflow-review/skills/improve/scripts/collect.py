@@ -32,7 +32,8 @@ An agent defined outside kodflow is kind "external": its owner changes it.
 pair is checked before anything is written. --reopen PR appends an `open` line
 for each key that PR delivered. Of the ledger, fixed, out-of-scope, declined and
 delivered keys are left out; an `open` key comes back, tagged "again", when a
-record with that key is newer than the ledger line.
+record with that key is newer than the ledger line (its third column is the
+local time of the mark; a date alone counts as the end of that day).
 
 Exit 0, also when there is nothing to report (no output line). Exit 2 on a
 usage error. A malformed line is counted on stderr, never fatal.
@@ -110,7 +111,7 @@ def resolve(rec, tree):
 
 
 def load_handled(path):
-    """key -> (verdict, date, ref); the last line of a key wins."""
+    """key -> (verdict, time, ref); the last line of a key wins."""
     handled = {}
     if path and path.is_file():
         for line in path.read_text().splitlines():
@@ -121,8 +122,18 @@ def load_handled(path):
     return handled
 
 
+def stamp(when):
+    """A local time as the ledger writes it."""
+    return when.isoformat(timespec="seconds")
+
+
+def newer(ts, when):
+    """Was a record written after the ledger line? A date alone is the end of that day."""
+    return bool(ts) and stamp(datetime.datetime.fromtimestamp(ts)) > (when if "T" in when else when + "T23:59:59")
+
+
 def mark(path, pairs):
-    today = datetime.date.today().isoformat()
+    now = stamp(datetime.datetime.now())
     lines = []
     for pair in pairs:
         key, _, verdict = pair.partition("=")
@@ -133,7 +144,7 @@ def mark(path, pairs):
                 ref = None
         if ref is None or not re.fullmatch(r"[0-9a-f]{12}", key) or verdict not in VERDICTS:
             sys.exit(f"--mark {pair!r}: want <12 hex>=<{'|'.join(sorted(VERDICTS))}>, delivered:<PR> for a PR")
-        lines.append(f"{key}\t{verdict}\t{today}" + (f"\t{ref}" if ref else "") + "\n")
+        lines.append(f"{key}\t{verdict}\t{now}" + (f"\t{ref}" if ref else "") + "\n")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8", newline="\n") as out:
         out.write("".join(lines))
@@ -141,11 +152,11 @@ def mark(path, pairs):
 
 def reopen(path, pr):
     """Append an open line for every key still delivered by pull request PR."""
-    today = datetime.date.today().isoformat()
+    now = stamp(datetime.datetime.now())
     keys = [k for k, (v, _, ref) in load_handled(path).items() if v == "delivered" and ref == str(pr)]
     if keys:
         with path.open("a", encoding="utf-8", newline="\n") as out:
-            out.write("".join(f"{k}\topen\t{today}\treopen:{pr}\n" for k in keys))
+            out.write("".join(f"{k}\topen\t{now}\treopen:{pr}\n" for k in keys))
     return len(keys)
 
 
@@ -157,7 +168,7 @@ def main():
     ap.add_argument("--agent", help="agent type, exact")
     ap.add_argument("--target", help="keep the targets starting with this prefix, e.g. plugins/kodflow-specialists/")
     ap.add_argument("--tree", help="a checkout of the marketplace, to attribute built-in agents' feedback")
-    ap.add_argument("--handled", help="TSV ledger: key, verdict, date")
+    ap.add_argument("--handled", help="TSV ledger: key, verdict, time")
     ap.add_argument("--mark", action="append", default=[], metavar="KEY=VERDICT")
     ap.add_argument("--reopen", type=int, metavar="PR", help="put the needs delivered by this PR back to open")
     ap.add_argument("--kind", help="keep these kinds, comma separated (agent, skill, hook, plugin, brief, external)")
@@ -213,11 +224,10 @@ def main():
             k = key_of(target or kind, text)
             again = False
             if k in handled:
-                verdict, day, ref = handled[k]
+                verdict, when, ref = handled[k]
                 if verdict != "open":
                     continue
-                again = ref.startswith("reopen") or (
-                    ts and datetime.date.fromtimestamp(ts).isoformat() > day)
+                again = ref.startswith("reopen") or newer(ts, when)
                 if not again:
                     continue
             g = groups.setdefault((kind, target), {
