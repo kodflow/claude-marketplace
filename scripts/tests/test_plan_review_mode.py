@@ -107,8 +107,7 @@ check("debate.md brief states the objection budget",
       "At most 8 objections, each with the six fields" in brief
       and '"at most 8\nobjections, each with the six fields"' in brief)
 check("debate.md forbids a word or character limit",
-      "no brief sets a word or character\nlimit" in brief
-      and "| Set a word or character limit on a reviewer's response | **FORBIDDEN**" in brief)
+      "no brief sets a word or character\nlimit" in brief)
 check("debate.md has no word limit left", re.search(r"\b\d+\s*(?:-|–|to)?\s*\d*\s*words\b", brief) is None)
 # kodflow/claude-marketplace#111, #112, #115, #116. The toolchain checklist
 # binds a code change only; author-derived data is labelled; a GitHub source is
@@ -138,8 +137,8 @@ check("rust reads GitHub through read-only gh and cites clippy at the toolchain 
 # kodflow/claude-marketplace#113 and #126: what the brief says about paths,
 # revisions, measurements and the prior-objection verdict lines.
 check("debate.md brief gives literal paths and how to test a patch",
-      "A brief still carrying a\nplaceholder" in brief and "copy the source\ndirectory into the scratch directory" in brief
-      and "| Dispatch a brief that still carries a placeholder path | **FORBIDDEN**" in brief)
+      "A brief still carrying a\nplaceholder" in brief and "is not dispatched" in brief
+      and "copy the source\ndirectory into the scratch directory" in brief)
 check("debate.md brief names the revision and the measurement owner",
       "Revision: review the WORKING TREE" in brief and "(path@HEAD or path@worktree)" in brief
       and "Measurement: tools outside your Command scope" in brief

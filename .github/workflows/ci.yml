@@ -435,6 +435,11 @@ jobs:
       - name: The /goal contract gate accepts correct commands
         run: bash scripts/tests/test_goal_validator.sh
 
+      # One debate round of /challenge runs as a workflow script: who is asked
+      # what, on which model, and the numbering, with the agents faked.
+      - name: The debate round briefs and numbers as /challenge needs
+        run: node --test scripts/tests/test_panel.mjs
+
       # /project creates every new checkout under the CODE_HOME this prints.
       # A wrong pick scatters code into a folder macOS may lock the shell out
       # of, so the ranking is asserted against fake homes on both platforms.
