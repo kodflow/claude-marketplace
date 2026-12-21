@@ -14,7 +14,10 @@
 #          with task_focus(close=true) and its tasks left out), who has
 #          to act on each, the running subagents, and the branch, forge and
 #          project of each one's worktree, so the skill can look up its PR or
-#          MR and the CI. It also becomes what `watch` compares against.
+#          MR and the CI. Kept short, since Claude Code cuts a long injected
+#          output: an epic the table collapses gives a count, and a task leaves
+#          out its empty fields. It becomes what `watch` compares against,
+#          unless a watch is running: that one has not said its changes yet.
 #   watch  for the Monitor tool: compares the state every <seconds> (30), and
 #          every 5 minutes the requests the state names, read with gh or glab
 #          (a script cannot call the forge MCP). Prints nothing while nothing
@@ -32,6 +35,7 @@
 #   recap-last      written here: the fingerprint `seen` compares against
 #   recap-rows      written here: the rows the user last saw, for `watch`
 #   recap-requests  written here: the requests `watch` last read
+#   recap-watch     written here: the process id of the running `watch`
 #
 # Read-only on every other file. Bash 3.2 (macOS /bin/bash) safe.
 # ============================================================================
@@ -193,10 +197,31 @@ EOF
       }'
 }
 
+# The state as the skill reads it. An epic that is not active and whose open
+# tasks are all `pending`, none of them the user's, is one row of the table: a
+# count on the epic replaces its tasks. A task leaves out what is null, false or
+# empty, `worker_alive` aside: false there means a stopped worker.
+compact() {
+    jq -c '([.epics[] | select(.active | not) | .id]) as $idle
+        | (.tasks | group_by(.epic) | map(select(any(.[]; .status != "pending" or .who == "user") | not)
+           | {epic: .[0].epic, n: length} | select(.epic as $e | any($idle[]; . == $e)))) as $flat
+        | .epics |= map(.id as $i | (first($flat[] | select(.epic == $i)) // null) as $f
+                        | if $f then . + {pending: $f.n} else . end)
+        | .tasks |= map(select(.epic as $e | any($flat[]; .epic == $e) | not)
+                        | with_entries(select(.key == "worker_alive" and .value == false
+                                              or (.value | IN(null, false, []) | not))))'
+}
+
+watching() { # 0 when a watch of this session runs
+    local p; p="$(cat "$dir/recap-watch" 2>/dev/null)"
+    case "$p" in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$p" 2>/dev/null
+}
+
 state() {
     local st; st="$(state_json)" || return 1
-    printf '%s\n' "$st"
-    if [ -d "$dir" ]; then
+    printf '%s' "$st" | compact || return 1
+    if [ -d "$dir" ] && ! watching; then
         printf '%s' "$st" | rows > "$dir/recap-rows" 2>/dev/null
         rm -f "$dir/recap-requests" 2>/dev/null
     fi
@@ -345,6 +370,10 @@ watch_state() {
     case "$every" in ''|*[!0-9]*|0) every=30 ;; esac
     local forge_every="${RECAP_FORGE_EVERY:-300}"
     old_req=""
+    if [ -d "$dir" ]; then
+        printf '%s\n' "$$" > "$dir/recap-watch" 2>/dev/null
+        trap '[ "$(cat "$dir/recap-watch" 2>/dev/null)" != "$$" ] || rm -f "$dir/recap-watch"' EXIT
+    fi
     while :; do
         st="$(state_json 2>/dev/null)"
         new="$(printf '%s' "$st" | rows 2>/dev/null)"

@@ -12,6 +12,7 @@ model: inherit
 effort: low
 allowed-tools:
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/recap/scripts/recap.sh:*)
+- Read(~/.claude/projects/**)
 - Bash(gh pr list:*)
 - Bash(gh pr view:*)
 - mcp__github__list_pull_requests
@@ -81,14 +82,16 @@ list is its business.
 
 | Key | Holds |
 |-----|-------|
-| `epics[]` | open epics, most recently touched first: `id`, `title`, `active`, `done`/`total` |
-| `tasks[]` | open tasks: `status`, `who` (`user` when assigned to the user or `waiting`, else `agent`), `worker` and `worker_alive`, `blocked` (worker stopped while `in_progress`, or a `blockedBy` not completed), `prs` named in the description, `worker_stale` |
+| `epics[]` | open epics, most recently touched first: `id`, `title`, `active`, `done`/`total`; `pending` is the number of open tasks of an epic that collapses into one row, whose tasks are not listed |
+| `tasks[]` | open tasks: `status`, `who` (`user` when assigned to the user or `waiting`, else `agent`), `worker` and `worker_alive`, `blocked` (worker stopped while `in_progress`, or a `blockedBy` not completed), `prs` named in the description, `worker_stale`; a field left out is null, false or empty |
 | `agents[]` | running subagents: `type` (its name), `task` it holds, `worktrees[]` with `branch`, `forge` (`github`, `gitlab`, `unknown`, `none`), `host`, `project`, and `repo` on GitHub |
 | `source` | `none` when no task file exists: say so in the one line and print no table |
 
 An agent started more than 12 hours ago with no known end is not listed: its
 session was cut. When a task has `worker_stale`, say in the one line that its
 subagent has no known end.
+
+If it was cut and names a file, read that file in full before drawing the table.
 
 If that line is empty, holds `error`, or shows the command itself, use
 `task_list` for the tasks and say in the one line that subagents and PRs are

@@ -76,7 +76,7 @@ check "a stopped worker blocks its task"   "true"                "$(q '.tasks[] 
 check "a same-type agent is not the worker" "false"              "$(q '.tasks[] | select(.id=="4") | .worker_alive')"
 check "nor does it take the worker's task" "null"                "$(q '.agents[] | select(.id=="a-gone-2") | .task')"
 check "an open blocker blocks"             "3"                   "$(q '.tasks[] | select(.id=="5") | .waits_on | join(" ")')"
-check "a completed blocker does not"       "false"               "$(q '.tasks[] | select(.id=="6") | .blocked')"
+check "a completed blocker does not"       "false"               "$(q '.tasks[] | select(.id=="6") | .blocked // false')"
 check "PRs named in a description"         "acme/other#3 acme/widgets#57" \
       "$(q '[.tasks[] | select(.id=="3") | .prs[] | "\(.repo)#\(.number)"] | join(" ")')"
 check "running subagents only"             "a-gone-2 a-idle-1 a-impl-1"   "$(q '[.agents[].id] | sort | join(" ")')"
@@ -95,15 +95,15 @@ cat > "$c/tasks.json" <<'JSON'
           {"id":2,"agent":"main","title":"Open","touched":20,"closed_at":1e999}],
  "tasks":[{"id":"1","agent":"main","epic":1,"subject":"left","status":"pending"},
           {"id":"2","agent":"main","epic":2,"subject":"after shut","status":"pending","blockedBy":["1"]},
-          {"id":"3","agent":"main","epic":2,"subject":"after drop","status":"pending","blockedBy":["4"]},
+          {"id":"3","agent":"main","epic":2,"subject":"after drop","status":"pending","assignee":"human","blockedBy":["4"]},
           {"id":"4","agent":"main","epic":2,"subject":"dropped","status":"deleted"}]}
 JSON
 oc="$(CLAUDE_CONFIG_DIR="$ccfg" "$RUN" "$SRC" state sess-closed)"; rm -rf "$ccfg"
 check "a closed epic is left out"          "2"     "$(printf '%s' "$oc" | jq -r '[.epics[].id] | join(" ")')"
 check "nor is a closed epic active"        "false" "$(printf '%s' "$oc" | jq -r '.epics[0].active')"
 check "its tasks are left out"             "2 3"   "$(printf '%s' "$oc" | jq -r '[.tasks[].id] | join(" ")')"
-check "a blocker in a closed epic is settled" "" "$(printf '%s' "$oc" | jq -r '.tasks[] | select(.id=="2") | .waits_on | join(" ")')"
-check "a deleted blocker is settled"       ""      "$(printf '%s' "$oc" | jq -r '.tasks[] | select(.id=="3") | .waits_on | join(" ")')"
+check "a blocker in a closed epic is settled" "" "$(printf '%s' "$oc" | jq -r '.tasks[] | select(.id=="2") | .waits_on // [] | join(" ")')"
+check "a deleted blocker is settled"       ""      "$(printf '%s' "$oc" | jq -r '.tasks[] | select(.id=="3") | .waits_on // [] | join(" ")')"
 
 # An agent started 13 hours ago and never stopped: its session was killed.
 mkdir -p "$cfg/kodflow/sessions/dead"
@@ -118,7 +118,7 @@ check "an agent of 13 hours is not running" "0"    "$(printf '%s' "$od" | jq '.a
 check "it is counted as stale"             "2"     "$(printf '%s' "$od" | jq '.stale_agents')"
 check "its task is blocked"                "true"  "$(printf '%s' "$od" | jq '.tasks[0].blocked')"
 check "and says its worker is stale"       "true"  "$(printf '%s' "$od" | jq '.tasks[0].worker_stale')"
-check "a live worker is not stale"         "false" "$(q '.tasks[] | select(.id=="3") | .worker_stale')"
+check "a live worker is not stale"         "false" "$(q '.tasks[] | select(.id=="3") | .worker_stale // false')"
 
 # A task file of 300 KB: more than Linux takes in one argument.
 mkdir -p "$cfg/kodflow/sessions/big"
@@ -129,6 +129,19 @@ check "the big fixture is over 300 KB" "yes" "$([ "$(wc -c < "$cfg/kodflow/sessi
 ob="$(CLAUDE_CONFIG_DIR="$cfg" "$RUN" "$SRC" state big 2>/dev/null)"; rc=$?
 check "a big task list exits 0"            "0"     "$rc"
 check "a big task list is read whole"      "600"   "$(printf '%s' "$ob" | jq '.tasks | length')"
+
+# A long session: Claude Code cuts an injected output of about 30,000 characters.
+# Epic 1 is active; 2 holds only pending tasks; 3 as well, but one is the user's.
+mkdir -p "$cfg/kodflow/sessions/long"
+jq -n -c '{version:2, active:{main:1}, epics:[range(1; 4) | {id:., agent:"main", title:"Epic \(.)", touched:.}],
+    tasks:[range(1; 301) | {id:tostring, agent:"main", epic:(. % 3 + 1), subject:"a subject of the usual thirty", description:"text",
+                            status:(if . <= 100 then "completed" else "pending" end)}
+           | if .id == "200" then .assignee = "human" else . end]}' > "$cfg/kodflow/sessions/long/tasks.json"
+os="$(CLAUDE_CONFIG_DIR="$cfg" "$RUN" "$SRC" state long)"
+check "a session of 300 tasks stays under 25,000 bytes" "yes" "$([ "$(printf '%s' "$os" | wc -c)" -lt 25000 ] && echo yes)"
+check "an idle epic of pending tasks is a count" "0 66" "$(printf '%s' "$os" | jq -r '"\([.tasks[] | select(.epic == 2)] | length) \(.epics[] | select(.id == 2) | .pending)"')"
+check "the active epic keeps its tasks"    "67 null" "$(printf '%s' "$os" | jq -r '"\([.tasks[] | select(.epic == 1)] | length) \(.epics[] | select(.id == 1) | .pending)"')"
+check "so does an epic with a task of the user" "user" "$(printf '%s' "$os" | jq -r '.tasks[] | select(.id == "200") | .who')"
 
 # GitLab: every subgroup kept, the login dropped, links to merge requests read.
 g="$cfg/kodflow/sessions/lab"; mkdir -p "$g"
@@ -181,7 +194,7 @@ seenline() { # pattern: waits up to 15 s for it in the watch output
     echo no
 }
 start_watch() {
-    FAKE="$bin" PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" RECAP_FORGE_EVERY=1 "$RUN" "$SRC" watch lab 1 > "$wout" 2>/dev/null &
+    FAKE="$bin" PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" RECAP_FORGE_EVERY=1 "$RUN" "$SRC" watch lab "${1:-1}" > "$wout" 2>/dev/null &
     wpid=$!
 }
 start_watch
@@ -204,6 +217,18 @@ sed 's/"waiting"/"completed"/' "$g/tasks.json" > "$g/t" && mv "$g/t" "$g/tasks.j
 start_watch
 check "watch: a change made while it was down" "yes" "$(seenline '^RECAP #1 waiting -> closed')"
 kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+# A state read while a watch runs prints a table or not (--help): the watch
+# still says the change.
+printf '%s\n' '{"version":2,"epics":[{"id":1,"title":"R"}],"tasks":[{"id":"1","epic":1,"subject":"r","status":"pending"}]}' > "$g/tasks.json"
+start_watch 3
+i=0; while [ "$i" -lt 75 ] && ! grep -q '"R"' "$g/recap-rows"; do i=$((i + 1)); sleep 0.2; done
+sed 's/"pending"/"waiting"/' "$g/tasks.json" > "$g/t" && mv "$g/t" "$g/tasks.json"
+CLAUDE_CONFIG_DIR="$cfg" "$RUN" "$SRC" state lab >/dev/null
+check "watch: a state read in between hides nothing" "yes" "$(seenline '^RECAP #1 pending -> waiting')"
+kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+sed 's/"waiting"/"pending"/' "$g/tasks.json" > "$g/t" && mv "$g/t" "$g/tasks.json"
+CLAUDE_CONFIG_DIR="$cfg" "$RUN" "$SRC" state lab >/dev/null
+check "state: with the watch stopped it is the reference" "pending" "$(jq -r '.tasks[0].state' "$g/recap-rows")"
 check "watch: every line fits 300 characters" "0" "$(awk 'length > 300' "$wout" | grep -c .)"
 
 # No session id, or one the engine did not substitute: the newest task list.
