@@ -844,6 +844,20 @@ OUT=$(jq -n -c --arg cwd "$T/repo" --arg sp "$T/tmp/sp" '{session_id:"sess-1",ho
 [ -z "$(sys_of)" ] && [ ! -f "$T/tmp/sp/mod-absent-said" ] && ok "KODFLOW_MOD=off: nothing said, no marker" || bad "mod off" "$OUT"
 rm -rf "$T/home/.claude/kodflow" "$T/tmp/sp/mod-absent-said"
 
+echo "== UserPromptSubmit · /goal with a free condition"
+goal_turn() { beat; run UserPromptSubmit "" "$(jq -n -c --arg p "$1" '{prompt:$p}')" on-user.sh; ctx_of; }
+GL='Goal set. Before the first change, state 2 to 5 checks'
+for P in '/goal all tests pass' '/goal the file a.txt exists; or stop after 3 turns' '/goal   tidy the README  '; do
+    goal_turn "$P" | grep -qF "$GL" && ok "adds the proof line: $P" || bad "goal line" "$P"
+done
+for P in '/goal clear' '/goal stop' '/goal OFF' '/goal reset' '/goal none' '/goal cancel' '/goal' '/goal ' \
+         'The contract in /tmp/x/.claude/goals/a.md is fulfilled' '/goal The contract in /tmp/x/.claude/goals/a.md is fulfilled' \
+         'fix the goal parser' 'bonjour'; do
+    goal_turn "$P" | grep -qF "$GL" && bad "no goal line" "$P" || ok "no proof line: $P"
+done
+goal_turn '/goal read notes.md and finish' | grep -qF "$GL" && bad "no goal line" "names a .md" || ok "no proof line: a prompt naming a .md file"
+goal_turn '/goal the build is green' | grep -q 'Current branch\|TRIAGE\|Goal set' && ok "the line rides with the usual context" || bad "goal context" "empty"
+
 echo "== Triage gate · file the message before acting"
 TP=$SD/triage-pending
 beat; rm -f "$TP"

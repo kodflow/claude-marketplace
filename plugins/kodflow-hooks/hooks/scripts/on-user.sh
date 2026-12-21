@@ -236,6 +236,17 @@ UserPromptSubmit)
     # on-tool.sh and the Stop rule enforce it); off with KODFLOW_ROOT=off.
     [ "${KODFLOW_ROOT:-}" != off ] && ctx="${ctx:+$ctx$NL}$(kf_msg user.root)"
     [ "$BEAT" = 0 ] && ctx="${ctx:+$ctx$NL}$(kf_msg user.statuses)"
+    # /goal followed by a free condition: the evaluator reads only this
+    # conversation, so the checks and their output must be shown in it. A
+    # clearing word, an empty argument or a named .md contract is left alone.
+    # The prompt is tested inside jq and never enters the shell.
+    GOALSET=$(printf '%s' "$INPUT" | jq -r '(.prompt // "") as $p
+        | if ($p | startswith("/goal ")) then
+            ($p[6:] | gsub("^\\s+|\\s+$"; "")) as $a
+            | if $a == "" or (($a | ascii_downcase) | IN("clear","stop","off","reset","none","cancel")) or ($a | test("\\.md([^A-Za-z0-9]|$)"))
+              then "" else "1" end
+          else "" end' 2>/dev/null)
+    [ "$GOALSET" = 1 ] && ctx="${ctx:+$ctx$NL}$(kf_msg user.goal_set)"
     jq -n -c --arg c "$ctx" --arg m "$msg" '{hookSpecificOutput:{hookEventName:"UserPromptSubmit",additionalContext:$c}}
         + (if $m == "" then {} else {systemMessage:$m} end)' 2>/dev/null
     _log ;;
