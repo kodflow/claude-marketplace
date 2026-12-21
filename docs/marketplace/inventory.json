@@ -2981,17 +2981,17 @@
         {
           "class": "support",
           "path": "plugins/kodflow-workflow/io.github.kodflow/projections/workflows/search-claude.md",
-          "sha256": "70ede12aaacbdf0395a7af14a5cdbcead9c7084218b86d61d82e3c9ccdf5adf6"
+          "sha256": "f65405cf63dbc0846f79ee5501499bc33ed2c1553765cdb19d4debb1b0d4f13a"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-workflow/io.github.kodflow/projections/workflows/search-openai.md",
-          "sha256": "47aff7bc9929a75601788414bb8a557c5db4787d1051c1e62129d6904cb9b078"
+          "sha256": "0d11fbe942795d027a42c0add3022baf6907d0d41c0435141735cd6d9ab137a8"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-workflow/io.github.kodflow/projections/workflows/search-perplexity.md",
-          "sha256": "e618adb7370d66c91fac37e0f140fc4e77b5167d5ce48750dcb5bb0d250bb932"
+          "sha256": "59fd2e2ff156d12ee718308fdde02650f054e02efcab3123029e8d088a8ea9e4"
         },
         {
           "class": "support",

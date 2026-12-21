@@ -69,7 +69,7 @@ Output JSON Schema:
 
 ## primary-sources
 
-Assign role `kodflow-specialists:developer-executor-design` with `read` access. Prerequisites: none.
+Assign role `kodflow-specialists:developer-executor-correctness` with `read` access. Prerequisites: none.
 Timeout: 240 seconds. Retries: 1.
 
 Investigate the query using authoritative primary sources. Record source URLs, release or protocol versions and checked facts. Preserve source provenance and keep unsupported interpretations separate from verified claims.
