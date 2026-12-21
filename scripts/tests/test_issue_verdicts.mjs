@@ -35,7 +35,7 @@ const judged = (verdict, more = {}) => ({
   verdict, rule: "RULE-X", shape: "s", precedent: "-", reason: "SECRET-REASON", reproduction: "/s/scratch/1/repro.go",
   finding: "f", rewrite: "/s/scratch/1/rewrite.go", rewrite_lint: "0 findings", also_silenced: "wrong code", ...more,
 });
-const none = { found: false, kind: "none", instance: "", proof: "", tried: "two shapes" };
+const none = { found: false, kind: "none", instance: "", proof: "", tried: "two shapes", clean_rewrite: "", other_defect: "" };
 const base = { state: "/s", tree: "/r", rules: "/p/triage.md", linter: "/s/bin/base", commit: "abc1234", numbers: [1, 2] };
 const one = async (j, c, more = {}) => (await run({ ...base, numbers: [1], ...more }, { "judge #1": j, "challenge #1": c })).result.verdicts[0];
 
@@ -62,12 +62,25 @@ test("the second agent is told neither the verdict nor the reasoning", async () 
 });
 
 test("a proven case turns the verdict, an unproven one only holds the closure", async () => {
-  const c = { found: true, kind: "worse", instance: "/i.go", proof: "loses the lock", tried: "" };
+  const c = { found: true, kind: "worse", instance: "/i.go", proof: "loses the lock", tried: "", clean_rewrite: "", other_defect: "" };
   const turned = await one(judged("lazy"), c);
   assert.deepEqual([turned.verdict, turned.overturned, turned.closable], ["legitimate", true, undefined]);
   const held = await one(judged("lazy"), { ...c, proof: " " });
   assert.deepEqual([held.verdict, held.closable], ["lazy", false]);
   assert.equal((await one(judged("lazy"), { ...none, found: true })).closable, false);
+});
+
+test("flagged overturns only when no rewrite of the instance lints clean", async () => {
+  const c = { ...none, found: true, kind: "flagged", instance: "/i.go", proof: "RULE-Y", other_defect: "RULE-Y /i.go" };
+  const kept = await one(judged("lazy"), { ...c, clean_rewrite: "/c.go" });
+  assert.deepEqual([kept.verdict, kept.closable, kept.challenge.other_defect], ["lazy", true, "RULE-Y /i.go"]);
+  const turned = await one(judged("lazy"), c);
+  assert.deepEqual([turned.verdict, turned.overturned], ["legitimate", true]);
+});
+
+test("an issue the setup prevents is missing, with its reason", async () => {
+  const { result, calls } = await run({ ...base, numbers: [1] }, { "judge #1": judged("not-judged", { reason: "no linter" }) });
+  assert.deepEqual([result.verdicts, result.missing, calls.length], [[], [{ number: 1, reason: "no linter" }], 1]);
 });
 
 test("nothing closes without a challenge, a linted rewrite and the wrong code", async () => {
@@ -79,7 +92,7 @@ test("nothing closes without a challenge, a linted rewrite and the wrong code", 
 
 test("an issue without a verdict is named, the others go on", async () => {
   const { result, logs } = await run({ ...base, numbers: [1, 2, 3] }, { "judge #1": null, "judge #2": new Error("dead") });
-  assert.deepEqual(result.missing, [1, 2]);
+  assert.deepEqual(result.missing, [{ number: 1, reason: "no answer" }, { number: 2, reason: "no answer" }]);
   assert.deepEqual(result.verdicts.map((v) => v.number), [3]);
   assert.ok(logs.some((l) => l.includes("#1, #2")));
 });
@@ -95,7 +108,8 @@ test("the cap holds, and a slow issue does not hold the others", async () => {
 });
 
 test("a call without its inputs is refused", async () => {
-  for (const bad of [{ state: "" }, { linter: undefined }, { rules: undefined }, { numbers: [] }, { numbers: ["1"] }, { numbers: [1, 1] }, { atOnce: 0 }])
+  for (const bad of [{ state: "" }, { linter: undefined }, { linter: "ktn-linter" }, { tree: "r" }, { rules: undefined }, { numbers: [] }, { numbers: ["1"] }, { numbers: [1, 1] }, { atOnce: 0 }])
     await assert.rejects(run({ ...base, ...bad }), /issue-verdicts needs|atOnce/);
+  assert.equal((await run({ ...base, linter: "C:/bin/l.exe" })).result.verdicts.length, 2);
   assert.equal((await run(JSON.stringify(base))).result.verdicts.length, 2);
 });

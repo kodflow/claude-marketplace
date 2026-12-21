@@ -117,8 +117,12 @@ be wrong.
 Before anything is closed, an **independent** agent examines each issue judged
 lazy. It gets the issue text, the reproduction and the rewrite, never the verdict nor
 the reasoning. Its job: find the instance where the rewrite is worse, impossible, or
-still flagged by another rule. When it finds one, the verdict becomes `legitimate`;
-otherwise the issue is closed, and the closing comment says it was challenged.
+still flagged. "Still flagged" counts only when no rewrite of that instance lints
+clean, that is, two rules contradict each other; when one does, the verdict stays
+`lazy` and the closing comment gives that rewrite. When it finds such an instance, the
+verdict becomes `legitimate`; otherwise the issue is closed, and the closing comment
+says it was challenged. A defect of another rule seen on the way (`other_defect`) is
+listed in the report as a new issue to open against that rule.
 Model and effort: the Roles table of `SKILL.md`.
 
 ### Judge and challenge several issues
@@ -137,8 +141,9 @@ comments: `gh issue view <N> -R <owner>/<repo> --json number,title,body,comments
 | `numbers` | the `rule` issues to judge |
 
 The result comes in a notification. `verdicts` holds one line per issue, with its
-proof and its challenge; `missing` names the issues without a verdict: call again
-with those. They are proposals: open each proof, then record the verdict yourself. A
+proof and its challenge; `missing` names the issues without a verdict, each with its
+`reason`: repair the setup when the reason says it failed, then call again with those
+numbers. Never ask the reporter for what the setup prevented. They are proposals: open each proof, then record the verdict yourself. A
 `lazy` line whose `closable` is false is not closed; `why_not` says what it lacks.
 Without the Workflow tool, or when the call fails, dispatch the same two agents per
 issue yourself.

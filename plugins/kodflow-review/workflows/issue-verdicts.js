@@ -14,18 +14,20 @@ for (const [key, value] of Object.entries({ state, tree, rules, linter, commit }
 if (!Array.isArray(numbers) || !numbers.length || numbers.some(n => !Number.isInteger(n) || n < 1) || new Set(numbers).size !== numbers.length)
   throw new Error('issue-verdicts needs numbers: issue numbers, each one once')
 if (!Number.isInteger(atOnce) || atOnce < 1) throw new Error('atOnce is a number of agents, 1 or more')
+for (const [key, value] of Object.entries({ state, tree, rules, linter }))
+  if (!/^(\/|[A-Za-z]:\/)/.test(value)) throw new Error(`issue-verdicts needs ${key} as an absolute path`)
 
 const TEXT = { type: 'string' }
 const object = properties => ({ type: 'object', required: Object.keys(properties), properties })
 const JUDGEMENT = object({
-  verdict: { enum: ['lazy', 'legitimate', 'obsolete', 'needs-info'] },
+  verdict: { enum: ['lazy', 'legitimate', 'obsolete', 'needs-info', 'not-judged'] },
   rule: TEXT, shape: TEXT, precedent: TEXT, reason: TEXT,
   reproduction: TEXT, finding: TEXT, rewrite: TEXT, rewrite_lint: TEXT, also_silenced: TEXT,
 })
 const EXAMINATION = object({
   found: { type: 'boolean' },
   kind: { enum: ['worse', 'impossible', 'flagged', 'none'] },
-  instance: TEXT, proof: TEXT, tried: TEXT,
+  instance: TEXT, proof: TEXT, tried: TEXT, clean_rewrite: TEXT, other_defect: TEXT,
 })
 
 const folder = n => `${state}/scratch/${n}`
@@ -45,7 +47,8 @@ ${ground(n, folder(n))}
 
 Answer:
 - verdict: "lazy" or "legitimate" by that method; "obsolete" when the reproduction shows no finding with this linter;
-  "needs-info" when the report cannot be reproduced for lack of details.
+  "needs-info" when the report cannot be reproduced for lack of details; "not-judged" when the setup prevents it (the
+  linter does not start, a file cannot be read), and reason says what failed.
 - rule, and shape: the reported shape in one sentence.
 - precedent: the number of the earlier issue that decides, or "-".
 - reason: why, with the file:line or the output it rests on.
@@ -66,16 +69,23 @@ Read nothing else under ${state}: the notes of others would tell you what they t
 Find one real instance of the reported shape where the rewrite
 - is worse: it loses behaviour, safety or clarity, and you can show what is lost;
 - is impossible: a signature imposed by an interface the code does not own, a third-party or generated type, the language;
-- or is still flagged, by this rule or another one.
+- or is still flagged, by this rule or another one, and NO rewrite of that instance lints clean: two rules contradict
+  each other.
 Write the instance, run the linter on it with every rule, and check that it compiles.
 
 found: true only with such an instance. instance: its absolute path. proof: the output or the lines that show it.
+clean_rewrite: when the instance is flagged and a rewrite of it lints clean, the absolute path of that rewrite; that is
+not a found case. Empty otherwise.
+other_defect: a defect of ANOTHER rule seen on the way (the rule, the absolute path of the instance, the output); empty
+when there is none.
 tried: every attempt, in a line each, whether you found one or not. An honest "none" is a good answer.`
 
 const results = new Map()
+const unjudged = new Map()
 const judgeOne = async n => {
   const j = await agent(judgeBrief(n), { label: `judge #${n}`, phase: 'Judge', schema: JUDGEMENT, model: 'opus', effort: 'high' })
   if (!j) return
+  if (j.verdict === 'not-judged') return void unjudged.set(n, j.reason)
   const line = { number: n, ...j, challenge: null }
   results.set(n, line)
   if (j.verdict !== 'lazy') return
@@ -91,17 +101,19 @@ await parallel(Array.from({ length: Math.min(atOnce, numbers.length) }, () => as
   }
 }))
 
+// Still flagged, yet a rewrite of it lints clean: no contradiction between rules.
+const rewritable = c => c.kind === 'flagged' && !!c.clean_rewrite.trim()
 const lacks = v => !v.challenge ? 'no challenge'
-  : v.challenge.found || v.challenge.kind !== 'none' ? 'the challenge names a case without proving it'
+  : !rewritable(v.challenge) && (v.challenge.found || v.challenge.kind !== 'none') ? 'the challenge names a case without proving it'
   : !v.rewrite.trim() || !v.rewrite_lint.trim() ? 'no linted rewrite'
   : !v.also_silenced.trim() ? 'no wrong code that the exemption would silence' : ''
 const verdicts = numbers.filter(n => results.has(n)).map(n => {
   const v = results.get(n)
   if (v.verdict !== 'lazy') return v
-  if (v.challenge && v.challenge.found && v.challenge.proof.trim()) return { ...v, verdict: 'legitimate', overturned: true }
+  if (v.challenge && v.challenge.found && !rewritable(v.challenge) && v.challenge.proof.trim()) return { ...v, verdict: 'legitimate', overturned: true }
   const why_not = lacks(v)
   return { ...v, closable: !why_not, ...(why_not && { why_not }) }
 })
-const missing = numbers.filter(n => !results.has(n))
-if (missing.length) log(`no verdict: ${missing.map(n => `#${n}`).join(', ')}`)
+const missing = numbers.filter(n => !results.has(n)).map(n => ({ number: n, reason: unjudged.get(n) || 'no answer' }))
+if (missing.length) log(`no verdict: ${missing.map(m => `#${m.number}`).join(', ')}`)
 return { verdicts, missing }
