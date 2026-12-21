@@ -91,7 +91,7 @@ loop that stops the base rotting.
 | writes | `.claude/plans/<slug>.md`, the only file `/plan` writes; what exploration found goes in its `## Planning notes` section. On normed work, the conformance matrix is appended to the context file. |
 | after | `/search` |
 | then | `/review` (the plan gate) · `/refine` · `/adr` · `/challenge` |
-| gate | **ExitPlanMode is terminal.** Every outgoing edge sits behind your approval, and `--auto` skips the four question checkpoints but never this one. `/plan` does not implement. |
+| gate | **Your approval is the end**: ExitPlanMode when plan mode is on, one question otherwise. `--auto` skips the design question, never the approval. `/plan` does not implement. |
 
 `--goal` chains the gate then the contract. `--goal --fast` skips the gate for a
 plan too small to argue about.
@@ -102,7 +102,7 @@ plan too small to argue about.
 
 `kodflow-workflow` · opus · **Debate a plan, emit a validated directive**
 
-**Type** `/challenge <slug|file|description> [--concurrency N] [--no-codex] [--dry-run]`
+**Type** `/challenge <slug|file|description> [--rounds N] [--no-codex] [--dry-run]`
 
 | | |
 |---|---|
