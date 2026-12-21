@@ -15,6 +15,8 @@
 #   failed   another exit; 124 is the time limit
 #   absent   not installed, or not run: the reason says which. Never a pass
 #   na       nothing for it in this project
+# and one row `tree`, `same`, or `changed` when a reviewed file moved after the setup:
+# the other rows then do not speak for the reviewed commit.
 # A run that executes starts from nothing. One that does not keeps the rows and the
 # output of what an earlier run executed: a red test does not become absent.
 # The .out name is the tool column with every other character than a letter or a
@@ -89,12 +91,19 @@ taken() { cut -f1 "$TABLE" | sed 's/[^a-zA-Z0-9]/_/g' | grep -Fqx -- "$1"; }
 WHERE=.            # folder of the tree a tool runs in
 LOCAL_BIN=""       # a tool the project installs itself, looked up last
 place() { [ "$WHERE" = . ] || printf ' [%s]' "$WHERE"; }
+# labelled LABEL: with its folder, and ` +` when another row has its .out file. The same
+# for a tool that is skipped: its earlier row is looked up by that name.
+labelled() {
+  local label
+  label="$1$(place)"
+  while taken "$(slug "$label")"; do label="$label +"; done
+  printf '%s' "$label"
+}
 # bounded LIMIT LABEL COMMAND...
 bounded() {
   local to=$1 label=$2 out rc=0 lines reason=""
   shift 2
-  label="$label$(place)"
-  while taken "$(slug "$label")"; do label="$label +"; done
+  label="$(labelled "$label")"
   if ! (PATH="$PATH$LOCAL_BIN"; command -v "$1" >/dev/null 2>&1); then
     absent "$label" "not installed"
     return 0
@@ -118,7 +127,7 @@ bounded() {
 scan() { bounded "$RUN_TIMEOUT" "$@"; }
 # project_in LIMIT LABEL COMMAND...: loads configuration or code of the project.
 project_in() {
-  if [ -n "$NOEXEC" ]; then absent "$2$(place)" "$NOEXEC"; return 0; fi
+  if [ -n "$NOEXEC" ]; then absent "$(labelled "$2")" "$NOEXEC"; return 0; fi
   LOCAL_BIN=":$TREE/node_modules/.bin"
   bounded "$@"
   LOCAL_BIN=""
@@ -184,11 +193,22 @@ for p in paths:
     else:
         out.append(p)
 now = git("hash-object", "--stdin-paths", data="".join(p + "\n" for p in regular).encode()).decode().split()
-out += [p for p, h in zip(regular, now) if h != want[p][2]]
+out += [p for p, h in zip(regular, now) if h != want[p][2]] + regular[len(now):]
 print(", ".join(out[:5]) + (" and %d more" % (len(out) - 5) if len(out) > 5 else ""))
 PY
 }
-MOVED="$(moved)"
+# tree_row: once, as soon as a file moved, else at the end. The rows kept from an
+# earlier run keep what was said of their tree.
+MOVED=""
+tree_row() {
+  [ -z "$MOVED" ] || return 0
+  MOVED="$(moved | tr '\t' ' ' | tr -d '\r')" || MOVED="not compared"
+  if [ -z "$MOVED" ] && [ -f "$EARLIER" ]; then
+    MOVED="$(awk -F'\t' '$1 == "tree" && $2 == "changed" { r = $5 } END { print r }' "$EARLIER")"
+  fi
+  if [ -n "$MOVED" ]; then row tree changed "" 0 "$MOVED"; elif [ "$1" = end ]; then row tree same "" 0 ""; fi
+}
+tree_row start
 state() { git -C "$TREE" status --porcelain 2>/dev/null; git -C "$TREE" diff 2>/dev/null | cksum; }
 BEFORE="$(state)"
 
@@ -206,6 +226,241 @@ fixes_in() {
   printf '%s\n' "$1" | grep -Eo -- "$FIXES"
   printf '%s\n' "$1" | grep -E -- "$FORMATS" | grep -Ev -- '--check|--diff|-d ' | grep -Eo -- "$FORMATS"
 }
+# recipe_of FILE TARGET: what `make TARGET` would run, read as text: neither make nor
+# anything of the project is started. Exit 3, with the reason, when text cannot tell.
+recipe_of() {
+  ${TIMEOUT_BIN:+"$TIMEOUT_BIN" "$RUN_TIMEOUT"} python3 -I - "$1" "$2" <<'PY'
+import glob, os, re, sys
+class Unknown(Exception):
+    pass
+TOP = os.path.dirname(sys.argv[1])
+BAD = "$(eval)"                 # a value that text does not give
+PATHS = {"MAKE": "make", "CURDIR": TOP, "RM": "rm -f"}
+values, simple, rules, calls = {}, set(), {}, [0]
+
+def close(s, i):
+    """The index after the reference that opens at s[i]."""
+    pair, depth = {"(": ")", "{": "}"}[s[i]], 0
+    for j in range(i, len(s)):
+        depth += (s[j] == s[i]) - (s[j] == pair)
+        if not depth:
+            return j + 1
+    raise Unknown("a reference that does not end")
+
+def split(s, sep):
+    """s at each `sep` that is outside a reference."""
+    out, i, start = [], 0, 0
+    while i < len(s):
+        if s[i] == "$" and s[i + 1:i + 2] in ("(", "{"):
+            i = close(s, i + 1)
+            continue
+        if s[i] in sep:
+            out.append(s[start:i])
+            start = i + 1
+        i += 1
+    return out + [s[start:]]
+
+def expand(s, auto, fuzzy=None, depth=0):
+    """s with its variables. The words of a function stand for its result: fuzzy then holds it."""
+    calls[0] += 1
+    if depth > 40 or calls[0] > 20000 or len(s) > 200000:
+        raise Unknown("too many references")
+    out, i, size = [], 0, 0
+    while i < len(s):
+        if s[i] != "$" or i + 1 == len(s):
+            j = s.find("$", i + 1)
+            j = len(s) if j < 0 else j
+            text, i = s[i:j], j
+        elif s[i + 1] == "$":
+            text, i = "$", i + 2
+        elif s[i + 1] in "({":
+            j = close(s, i + 1)
+            text, i = refer(s[i + 2:j - 1], auto, fuzzy, depth + 1), j
+        else:
+            text, i = refer(s[i + 1], auto, fuzzy, depth + 1), i + 2
+        out.append(text)
+        size += len(text)
+        if size > 200000:
+            raise Unknown("too many references")
+    return "".join(out)
+
+def refer(ref, auto, fuzzy, depth):
+    m = re.match(r"([a-z-]+)(?:\s+(.*))?$", ref, re.S)
+    if m and (m.group(2) is not None or m.group(1) == "eval") and m.group(1) not in values:
+        name, args = m.group(1), split(m.group(2) or "", ",")
+        if name == "eval":
+            raise Unknown("a conditional or computed value")
+        args = [expand(a, auto, fuzzy, depth) for a in args]
+        if name == "call":
+            return refer(args[0].strip(), dict(auto, **dict((str(n), a) for n, a in enumerate(args))), fuzzy, depth)
+        text = " ".join(args)
+        if re.search(r"--check|--diff|-d ", text):
+            raise Unknown("an option chosen by $(%s)" % name)
+        if fuzzy is not None:
+            fuzzy.append(name)
+        return text
+    if "$" in ref:
+        raise Unknown("a computed name")
+    if ":" in ref and "=" in ref:
+        if fuzzy is not None:
+            fuzzy.append(ref)
+        ref = ref.split(":", 1)[0]
+    if ref in auto:
+        return auto[ref]
+    if ref in values:
+        return expand(values[ref], auto, fuzzy, depth)
+    return PATHS.get(ref, os.environ.get(ref, ""))
+
+def assign(name, op, value, sure):
+    if op == "?" and (name in values or name in os.environ):
+        return
+    if op == "!":
+        value = "$(shell %s)" % value
+    if op.startswith(":") or (op == "+" and name in simple):
+        fuzzy = []
+        try:
+            now = expand(value, {}, fuzzy).replace("$", "$$")
+            value = "$(strip %s)" % now if fuzzy else now
+        except Unknown:
+            value = BAD
+    if op == "+":
+        value = values.get(name, os.environ.get(name, "").replace("$", "$$")) + " " + value
+    elif op.startswith(":"):
+        simple.add(name)
+    else:
+        simple.discard(name)
+    values[name] = value if sure else BAD
+
+def read(path, nest=0, seen=()):
+    if path in seen or len(seen) > 20 or os.path.getsize(path) > 1000000:
+        raise Unknown("an include")
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        lines = re.sub(r"\\\r?\n[ \t]*", " ", fh.read()).splitlines()
+    now, block = None, None      # the rules that take the next recipe lines; a define
+    for line in lines:
+        bare = line.strip()
+        if block:
+            if re.match(r"endef\b", bare):
+                assign(block[0], block[1], "\n".join(block[2]), not nest)
+                block = None
+            else:
+                block[2].append(line)
+            continue
+        if line.startswith("\t") and now is not None:
+            for r in now:
+                r["run"].append(line if not nest else BAD)
+            continue
+        bare = re.sub(r"(^|[^\\])#.*", r"\1", bare).strip()
+        if not bare:
+            continue
+        word = bare.split()[0]
+        if re.match(r"(ifeq|ifneq|ifdef|ifndef)\b", bare):
+            nest += 1
+            continue
+        if word in ("else", "endif"):
+            nest -= word == "endif"
+            continue
+        if word in ("include", "-include", "sinclude"):
+            fuzzy = []
+            for p in expand(bare[len(word):], {}, fuzzy).split():
+                found = [f for f in sorted(glob.glob(os.path.join(TOP, p))) if os.path.isfile(f)]
+                if fuzzy or (not found and word == "include"):
+                    raise Unknown("an include")
+                for f in found:
+                    read(f, nest, seen + (path,))
+            now = None
+            continue
+        m = re.match(r"(?:override\s+|export\s+)*define\s+(\S+)\s*(\S*?)=?$", bare)
+        if m:
+            block = (m.group(1), m.group(2), [])
+            continue
+        if word == "undefine":
+            values[bare.split()[-1]] = BAD
+            continue
+        if word in ("load", "-load"):
+            raise Unknown("a loaded module")
+        left = split(bare, ":=")[0]
+        rest = bare[len(left):]
+        m = re.match(r"(:{0,3})=\s*(.*)", rest, re.S)
+        if m:
+            op = m.group(1) or (left[-1:] if left[-1:] in ("?", "+", "!") else "")
+            left = left[:-1] if op in ("?", "+", "!") else left
+            left = re.sub(r"^\s*((override|export|private|unexport)\s+)*", "", left).strip()
+            if left in (".RECIPEPREFIX", ".SECONDEXPANSION") or "$" in left:
+                raise Unknown("a computed name" if "$" in left else left)
+            assign(left, op, m.group(2), not nest)
+            now = None
+            continue
+        if not rest:
+            if word not in ("export", "unexport", "vpath") and not re.match(r"\$[({](info|warning|error)\s", bare):
+                raise Unknown("a computed line")
+            continue
+        rest = rest.lstrip(":")
+        parts = split(rest, ";")
+        rule = {"run": [rest[len(parts[0]) + 1:]] if len(parts) > 1 else [], "needs": [], "why": ""}
+        fuzzy = []
+        try:
+            names = expand(left, {}).rstrip("&").split()
+        except Unknown:
+            names = []
+        if ".SECONDEXPANSION" in names:
+            raise Unknown(".SECONDEXPANSION")
+        try:
+            rule["needs"] = [n for n in expand(parts[0], {}, fuzzy).split() if n != "|"]
+        except Unknown as e:
+            rule["why"] = str(e)
+        if nest or fuzzy or len(split(parts[0], ":=")) > 1:
+            rule["why"] = "a conditional or computed rule"
+        now = [rule]
+        for n in names:
+            rules.setdefault(n, []).append(rule)
+
+MAKE = re.compile(r"""(?:^|[;&|({!]|\b(?:then|do|else)\s|-c\s*["'])\s*(?:(?:\w+=\S*|env|time|exec|command)\s+)*"""
+                  r"""(?:[^\s;&|]*/)?g?make(?=[\s;&|)]|$)([^;&|)"']*)""")
+
+def follow(name, done, out):
+    if name in done:
+        return
+    done.add(name)
+    if name not in rules:
+        if os.path.exists(os.path.join(TOP, name)):
+            return
+        raise Unknown("no plain rule for %s" % name)
+    for r in rules[name]:
+        if r["why"]:
+            raise Unknown(r["why"])
+        needs = " ".join(r["needs"])
+        for n in r["needs"]:
+            follow(n, done, out)
+        for raw in r["run"]:
+            auto = {"@": name, "<": (r["needs"] + [""])[0], "^": needs, "+": needs, "?": needs, "*": ""}
+            subs = 0
+            for line in expand(raw, auto).split("\n"):
+                line = re.sub(r"^[\s@+-]+", "", line)
+                if not line or line.startswith("#"):
+                    continue
+                out.append(line)
+                for m in MAKE.finditer(line):
+                    subs += 1
+                    goals = [w for w in m.group(1).split() if w not in ("-s", "-k", "--no-print-directory", "--silent")
+                             and not re.match(r"-j\d*$|\d*>", w)]
+                    if not goals or re.search(r"(^|[\s;&|(])cd\s", line) or any(not re.match(r"[\w./][\w./-]*$", g) for g in goals):
+                        raise Unknown("another make")
+                    for g in goals:
+                        follow(g, done, out)
+            if not subs and re.search(r"\$[({]MAKE[)}]", raw):
+                raise Unknown("another make")
+
+out = []
+try:
+    read(sys.argv[1])
+    follow(sys.argv[2], set(), out)
+except (Unknown, RecursionError, OSError) as e:
+    sys.stdout.write(str(e) if isinstance(e, Unknown) else "unreadable")
+    sys.exit(3)
+sys.stdout.buffer.write("\n".join(out + [""]).encode("utf-8", "replace"))
+PY
+}
 if ! target lint; then
   na "make lint" "no lint target"
 elif [ -n "$NOEXEC" ]; then
@@ -213,7 +468,8 @@ elif [ -n "$NOEXEC" ]; then
 elif ! command -v make >/dev/null 2>&1; then
   absent "make lint" "not installed"
 else
-  RECIPE="$(cd "$TREE" && make -n lint 2>/dev/null </dev/null)"
+  UNREAD=""
+  RECIPE="$(recipe_of "$MAKEFILE" lint 2>/dev/null)" || UNREAD="${RECIPE:-unreadable}"
   if printf '%s\n' "$RECIPE" | grep -Eq '(npm|pnpm|yarn)( run)? lint' && [ -f "$TREE/package.json" ]; then
     RECIPE="$RECIPE
 $(jq -r '.scripts.lint // ""' "$TREE/package.json" 2>/dev/null)"
@@ -222,6 +478,8 @@ $(jq -r '.scripts.lint // ""' "$TREE/package.json" 2>/dev/null)"
   HIT=${HIT# }
   if [ -n "$HIT" ]; then
     absent "make lint" "not run: its recipe changes files (${HIT% })"
+  elif [ -n "$UNREAD" ]; then
+    absent "make lint" "not run: the text of the Makefile does not say what it does ($UNREAD)"
   else
     suite "make lint" make lint
   fi
@@ -306,6 +564,7 @@ if changed_has '\.rs$'; then each_root '\.rs$' Cargo.toml rust_build; fi
 if changed_has '\.py$'; then suite "pytest -q" pytest -q -p no:cacheprovider; fi
 
 # ---- the table, from the file ------------------------------------------------
+tree_row end
 mv -f "$TABLE" "$DET/_table.tsv"
 TABLE="$DET/_table.tsv"
 [ -z "$MOVED" ] ||

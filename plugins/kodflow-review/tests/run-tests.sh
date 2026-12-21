@@ -357,15 +357,49 @@ setup "$W" ""; TABLE=$DET/_table.tsv
 tiers() { OUT=$(bash "$S/review-tiers.sh" --env "$RUN" "$@" 2>&1); RC=$?; }
 cell() { awk -F'\t' -v t="$1" '$1 == t { print $2 ":" $3 }' "$TABLE"; }
 tiers; check "exit 0 whatever the tools answer" "$RC" 0
-check "an unchanged tree gives no warning" "$(printf '%s\n' "$OUT" | grep -c 'the tree changed')" 0
+check "an unchanged tree gives no warning" "$(printf '%s\n' "$OUT" | grep -c 'the tree changed') $(cell tree)" "0 same:"
 printf '// more\n' >> "$W/m/p/a.go"; tiers
 check "a tree that changed since the setup is said" "$(printf '%s\n' "$OUT" | grep -c 'the tree changed since the setup (m/p/a.go)')" 1
+check "and written in the table" "$(cell tree) $(awk -F'\t' '$1 == "tree" { print $5 }' "$TABLE")" "changed: m/p/a.go"
+cp "$W/m/p/a.go" "$R/a.kept"; printf 'package p\n\nfunc A() {}\n' > "$W/m/p/a.go"
+tiers --no-exec; check "rows kept from a changed tree keep it so" "$(cell tree) $(grep -c '^tree' "$TABLE")" "changed: 1"
+tiers; check "a full run on the tree put back" "$(cell tree)" "same:"
+printf 'lint:\n\t@echo >> m/p/a.go\n' > "$W/Makefile"; tiers
+check "a file that a tool changed counts too" "$(cell tree) $(grep -c '^tree' "$TABLE")" "changed: 1"
+printf 'lint:\n\t@touch linted\n' > "$W/Makefile"; cp "$R/a.kept" "$W/m/p/a.go"; tiers
 check "a Go diff gives a go vet row, in its module" "$(cell 'go vet ./... [m]')" "failed:1"
 check "a path with a space reaches the tool" "$(cell 'shellcheck (1 files)') $(cat "$DET/shellcheck__1_files_.out")" "ran:0 ./a b.sh"
-check "a missing tool is absent" "$(PATH=$R/bin:/usr/bin:/bin; cell semgrep)" "$(command -v semgrep >/dev/null || echo absent:)"
+case "$(command -v semgrep >/dev/null 2>&1 && echo here)|$(cell semgrep)" in
+    '|absent:'|'here|ran:'*|'here|failed:'*) ok "a missing tool is absent, an installed one is not" ;;
+    *) bad "a missing tool is absent, an installed one is not" "$(cell semgrep)" ;;
+esac
 check "make lint runs beside the linters" "$(cell 'make lint')" "ran:0"
 printf 'lint:\n\tgolangci-lint run --fix\n' > "$W/Makefile"; tiers
 check "make lint that fixes files is left out, with the reason" "$(awk -F'\t' '$1 == "make lint" { print $2 ": " $5 }' "$TABLE")" "absent: not run: its recipe changes files (--fix)"
+lint() { printf "$1" > "$W/Makefile"; tiers; awk -F'\t' '$1 == "make lint" { print $2 ": " $5 }' "$TABLE"; }
+want_run() { check "$1" "$(lint "$2")" "ran: "; }
+want_out() { local got; got=$(lint "$2"); case "$got" in "absent: not run: $3"*) ok "$1" ;; *) bad "$1" "want [$3] got [$got]" ;; esac; }
+TEXT='the text of the Makefile does not say'
+rm -f "$W/touched"
+want_out "a recipe line that make -n would run is only read" 'lint:\n\t+touch touched; sed -i s/a/a/ touched\n' 'its recipe changes files (sed -i)'
+check "and nothing ran" "$([ -e "$W/touched" ] || echo none)" none
+want_out "nor a shell call of the Makefile" 'X := $(shell touch touched; sleep 30)\nlint:\n\tgo vet --fix $(X)\n' 'its recipe changes files (--fix)'
+check "and it did not run either" "$([ -e "$W/touched" ] || echo none)" none
+want_run "a plain recipe with variables, comments and a prerequisite" 'BIN ?= true\nARGS = ./... # all\n.PHONY: lint vet\nlint: vet\n\t@# not --fix\n\t$(BIN) $(ARGS)\nvet:\n\t@true \\\n\t  x\n'
+want_run "a value from the shell" 'FILES := $(shell echo a)\nlint:\n\t@true $(FILES)\n'
+want_run "another target through make" 'lint:\n\t@$(MAKE) --no-print-directory vet\nvet:\n\t@true\n'
+want_out "a fix in a prerequisite" 'lint: fmt\n\t@true\nfmt:\n\tblack .\n' 'its recipe changes files (black)'
+want_out "a fix in a variable" 'A = --fix\nB = run $(A)\nlint:\n\ttrue $(B)\n' 'its recipe changes files (--fix)'
+want_out "a fix behind make" 'lint:\n\t@$(MAKE) fmt\nfmt:\n\ttrue --write\n' 'its recipe changes files (--write)'
+want_out "a fix in a macro" 'run = true $(1)\nlint:\n\t$(call run,--fix)\n' 'its recipe changes files (--fix)'
+want_out "a conditional value" 'ifdef X\nA = --check\nelse\nA =\nendif\nlint:\n\tblack $(A) .\n' "$TEXT"
+want_out "an option chosen by a function" 'lint:\n\tblack $(if $(X),--check) .\n' "$TEXT"
+want_out "a make in another folder" 'lint:\n\t$(MAKE) -C m lint\n' "$TEXT"
+want_out "a prerequisite without a plain rule" 'lint: lint-a\nlint-%%:\n\t@true\n' "$TEXT"
+want_out "a value that refers to itself" 'A = $(A) x\nlint:\n\t@true $(A)\n' "$TEXT"
+want_out "an include that is not there" 'include no.mk\nlint:\n\t@true\n' "$TEXT"
+printf 'A = --fix\n' > "$W/inc.mk"; want_out "a fix in an included file" 'include inc.mk\nlint:\n\t@true $(A)\n' 'its recipe changes files (--fix)'
+rm "$W/inc.mk"; lint 'lint:\n\tgolangci-lint run --fix\n' >/dev/null
 check "one table per run" "$(grep -c '^make lint' "$TABLE")" 1
 : > "$R/ran"; rm -f "$DET"/*; tiers --no-exec
 check "--no-exec: build, tests and linters of the project stay out" "$(cell 'go vet ./... [m]') $(cell 'go test ./... [m]') $(cell 'shellcheck (1 files)') $(wc -l < "$R/ran" | tr -d ' ')" "absent: absent: ran:0 0"
@@ -373,6 +407,12 @@ sed 's/^THIRD_PARTY=.*/THIRD_PARTY=1/' "$RUN" > "$R/third.env"; KEEP=$RUN; RUN=$
 tiers; check "third-party code does not run" "$RC $(cell 'go test ./... [m]') $(wc -l < "$R/ran" | tr -d ' ')" "0 absent: 0"
 tiers --exec-approved; check "until the user agrees" "$(cell 'go test ./... [m]') $(wc -l < "$R/ran" | tr -d ' ')" "ran:0 1"
 RUN=$KEEP; tiers --env "$R/none"; check "no run.env: usage" "$RC" 2
+# Two modules whose names give the same .out file.
+newrepo twin; for m in a-b a_b; do mkdir -p "$R/twin/$m"; echo "module $m" > "$R/twin/$m/go.mod"; done; save "$R/twin"
+for m in a-b a_b; do echo 'package p' > "$R/twin/$m/p.go"; done
+setup "$R/twin" ""; TABLE=$DET/_table.tsv; tiers; T1=$(grep '^go test' "$TABLE"); tiers --no-exec
+check "two modules of one .out name keep both results without running" "$(grep '^go test' "$TABLE") $(printf '%s\n' "$T1" | grep -c '	ran	') $(ls "$DET" | grep -c '^go_test')" "$T1 2 2"
+RUN=$KEEP; . "$RUN"; TABLE=$DET/_table.tsv
 printf '#!/bin/sh\n[ "$1" != vet ] || sleep 20\n' > "$R/bin/go"
 if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then
     REVIEW_TOOL_TIMEOUT=1 tiers; check "the time limit holds" "$(cell 'go vet ./... [m]')" "failed:124"
