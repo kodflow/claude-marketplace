@@ -74,13 +74,17 @@ rubocop -a
 ### Step 4: Re-run for convergence
 
 ```text
-Build and run the tests of the touched packages, then re-run the linter.
-IF still issues other than contested ones AND iteration < 5:
-  → Go back to Step 3
-IF still issues AND iteration >= 5:
-  → Report remaining issues and stop
+Build and run the tests of the touched packages.
+IF the build or a test fails:
+  → Revert the fix that broke it and report its finding under "Contested"
+  → Still failing, or failing before the first fix: stop and say which check fails
+Re-run the linter.
 IF 0 issues, or only contested ones:
   → Continue to Step 5
+IF other issues AND iteration < 5:
+  → Go back to Step 3
+IF other issues AND iteration >= 5:
+  → Report remaining issues and stop
 ```
 
 ### Step 5: Type checking (if available)
@@ -96,7 +100,7 @@ IF type errors found:
 ### Step 6: Final verification
 
 ```text
-Build and run the tests of the touched packages.
+Build and run the tests of the touched packages (a failure is handled as in Step 4).
 Re-run linter one last time.
 Report results, contested findings listed with their reason.
 ```
@@ -115,7 +119,7 @@ Report results, contested findings listed with their reason.
   Issues fixed     : 23
   Type errors fixed: 4
   Iterations       : 2
-  Build and tests  : pass
+  Build and tests  : pass | FAIL (<which>)
   Contested        : 0
 
   Final verification: 0 issues

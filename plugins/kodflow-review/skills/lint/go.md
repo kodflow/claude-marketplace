@@ -19,6 +19,10 @@ elif command -v project-linter >/dev/null 2>&1; then KTN=project-linter RUN=lint
 fi
 ```
 
+   Every `ktn-linter` command this skill names (`structure`, `verdict`) runs the
+   executable resolved here, which may be `./builds/ktn-linter`. An old install
+   without `structure` goes by the message of the rule.
+
 3. If `KTN` is empty (no binary, no source): fall back to `generic.md` with `golangci-lint`
 
 ## Execution
