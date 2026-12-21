@@ -15,8 +15,11 @@ NEUTRALISE = [
     (r"`AskUserQuestion`",         "a multiple-choice question to the user"),
     (r"`Agent\(\*\)`|the `Agent` tool", "a subagent"),
     # Skills are installed flat there, so a plugin in front of a name is dropped
-    (r'Skill\(\s*skill\s*=\s*"(?:[a-z-]+:)?([a-z-]+)"\s*(?:,\s*args\s*=\s*("(?:[^"\\]|\\.)*")\s*)?,?\s*\)',
+    (r'Skill\(\s*skill\s*=\s*"(?:[a-z-]+:)?([a-z-]+)"\s*(?:,\s*args\s*=\s*("(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')\s*)?,?\s*\)',
      lambda call: f"the /{call[1]} skill" + (f" with the arguments {call[2]}" if call[2] else "")),
+    # Any other form of the call: the name alone
+    (r"""Skill\(\s*skill\s*=\s*"(?:[a-z-]+:)?([a-z-]+)"(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)"'])*\)""",
+     r"the /\1 skill"),
     (r"(?<![\w/])/kodflow-(?:workflow|review|devops|shell):([a-z][a-z-]*)", r"/\1"),
     (r"~/\.claude/skills/",        "~/.codex/skills/"),
     (r"~/\.claude/agents/",        "~/.codex/agents/"),
