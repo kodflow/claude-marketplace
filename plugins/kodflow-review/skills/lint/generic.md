@@ -40,7 +40,8 @@ Select tools based on the detected language. Use the **first available** tool in
 ### Step 0: Build and test before any change
 
 ```text
-Build and run the tests once, before the formatter.
+Build and run all the tests once, before the formatter.
+Skip this when the result is already known (in your brief, or from a previous language).
 Note which checks fail: the Contract, item 1, says what to do with them.
 ```
 
@@ -105,9 +106,12 @@ IF type errors found:
 ### Step 6: Final verification
 
 ```text
-Build and run the tests of the touched packages (a new failure is handled as in Step 4).
-Re-run linter one last time.
-Report results, contested findings listed with their reason.
+Build and run every test of Step 0, untouched packages included; a teammate, those
+of its language (a new failure is handled as in Step 4).
+Re-run the linter.
+IF other issues than contested ones AND iteration < 5 (the count of Step 4 goes on):
+  → Go back to Step 3
+Report results: remaining issues, then contested findings with their reason.
 ```
 
 ---
