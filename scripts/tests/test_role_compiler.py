@@ -43,7 +43,7 @@ REVIEWED_INSTRUCTIONS = {
 # Their historical metadata hash stays in the migration fixture.
 REVIEWED_METADATA = {
     "developer-specialist-go", "developer-specialist-nodejs", "developer-executor-correctness",
-    "developer-specialist-python",
+    "developer-specialist-python", "developer-specialist-review",
 }
 
 
