@@ -89,6 +89,31 @@ repo tracked-build
 put build/CLAUDE.md; put build/gen.sh; put CLAUDE.md; commit 01
 has "tracked: build/CLAUDE.md is listed" "tracked${TAB}1${TAB}2${TAB}build/CLAUDE.md" "$(md coverage)"
 
+# --- third-party instruction files --------------------------------------------------
+repo vendored
+put vendor/x/AGENTS.md; put third_party/y/CLAUDE.md; put third_party/y/a.c; put src/a.go; put cmd/m.go; commit 01
+check "vendored: they do not decide what the repository is" "hub${TAB}2${TAB}.
+create${TAB}1${TAB}cmd
+create${TAB}1${TAB}src" "$(md coverage)"
+put AGENTS.md; commit 02; put src/a.go 2; commit 03
+check "vendored: AGENTS.md is still alone" "tracked${TAB}1${TAB}2${TAB}AGENTS.md" "$(md coverage)"
+check "vendored: and dated" "1${TAB}0${TAB}0${TAB}AGENTS.md" "$(drift)"
+
+# --- what counts as code ----------------------------------------------------------------
+repo kinds
+for f in a.jsx b.cjs c.mts d.vue e.svelte f.m g.mm h.cxx i.dart j.ex k.exs l.proto m.graphql n.ps1 o.bash p.zsh q.bats r.json s.mk; do put "${f#*.}/$f"; done
+put run/deploy '#!/bin/bash'; chmod +x run/deploy; put notes/plain; put pic/x.png; chmod +x pic/x.png
+put lock/package-lock.json; put api/cassettes/a.yaml; put api/__snapshots__/b.json; commit 01
+out="$(md coverage)"
+for d in jsx cjs mts vue svelte m mm cxx dart ex exs proto graphql ps1 bash zsh bats json mk run; do has "kinds: $d" "create${TAB}1${TAB}$d" "$out"; done
+for d in notes pic lock cassettes __snapshots__; do hasnot "kinds: not $d" "$d" "$out"; done
+
+repo quoted
+put CLAUDE.md; put 'q"te/CLAUDE.md'; put 'q"te/a.go'; put 'q"te/a.png'; commit 01
+out="$(md coverage)"
+has "quotes: the other files are listed" "tracked${TAB}1${TAB}2${TAB}CLAUDE.md" "$out"
+check "quotes: a name git prints in quotes is counted, not lost" 2 "$(printf '%s\n' "$out" | command grep '^skipped' | cut -f2)"
+
 # --- AGENTS.md alone --------------------------------------------------------------
 repo agents
 put AGENTS.md; put src/s.go; commit 01; put src/s.go 2; commit 02
@@ -115,6 +140,29 @@ GIT_COMMITTER_DATE="2020-01-07T10:00:00Z" git merge -q --no-edit side
 check "drift: a merge is not counted on top of its commits" \
     "2${TAB}0${TAB}0${TAB}CLAUDE.md
 1${TAB}0${TAB}0${TAB}my api/CLAUDE.md" "$(drift)"
+
+# .claude/CLAUDE.md speaks for the folder above it
+repo dot-claude
+put .claude/CLAUDE.md; put src/a.go; put svc/.claude/CLAUDE.md; for d in a b c; do put "svc/$d/run.sh"; done; commit 01
+put src/a.go 2; put svc/a/run.sh 2; commit 02
+check "drift: .claude/CLAUDE.md covers the folder above" "1${TAB}0${TAB}0${TAB}.claude/CLAUDE.md
+1${TAB}0${TAB}0${TAB}svc/.claude/CLAUDE.md" "$(drift)"
+check "orphans: .claude/CLAUDE.md is none" "" "$(md orphans)"
+check "conventions: the parent's file may stand in .claude/" "3${TAB}svc${TAB}run.sh" "$(md conventions)"
+
+# the date of a link is the date of the file it names
+repo link
+put AGENTS.md; ln -s AGENTS.md CLAUDE.md; put a.go; commit 01; put a.go 2; commit 02
+check "drift: a link to a file older than the code" "1${TAB}0${TAB}0${TAB}CLAUDE.md" "$(drift)"
+put AGENTS.md 2; commit 03
+check "drift: a link to a refreshed file" "" "$(drift)"
+check "coverage: a link and its file are one row" "tracked${TAB}1${TAB}2${TAB}CLAUDE.md -> AGENTS.md" "$(md coverage)"
+rm CLAUDE.md AGENTS.md; put CLAUDE.md; mkdir sub; ln -s ../CLAUDE.md sub/CLAUDE.md; ln -s CLAUDE.md AGENTS.md; put sub/a.go
+check "coverage: links to one file, from beside it and below" "untracked${TAB}1${TAB}2${TAB}sub/CLAUDE.md -> CLAUDE.md
+tracked${TAB}1${TAB}2${TAB}AGENTS.md -> CLAUDE.md" "$(md coverage | sort -r)"
+
+git clone -q --depth 1 "file://$tmp/drift" "$tmp/shallow"; cd "$tmp/shallow" || exit 1
+check "drift: a shallow clone is said" "SKIPPED (shallow clone, no history): the commits are not counted" "$(drift 2>&1)"
 
 repo no-commit
 put CLAUDE.md; put a.sh

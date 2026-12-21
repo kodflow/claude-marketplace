@@ -19,21 +19,30 @@ relative to its root.
   CLAUDE.md, which would stop Claude Code reading it. With both, say "AGENTS.md
   is not read while a CLAUDE.md exists here, unless the Project instructions
   setting is claude-md-and-agents-md", and propose `@AGENTS.md` as the first
-  line of CLAUDE.md when nothing imports it.
+  line of CLAUDE.md when nothing imports it. A CLAUDE.md that is a symlink to
+  AGENTS.md, or the reverse, is one file: edit the target and propose no import.
 - Never delete a CLAUDE.md. Text that moves leaves a one-line pointer.
+- At the end of a task, the scope is the nearest CLAUDE.md of each folder the
+  task changed, and no other: correct what the change made false, add the rule or
+  pitfall it introduced, under 200 lines. Nothing to change: say why.
 - What a script prints is a candidate, never a verdict.
 
 ## 1. List and measure
 
-Run `claude-md.sh coverage`. It prints two kinds of rows:
+Run `claude-md.sh coverage`. The scripts always cover the whole repository. With
+a path, keep only the rows at that folder or below; the one line that names a new
+child in its nearest ancestor is the only change allowed above it.
 
 | Row | Meaning |
 |---|---|
-| `tracked`, `untracked` or `ignored`, lines, characters, path | an instruction file; judge its size by the table below |
+| `tracked`, `untracked` or `ignored`, lines, characters, path | an instruction file; judge its size by the table below. `link -> file` is a symlink and its target |
 | `create`, n, folder | n code, script or configuration files and no CLAUDE.md: propose one, whatever its ancestors say |
 | `hub`, n, folder | only folders, n of them, and no CLAUDE.md: propose one line per child |
+| `skipped`, n, why | n names the scripts cannot read: look at them with `git ls-files` |
 
-An Ansible role counts as one folder. Leave out a folder that holds only
+An Ansible role counts as one folder. A file is recognised by its extension:
+when you see source files of a kind the script does not list, propose their
+folder too. Leave out a folder that holds only
 generated, recorded or vendored files, and name it in the proposal.
 
 ### Size table
@@ -54,7 +63,7 @@ hook of kodflow-hooks warns on the same ones (`KODFLOW_CLAUDE_MD_LINES`,
 
 | Command | Prints | What to do |
 |---|---|---|
-| `drift.py` | commits since, modified, untracked, file; worst first | open these first; a refactor may leave a file exactly right |
+| `drift.py` | commits since, modified, untracked, file; worst first | open these first; a refactor may leave a file exactly right. `SKIPPED (shallow clone…)`: report "drift not checked", never "nothing is stale" |
 | `claude-md.sh refs FILE` | cited paths that match no file | fix or drop; a runtime file, an ignored local file or a path cited as removed is fine |
 | `claude-md.sh orphans` | CLAUDE.md files of folders with only Markdown | report with the last commit; the user decides |
 | `claude-md.sh renames FILE` | `old -> new`, the old name still cited | fix the path; `git mv` a CLAUDE.md left in the old folder. `SKIPPED`: report "rename check skipped", never "no rename" |
@@ -78,12 +87,19 @@ Both yes: keep it. Otherwise leave it out.
 | conventions that differ from the tool's default | history, dated status, "TODO" | a runbook: `docs/` |
 | generated files never to edit, and their generator; a required order | code | what must always hold: a hook |
 
+For a new file:
+
 | File | Sections, in this order; an empty one is left out |
 |---|---|
 | root | Commands, Rules, Pitfalls, one line per child: `<dir>/CLAUDE.md: <purpose>` |
 | subfolder | Rules, Pitfalls, and its commands when they differ from the parent's |
 | folder of folders | one line per child |
 | folder with nothing of its own | one or two lines: what it is for, and the command that checks it |
+
+An existing file keeps its sections and their order; change only the lines that
+are false, repeated or misplaced. Never edit, reorder or renumber the entries of
+`## Constraints`: that ledger belongs to `/kodflow-workflow:project`; step 4 may
+only move it as it is.
 
 ```markdown
 # payments
@@ -112,9 +128,14 @@ The text must stop loading at launch: a subfolder's CLAUDE.md and a rule with
 | Section | Destination |
 |---|---|
 | needed by every task | stays |
-| one folder, or one file type | the Move column above. When `git check-ignore -q .claude/rules/<topic>.md` succeeds, the rule would never be committed: use docs/ or a subfolder's CLAUDE.md |
+| one folder, or one file type | the Move column above. For a tracked file, when `git check-ignore -q .claude/rules/<topic>.md` succeeds, the rule would never be committed: use docs/ or a subfolder's CLAUDE.md |
 | the constraint ledger | `.claude/constraints.md`, the `MUST`s that always apply staying inline |
 | status, decision log, runbook, long table | docs/ |
+
+A file that is ignored only gives its text to an ignored destination: a
+subfolder's CLAUDE.md, or `.claude/rules/` when `git check-ignore -q` succeeds on
+the file to write. Never to docs/ or any tracked file, unless the user asks for
+it; the question then says "this text would enter git".
 
 Move without rewriting. Give the bytes moved and the launch cost before and
 after. The source must end at OK, or say what keeps it above.
@@ -140,7 +161,8 @@ on request. `--dry-run` stops here.
 
 Then one `AskUserQuestion`: apply all (Recommended), choose by file, stop. Ask
 file by file only on the second answer. In a subagent, which has no such tool,
-take the recommended option and list each choice in the answer.
+take the recommended option, leave the Structure and Key Files sections in place,
+and list each choice in the answer.
 
 ## 7. Who writes
 
@@ -149,7 +171,7 @@ a write from the main thread in a repository is refused: never retry it, never
 work around it. Without kodflow-hooks and for three files or fewer, write
 directly.
 
-| CLAUDE.md files | Writer |
+| Files (CLAUDE.md and what a split creates) | Writer |
 |---|---|
 | tracked, or new and not ignored | one subagent in its own worktree, which opens a pull request. Uncommitted changes to these files are not in a worktree: ask the user to commit them first |
 | ignored, or existing and untracked | one subagent in the main checkout, because a worktree does not hold them. It copies each file first and commits nothing |
@@ -157,13 +179,22 @@ directly.
 Above 20 files, one subagent per subtree, the files above the subtrees going to
 the last one, once the others are done. Each is an `Agent` call with
 `subagent_type: general-purpose`, `model: sonnet`, `effort: medium`, and a
-prompt that starts with `[general-purpose-ok]` and holds: the approved files,
-the exact text to add, move or remove in each, and "change nothing else".
+prompt that starts with `[general-purpose-ok]`. The subagent does not see this
+file: the prompt holds the approved files, the exact text to add, move or remove
+in each, "change nothing else", and where to work:
 
-- The copy goes to `$SCRATCH/warmup-backup/<UTC date and time>/`, the path of
-  the file with `/` written `_`, plus `.bak`; one folder per run, never in the
-  repository. `$SCRATCH` is the session scratchpad, else `${TMPDIR:-/tmp}`.
-  Keep the first copy of a file: `[ -e "$dst" ] || cp -p "$f" "$dst"`.
+- Tracked files: "your own worktree, one pull request".
+- Ignored or untracked files: "edit <absolute path of the main checkout> itself,
+  not a worktree: these files are not in git and a worktree does not contain
+  them. Before the first write to a file that exists, copy it: `mkdir -p` the
+  backup folder, then `[ -e "$dst" ] || cp -p "$f" "$dst"`, where `$dst` is
+  <backup folder>/ and the path of the file with `/` written `_`, plus `.bak`. No
+  `git add`, no commit."
+
+The main thread picks the backup folder once and gives the same absolute path to
+every subagent: `warmup-backup/<UTC date and time>/` in the session scratchpad,
+else in `${TMPDIR:-/tmp}`, never in the repository.
+
 - A first line `<!-- updated: … -->` gets the current date in the format it
   already has. Add none where there is none.
 
