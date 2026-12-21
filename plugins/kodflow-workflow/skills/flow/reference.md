@@ -189,7 +189,7 @@ and `/refine` aims for the shortest contract that survives, never pads to fill i
 | gate | no finding ships without `file:line` of real cited code plus a counterexample. Severity and confidence are decoupled: a high-severity low-confidence finding is routed to "Needs Verification", never dropped. |
 
 The first line of the report gives the level and what did not run. `--loop N`
-stops after N passes, prints what is open and asks. `--full` commits, opens the
+runs one pass per call; at the Nth it prints what is open and asks. `--full` commits, opens the
 PR/MR, reviews, has the fixes delivered, watches CI, conflicts and comments until
 merged or closed, and merges only on your answer or `--merge`.
 

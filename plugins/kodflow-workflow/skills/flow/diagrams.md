@@ -106,7 +106,7 @@ The whole thing. Default view.
   /debug <symptom>   ◀── /fix        ──▶ /plan  /adr
   ◆ no fix is permitted until cause → mechanism → symptom is cited at file:line
   ( the proof gate returns the run to isolation rather than waving it through
-  /review --loop N   review, fix, review; stops after N passes and asks
+  /review --loop N   one pass a call: review, fix plan, /goal line; N counts them
   /lint              `make lint` if the Makefile has it, else the toolchain, to zero
   /hunt "<topic>"    matrix ──▶ verified issues ──▶ fixes ──▶ frozen pass ──▶ MR
   ◆ one scope approval; nothing is pushed before a frozen pass finds nothing
@@ -220,7 +220,7 @@ The whole thing. Default view.
   /debug <symptom>  <-- /fix        --> /plan  /adr
   <> no fix is permitted until cause -> mechanism -> symptom is cited file:line
   ( the proof gate returns the run to isolation rather than waving it through
-  /review --loop N  review, fix, review; stops after N passes and asks
+  /review --loop N  one pass a call: review, fix plan, /goal line; N counts them
   /lint             `make lint` if the Makefile has it, else the toolchain
   /hunt "<topic>"   matrix --> verified issues --> fixes --> frozen pass --> MR
   <> one scope approval; nothing is pushed before a frozen pass finds nothing
