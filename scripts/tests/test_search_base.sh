@@ -111,5 +111,26 @@ mkdir -p "$T/conf/contexts"; echo x > "$T/conf/contexts/z.md"
 line "contexts: outside a repository, the configuration folder" "CONTEXTS: $T/conf/contexts"
 line "contexts: outside a repository, its files" "z.md (0 days)"
 
+# --- the keyword filter of local.md ------------------------------------------
+awk '/^jq -r --arg k / { on = 1 } on { print } on && /INDEX\.json$/ { exit }' \
+    "${SRC%/scripts/*}/local.md" | sed "s/<keyword1>|<keyword2>/hit/" > "$T/filter.sh"
+# A zone whose date is not the UTC one right now: one of the two always is.
+zone=Etc/GMT+12
+[ "$(TZ=$zone date +%Y-%m-%d)" != "$(date -u +%Y-%m-%d)" ] || zone=Etc/GMT-14
+hit() { printf '{"path":"%s","title":"hit","summary":"","tags":[],"verified":%s,"ttl_days":0}' "$1" "$2"; }
+{
+    printf '{"documents":['
+    hit a/null.md null; printf ,
+    hit a/word.md '"soon"'; printf ,
+    printf '{"path":"a/missing.md","title":"hit","summary":"","tags":[]},'
+    hit a/today.md "\"$(TZ=$zone ago 0)\""; printf ,
+    hit a/yesterday.md "\"$(TZ=$zone ago 1)\""
+    printf ']}\n'
+} > "$DOCS/INDEX.json"
+TZ=$zone "$RUN" "$T/filter.sh" > "$T/out" 2> "$T/err"; check "filter: exit code" 0 "$?"
+check "filter: no date is stale, every match listed, today is the local date" \
+    "stale a/null.md|stale a/word.md|stale a/missing.md|fresh a/today.md|expired a/yesterday.md|" \
+    "$(awk -F'\t' '{ printf "%s %s|", $1, $3 }' "$T/out")"
+
 printf '%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
