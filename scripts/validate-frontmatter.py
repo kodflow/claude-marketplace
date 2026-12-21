@@ -149,7 +149,7 @@ def main(root):
         # every referenced module must exist beside it
         for m in re.finditer(r"`([A-Za-z0-9_.][A-Za-z0-9_./-]*\.md)`", body):
             ref = m.group(1)
-            if ref.startswith(("/", "~")) or "NNNN" in ref or ref in ("CLAUDE.md","README.md","INDEX.md"):
+            if ref.startswith(("/", "~")) or "NNNN" in ref or ref in ("CLAUDE.md","AGENTS.md","README.md","INDEX.md"):
                 continue
             # A bare name is a sibling module; `../x/y.md` is a module in the
             # same plugin. Both must exist — a plugin is installed on its own,

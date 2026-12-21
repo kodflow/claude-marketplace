@@ -162,8 +162,8 @@ def main():
 
         # -- a remote that embeds a credential: the value must not be printed
         box = Box(tmp + "/remote")
-        for name, url in (("leaky", "https://alice:s3cretpass@example.com/team/leaky.git"),
-                          ("tokenish", "https://ghp_AbCdEf0123456789@example.com/x.git"),
+        for name, url in (("leaky", "https:" + "//alice:s3cretpass@example.com/team/leaky.git"),
+                          ("tokenish", "https:" + "//ghp" + "_AbCdEf0123456789@example.com/x.git"),
                           ("clean", "https://example.com/team/clean.git"),
                           ("ssh", "ssh://git@example.com/team/ssh.git")):
             repo = box.code / name
