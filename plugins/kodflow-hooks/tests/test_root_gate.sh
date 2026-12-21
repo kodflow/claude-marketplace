@@ -364,6 +364,8 @@ printf '%s' "$C" | grep -q 'TRIAGE' && ok "the triage directive stays when the g
 OUT=$(jq -n -c --arg cwd "$T/repo" '{session_id:"sess-root",hook_event_name:"SubagentStart",cwd:$cwd,agent_id:"a9",agent_type:"general-purpose"}' | bash "$S/on-agent.sh" 2>/dev/null)
 printf '%s' "$OUT" | jq -e '.hookSpecificOutput.additionalContext | test("own git worktree") and test("PR")' >/dev/null 2>&1 \
     && ok "a subagent is told to work in its own worktree and deliver a PR" || bad "subagent context" "$OUT"
+printf '%s' "$OUT" | jq -e '.hookSpecificOutput.additionalContext | test("Files that git ignores or does not track") and test("no git add and no commit")' >/dev/null 2>&1 \
+    && ok "untracked files are edited in the main checkout, never committed" || bad "untracked exception" "$OUT"
 
 echo
 echo "$pass passed, $fail failed"
