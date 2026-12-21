@@ -4,8 +4,8 @@ description: Write the project documents that are missing — requirements, flow
   implementation plan, threat model and the rest of the catalogue — from the repository, from
   your answers, or both. Every claim cites its file:line, the draft is shown before it is
   written, and a document that does not apply is ignored only on your word.
-when_to_use: Use when the documents panel shows missing documents, after /project adopts or
-  creates a project, or before /plan on a project whose product, data or security has never
+when_to_use: Use when the documents panel shows missing documents, after /kodflow-workflow:project adopts or
+  creates a project, or before /kodflow-workflow:plan on a project whose product, data or security has never
   been written down. Not for an ADR on a single decision, which is /kodflow-review:adr.
 argument-hint: '[<id>[,<id>…]] [--mode ask|context|both] [--help]'
 model: inherit
@@ -104,7 +104,7 @@ same shape computed from the catalogue and the manifest: `docs[]` with `id`,
 | Exit | Meaning | Do |
 |------|---------|----|
 | 3 | `jq` missing | say so, stop |
-| 4 | not in a git work tree | say so and point at `/project`, stop |
+| 4 | not in a git work tree | say so and point at `/kodflow-workflow:project`, stop |
 | 6, or `manifest_error` in the answer | manifest unreadable | run `jq empty docs/manifest.json`, show its error (none: the shape is wrong, `documents` must hold one object per id), ask the user to repair the file, stop; never rewrite it |
 
 Then resolve the targets:
