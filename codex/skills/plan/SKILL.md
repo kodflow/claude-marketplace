@@ -3,7 +3,7 @@ name: plan
 description: 'Design an implementation plan from the codebase before any code: explore, compare
   approaches, write .claude/plans/<slug>.md with decisions, steps and runnable acceptance
   commands. Use when before a feature, refactor or migration that spans several files. Not
-  for a one-file change whose steps are obvious, nor to judge an existing plan (kodflow-workflow:challenge).'
+  for a one-file change whose steps are obvious, nor to judge an existing plan (/challenge).'
 metadata:
   short-description: 'Design an implementation plan from the codebase before any code: explore'
   generated-from: plugins/*/skills/plan
@@ -25,10 +25,14 @@ nothing was. If the request is exactly `--help`, print this table and stop.
 | Option | Effect |
 |--------|--------|
 | `--context=<slug>` | Start from that research file of `/search`, and give the plan the same slug |
-| `--context` | Start from the most recent file of `.claude/contexts/` |
+| `--context` | Start from the most recent research file |
 | `--auto` | Ask no design question: decide, and record each choice with its reason. The approval stays |
 | `--goal` | After the approval: review the plan, then write the contract |
 | `--goal --fast` | After the approval: write the contract, without the review |
+
+Research files are in `.claude/contexts/` at the top of the repository; without a
+repository, in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/contexts/`. One that the
+request names by its path is read there, wherever it is.
 
 ## Rules that hold in every run
 
@@ -53,7 +57,8 @@ Project documents that exist (none when nothing is listed):
 
 If a command is shown above instead of its output, run it once, exactly as
 written. Do not scan the structure again: the commands of the brief are the
-plan's first verification commands.
+plan's first verification commands. When the brief says `BRIEF=none`, Glob the
+manifests and the top-level folders instead.
 
 **Slug.** The one given to `--context=`, else derived from the description:
 lowercase, hyphens, 40 characters at most. Then find what the subject already
@@ -105,7 +110,7 @@ prompt.
 A question on how a technology behaves goes to the specialist that
 `../_shared/specialists.md` names, with neither model nor effort on the call:
 its definition pins both. A question on a version or an API outside this
-repository that needs real research is `kodflow-workflow:search` first; say so.
+repository that needs real research is `search` first; say so.
 
 Open yourself the files that decide the design. An agent's answer locates them,
 it does not replace them.
@@ -147,10 +152,10 @@ the host named, in the same format. Write for a skilled developer who does not
 know this project: exact paths, named symbols, exact commands. If the write is
 refused, print the whole plan in the answer and say that no file exists.
 
-`.claude/contexts/<slug>.md` belongs to `/search` and is never rewritten. What
+The research file `<slug>.md` belongs to `/search` and is never rewritten. What
 planning learned goes in the plan, section `## Planning notes`. On normed work
 only, add the conformance matrix (`../_shared/standards.md` section 4) as the
-last section of that context file, or create the file with that section alone;
+last section of that file, or create it with that section alone;
 in plan mode, do it after the approval. Every `Missing` row is a step of the
 plan or is named out of scope.
 
@@ -195,7 +200,7 @@ and the path of the file.
 | Session | Ask |
 |---------|-----|
 | Plan mode is on (the host named a plan file) | Put this first in the plan: "On approval: copy this file with `cp` to `<ROOT>/.claude/plans/<slug>.md`, set `status: approved`, then stop. The implementation starts from the contract, not from this approval." Call ExitPlanMode. After the approval do exactly that, remove that paragraph from the copy, and go to "After the approval" |
-| Plan mode is off | One AskUserQuestion, "What next with this plan?": compile it to a contract (`kodflow-workflow:refine`) / debate it (`kodflow-workflow:challenge`) / change it. Put first, as recommended, the one the table below names. The first two approve the plan: set `status: approved`. A change is made, checked (step 5), then asked again |
+| Plan mode is off | One AskUserQuestion, "What next with this plan?": compile it to a contract (`refine`) / debate it (`challenge`) / change it. Put first, as recommended, the one the table below names. The first two approve the plan: set `status: approved`. A change is made, checked (step 5), then asked again |
 
 With `--goal`, the first option is "Approve and write the contract". When
 AskUserQuestion is not available, print the path and the choice, and stop there:
@@ -205,19 +210,19 @@ silence is not an approval.
 
 | Plan | Next |
 |---|---|
-| approach still arguable, risk high or critical, or an earlier attempt failed | `kodflow-workflow:challenge`, which writes the contract itself |
-| approach settled, or the plan already has `review: review` or `challenge:converged` | `kodflow-workflow:refine` |
+| approach still arguable, risk high or critical, or an earlier attempt failed | `challenge`, which writes the contract itself |
+| approach settled, or the plan already has `review: review` or `challenge:converged` | `refine` |
 
 One of the two, never both.
 
 - **The user picked one**: call it, for example
-  `the /refine skill`.
+  `the /refine skill with the arguments "<slug>"`.
 - **Approved in plan mode without `--goal`**: print the line to type,
   `/refine <slug>` or `/challenge <slug>`, and
   stop.
-- **`--goal --fast`**: call `kodflow-workflow:refine`.
+- **`--goal --fast`**: call `refine`.
 - **`--goal`**:
-  1. Call `the /review skill`, with
+  1. Call `the /review skill with the arguments "--plan <PLAN>"`, with
      the absolute path of the plan. It corrects the plan in place. If it is not in
      the skill list, say that the review did not run and go to 4. Never replace it
      by `code-review`.
@@ -225,7 +230,7 @@ One of the two, never both.
      and check that `review: review` is set (the review sets it on READY).
   3. Stop for a new approval, with `status: draft`, when a decision, the scope or
      a risky step changed, or when its verdict is not READY. Otherwise go on.
-  4. Call `the /refine skill`.
+  4. Call `the /refine skill with the arguments "<slug>"`.
 
 `/goal` reads no file and finds no plan: the skill that writes the contract
 prints the line to type.

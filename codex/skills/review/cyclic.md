@@ -48,7 +48,7 @@ language_specialist_dispatch:
       2: "/refine compacts the review-fixes plan into a goal contract (.claude/goals/<slug>.md)"
       3: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
       4: "language-specialist agents apply fixes until the stop condition holds"
-      5: "the user runs --loop again: the new pass confirms 0 CRITICAL/HIGH"
+      5: "the user runs --loop again: the new pass checks the six conditions of SKILL.md Phase 10"
 ```
 
 ---
@@ -84,7 +84,7 @@ cyclic_workflow:
         criteria table is recomputed, since a test added by a fix may prove a
         different path than the criterion's.
       2_check_remaining:
-        if: "findings.CRITICAL + findings.HIGH > 0"
+        if: "one of the exit conditions of SKILL.md Phase 10 does not hold (CRITICAL or HIGH left, verifier not passing, a CLAUDE.md in needs-update)"
         then: "Generate a new plan, print its /goal line, stop: the next pass is the user's next call"
         else: "Say that nothing is left (success)"
       3_check_loop_limit:
@@ -92,7 +92,7 @@ cyclic_workflow:
         then: "Say that the limit is reached, with what is left"
 
   exit_conditions:
-    - "No CRITICAL/HIGH findings remaining"
+    - "All six conditions of SKILL.md Phase 10 hold"
     - "--loop limit reached"
     - "User interrupt (Ctrl+C)"
 

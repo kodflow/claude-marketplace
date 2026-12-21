@@ -554,5 +554,5 @@ After a compaction, read this section of the plan, the scratch files it names,
 then this file, before anything else.
 
 The hand-over prints from the record, and so does the comment on the issue when
-the plan belongs to a `kodflow-workflow:feature` or `kodflow-workflow:fix`
+the plan belongs to a `feature` or `fix`
 subject.

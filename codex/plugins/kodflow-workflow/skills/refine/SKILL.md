@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/refine
   argument-hint: '[<slug> | <path> | <description>] [--from-plan] [--slug <name>]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /refine — from a settled plan to the /goal line
@@ -36,7 +36,7 @@ One word or a path: pass it, quoted, to the finder. No argument: pass `-`. Run
 it with this command alone in its call.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/plan/scripts/artifacts.sh "<slug or path>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/plan/scripts/artifacts.sh "<slug or path>"
 ```
 
 It prints ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE and GOAL_NEWER, one
@@ -51,7 +51,7 @@ even when ROOT is another folder.
 |---|---|
 | several words | DESCRIBE |
 | PLAN found, and no GOAL or GOAL_NEWER 0 | COMPILE from the plan |
-| GOAL found, and no PLAN or GOAL_NEWER 1 | CHECK: copy the contract to `.history` (command in step 5), validate it, repair only what fails, change nothing else |
+| GOAL found, and no PLAN or GOAL_NEWER 1 | CHECK: copy the contract to `.history` (command in step 5), check its CONTEXT against the code and validate it (step 5), repair only what the validator refuses, change nothing else |
 | only CONTEXT found | stop: "research without a plan: run `/plan --context=<slug>`" |
 | one word or a path, nothing found | stop: "No plan or contract named <argument>", then the RECENT lines |
 | no argument | the newest plan: name it, then the rows above |
@@ -106,7 +106,7 @@ decided by the user.
   entries the work touches into CONSTRAINTS, with their ID. Same for the entries
   of CLAUDE.md.
 - The project's documents that concern the subject (the `ok` entries of
-  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/docs/scripts/docs.sh compute`) and its
+  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/docs/scripts/docs.sh compute`) and its
   ADRs. A contradiction goes in CONSTRAINTS with its `file:line`, and the user
   is told.
 - Normed domain: each `Missing` row of the conformance matrix becomes a
@@ -138,17 +138,23 @@ Read `../challenge/prompt.md`, the one definition of the format, and
 
 - **`Models:` line**: copy it from the plan. Without one, write the whole line that
   `../challenge/prompt.md` gives, with the CLAUDE_TOP_UNGATED that
-  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/_shared/scripts/detect-models.sh` prints.
+  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/_shared/scripts/detect-models.sh` prints.
 - **A `review-fixes-*` plan**: one TASK per finding with its `file:line`, grouped
   by file when they do not fit. VERIFY comes from the Evidence line when it holds
   a command, otherwise from the project's test command. The patches stay in the
   plan, cited by path.
 - **A plan in another layout**: map its sections by meaning.
 
+Compare each statement of CONTEXT about the code (a file, a symbol, a value, a
+behaviour) with the file it names: one search or one read each. A false one comes
+first in step 6, with the `file:line` that contradicts it. In COMPILE and
+DESCRIBE, correct it. In CHECK the text is the user's: leave it, and ask whether
+to correct it.
+
 Then run the validator:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
 ```
 
 Repair what the FAIL lines name and run it again, three passes at most. Never
@@ -157,8 +163,8 @@ lines, print no `/goal` line, and say what the plan lacks.
 
 ## Step 6 — Hand over
 
-Print what the user must know first: the gaps, the contradictions, the
-unreviewed plan, one line each. Then, last and in this order:
+Print what the user must know first: the false statements of CONTEXT, the gaps,
+the contradictions, the unreviewed plan, one line each. Then, last and in this order:
 
 1. the absolute path of the contract, and of the former one in `.history` if any;
 2. the output of the validator, verbatim;

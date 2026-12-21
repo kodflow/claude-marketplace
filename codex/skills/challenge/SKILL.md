@@ -60,8 +60,8 @@ directory.
 | Plan | Skill |
 |---|---|
 | approach still arguable, risk high or critical, or an earlier attempt failed | this one, which writes the contract itself |
-| approach settled, or the plan already has `review: review` or `review: challenge:converged` | `kodflow-workflow:refine` |
-| contract edited by hand | `kodflow-workflow:refine`, which checks it |
+| approach settled, or the plan already has `review: review` or `review: challenge:converged` | `refine` |
+| contract edited by hand | `refine`, which checks it |
 
 ---
 

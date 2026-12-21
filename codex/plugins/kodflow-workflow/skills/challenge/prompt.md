@@ -64,7 +64,7 @@ criterion with no verifier is a wish, and the validator rejects the file.
 
 **Verifiers must be runnable.** A shell command in backticks, or a `file:line`
 someone can open. "Tests pass" is not a verifier;
-`go test ./internal/store -run '^TestGet$' -v` shows `--- PASS: TestGet` is. A
+`go test ./internal/store -run '^TestStoreGet$' -v` shows `--- PASS: TestStoreGet` is. A
 command stays on one line, the line of its number. `../refine/verifiers.md` gives
 the command to use for each kind of criterion: read it before writing VERIFY. A
 verifier only reads: replace any the validator notes, or say why it is safe.

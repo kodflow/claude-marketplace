@@ -10,7 +10,7 @@ metadata:
   generated-from: plugins/*/skills/plan
   argument-hint: <description> [--context[=<slug>]] [--goal [--fast]] [--auto]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /plan — design the work before any code
@@ -28,10 +28,14 @@ nothing was. If the request is exactly `--help`, print this table and stop.
 | Option | Effect |
 |--------|--------|
 | `--context=<slug>` | Start from that research file of `/search`, and give the plan the same slug |
-| `--context` | Start from the most recent file of `.claude/contexts/` |
+| `--context` | Start from the most recent research file |
 | `--auto` | Ask no design question: decide, and record each choice with its reason. The approval stays |
 | `--goal` | After the approval: review the plan, then write the contract |
 | `--goal --fast` | After the approval: write the contract, without the review |
+
+Research files are in `.claude/contexts/` at the top of the repository; without a
+repository, in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/contexts/`. One that the
+request names by its path is read there, wherever it is.
 
 ## Rules that hold in every run
 
@@ -48,22 +52,23 @@ nothing was. If the request is exactly `--help`, print this table and stop.
 State, commands, unfinished plans and constraints of the project, collected just
 before you read this:
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/warmup/scripts/brief.sh 2>&1 || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/warmup/scripts/brief.sh 2>&1 || true`
 
 Project documents that exist (none when nothing is listed):
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
 
 If a command is shown above instead of its output, run it once, exactly as
 written. Do not scan the structure again: the commands of the brief are the
-plan's first verification commands.
+plan's first verification commands. When the brief says `BRIEF=none`, Glob the
+manifests and the top-level folders instead.
 
 **Slug.** The one given to `--context=`, else derived from the description:
 lowercase, hyphens, 40 characters at most. Then find what the subject already
 has, with this command alone in its call:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/plan/scripts/artifacts.sh "<slug>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/plan/scripts/artifacts.sh "<slug>"
 ```
 
 It prints ROOT, PLAN, CONTEXT, GOAL and ISSUE, one `KEY: value` per line, absolute
@@ -139,9 +144,9 @@ matching folder of `~/.claude/docs/`, when it exists, holds patterns to compare.
 
 ## Step 4 — Write
 
-Read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3/skills/plan/plan-template.md` now, and again after a compaction.
+Read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f/skills/plan/plan-template.md` now, and again after a compaction.
 The plan is written in that format or it is not finished. If a step changes HTML,
-CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3/skills/plan/frontend.md` before writing the
+CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f/skills/plan/frontend.md` before writing the
 steps.
 
 The file is `<ROOT>/.claude/plans/<slug>.md`, with `status: draft` and
@@ -150,10 +155,10 @@ the host named, in the same format. Write for a skilled developer who does not
 know this project: exact paths, named symbols, exact commands. If the write is
 refused, print the whole plan in the answer and say that no file exists.
 
-`.claude/contexts/<slug>.md` belongs to `/search` and is never rewritten. What
+The research file `<slug>.md` belongs to `/search` and is never rewritten. What
 planning learned goes in the plan, section `## Planning notes`. On normed work
 only, add the conformance matrix (`../_shared/standards.md` section 4) as the
-last section of that context file, or create the file with that section alone;
+last section of that file, or create it with that section alone;
 in plan mode, do it after the approval. Every `Missing` row is a step of the
 plan or is named out of scope.
 
@@ -162,7 +167,7 @@ The `Models:` line of the constraints says who does the work. Read
 the line with the resolved name:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2bd06b57b9b3"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r514a5b77831f"/skills/_shared/scripts/detect-models.sh
 ```
 
 ```
@@ -214,13 +219,13 @@ silence is not an approval.
 One of the two, never both.
 
 - **The user picked one**: call it, for example
-  `the /refine skill`.
+  `the /refine skill with the arguments "<slug>"`.
 - **Approved in plan mode without `--goal`**: print the line to type,
   `/refine <slug>` or `/challenge <slug>`, and
   stop.
 - **`--goal --fast`**: call `kodflow-workflow:refine`.
 - **`--goal`**:
-  1. Call `the /review skill`, with
+  1. Call `the /review skill with the arguments "--plan <PLAN>"`, with
      the absolute path of the plan. It corrects the plan in place. If it is not in
      the skill list, say that the review did not run and go to 4. Never replace it
      by `code-review`.
@@ -228,7 +233,7 @@ One of the two, never both.
      and check that `review: review` is set (the review sets it on READY).
   3. Stop for a new approval, with `status: draft`, when a decision, the scope or
      a risky step changed, or when its verdict is not READY. Otherwise go on.
-  4. Call `the /refine skill`.
+  4. Call `the /refine skill with the arguments "<slug>"`.
 
 `/goal` reads no file and finds no plan: the skill that writes the contract
 prints the line to type.
