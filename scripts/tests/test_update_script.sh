@@ -209,7 +209,7 @@ check "(a) older document this script never wrote: kept" "mine" "$(tail -1 "$D/c
 has "(a) and named" "docs/creational/old.md"
 check "(a) absent document added" "template" "$(tail -1 "$D/creational/absent.md")"
 check "(a) undated document kept" "# my readme" "$(cat "$D/README.md")"
-has "(a) undated document named" "changed here: docs/README.md"
+has "(a) undated document named, the names in order" "changed here: docs/README.md, docs/creational/old.md, docs/reindex.py"
 check "(a) a reindex.py of the user is kept" "# tool of an older template" "$(cat "$D/reindex.py")"
 check "(a) version stamped from the tarball" "abcdef1" "$(jq -r .commit "$h/.claude/.template-version")"
 # What the script wrote and nobody changed follows the template; the rest stays.

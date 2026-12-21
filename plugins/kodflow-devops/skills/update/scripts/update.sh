@@ -220,7 +220,7 @@ name_all() { # KIND TEXT
     local count
     count="$(wc -l < "$WORK/names.$1" | tr -d ' ')"
     [ "$count" -gt 0 ] || return 0
-    printf '      %s: %s' "$2" "$(head -20 "$WORK/names.$1" | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
+    printf '      %s: %s' "$2" "$(LC_ALL=C sort "$WORK/names.$1" | awk 'NR <= 20 { printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
     if [ "$count" -gt 20 ]; then printf ' and %s more' "$((count - 20))"; fi
     echo
 }
