@@ -230,7 +230,7 @@ setup "$D" main; check "a branch that holds nothing new stays so" "$RC" 4
 if [ "$(id -u)" -ne 0 ]; then
     newrepo ro; Q=$R/ro; echo a > "$Q/a.go"; save "$Q"; echo b > "$Q/a.go"; chmod -R a-w "$Q/.git"
     setup "$Q" ""; chmod -R u+w "$Q/.git"
-    check "git cannot write: refused, with the reason" "$RC $(printf '%s\n' "$OUT" | grep -c 'git cannot write its objects\|^- some files could not be read: .*permission')" "5 2"
+    check "git cannot write: refused, with the reason" "$RC $(printf '%s\n' "$OUT" | grep -cE 'git cannot write its objects|^- some files could not be read: .*permission')" "5 2"
 fi
 
 echo "== review-setup: remotes"
@@ -309,7 +309,7 @@ third "" "a checked-out branch of the user alone" 0
 third mine "the same by name" 0
 echo q > "$C/q"; gt "$C" add q; git -C "$C" -c user.name=b -c user.email=bob@example.com commit -q -m bob
 third "" "a commit of another author, no answer from the forge: third party" 1
-check "and it is said" "$(printf '%s\n' "$OUT" | grep -c 'the author is unknown\|^Third-party code')" 2
+check "and it is said" "$(printf '%s\n' "$OUT" | grep -cE 'the author is unknown|^Third-party code')" 2
 git -C "$C" config --unset user.email
 
 echo "== review-setup: profile"
@@ -361,7 +361,7 @@ fi
 printf '#!/bin/sh\nexit 0\n' > "$R/bin/go"
 printf '#!/bin/sh\necho "$@"\n' | tee "$R/bin/semgrep" "$R/bin/gitleaks" > "$R/bin/trufflehog"; chmod +x "$R/bin/semgrep" "$R/bin/gitleaks" "$R/bin/trufflehog"
 printf 'test:\n\t@echo RED; exit 1\n' > "$W/Makefile"; tiers
-check "the scanners send nothing, gitleaks reads the change alone" "$(cat "$DET/semgrep.out" "$DET/gitleaks_detect.out" "$DET/trufflehog_filesystem.out" | grep -c -- "--config p/default --metrics off\|--log-opts=$BASE..$HEAD\|--no-verification --no-update --fail")" 3
+check "the scanners send nothing, gitleaks reads the change alone" "$(cat "$DET/semgrep.out" "$DET/gitleaks_detect.out" "$DET/trufflehog_filesystem.out" | grep -cE -- "--config p/default --metrics off|--log-opts=$BASE..$HEAD|--no-verification --no-update --fail")" 3
 rm "$R/bin/semgrep" "$R/bin/gitleaks" "$R/bin/trufflehog"
 check "a red test" "$(cell 'make test')" "failed:2"
 tiers --no-exec; check "stays red in a run that executes nothing" "$(cell 'make test') $(grep -c RED "$DET/make_test.out")" "failed:2 1"
@@ -399,6 +399,7 @@ manifest; says "no report: what is missing is named" 1 'nothing was reviewed'
 report; manifest; says "a full report" 0 'manifest.json'
 verify; says "the word is COVERAGE LISTED" 0 '^COVERAGE LISTED$'
 report 'del(.reviewed[1])'; manifest; says "a missing symbol is named" 1 'not reviewed: F2$'
+check "only what fails is printed" "$(printf '%s\n' "$OUT" | grep -cE '^\[PASS\]|^VERIFIER|^review-verify|^$') $(printf '%s\n' "$OUT" | grep -A1 '^Missing:' | tail -1)" "0 [FAIL] coverage:"
 report '.reviewed[0].line = 1'; manifest; says "a line outside the hunks and their function" 1 'F1: line 1 is outside'
 report '.reviewed[0].line = 4'; manifest; says "a line of the function around the hunk" 0 .
 report '.reviewed[] |= (.checked = "read \(.symbol), it is fine")'; manifest; says "a sentence copied on five symbols" 1 'the same sentence on 5 symbols'
@@ -417,7 +418,7 @@ rm "$SCRATCH/reports/r0.json" "$SCRATCH/reports/r2.json"
 report '.status = "partial"'; manifest; says "a report that did not finish" 1 'status is partial'
 verify; says "and it cannot be approved" 2 'FAIL (approval)'
 report '.claude_md = []'; manifest; says "an existing CLAUDE.md nobody read" 1 'CLAUDE.md: exists on a touched path'
-report '.claude_md[0].line = "invented"'; manifest; says "a quoted line that is not in the file" 1 'the quoted line is not in the file'
+report '.claude_md[0].line = "invented"'; manifest; says "a quoted line that is not in the file" 1 'is not a whole line of the file'
 report 'del(.claude_md[0].line)'; manifest; says "current without its line" 1 'needs the `line`'
 report '.claude_md = [] | .findings = [{file: "CLAUDE.md", title: "stale"}]'; manifest; says "a finding on it counts as needs-update" 0 .
 report '.claude_md[0].status = "updated"'; manifest; says "updated, but not in the diff" 1 'the diff does not change it'
@@ -482,12 +483,62 @@ cmreport() {
 }
 cmrepo cm0 ""; cmreport; says "no CLAUDE.md on the touched paths: not applicable" 0 'not applicable, no CLAUDE.md on the touched paths'
 cmreport '.claude_md = [{path: "CLAUDE.md", status: "current", line: "invented"}]'
-says "an invented entry changes nothing" 0 'not applicable, no CLAUDE.md on the touched paths'
+says "an entry for a file that does not exist" 1 'CLAUDE.md: listed, but there is no such file'
 cmrepo cm1 yes
 cmreport '.claude_md = [{path: "CLAUDE.md", status: "needs-update", finding: "F-1"}]'; says "needs-update with a finding" 0 .
 cmreport '.claude_md = [{path: "CLAUDE.md", status: "needs-update"}]'; says "needs-update without a finding" 1 'needs a `finding`'
 cmrepo cm2 ignored
 cmreport; says "a CLAUDE.md that git ignores is not required in the working tree" 0 'not applicable, no CLAUDE.md on the touched paths'
+
+# doc [PATH LINE]...: what the check answers to these `current` entries.
+# docj JSON: the same for any list of entries.
+docj() {
+    jq -n --argjson c "$1" '{claude_md: $c}' > "$SCRATCH/manifest.json"; verify
+    printf '%s\n' "$OUT" | awk '/^\[/ { on = / doc-sync:/ } /^VERIFIER/ { on = 0 } on && NF' | sed 's/^  *//' | tr '\n' '|'
+}
+doc() {
+    docj "$($PY -c 'import json, sys
+a = sys.argv[1:]
+print(json.dumps([{"path": p, "status": "current", "line": l} for p, l in zip(a[::2], a[1::2])]))' "$@")"
+}
+good() { printf '[PASS] doc-sync: %s CLAUDE.md listed|' "$1"; }
+# listing: the block of passes.md that lists the files to check.
+awk '/^# The touched folders/ { on = 1 } /^```/ { on = 0 } on' "$PLUG/skills/review/passes.md" > "$R/listing"
+listing() { (cd "$R/home" && . "$RUN" && . "$R/listing") | LC_ALL=C sort | tr '\n' '|'; }
+# docrepo NAME: a first commit on main, then the branch of the change.
+docrepo() { save "$R/$1" first; gt "$R/$1" switch -qc change; }
+
+newrepo ln; Q=$R/ln; mkdir "$Q/old" "$Q/src"; printf -- '- Use make test.\n---\n' > "$Q/AGENTS.md"; ln -s AGENTS.md "$Q/CLAUDE.md"
+printf '***\n' > "$Q/src/CLAUDE.md"; printf 'old rule\n' > "$Q/old/CLAUDE.md"; echo a > "$Q/old/y.go"; echo a > "$Q/src/x.go"; docrepo ln
+echo b > "$Q/src/x.go"; setup "$Q" ""
+check "a linked CLAUDE.md: a real line passes" "$(doc CLAUDE.md '- Use make test.')" "$(good 1)"
+check "a linked CLAUDE.md: the name of its target fails" "$(doc CLAUDE.md AGENTS.md)" "[FAIL] doc-sync:|CLAUDE.md: the quoted \`line\` is not a whole line of the file|"
+check "part of a line fails" "$(doc CLAUDE.md 'Use make test.' | cut -c1-6)" "[FAIL]"
+check "a separator is no proof" "$(doc CLAUDE.md --- | cut -c1-6)" "[FAIL]"
+check "an entry beside the real one, for no file" "$(doc CLAUDE.md '- Use make test.' nope/CLAUDE.md x)" "[FAIL] doc-sync:|nope/CLAUDE.md: listed, but there is no such file at the reviewed commit|"
+gt "$Q" mv old/y.go src/y.go; setup "$Q" ""
+check "a rename touches its source folder" "$(doc CLAUDE.md '- Use make test.')" "[FAIL] doc-sync:|old/CLAUDE.md: exists on a touched path, not listed|"
+check "passes.md lists the source folder of a rename" "$(listing)" "CLAUDE.md|old/CLAUDE.md|src/CLAUDE.md|"
+gt "$Q" rm -q old/CLAUDE.md; setup "$Q" ""
+check "a deleted CLAUDE.md may be reported" "$(docj '[{"path":"CLAUDE.md","status":"needs-update","finding":"F-1"},{"path":"old/CLAUDE.md","status":"updated"}]')" "$(good 1)"
+
+newrepo acc; Q=$R/acc; mkdir "$Q/café" "$Q/a"; echo 'root rule' > "$Q/CLAUDE.md"; echo rule > "$Q/café/CLAUDE.md"; echo 'a rule' > "$Q/a/CLAUDE.md"; docrepo acc
+echo x > "$Q/café/x.go"; echo x > "$Q/a/y.go"; save "$Q"; setup "$Q" ""
+check "an accented folder and one named a: listed" "$(listing)" "CLAUDE.md|a/CLAUDE.md|café/CLAUDE.md|"
+check "all three given" "$(doc CLAUDE.md 'root rule' a/CLAUDE.md 'a rule' café/CLAUDE.md rule)" "$(good 3)"
+check "one omitted" "$(doc CLAUDE.md 'root rule' a/CLAUDE.md 'a rule')" "[FAIL] doc-sync:|café/CLAUDE.md: exists on a touched path, not listed|"
+setup "$Q" "café"; check "a review limited to a folder" "$(listing) $(doc CLAUDE.md 'root rule' café/CLAUDE.md rule)" "CLAUDE.md|café/CLAUDE.md| $(good 2)"
+
+# Third-party folders, and the file kept in .claude/.
+newrepo tp; Q=$R/tp; mkdir -p "$Q/.claude" "$Q/api/.claude"; echo 'root rule' > "$Q/.claude/CLAUDE.md"; echo 'api rule' > "$Q/api/.claude/CLAUDE.md"
+for d in vendor third_party web/node_modules testdata; do mkdir -p "$Q/$d/lib"; echo theirs > "$Q/$d/lib/CLAUDE.md"; echo a > "$Q/$d/lib/x.go"; done
+echo a > "$Q/api/x.go"; docrepo tp
+for d in vendor third_party web/node_modules testdata; do echo b > "$Q/$d/lib/x.go"; done; echo b > "$Q/api/x.go"; setup "$Q" ""
+check "third-party text is not listed, .claude/CLAUDE.md is" "$(listing)" ".claude/CLAUDE.md|api/.claude/CLAUDE.md|"
+check "nor asked for" "$(doc .claude/CLAUDE.md 'root rule' api/.claude/CLAUDE.md 'api rule')" "$(good 2)"
+check ".claude/CLAUDE.md of a touched folder omitted" "$(doc .claude/CLAUDE.md 'root rule')" "[FAIL] doc-sync:|api/.claude/CLAUDE.md: exists on a touched path, not listed|"
+mkdir "$Q/myvendor"; echo 'my rule' > "$Q/myvendor/CLAUDE.md"
+setup "$Q" ""; check "a folder whose name only ends like one is asked for" "$(doc .claude/CLAUDE.md 'root rule' api/.claude/CLAUDE.md 'api rule')" "[FAIL] doc-sync:|myvendor/CLAUDE.md: exists on a touched path, not listed|"
 
 echo "== review-verify-manifest: names"
 newrepo odd; O=$R/odd; mkdir -p "$O/d é"; printf 'gone\n' > "$O/d é/gone f.sh"; printf 'a\n' > "$O/old name.sh"; save "$O"

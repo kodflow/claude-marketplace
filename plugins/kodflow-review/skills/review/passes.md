@@ -176,14 +176,18 @@ snapshot commit). Compute them and check each against the change, by the rules o
 
 ```bash
 . <run.env>
-# The touched folders and all their parents, as the verifier computes them.
-cut -f1 "$SCRATCH/files.tsv" | while IFS= read -r f; do
+# The touched folders and all their parents, as the verifier computes them: both sides of a
+# rename, <folder>/.claude/CLAUDE.md for <folder>, third-party folders left out.
+git -C "$REPO" --literal-pathspecs -c core.quotePath=false diff --no-renames --name-only \
+  "$BASE...$HEAD" -- "$PATHSPEC" | while IFS= read -r f; do
   while :; do
-    case "$f" in */*) f=${f%/*}; p="$f/CLAUDE.md" ;; *) f=""; p=CLAUDE.md ;; esac
-    if git -C "$REPO" cat-file -e "$HEAD:$p" 2>/dev/null; then printf '%s\n' "$p"; fi
+    case "$f" in */*) f=${f%/*}; d="$f/" ;; *) f=""; d="" ;; esac
+    printf '%s\n' "${d}CLAUDE.md" "${d}.claude/CLAUDE.md"
     [ -n "$f" ] || break
   done
-done | sort -u
+done | sort -u | grep -vE '(^|/)(vendor|node_modules|third_party|testdata)/' | while IFS= read -r p; do
+  if git -C "$REPO" cat-file -e "$HEAD:$p" 2>/dev/null; then printf '%s\n' "$p"; fi
+done
 ```
 
 For each such file: correct a line the change made false, and add a rule or a pitfall the
@@ -200,10 +204,11 @@ docs/commentator specialist (`developer-commentator`) — see `dimensions.md` di
 
 **Record.** The main thread does this check and writes `$SCRATCH/reports/claude-md.json`:
 `{"status": "complete", "claude_md": [{"path", "status", "line"}]}`, one entry per file listed
-above: `current` with `line` quoted from the file, or `needs-update` with `finding`.
+above: `current` with its `line`, or `needs-update` with `finding`.
 `review-manifest.sh` copies it into the manifest. The verifier lists the existing CLAUDE.md
 files again and **fails (exit 1) when one is absent**, lacks its `line` or `finding`, or
-carries another status; `updated` is refused for a file that the diff does not change.
+carries another status; `updated` is refused for a file that the diff does not change, and
+so is any entry for a file that does not exist.
 The concrete edits go into `.claude/plans/review-fixes-{ts}.md`, applied by `/refine` -> `/goal`.
 
 ---
