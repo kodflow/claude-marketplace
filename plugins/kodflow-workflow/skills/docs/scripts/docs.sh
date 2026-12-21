@@ -9,7 +9,7 @@
 #        docs.sh unignore <id>            drop the mark
 #        docs.sh path     <id> <path>     the document lives elsewhere
 # Exit 0 = answered · 2 = usage · 3 = jq missing · 4 = not in a git work tree
-#      5 = unknown document id
+#      5 = unknown document id · 6 = manifest unreadable (nothing is changed)
 # ============================================================================
 # The catalogue (../catalogue.json) is a byte copy of kodflow-hooks'
 # hooks/docs-catalog.json, diffed in CI: a plugin is installed alone and cannot read a sibling's
@@ -42,8 +42,28 @@ cmd="${1:-}"
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo '{"error":"not in a git work tree"}'; exit 4; }
 manifest="$root/docs/manifest.json"
 
+bad_message="docs/manifest.json does not parse or has an unexpected shape"
+
+# `documents` may be absent. Present, it is an object of objects: null and false
+# are refused, so has() decides and not the `//` operator, which hides both.
+manifest_ok() { # 0 when the manifest parses to an object holding one object per document
+    jq -e 'type == "object" and ((has("documents") | not)
+        or (.documents | type == "object" and all(.[]; type == "object")))' "$manifest" >/dev/null 2>&1
+}
+
+manifest_bad() { # 0 when the file exists, is not empty and is not readable as a manifest
+    [ -s "$manifest" ] && ! manifest_ok
+}
+
+refuse_bad_manifest() { # the commands that write stop here and change nothing
+    if manifest_bad; then
+        echo "$bad_message" >&2
+        exit 6
+    fi
+}
+
 manifest_json() { # the manifest, or the empty one when absent or malformed
-    if [ -f "$manifest" ] && jq -e 'type == "object" and ((.documents // {}) | type) == "object"' "$manifest" >/dev/null 2>&1; then
+    if [ -f "$manifest" ] && manifest_ok; then
         cat "$manifest"
     else
         echo '{"version":1,"documents":{}}'
@@ -81,7 +101,9 @@ compute() {
 $lines
 EOF
     rel="${manifest#"$root"/}"
-    jq --argjson m "$m" --arg root "$root" --arg rel "$rel" --arg states "$states" \
+    err=""
+    manifest_bad && err="$bad_message"
+    jq --arg err "$err" --argjson m "$m" --arg root "$root" --arg rel "$rel" --arg states "$states" \
        --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
         ($states | split(";") | map(select(. != "") | split("=") | {(.[0]): .[1]}) | add) as $s
         | {version: 1, root: $root, manifest: $rel, updated: $now,
@@ -93,7 +115,8 @@ EOF
                     + (if $s[$d.id] == "ignored"
                        then {reason: (if ($e.ignored | type) == "string" then $e.ignored else "" end)}
                        else {} end)
-                    + {source: $d.source, why: $d.why}]}' "$catalogue"
+                    + {source: $d.source, why: $d.why}]}
+        | if $err != "" then . + {manifest_error: $err} else . end' "$catalogue"
 }
 
 write_manifest() { # jq filter [jq args...]: applied to the manifest, then normalised
@@ -117,7 +140,11 @@ case "$cmd" in
         case "$sid" in ''|*'$'*|*'{'*|*/*) sid="" ;; esac
         f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/kodflow/sessions/$sid/docs.json"
         if [ -n "$sid" ] && [ -f "$f" ] && jq -e --arg r "$root" '.root == $r' "$f" >/dev/null 2>&1; then
-            cat "$f"
+            if manifest_bad; then
+                jq --arg err "$bad_message" '. + {manifest_error: $err}' "$f"
+            else
+                cat "$f"
+            fi
         else
             compute
         fi
@@ -126,6 +153,7 @@ case "$cmd" in
         compute
         ;;
     init)
+        refuse_bad_manifest
         [ -f "$manifest" ] && { echo "exists ${manifest#"$root"/}"; exit 0; }
         write_manifest '.'
         echo "created ${manifest#"$root"/}"
@@ -133,12 +161,14 @@ case "$cmd" in
     ignore)
         [ -n "${2:-}" ] || { echo "usage: docs.sh ignore <id> [<reason>]" >&2; exit 2; }
         known_id "$2" || { echo "unknown document: $2" >&2; exit 5; }
+        refuse_bad_manifest
         write_manifest '.documents[$id] = ((.documents[$id] // {}) + {ignored: $val})' --arg id "$2" --arg val "${3:-}"
         echo "ignored $2"
         ;;
     unignore)
         [ -n "${2:-}" ] || { echo "usage: docs.sh unignore <id>" >&2; exit 2; }
         known_id "$2" || { echo "unknown document: $2" >&2; exit 5; }
+        refuse_bad_manifest
         write_manifest '.documents[$id] |= ((. // {}) | del(.ignored))
             | if .documents[$id] == {} then del(.documents[$id]) else . end' --arg id "$2"
         echo "unignored $2"
@@ -146,6 +176,7 @@ case "$cmd" in
     path)
         [ -n "${2:-}" ] && [ -n "${3:-}" ] || { echo "usage: docs.sh path <id> <path>" >&2; exit 2; }
         known_id "$2" || { echo "unknown document: $2" >&2; exit 5; }
+        refuse_bad_manifest
         write_manifest '.documents[$id] = ((.documents[$id] // {}) + {path: $val})' --arg id "$2" --arg val "$3"
         echo "path $2 $3"
         ;;

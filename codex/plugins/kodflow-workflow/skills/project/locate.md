@@ -3,7 +3,7 @@
 The locator script is the only source of truth for paths:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rab94071f23cb"/skills/project/scripts/locate-code-home.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69"/skills/project/scripts/locate-code-home.sh
 ```
 
 It prints `KEY=VALUE` lines. Read them; do not re-derive any of them by hand.
@@ -12,7 +12,9 @@ It prints `KEY=VALUE` lines. Read them; do not re-derive any of them by hand.
 |-----|---------|
 | `IN_REPO` | `1` when the cwd is inside a git work tree |
 | `REPO_ROOT` | top level of that work tree |
-| `REPO_REMOTE` | `origin` URL, empty when the repo has no remote |
+| `REPO_CWD_IS_ROOT` | `1` when the cwd is the top level of that work tree |
+| `REPO_REMOTE` | `origin` URL without its user part, empty when the repo has no remote |
+| `REPO_REMOTE_HAS_CREDENTIAL` | `1` for an http(s) URL with a user part, or for `user:password@` in any scheme; a login name alone such as `git@` over ssh gives `0`. On `1`, ask whether the user part is a token; if so, tell the user to rotate it and use a credential helper. Never print the URL |
 | `REPO_BRANCH` | current branch, or `DETACHED` |
 | `REPO_DEFAULT_BRANCH` | branch `origin/HEAD` points at, empty when unset |
 | `REPO_DIRTY` | count of modified/untracked entries |

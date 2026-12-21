@@ -90,7 +90,9 @@ replayed the **recorded** command and seen it fail.
 4. On `confirmed`, in this order:
    - **duplicate search** — `hunt-forge <slug> <repo> issue-list`, by title
      and by cell; a duplicate becomes a comment on the existing issue
-     (`issue-comment`) and a `duplicate` event, never a second issue;
+     (`issue-comment`) and a `duplicate` event, never a second issue. In the
+     text of the comment, replace secrets, personal data, internal host names,
+     addresses and customer names by a neutral placeholder before the call;
    - **reserve the slot** — `hunt-ledger append <slug> slot` checks the cap
      and writes under the ledger lock; exit 1 means the cap is reached: the
      finding waits (`slot-wait`);
@@ -98,7 +100,9 @@ replayed the **recorded** command and seen it fail.
    - `hunt-forge <slug> <repo> issue-create --title T --body-file F
      --nonce <nonce> --label hunt:<slug>` — prints the issue number; the body
      (observed/expected/steps with the witness command, k/N, the frozen SHA)
-     gets `hunt-nonce: <nonce>` appended by the script;
+     gets `hunt-nonce: <nonce>` appended by the script. In the title and the
+     body, replace secrets, personal data, internal host names, addresses and
+     customer names by a neutral placeholder before the call;
    - `forge-done` with `op: issue-create` and the `issue` number — this is
      what puts the issue in the counter and consumes the slot;
    - `hunt-git <slug> <repo> witness-branch <N> <witness commit>` — the
@@ -175,7 +179,9 @@ main checkout. Integrates in series, **all or nothing**:
    the two tips), `hunt-forge … issue-label <N> --add hunt:fixed-local` and
    the `label` event `fixed-local` (the issue leaves the counter; `hunt-push`
    closes exactly the issues whose last `label` is `fixed-local`),
-   `issue-comment <N> --body …` (local SHA, k/N before and after),
+   `issue-comment <N> --body …` (local SHA, k/N before and after; in its text,
+   replace secrets, personal data, internal host names, addresses and customer
+   names by a neutral placeholder before the call),
    `hunt-git … bundle` and a `bundle` event, then the Codex review. Remove the
    fixer's worktree (`worktree-remove fix-<N>`) and append `release`.
 
@@ -186,7 +192,7 @@ issue**:
 
 ```bash
 codex exec -s read-only --ephemeral -C <integration-worktree> \
-  --output-schema "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rab94071f23cb/skills/hunt/codex-review.schema.json" \
+  --output-schema "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69/skills/hunt/codex-review.schema.json" \
   "<neutral brief: the issue text, the commit SHA, what to check>"
 ```
 
@@ -197,7 +203,7 @@ The argument order matters: the permission rule matches the prefix
 |--------|--------|
 | (before the call) | `codex` event `pending` — `hunt-push` refuses while one is |
 | `ok` | `codex` event `done` |
-| `remark` (precision, not a defect) | comment on the issue, `done` |
+| `remark` (precision, not a defect) | comment on the issue, `done`; in the comment, replace secrets, personal data, internal host names, addresses and customer names by a neutral placeholder before the call |
 | `defect` with a fix that holds | a `fixup!` commit (`hunt-git … commit fix-<N> "fixup! <subject>"` in a fresh `fix-<N>` worktree), integrated and re-verified like any integration, **not** re-reviewed; `hunt-push` autosquashes it |
 | quota exhausted, CLI absent | `codex: skipped`; retried once before the final pass, else the report says "converged without Codex on #…" |
 | deferred past the scope's timeout | `codex: abandoned` — the freeze may proceed |
@@ -208,7 +214,7 @@ The argument order matters: the permission rule matches the prefix
 
 Each brief is self-contained — the role has no other context:
 
-- slug, role, the plugin path (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rab94071f23cb`, resolved this session),
+- slug, role, the plugin path (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8fca81c3ec69`, resolved this session),
   the state directory, the scope path, its agent id's ledger events so far;
 - the module to read (`roles.md` section, `queue.md`, the adapter);
 - what to return, in one structured block, and that it must append its own

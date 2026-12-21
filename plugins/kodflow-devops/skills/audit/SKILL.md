@@ -23,7 +23,7 @@ allowed-tools:
 - Bash(grep:*)
 - Bash(test:*)
 - Bash(date:*)
-- Bash(command:*)
+- Bash(command -v:*)
 - Bash(git:*)
 - Bash(python3:*)
 - Bash(bash:*)

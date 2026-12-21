@@ -44,35 +44,3 @@ pattern_consultation:
 
 ═══════════════════════════════════════════════════════════════
 ```
-
----
-
-## DTO Convention (Go)
-
-**If the plan involves DTOs, remind the convention:**
-
-```yaml
-dto_reminder:
-  trigger: "Plan includes DTO/Request/Response structs"
-
-  convention:
-    format: 'dto:"<direction>,<context>,<security>"'
-    values:
-      direction: [in, out, inout]
-      context: [api, cmd, query, event, msg, priv]
-      security: [pub, priv, pii, secret]
-
-  purpose: |
-    Exempts structs from KTN-STRUCT-ONEFILE
-    (grouping multiple DTOs in the same file is allowed)
-
-  include_in_plan: |
-    ### DTO Convention
-    All DTO structs MUST use `dto:"dir,ctx,sec"` tags:
-    ```go
-    type CreateUserRequest struct {
-        Email string `dto:"in,api,pii" json:"email"`
-    }
-    ```
-    Ref: `~/.claude/docs/conventions/dto-tags.md`
-```

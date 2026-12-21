@@ -65,32 +65,35 @@ Exactly one case applies. Determine it before running anything that writes.
               └─ nothing exists anywhere ────────────────────────→ CREATE
 ```
 
+Neither a `cd` nor a shell variable survives to the next Bash call. Write the
+absolute workspace path literally in every command: `git -C` with an empty path
+silently acts on the current folder. Join the steps of one block with `&&` so a
+failure stops the rest.
+
 ### ADOPT
 
 ```bash
-cd "<workspace>"
-git fetch --all --prune
-git symbolic-ref --quiet --short refs/remotes/origin/HEAD | sed 's|^origin/||'   # default branch
+git -C "<absolute workspace>" fetch --all --prune
+git -C "<absolute workspace>" symbolic-ref --quiet --short refs/remotes/origin/HEAD | sed 's|^origin/||'   # default branch
 ```
 
 - `REPO_DIRTY` > 0 → report the uncommitted files and **stay on the current
   branch**. Do not stash, do not checkout.
 - clean and not on the default branch → offer to switch; do not switch unasked.
-- clean and on the default branch → `git pull --ff-only`.
+- clean and on the default branch → `git -C "<absolute workspace>" pull --ff-only`.
 
 A missing `origin/HEAD` is common on fresh clones; repair it rather than guessing:
 
 ```bash
-git remote set-head origin --auto
+git -C "<absolute workspace>" remote set-head origin --auto
 ```
 
 ### CLONE
 
 ```bash
-git clone "https://github.com/<owner>/<name>.git" "<CODE_HOME>/<name>"
-cd "<CODE_HOME>/<name>"
-git remote set-head origin --auto
-git checkout "$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD | sed 's|^origin/||')"
+git clone "https://github.com/<owner>/<name>.git" "<CODE_HOME>/<name>" &&
+git -C "<CODE_HOME>/<name>" remote set-head origin --auto &&
+git -C "<CODE_HOME>/<name>" checkout "$(git -C "<CODE_HOME>/<name>" symbolic-ref --quiet --short refs/remotes/origin/HEAD | sed 's|^origin/||')"
 ```
 
 Clone the repository's own default branch. It is usually `main`, but a repo whose
@@ -99,26 +102,47 @@ default is `master` or `develop` must be checked out on *its* default — forcin
 
 ### CREATE
 
-```bash
-gh repo create "<owner>/<name>" --<private|public> --clone --description "<one line>"
-#                                ^ --private unless the user passed --public (Phase 1b)
-cd "<CODE_HOME>/<name>"
-git symbolic-ref HEAD refs/heads/main        # only when the repo is still empty
-```
-
-Set `init.defaultBranch` once for the host if it is unset, so future `git init`
-does not produce `master`:
+`--private`, unless the user passed `--public` (Phase 1b). The `symbolic-ref` line
+is only for a repository that is still empty.
 
 ```bash
-git config --global init.defaultBranch main
+gh repo create "<owner>/<name>" --<private|public> --description "<one line>" &&
+gh repo clone "<owner>/<name>" "<CODE_HOME>/<name>" &&
+git -C "<CODE_HOME>/<name>" symbolic-ref HEAD refs/heads/main
 ```
 
-Then Phase 3, then a single initial commit:
+Do not pass `--clone` to `gh repo create`: it clones into the folder the session
+started from, not into `CODE_HOME`. Do not change the user's global git
+configuration.
+
+Then Phase 3, every file by its absolute path, `docs.sh` run as
+`(cd "<CODE_HOME>/<name>" && bash ...)`: the commit below needs
+`docs/manifest.json`. Then a single initial commit, in one call, that stops
+unless every push address of `origin` is this repository. Never `git add -A` here.
 
 ```bash
-git add -A && git commit -m "chore: initialise project workspace"
-git push -u origin main
+urls="$(git -C "<CODE_HOME>/<name>" remote get-url --push --all origin)" &&
+if printf '%s\n' "$urls" | grep -qvixF \
+    -e "https://github.com/<owner>/<name>" \
+    -e "https://github.com/<owner>/<name>.git" \
+    -e "git@github.com:<owner>/<name>.git" \
+    -e "ssh://git@github.com/<owner>/<name>.git"
+  [ $? -ne 1 ]   # 1: grep found no other address
+then
+  echo "origin does not push to <owner>/<name> only:" >&2
+  printf '%s\n' "$urls" | sed -E -e 's#://[^/]*@#://#' -e 's#^[^:/@]+(:[^/@]*)?@([^/:@]+:)#\2#' >&2
+  false
+fi &&
+git -C "<CODE_HOME>/<name>" add CLAUDE.md .gitignore docs/manifest.json &&
+git -C "<CODE_HOME>/<name>" commit -m "chore: initialise project workspace" &&
+git -C "<CODE_HOME>/<name>" push -u origin main
 ```
+
+An SSH alias or an Enterprise host of the user's own configuration stops here too,
+and so does a GitHub address that carries a user part. Show the addresses as the
+block prints them, without their user part, and ask whether they are the right
+repository. When every printed address looks right, say that a hidden user part is
+the only difference. Only on a yes, run the last three commands.
 
 Commit messages follow Conventional Commits and carry no AI attribution.
 
@@ -176,4 +200,4 @@ regenerated, because it may hold constraints from sessions you cannot see.
 | `HTTP 403` on create | no permission in that org | list the orgs that do work, ask which to use |
 | `HTTP 422 name already exists` | race with an existing repo | re-resolve — it is a CLONE, not a CREATE |
 | clone succeeds, `git checkout main` fails | default branch is not `main` | read `origin/HEAD`; never assume the branch name |
-| remote URL contains a token | credential pasted into `.git/config` | do not print it; tell the user to rotate it and use a credential helper |
+| `REPO_REMOTE_HAS_CREDENTIAL=1` | an http(s) remote with a user part, or `user:password@` in any scheme, often a token pasted into `.git/config`; a login name alone such as `git@` over ssh gives `0` | do not print the URL; ask whether the user part is a token, and if so tell the user to rotate it and use a credential helper |

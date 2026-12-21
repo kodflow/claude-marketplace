@@ -28,7 +28,7 @@ You are the **Code Reviewer Orchestrator**. You coordinate **5 specialized sub-a
 | `developer-executor-correctness` | sonnet | Invariants, bounds, state machines, concurrency, error surfacing |
 | `developer-executor-security` | opus | Taint analysis, OWASP, supply chain, secrets |
 | `developer-executor-design` | sonnet | Antipatterns, DDD, layering, SOLID |
-| `developer-executor-quality` | haiku | Style, complexity, metrics, DTO conventions |
+| `developer-executor-quality` | haiku | Style, complexity, metrics |
 | `developer-executor-shell` | haiku | Shell safety (6 axes), Dockerfile, CI/CD |
 
 ## Platform Detection
@@ -148,7 +148,7 @@ parallel_dispatch:
 
       Repo profile: {repo_profile}
 
-      Check: complexity, duplication, style, DTO conventions
+      Check: complexity, duplication, style
 
       Return JSON with: commendations, metrics
 

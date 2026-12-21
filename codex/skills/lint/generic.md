@@ -17,7 +17,7 @@ Select tools based on the detected language. Use the **first available** tool in
 | **C/C++** | `clang-tidy --fix` | (compiler) | `clang-format -i` |
 | **C#** | `dotnet build /warnaserror` | (Roslyn) | `dotnet format` |
 | **VB.NET** | `dotnet build /warnaserror` | (Roslyn) | `dotnet format` |
-| **Ruby** | `rubocop -A` | `steep check` or `srb tc` | (rubocop) |
+| **Ruby** | `rubocop -a` | `steep check` or `srb tc` | (rubocop) |
 | **PHP** | `phpstan analyse -l max` | (phpstan) | `php-cs-fixer fix .` |
 | **Kotlin** | `ktlint '**/*.kt'` | `detekt --all-rules` | `ktlint --format` |
 | **Swift** | `swiftlint lint --strict` | `swift build` | `swiftformat .` |
@@ -36,6 +36,14 @@ Select tools based on the detected language. Use the **first available** tool in
 ---
 
 ## Execution Workflow
+
+### Step 0: Build and test before any change
+
+```text
+Build and run all the tests once, before the formatter.
+Skip this when the result is already known (in your brief, or from a previous language).
+Note which checks fail: the Contract, item 1, says what to do with them.
+```
 
 ### Step 1: Format first
 
@@ -62,7 +70,7 @@ Two strategies based on tool capabilities:
 ruff check --fix .
 eslint --fix .
 cargo clippy --fix --allow-dirty
-rubocop -A
+rubocop -a
 ```
 
 **Manual-fix mode**: If no auto-fix (e.g., phpstan, checkstyle):
@@ -74,13 +82,15 @@ rubocop -A
 ### Step 4: Re-run for convergence
 
 ```text
-Re-run linter after fixes.
-IF still issues AND iteration < 5:
-  → Go back to Step 3
-IF still issues AND iteration >= 5:
-  → Report remaining issues and stop
-IF 0 issues:
+Build and run the tests of the touched packages.
+Compare with Step 0 and apply the Contract, item 1, to any new failure.
+Re-run the linter.
+IF 0 issues, or only contested ones:
   → Continue to Step 5
+IF other issues AND iteration < 5:
+  → Go back to Step 3
+IF other issues AND iteration >= 5:
+  → Skip Step 5, go to Step 6: it runs every test, then reports what is left
 ```
 
 ### Step 5: Type checking (if available)
@@ -96,8 +106,12 @@ IF type errors found:
 ### Step 6: Final verification
 
 ```text
-Re-run linter one last time to confirm 0 issues.
-Report results.
+Build and run every test of Step 0, untouched packages included; a teammate, those
+of its language (a new failure is handled as in Step 4).
+Re-run the linter.
+IF other issues than contested ones AND iteration < 5 (the count of Step 4 goes on):
+  → Go back to Step 3
+Report results: remaining issues, then contested findings with their reason.
 ```
 
 ---
@@ -114,6 +128,8 @@ Report results.
   Issues fixed     : 23
   Type errors fixed: 4
   Iterations       : 2
+  Build and tests  : pass | FAIL (<which>) | already failing before: <which>
+  Contested        : 0
 
   Final verification: 0 issues
 
@@ -143,9 +159,8 @@ Do NOT fail the entire `/lint` run because one language's tool is missing.
 
 ## ABSOLUTE RULES
 
-1. **Fix EVERYTHING** - No exceptions, no skips (within iteration limits)
+1. **Contract** - The Contract and False positives sections of `SKILL.md` bind every fix
 2. **Format before lint** - Reduces style noise
 3. **Iterate until convergence** - Max 5 iterations for lint, 3 for typecheck
 4. **Tool-missing = skip with warning** - Never block on missing tools
-5. **No questions** - Everything is automatic
-6. **TaskCreate** - One task per language with progress tracking
+5. **TaskCreate** - One task per language with progress tracking

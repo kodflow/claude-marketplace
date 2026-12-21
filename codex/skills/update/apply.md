@@ -18,44 +18,15 @@ extract_workflow:
     skip_protected: true
 ```
 
-**Implementation:**
-
-```bash
-# rtk is wired by the kodflow-hooks plugin (on-tool.sh); no settings.json migration
-# is needed and none is attempted here.
-unset _legacy_rtk _wrapper_rtk _tmp_settings
-
-# Migration: remove deprecated MCP servers from runtime mcp.json
-if [ -f "$HOME/.claude/mcp.json" ] && command -v jq &>/dev/null; then
-        if jq -e ".mcpServers.$server" "$HOME/.claude/mcp.json" &>/dev/null; then
-            jq "del(.mcpServers.$server)" "$HOME/.claude/mcp.json" > "$HOME/.claude/mcp.json.tmp" && \
-                mv "$HOME/.claude/mcp.json.tmp" "$HOME/.claude/mcp.json"
-            echo "  Removed deprecated $server MCP server"
-        fi
-    done
-fi
-
-# Migration: remove .taskmaster/ directory
-[ -d ".taskmaster" ] && rm -rf ".taskmaster" && echo "  Removed deprecated .taskmaster/"
-
-fi
-fi
-```
+**Implementation:** run the complete script of `validate.md`. It removes nothing:
+retired items are listed with the command that removes each.
 
 ### 5.7: Update devcontainer version file
 
-```bash
-# Get commit SHA via git ls-remote (strip-components removes dir name)
-DC_COMMIT=$(git ls-remote "https://github.com/$DEVCONTAINER_REPO.git" "$DEVCONTAINER_BRANCH" | cut -c1-7)
-DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-
-if [ "$CONTEXT" = "container" ]; then
-    echo "{\"commit\": \"$DC_COMMIT\", \"updated\": \"$DATE\"}" > .devcontainer/.template-version
-else
-    echo "{\"commit\": \"$DC_COMMIT\", \"updated\": \"$DATE\"}" > "$UPDATE_TARGET/.template-version"
-fi
-echo "  ✓ .template-version updated ($DC_COMMIT)"
-```
+The script writes `.template-version` (and `.infra-template-version` for the
+infrastructure profile) only when at least one component of that source was
+compared or copied and no write failed. A source whose download failed is skipped entirely: nothing
+is copied from it and its version file stays as it was.
 
 ### 5.8: Cleanup temp directories
 
@@ -65,6 +36,9 @@ echo "  ✓ .template-version updated ($DC_COMMIT)"
 ```
 
 ### 5.9: Consolidated report
+
+Report only the components the script printed with a tick, and repeat its warnings,
+the `devcontainer.json` difference and the retired items.
 
 **Output (devcontainer only):**
 
@@ -79,13 +53,13 @@ echo "  ✓ .template-version updated ($DC_COMMIT)"
   Version : def5678
 
   Updated components:
-    ✓ plugins        (kodflow marketplace: workflow, review, devops, specialists, hooks)
+    ✓ plugins        (enabled kodflow plugins)
     ✓ hooks          (7 quality scripts)
     ✓ lifecycle      (delegation stubs)
     ✓ image-hooks    (image-embedded hooks)
     ✓ shared-utils   (utils.sh)
     ✓ p10k           (powerlevel10k)
-    ✓ settings       (settings.json)
+    ✓ settings       (settings.json, container only)
     ✓ compose        (devcontainer service)
     ✓ mcp-template   (mcp.json.tpl)
     ✓ mcp-fragments  (context7, project-linter)

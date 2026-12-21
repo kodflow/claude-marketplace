@@ -92,7 +92,6 @@ be shown to violate it. "MUST NOT import infrastructure from the domain" passes.
 |---------|---------------|
 | hexagonal / layered | an import-direction grep, or `go-arch-lint` / `import-linter` / `dependency-cruiser` |
 | repository | no SQL string outside `internal/repo/` — `! grep -rlE '\b(SELECT\|INSERT)\b' --include='*.go' internal/ \| grep -v internal/repo/` |
-| dto | request/response types carry the project's dto tags (`~/.claude/docs/conventions/dto-tags.md`) |
 | retry / timeout | every outbound call takes a `context.Context` with a deadline |
 | circuit-breaker | every external client is wrapped — grep the client constructors |
 | transactional-outbox | no publish outside the transaction — grep publish calls in the service layer |

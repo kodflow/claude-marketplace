@@ -124,7 +124,7 @@ macro:
   - "Path-glob scoping: tests/ reviewed differently from src/api/; only fire a language rule on its matching extension."
 micro_by_language:                     # verbatim per-language footgun lists
   go:                                  # developer-specialist-go
-    - "error wrapping (%w), context propagation, goroutine leaks, defer in loops, nil interface vs nil pointer, struct DTO tags, no naked returns in long funcs"
+    - "error wrapping (%w), context propagation, goroutine leaks, defer in loops, nil interface vs nil pointer, struct tags that do not match the wire format, no naked returns in long funcs"
   rust:                                # developer-specialist-rust
     - "unwrap/expect/panic in library code, unnecessary clone, lifetime/borrow misuse, unsafe blocks without justification, Result/Option handling, blocking in async"
   python:                              # developer-specialist-python

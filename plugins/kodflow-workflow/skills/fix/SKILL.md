@@ -13,15 +13,20 @@ argument-hint: <what is broken> [--no-branch] [--local] [--status]
 model: inherit
 effort: medium
 allowed-tools:
-- Bash(git:*)
-- Bash(gh:*)
-- Bash(glab:*)
-- Bash(curl:*)
+- Bash(git status:*)
+- Bash(git show:*)
+- Bash(git diff:*)
+- Bash(git log:*)
+- Bash(git rev-parse:*)
+- Bash(git ls-files:*)
+- Bash(gh repo view:*)
+- Bash(gh issue list:*)
+- Bash(gh issue view:*)
+- Bash(glab issue list:*)
+- Bash(glab issue view:*)
 - Bash(jq:*)
-- Bash(bash:*)
-- Bash(python3:*)
+- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/detect-tracker.sh:*)
 - Bash(date:*)
-- Bash(mkdir:*)
 - Bash(ls:*)
 - Read(**/*)
 - Glob(**/*)
@@ -98,7 +103,10 @@ Destination per `../_shared/tracker.md` §1; existing-subject check per §3.
 duplicate bug reports are worse than duplicate features, because two people then
 investigate the same thing without knowing.
 
-Found → phase 4. Not found → phase 1.
+Found, and the same subject → ask first whether someone could exploit it
+(phase 1), then phase 4. When they could and the existing issue is public, post
+no detail there: the details go to the private route of phase 1.
+Not found → phase 1.
 
 ### 1 — Make the defect reproducible
 
@@ -122,6 +130,18 @@ with `AskUserQuestion`, then:
   fabricate steps, and do not silently drop the field.
 - Intermittent → say so with the observed rate. "Fails about 1 run in 5 under
   `-race`" is a reproduction. "Sometimes fails" is not.
+
+**Could someone exploit this** (authentication bypass, injection, data exposure,
+remote crash)? Then do not open a public issue. GitHub: propose a private
+vulnerability report or a draft security advisory. GitLab: `glab issue create
+--confidential`, or the API call of `../_shared/tracker.md` §1 with
+`--data-urlencode "confidential=true"`; the MCP `create_issue` tool has no such
+field, so never use it here. Read the issue back and check that `confidential`
+is true. Neither route available: `--local`, and tell the user. The branch name
+and the commit message must not describe the flaw. The ledger must not describe
+it either: use a neutral slug and title, keep only the link to the private
+report, and do not commit it before the fix is published. With `--local`, write
+the draft outside the repository, or check that git ignores it.
 
 **Do not diagnose here.** The cause belongs to `/debug`, which will not accept a
 fix without proving one. A guess written into the issue body reads as fact to
@@ -180,6 +200,8 @@ the body before `/debug` proved one reads as fact to everyone after.
 ⏸  Open a defect on <destination>
    Title  : <title>
    Labels : <labels or "none">
+   Visible: <public | private | internal>
+   Redacted: <replacements, or "none">
    Reproduced: yes | no — <what is missing>
    Body   : <N> lines
 
@@ -193,7 +215,8 @@ Nothing is created before an explicit yes.
 ### 3 — Create
 
 Per `../_shared/tracker.md` §1, then the ledger at `.claude/issues/<slug>.md`
-with `kind: fix` and a first `### <date> — reported` section.
+with `kind: fix` and a first `### <date> — reported` section. For an exploitable
+defect, the ledger follows phase 1: neutral, link only, not committed.
 
 ### 4 — Extend (re-run)
 
@@ -205,7 +228,13 @@ The defect is already tracked. Append what this run learned:
 - the root cause, once `/debug` has actually proven one
 - a related failure that turns out to be the same defect
 
-Comment, and a dated ledger section. Nothing new → say so and stop.
+Show the comment and the issue it goes to, and wait for a yes, as in phase 2.
+Then post it, and add a dated ledger section. Nothing new → say so and stop.
+
+**Exploitable defect:** the reproduction, the root cause and every other detail
+go to the private report of phase 1, never to a public issue. The ledger section
+holds the date and the link to that report, nothing else, and is not committed
+before the fix is published.
 
 When a root cause is confirmed, say plainly in the comment what was believed
 before and what replaced it. A trail that quietly drops a wrong hypothesis
@@ -240,6 +269,7 @@ Everything in `../_shared/tracker.md` §5, plus:
 | Start fixing | **FORBIDDEN** — this skill opens work |
 | Drop a ruled-out hypothesis from the trail | **FORBIDDEN** — it has value |
 | Open a duplicate without searching | **FORBIDDEN** |
+| Publish an exploitable defect in a public issue | **FORBIDDEN** |
 | Publish without consulting the specialists the technology matched | **FORBIDDEN** |
 | Open a defect against behaviour a specialist showed is documented | **FORBIDDEN** — offer /feature |
 | Accept a technology claim with an empty `consulted` list | **FORBIDDEN** |

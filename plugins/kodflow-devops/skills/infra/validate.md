@@ -72,6 +72,9 @@ validation_suite:
 | Sensitive resource changes | Warning + review |
 | State manipulation | BLOCKED (manual only) |
 
+Apply, destroy, import and state commands are left out of the skill's
+`allowed-tools` on purpose: they go through the user's permission mode.
+
 ### Blocked Commands
 
 ```yaml

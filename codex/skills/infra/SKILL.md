@@ -49,7 +49,7 @@ Automates Terraform and Terragrunt workflows with RLM patterns:
 | Option | Description |
 |--------|-------------|
 | `--module <path>` | Target specific module |
-| `--all` | Run on all modules (Terragrunt run-all) |
+| `--all` | Run on all modules (Terragrunt `run --all`) |
 | `--auto-approve` | Skip interactive approval |
 | `--dry-run` | Show what would be done |
 
@@ -74,7 +74,7 @@ Actions:
 
 Options:
   --module <path> Target specific module directory
-  --all           Apply to all modules (Terragrunt run-all)
+  --all           Apply to all modules (Terragrunt run --all)
   --auto-approve  Skip interactive approval (use with caution)
   --dry-run       Show what would be done without executing
 
@@ -88,7 +88,7 @@ RLM Patterns:
 Examples:
   /infra --validate                    # Validate all
   /infra --plan --module terraform/k8s # Plan specific module
-  /infra --apply --all                 # Apply all with Terragrunt
+  /infra --apply --all                 # Plan every unit, then apply those plans
   /infra --docs                        # Generate all docs
 
 Safety:
@@ -115,14 +115,9 @@ Safety:
 
 @../_shared/team-mode.md
 
-Before Phase 1.5 (agent dispatch), determine runtime mode:
+Before Phase 1.5 (agent dispatch), branch on `detect_runtime_mode` (from
+`"${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/team-mode-primitives.sh`):
 
-```bash
-source "${CODEX_HOME:-$HOME/.codex}/skills/_shared/scripts/team-mode-primitives.sh"
-MODE=$(detect_runtime_mode)
-```
-
-Branch:
 - `TEAMS_TMUX` / `TEAMS_INPROCESS` → **TEAMS cloud dispatch** (below)
 - `SUBAGENTS` → legacy specialist dispatch in `agents.md` (unchanged)
 
@@ -140,10 +135,8 @@ TaskCreate × N (where N ≤ 5, only for present clouds):
 ```bash
 # apply goes to the infrastructure specialist, and to the Kubernetes one when
 # the profile has k8s: true (_shared/routing-table.jsonl)
-ROUTER="${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/route-agent.sh
-DISPATCH=$(bash "$ROUTER" --skill /infra --phase apply \
-  --profile .claude/state/profile.json)
-# Returns the Agent-tool arguments (subagent_type, resolved_model, effort) per specialist.
+bash "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/route-agent.sh --skill /infra --phase apply --profile .claude/state/profile.json
+# Prints the Agent-tool arguments (subagent_type, resolved_model, effort) per specialist.
 ```
 
 Each task embeds a task-contract v1 block:

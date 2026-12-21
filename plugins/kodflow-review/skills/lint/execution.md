@@ -5,6 +5,12 @@
 
 ## IMMEDIATE EXECUTION
 
+### Step 0: Build and test before any change
+
+Build and run all the tests once. Skip this when the result is already known (in your
+brief, or from a previous language). Note which checks fail: the Contract, item 1, says
+what to do with them.
+
 ### Step 1: Run ktn-linter
 
 `$KTN` and `$RUN` come from `go.md` step 2: `ktn-linter run`, or
@@ -61,7 +67,11 @@ LEAD (Phase 1-3: SEQUENTIAL - inter-file dependencies)
     ↓
   LEAD: wait for all teammates to complete
     ↓
+  Build and run every test of Step 0; a teammate of a multi-language run, those of
+  its language (a new failure: Contract, item 1)
+    ↓
   Final re-run ktn-linter → validate global convergence
+    (issues other than contested ones: LEAD fixes them, then tests and re-runs again)
 ```
 
 ### Teammate Roles
@@ -90,14 +100,16 @@ LEAD (Phase 1-3: SEQUENTIAL - inter-file dependencies)
 FOR each phase from 1 to 8:
     FOR each issue in this phase:
         1. Read the affected file
-        2. IF struct DTO → apply dto:"dir,ctx,sec" convention
-        3. Apply the fix
-        4. TaskUpdate → completed
+        2. Apply the fix
+        3. TaskUpdate → completed
     END FOR
+    Build and run the tests of the touched packages (a new failure: Contract, item 1)
 END FOR
 
+Build and run every test of Step 0; a teammate of a multi-language run, those of
+its language (a new failure: Contract, item 1)
 Re-run ktn-linter to verify convergence
-IF still issues: restart
+IF issues other than contested ones: restart
 ELSE: finish with report
 ```
 
@@ -113,10 +125,11 @@ ELSE: finish with report
   Mode             : Agent Teams (4 teammates) | Sequential
   Issues fixed     : 47
   Iterations       : 3
-  DTOs detected    : 4 (excluded from ONEFILE/CTOR)
+  Build and tests  : pass | FAIL (<which>) | already failing before: <which>
+  Contested        : 0
 
   By phase:
-    STRUCTURAL  : 5 fixed (including 2 via dto tags)  [Lead]
+    STRUCTURAL  : 5 fixed                              [Lead]
     SIGNATURES  : 8 fixed                              [Lead]
     LOGIC       : 12 fixed                             [Lead]
     PERFORMANCE : 4 fixed                              [perf]
@@ -124,10 +137,6 @@ ELSE: finish with report
     STYLE       : 5 fixed                              [polish]
     DOCS        : 3 fixed                              [polish]
     TESTS       : 0 fixed                              [tester]
-
-  DTOs processed:
-    - user_dto.go: CreateUserRequest, UserResponse (dto:"...,api,...")
-    - order_dto.go: OrderCommand, OrderQuery (dto:"...,cmd/query,...")
 
   Final verification: 0 issues
 
@@ -138,23 +147,22 @@ ELSE: finish with report
 
 ## ABSOLUTE RULES
 
-1. **Fix EVERYTHING** - No exceptions, no skips
+1. **Contract** - The Contract and False positives sections of `SKILL.md` bind the lead and every teammate: copy them into each teammate's brief, with the resolved path of `$KTN` and the result of Step 0 (the list of what already failed), which a teammate does not run again
 2. **Phase ordering** - Phase 1→3 sequential, Phase 4→8 parallel (Agent Teams) or sequential (fallback)
-3. **DTOs on-the-fly** - Detect and apply dto:"dir,ctx,sec"
-4. **Iteration** - Re-run until 0 issues
-5. **No questions** - Everything is automatic
-6. **Strict dto format** - Always 3 values separated by comma
-7. **TaskCreate** - Each phase = 1 task with progress
+3. **Iteration** - Re-run until only contested findings are left
+4. **Build or test failure** - Apply the Contract, item 1
+5. **TaskCreate** - Each phase = 1 task with progress
 
 ---
 
 ## START NOW
 
-1. Run `"$KTN" "$RUN" ./...` (`ktn-linter run ./...`)
-2. Parse the output
-3. Classify by phase
-4. Detect Agent Teams availability (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`)
-5. IF Agent Teams: Lead Phase 1-3, spawn teammates Phase 4-8
-6. ELSE: fix sequentially 1→8 (DTOs with dto:"dir,ctx,sec" convention)
-7. Re-run until convergence
-8. Display final report
+1. Build and run the tests once (Step 0), unless the result is already known
+2. Run `"$KTN" "$RUN" ./...` (`ktn-linter run ./...`)
+3. Parse the output
+4. Classify by phase
+5. Detect Agent Teams availability (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`)
+6. IF Agent Teams: Lead Phase 1-3, spawn teammates Phase 4-8
+7. ELSE: fix sequentially 1→8
+8. Re-run until convergence
+9. Display final report

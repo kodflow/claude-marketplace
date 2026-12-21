@@ -387,7 +387,9 @@ run_setup $fakehome --quiet >/dev/null 2>&1 || true
 print -r -- "status line"
 run_sl() {
   local fh=$1; shift
-  HOME=$fh CLAUDE_CONFIG_DIR=$fh/.claude $ROOT/bin/kodflow-statusline-setup --quiet "$@"
+  # une commande par nom doit se résoudre vers le binaire du bac à sable
+  HOME=$fh CLAUDE_CONFIG_DIR=$fh/.claude PATH=${SL_PATH:-$fh/.local/bin:$PATH} \
+    $ROOT/bin/kodflow-statusline-setup --quiet "$@"
 }
 box=$(new_sandbox statusline)
 fakehome=$box/home; mkdir -p $fakehome/.local/bin $fakehome/.claude
@@ -411,6 +413,81 @@ is "garde un intervalle déjà là (1 s d'une installation plus ancienne)" "$(jq
 print '{"statusLine":{"type":"command","command":"/opt/autre"}}' > $sl
 run_sl $fakehome >/dev/null 2>&1 || true
 is "ne touche pas une status line étrangère" "$(jq -c .statusLine $sl)" '{"type":"command","command":"/opt/autre"}'
+
+# --uninstall --check : un aperçu, rien n'est écrit ni supprimé
+print '{"statusLine":{"type":"command","command":"'$fakehome'/.local/bin/status-line"},"model":"opus"}' > $sl
+before=$(cksum < $sl)
+out=$(HOME=$fakehome CLAUDE_CONFIG_DIR=$fakehome/.claude $ROOT/bin/kodflow-statusline-setup --uninstall --check 2>&1); rc=$?
+is "--uninstall --check : code 0" "$rc" "0"
+has "--uninstall --check : annonce le réglage" "$out" "à retirer : statusLine de settings.json"
+has "--uninstall --check : annonce le binaire" "$out" "à supprimer : $fakehome/.local/bin/status-line"
+is "--uninstall --check : settings.json intact" "$(cksum < $sl)" "$before"
+[[ -x $fakehome/.local/bin/status-line ]] && ok "--uninstall --check : binaire gardé" || ko "--uninstall --check : binaire gardé" "supprimé"
+run_sl $fakehome --uninstall >/dev/null 2>&1
+[[ ! -e $fakehome/.local/bin/status-line ]] && is "--uninstall : réglage retiré, autre clé gardée" "$(jq -c . $sl)" '{"model":"opus"}' \
+  || ko "--uninstall : binaire supprimé" "encore présent"
+is "--uninstall : sauvegarde de settings.json" "$(jq -r .statusLine.command $fakehome/.claude/settings.json.kodflow-bak.*(om[1]))" "$fakehome/.local/bin/status-line"
+
+# commande par nom : la nôtre aussi, pour l'aperçu comme pour le retrait
+print '#!/bin/sh' > $fakehome/.local/bin/status-line; chmod +x $fakehome/.local/bin/status-line
+print '{"statusLine":{"type":"command","command":"status-line"},"model":"opus"}' > $sl
+out=$(run_sl $fakehome --uninstall --check 2>&1)
+has "--uninstall --check : annonce le réglage posé par nom" "$out" "à retirer : statusLine de settings.json"
+run_sl $fakehome --uninstall >/dev/null 2>&1
+is "--uninstall : réglage par nom retiré" "$(jq -c . $sl)" '{"model":"opus"}'
+
+# un nom que PATH résout vers un autre fichier est à un autre programme
+print '#!/bin/sh' > $fakehome/.local/bin/status-line; chmod +x $fakehome/.local/bin/status-line
+mkdir -p $box/autre; print '#!/bin/sh' > $box/autre/status-line; chmod +x $box/autre/status-line
+theirs='{"statusLine":{"type":"command","command":"status-line"},"model":"opus"}'
+print -r -- $theirs > $sl
+SL_PATH=$box/autre:$fakehome/.local/bin:$PATH
+run_sl $fakehome >/dev/null 2>&1
+is "nom résolu ailleurs : la pose n'y touche pas" "$(jq -c . $sl)" "$theirs"
+out=$(run_sl $fakehome --uninstall --check 2>&1)
+[[ $out != *"à retirer"* ]] && ok "nom résolu ailleurs : l'aperçu ne l'annonce pas" || ko "nom résolu ailleurs : l'aperçu ne l'annonce pas" "$out"
+run_sl $fakehome --uninstall >/dev/null 2>&1
+is "nom résolu ailleurs : le retrait le garde" "$(jq -c . $sl)" "$theirs"
+
+# un nom que PATH ne résout pas, ou résout vers notre binaire par un lien, est le nôtre
+sans=(); for d in $path; do [[ -e $d/status-line ]] || sans+=($d); done
+mkdir -p $box/lien; ln -s $fakehome/.local/bin/status-line $box/lien/status-line
+for cas in "nom introuvable:${(j.:.)sans}" "nom lié à notre binaire:$box/lien:$PATH"; do
+  print '#!/bin/sh' > $fakehome/.local/bin/status-line; chmod +x $fakehome/.local/bin/status-line
+  print -r -- $theirs > $sl
+  SL_PATH=${cas#*:}
+  has "${cas%%:*} : l'aperçu l'annonce" "$(run_sl $fakehome --uninstall --check 2>&1)" "à retirer : statusLine de settings.json"
+  run_sl $fakehome --uninstall >/dev/null 2>&1
+  is "${cas%%:*} : le retrait l'enlève" "$(jq -c . $sl)" '{"model":"opus"}'
+done
+unset SL_PATH
+rm -f -- $sl $fakehome/.claude/settings.json.kodflow-bak.*(N)
+
+# lien symbolique (dotfiles) : le lien reste un lien, au retrait comme à la pose
+mkdir -p $fakehome/dot; rm -f $sl; ln -s ../dot/s.json $sl
+print '#!/bin/sh' > $fakehome/.local/bin/status-line; chmod +x $fakehome/.local/bin/status-line
+print '{"model":"opus"}' > $fakehome/dot/s.json; chmod 644 $fakehome/dot/s.json
+run_sl $fakehome >/dev/null 2>&1
+[[ -L $sl ]] && ok "pose : settings.json reste un lien" || ko "pose : settings.json reste un lien" "fichier ordinaire"
+is "pose : écrit à travers le lien" "$(jq -r .statusLine.command $fakehome/dot/s.json)" "$fakehome/.local/bin/status-line"
+run_sl $fakehome --uninstall >/dev/null 2>&1
+[[ -L $sl ]] && ok "--uninstall : settings.json reste un lien" || ko "--uninstall : settings.json reste un lien" "fichier ordinaire"
+is "--uninstall : écrit à travers le lien" "$(jq -c . $fakehome/dot/s.json)" '{"model":"opus"}'
+[[ $(ls -l $fakehome/dot/s.json) == -rw-r--r--* ]] && ok "--uninstall : mode du fichier gardé" || ko "--uninstall : mode du fichier gardé" "$(ls -l $fakehome/dot/s.json)"
+is "retrait : une sauvegarde par écriture, à côté du vrai fichier" "$(ls $fakehome/dot | grep -c 's.json.kodflow-bak')" "2"
+is "retrait : aucun temporaire laissé" "$(ls -A $fakehome/dot | grep -c '^.settings.kodflow')" "0"
+rm -f $sl
+
+# un fichier que la pose vient de créer n'a rien à sauvegarder
+rm -f -- $fakehome/.claude/settings.json*(N)
+print '#!/bin/sh' > $fakehome/.local/bin/status-line; chmod +x $fakehome/.local/bin/status-line
+run_sl $fakehome >/dev/null 2>&1
+is "settings absent : créé, sans sauvegarde" "$(jq -r .statusLine.refreshInterval $sl) $(ls $fakehome/.claude | grep -c kodflow-bak)" "5 0"
+
+# --help n'imprime que l'en-tête
+for s in statusline permissions; do
+  [[ "$($ROOT/bin/kodflow-$s-setup --help)" != *"set -u"* ]] && ok "$s --help : le texte seul" || ko "$s --help : le texte seul" "ligne de code"
+done
 
 # --- 16. règles de permission : fusion dans settings.json -------------------
 print -r -- "permissions"
@@ -481,6 +558,41 @@ is "forme inattendue : code 0, fichier intact" "$rc $(cksum < $st)" "0 $before"
 print '{}' > $st
 KODFLOW_PERMISSIONS=off run_pm $fh --quiet >/dev/null 2>&1
 is "KODFLOW_PERMISSIONS=off : rien écrit" "$(cat $st)" "{}"
+
+# --uninstall : retire exactement les règles livrées, rien d'autre
+print '{"permissions":{"allow":["Bash(ls:*)","Bash(git merge:*)","Bash(gh pr merge:*)","Bash(zz:*)"],"deny":["Bash(rm:*)"]},"env":{"A":"1"},"autoMode":{"allow":["Z","Bash(lourd:*)"],"soft_deny":["Y"]}}' > $st
+before=$(cksum < $st); nb=$(nbak)
+out=$(run_pm $fh --uninstall --check 2>&1); rc=$?
+is "--uninstall --check : code 0" "$rc" "0"
+has "--uninstall --check : liste ce qui partirait" "$out" "Bash(gh pr merge:*)"
+is "--uninstall --check : rien écrit" "$(cksum < $st)" "$before"
+is "--uninstall --check : pas de sauvegarde" "$(nbak)" "$nb"
+rm -f -- $fh/.claude/settings.json.kodflow-bak.*(N); nb=0
+run_pm $fh --uninstall --quiet >/dev/null 2>&1; rc=$?
+is "--uninstall : code 0" "$rc" "0"
+is "--uninstall : permissions.allow, autres règles et ordre gardés" "$(jq -c .permissions.allow $st)" '["Bash(ls:*)","Bash(zz:*)"]'
+is "--uninstall : autoMode.allow nettoyé" "$(jq -c .autoMode.allow $st)" '["Z"]'
+is "--uninstall : deny, env, soft_deny intacts" "$(jq -c '[.permissions.deny,.env,.autoMode.soft_deny]' $st)" '[["Bash(rm:*)"],{"A":"1"},["Y"]]'
+is "--uninstall : sauvegarde faite" "$(nbak)" "$((nb + 1))"
+after=$(cksum < $st); nb=$(nbak)
+run_pm $fh --uninstall --quiet >/dev/null 2>&1
+is "--uninstall : second passage sans effet ni sauvegarde" "$(cksum < $st) $(nbak)" "$after $nb"
+KODFLOW_PERMISSIONS=off run_pm $fh --uninstall --quiet >/dev/null 2>&1; rc=$?
+is "--uninstall : fonctionne avec KODFLOW_PERMISSIONS=off" "$rc" "0"
+
+# sans jq : dire que les règles sont restées
+mkdir -p $fh/nojq; for c in sh dirname uname; do ln -sf $(command -v $c) $fh/nojq/$c; done
+err=$(PATH=$fh/nojq run_pm $fh --uninstall 2>&1)
+has "--uninstall sans jq : le dit" "$err" "règles non retirées"
+
+# lien symbolique (dotfiles) : le lien reste un lien
+mkdir -p $fh/dot
+print '{"permissions":{"allow":["Bash(git merge:*)","Bash(ls:*)"]}}' > $fh/dot/settings.json
+rm -f $st; ln -s $fh/dot/settings.json $st
+run_pm $fh --uninstall --quiet >/dev/null 2>&1
+[[ -L $st ]] && ok "--uninstall : settings.json reste un lien" || ko "--uninstall : settings.json reste un lien" "fichier ordinaire"
+is "--uninstall : écrit à travers le lien" "$(jq -c .permissions.allow $fh/dot/settings.json)" '["Bash(ls:*)"]'
+rm -f $st
 
 # --- 17. rm : une session précise -------------------------------------------
 # Défaut NON, à l'inverse de clean : un id tapé ou choisi sur TAB est une cible

@@ -17,7 +17,7 @@ allowed-tools:
 - Edit(.ktn-linter.yaml)
 - Bash(curl:*)
 - Bash(jq:*)
-- Bash(command:*)
+- Bash(command -v:*)
 - Bash(which:*)
 - Bash(ktn-linter:*)
 - Bash(project-linter:*)
@@ -97,8 +97,8 @@ $ARGUMENTS
     --help                Show this help
 
   PHASES SPEC (--phases)
-    default               Reset to {1..7} (phase 8 opt-in)
-    all                   Universe {1..8}
+    default               Remove the phases: key, back to 1-7 (every other key kept)
+    all                   1-9 (1-8 leaves out the health advisories)
     1-7                   Range
     1,3,6                 Subset
     structural,logic      Aliases (canonical or variants)
@@ -371,7 +371,8 @@ the drift detection — fix the detection, not the write logic.
   ensure|stop`, the only daemon there is.
 - **NEVER** overwrite `mcp.json` wholesale — `ktn-linter mcp install` merges,
   and the uninstall `jq` deletes one key, preserving every other server.
-- **NEVER** delete a user's `.ktn-linter.yaml` without `--phases default`.
+- **NEVER** delete `.ktn-linter.yaml` while it holds another key than `version`
+  and `linter_version`.
 - **NEVER** print the restart prompt unless `hook install` / `hook uninstall`
   actually wrote the user settings.
 - **NEVER** run `/ktn` against a binary that reports `dev` — surface a warning

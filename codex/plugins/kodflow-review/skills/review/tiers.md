@@ -77,7 +77,7 @@ external_tiers:
     │       │       │     Output: pattern_reference, official_reference
     │       │       │
     │       │       ├── developer-executor-quality (haiku)
-    │       │       │     Focus: Complexity, duplication, style, DTOs
+    │       │       │     Focus: Complexity, duplication, style
     │       │       │
     │       │       └── developer-executor-shell (haiku)
     │       │             Condition: *.sh OR Dockerfile exists

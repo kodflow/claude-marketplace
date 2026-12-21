@@ -199,42 +199,6 @@ shell_safety_axes:
 
 ---
 
-## DTO Convention Check (Go files)
-
-**Verify Go DTOs use `dto:"direction,context,security"`:**
-
-```yaml
-dto_validation:
-  trigger: "*.go files in diff"
-  severity: MEDIUM
-
-  detection:
-    suffixes: [Request, Response, DTO, Input, Output, Payload, Message, Event, Command, Query]
-    serialization_tags: ["json:", "yaml:", "xml:"]
-
-  check: |
-    Struct name matches *Request/*Response/*DTO/etc.
-    AND has serialization tags
-    → MUST have dto:"dir,ctx,sec" on each PUBLIC field
-
-  valid_format: 'dto:"<direction>,<context>,<security>"'
-  valid_values:
-    direction: [in, out, inout]
-    context: [api, cmd, query, event, msg, priv]
-    security: [pub, priv, pii, secret]
-
-  report_format: |
-    ### DTO Convention
-    | File | Struct | Status | Issue |
-    |------|--------|--------|-------|
-    | user_dto.go | CreateUserRequest | OK | - |
-    | order.go | OrderResponse | FAIL | Missing dto:"..." tags |
-
-  reference: "~/.claude/docs/conventions/dto-tags.md"
-```
-
----
-
 ## Review Iteration Loop
 
 ```yaml

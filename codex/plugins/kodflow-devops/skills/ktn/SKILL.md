@@ -12,7 +12,7 @@ metadata:
   generated-from: plugins/*/skills/ktn
   argument-hint: '[--check] [--phases <spec>] [--scope <diff|full|show>] [--restart] [--uninstall]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rfcf04c7c1d49`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9e6968496b0d`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /ktn — ktn-linter stack, checked and healed
@@ -59,8 +59,8 @@ the arguments
     --help                Show this help
 
   PHASES SPEC (--phases)
-    default               Reset to {1..7} (phase 8 opt-in)
-    all                   Universe {1..8}
+    default               Remove the phases: key, back to 1-7 (every other key kept)
+    all                   1-9 (1-8 leaves out the health advisories)
     1-7                   Range
     1,3,6                 Subset
     structural,logic      Aliases (canonical or variants)
@@ -333,7 +333,8 @@ the drift detection — fix the detection, not the write logic.
   ensure|stop`, the only daemon there is.
 - **NEVER** overwrite `mcp.json` wholesale — `ktn-linter mcp install` merges,
   and the uninstall `jq` deletes one key, preserving every other server.
-- **NEVER** delete a user's `.ktn-linter.yaml` without `--phases default`.
+- **NEVER** delete `.ktn-linter.yaml` while it holds another key than `version`
+  and `linter_version`.
 - **NEVER** print the restart prompt unless `hook install` / `hook uninstall`
   actually wrote the user settings.
 - **NEVER** run `/ktn` against a binary that reports `dev` — surface a warning

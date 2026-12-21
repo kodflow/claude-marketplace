@@ -58,8 +58,8 @@ Usage: /hunt "<topic>"
   Follow  Monitor on `hunt-status <slug> --watch` (one line per event)
   Push    only through hunt-push, only after convergence; never merges
 
-  You approve scope.json once. Every issue the hunt opens after that
-  is covered by that approval (tracker.md, /hunt exception).
+  You approve scope.json once. Every issue the hunt opens or comments
+  after that is covered by that approval (tracker.md, /hunt exception).
 
 Chain:  /hunt → (merge the MRs yourself) → /hunt --status → --teardown
 ════════════════════════════════════════════════════════════════
@@ -162,8 +162,8 @@ Then show it **once**:
    Topic     : <topic>
    Matrix    : <cells> cells · witness: <adapter>
    Budget    : <hunters> hunter · <fixers> fixers · <tokens> heavy tokens
-   Issues    : up to <cap> open at once, labelled hunt:<slug>, opened WITHOUT
-               per-issue preview (this approval covers them — tracker.md, /hunt)
+   Issues    : up to <cap> open at once, labelled hunt:<slug>, opened and
+               commented WITHOUT a preview each time (this approval covers them — tracker.md, /hunt)
    Push      : never before convergence; one MR per repo to <target>; never merged
 
    [1] start   [2] show scope.json   [3] edit a field   [4] cancel

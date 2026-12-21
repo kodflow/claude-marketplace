@@ -33,6 +33,7 @@ newhome() { local d; d="$(mktemp -d "$homes/home.XXXXXX")"; (cd "$d" && pwd -P);
 repo() { mkdir -p "$1/.git"; }
 
 # locate HOME PLATFORM [VAR=VALUE ...] - run the locator, print its output.
+# It runs in $LOCATE_IN when that is set, else in a folder that is no repository.
 locate() {
     local home="$1" platform="$2"; shift 2
     local bin="$home/.stub-bin"
@@ -42,7 +43,7 @@ locate() {
     # What xdg-user-dir prints when no Documents folder is configured: $HOME.
     printf '#!/bin/sh\necho "$HOME"\n' > "$bin/xdg-user-dir"
     chmod +x "$bin/uname" "$bin/gh" "$bin/xdg-user-dir"
-    (cd "$home/.stub-bin" && env -u CLAUDE_CODE_HOME -u USERPROFILE -u OneDrive \
+    (cd "${LOCATE_IN:-$bin}" && env -u CLAUDE_CODE_HOME -u USERPROFILE -u OneDrive \
         HOME="$home" XDG_CONFIG_HOME="$home/.config" PATH="$bin:$PATH" "$@" "${TEST_BASH:-bash}" "$SRC")
 }
 
@@ -163,6 +164,32 @@ check "(d) CLAUDE_CODE_HOME=-P is a directory, not an option" "$h/.stub-bin/-P" 
 h="$(newhome)"
 out="$(locate "$h" Linux CLAUDE_CODE_HOME="$h")"
 check "(d) CLAUDE_CODE_HOME=\$HOME is honoured" "$h" "$(key CODE_HOME "$out")"
+
+# --- (e) the remote is never printed with its user part ---------------------
+# The user part is its own argument: the secret scanner reads this file, and a
+# whole URL would look like a leaked credential.
+remote_case() { # name user url expected-flag expected-remote
+    local h r out url
+    url="${3/USER@/$2@}"
+    h="$(newhome)"; r="$h/work"
+    git init -q "$r" && git -C "$r" remote add origin "$url"
+    out="$(LOCATE_IN="$r" locate "$h" Linux)"
+    check "(e) $1: flag" "$4" "$(key REPO_REMOTE_HAS_CREDENTIAL "$out")"
+    check "(e) $1: remote" "$5" "$(key REPO_REMOTE "$out")"
+    case "$out" in *s3cr3t*) check "(e) $1: secret not printed" clean leaked ;; *) check "(e) $1: secret not printed" clean clean ;; esac
+}
+remote_case "user and password" "user:s3cr3t" "https://USER@example.com/a/b.git" 1 "https://example.com/a/b.git"
+remote_case "token alone" "s3cr3t" "https://USER@example.com/a/b.git" 1 "https://example.com/a/b.git"
+remote_case "password with an at sign" "user:pa@s3cr3t" "https://USER@example.com/a/b.git" 1 "https://example.com/a/b.git"
+remote_case "ssh url with a password" "git:s3cr3t" "ssh://USER@example.com/a/b.git" 1 "ssh://example.com/a/b.git"
+remote_case "ftp url with a password" "u:s3cr3t" "ftp://USER@example.com/a.git" 1 "ftp://example.com/a.git"
+remote_case "ssh url with a port" "git" "ssh://USER@example.com:22/a/b.git" 0 "ssh://example.com:22/a/b.git"
+remote_case "ssh url" "git" "ssh://USER@example.com/a/b.git" 0 "ssh://example.com/a/b.git"
+remote_case "scp form" "git" "USER@example.com:a/b.git" 0 "git@example.com:a/b.git"
+remote_case "scp form, at sign in the path" "git" "USER@example.com:archive@2026/project.git" 0 "git@example.com:archive@2026/project.git"
+remote_case "https, at sign in the path" "u:s3cr3t" "https://USER@example.com/archive@2026/project.git" 1 "https://example.com/archive@2026/project.git"
+remote_case "password with ? and #" "u:s3cr3t?s3cr3t#s3cr3t" "https://USER@example.com/a/b.git" 1 "https://example.com/a/b.git"
+remote_case "plain https" "" "https://example.com/a/b.git" 0 "https://example.com/a/b.git"
 
 printf '%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

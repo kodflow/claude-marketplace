@@ -104,6 +104,8 @@ opened: 2026-09-08
 The value is the trail, and a trail you edit is not a trail.
 
 Commit this file. It is shared project knowledge, unlike `.claude/goals/`.
+Exception: the ledger of an exploitable defect stays uncommitted until the fix is
+published (`/fix`, phase 1).
 
 ---
 
@@ -112,8 +114,9 @@ Commit this file. It is shared project knowledge, unlike `.claude/goals/`.
 A second `/feature` or `/fix` on a subject already tracked must **extend**, never
 duplicate. Resolve the existing subject in this order:
 
-1. `BRANCH_ISSUE` from the detector — the current branch is already named for an
-   issue, so that is the subject.
+1. `BRANCH_ISSUE` from the detector names a candidate, not the subject. Read
+   that issue's title and body: same subject, it is a re-run; different subject,
+   go on to items 2 and 3; unclear, ask with both titles.
 2. A ledger file under `.claude/issues/` whose slug or title matches the new
    argument.
 3. An open issue on the forge whose title matches closely — search before
@@ -125,7 +128,8 @@ When a subject is found:
 - **The issue body is never rewritten.** It is the record of the original
   understanding, and overwriting it destroys exactly what makes the trail useful.
 - The new exchange becomes **a comment** on the issue, and a dated section in the
-  ledger.
+  ledger. When the subject already has a branch, switch to it (§4) before writing
+  that section, unless `--no-branch` was given.
 - Only if the user explicitly asks to correct the original — "the description is
   wrong" — do you edit the body, and then you first post a comment quoting what
   it said before.
@@ -163,8 +167,8 @@ Preconditions, checked before switching:
 
 | Condition | Action |
 |-----------|--------|
-| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. |
-| Branch already exists | Switch to it, say so. Do not recreate. |
+| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. Two ledgers do not count: the one this run has just written, and one that §2 keeps uncommitted. `git switch` carries a new, untracked ledger along. When git refuses the switch, report its message and stop. |
+| Branch already exists | Switch to it before writing the ledger section, say so. Do not recreate. |
 | `CURRENT_BRANCH=DETACHED` | Stop and report. |
 | No issue number (local draft destination) | Use `<kind>/<slug>` with no number, and say the branch is not linked to any tracker. |
 
@@ -182,23 +186,35 @@ Preconditions, checked before switching:
 | Build a GitLab project path with a greedy regex | **FORBIDDEN** — subgroups vanish |
 | Create a branch over a dirty tree | **FORBIDDEN** |
 | Open an issue without showing the user the title and body first | **FORBIDDEN** |
+| Post a comment without showing it and its target first | **FORBIDDEN** |
+| Publish a secret, personal data, an internal host name or a customer name | **FORBIDDEN** — redact first |
 | Retry a comment POST, or post several comments one by one | **FORBIDDEN** — §7 |
+
+Before the preview of an issue or of a comment, read the text for secrets,
+personal data, internal host names, addresses and customer names. Replace each
+with a neutral placeholder, and list the replacements in the preview. The
+ledger is committed, so it holds the redacted text too. State the repository's
+visibility in the preview: `gh repo view --json visibility`, or the visibility
+of the GitLab project.
 
 ---
 
 ## 6. Exception — `/hunt`
 
 `/hunt` opens issues in batches, unattended, for hours. Showing each one
-before publishing (§5, last row) would stop the hunt at every finding, so the
+before publishing (§5) would stop the hunt at every finding, so the
 preview is replaced — not removed — by **one approval at launch**:
 
 - the user approves the hunt's `scope.json` once; the approval screen states
   that issues will be opened without a per-issue preview, on which
   repositories, with which label (`hunt:<slug>`) and up to which cap;
-- that approval covers every issue `/hunt` opens for that slug, and nothing
-  else — not another slug, not an issue opened by any other skill;
+- that approval covers every issue `/hunt` opens for that slug and every comment
+  `/hunt` posts on those issues or on the duplicate it found, whoever opened it,
+  and nothing else: not another slug, and no issue that another skill would open;
 - every other rule of §5 still applies to `/hunt`: search before creating
   (a duplicate becomes a comment), never rewrite a body, never print a token.
+  No preview shows the replacements of private details, so they are made before
+  the call that posts.
 
 §5 itself is unchanged: for `/feature`, `/fix` and `/search`, an issue is never
 opened without showing its title and body first.

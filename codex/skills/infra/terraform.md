@@ -289,28 +289,46 @@ docs_workflow:
 
 ## Terragrunt Support
 
-### run-all Commands
+### `run --all` Commands
 
 ```yaml
 terragrunt_commands:
   plan_all:
-    command: "terragrunt run-all plan"
+    command: "terragrunt run --all plan"
 
   apply_all:
-    command: "terragrunt run-all apply"
+    warning: "Terragrunt adds -auto-approve to every `run --all apply`: the saved plans are the only review"
+    1_plan: "terragrunt run --all plan --out-dir <dir>"   # <dir>: absolute path, new and empty (mktemp -d)
+    2_review:
+      show: "The summary of each unit: create, update, replace, destroy, and its changes to outputs. Name the units whose plan has outdated inputs (first rule)"
+      outdated_inputs: "When there is such a unit, or a unit whose plan failed because a dependency has no outputs yet, ask nothing for the whole set and apply no plan of <dir>. Remove <dir>, run steps 1 to 5 on the dependencies alone (--filter, a new <dir>), then on the units that read them, until every unit is applied. Any other plan failure stops; a unit skipped because such a unit failed is not one"
+    3_confirmation:
+      tool: AskUserQuestion
+      question: "Apply these plans to <N> units?"
+    4_apply: "terragrunt run --all apply --out-dir <dir>"
+    5_cleanup: "Remove <dir>"
+    rules:
+      - "A saved plan keeps the inputs it was made with. When the plan of a unit changes an output that another unit reads, or when a plan was made with mock_outputs, apply the dependency first, then plan, review and apply the dependent unit again"
+      - "When a unit still has mocked inputs, or still finds no outputs, after its dependencies were applied, stop and name the dependency block to correct: skip_outputs = true always returns the mocks"
+      - "A unit without a saved plan stops the apply: plan again, never apply without --out-dir"
+      - "A --filter given to the plan is given unchanged to the apply"
     options:
-      - "--terragrunt-parallelism 3"
+      - "--parallelism 3"
 
   destroy_all:
-    command: "terragrunt run-all destroy"
-    confirmation: MANDATORY
+    warning: "Terragrunt adds -auto-approve here too: the saved destroy plans are the only review"
+    1_plan: "terragrunt run --all --out-dir <dir> -- plan -destroy"   # <dir>: absolute path, new and empty
+    2_review: "Show what each unit would destroy"
+    3_confirmation: "MANDATORY, --auto-approve included: AskUserQuestion with the number of units and resources"
+    4_apply: "terragrunt run --all --out-dir <dir> -- apply"
+    5_cleanup: "Remove <dir>"
 ```
 
 ### Dependency Graph
 
 ```yaml
 dependency_analysis:
-  command: "terragrunt graph-dependencies"
+  command: "terragrunt dag graph"
   output: "Show dependency tree"
 ```
 

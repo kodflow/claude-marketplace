@@ -14,7 +14,7 @@
 #   kodflow-statusline-setup --quiet    same, silent unless something failed
 #   kodflow-statusline-setup --check    report, change nothing
 #   kodflow-statusline-setup --force    reinstall even if present
-#   kodflow-statusline-setup --uninstall
+#   kodflow-statusline-setup --uninstall           (with --check: preview only)
 set -u
 # Git for Windows: a native jq.exe writes CRLF unless --binary, and a value
 # read back with -r would never equal the one compared with
@@ -37,7 +37,7 @@ for a in "$@"; do
         --check|-c)     CHECK=1 ;;
         --force|-f)     FORCE=1 ;;
         --uninstall)    UNINSTALL=1 ;;
-        --help|-h)      sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h)      sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)              echo "kodflow-statusline-setup: option inconnue $a" >&2; exit 2 ;;
     esac
 done
@@ -70,20 +70,68 @@ EXT=
 ASSET=$BIN_NAME-$os-$arch$EXT
 TARGET=$BINDIR/$BIN_NAME$EXT
 
+# A settings.json that is a symlink (dotfiles) stays a symlink: write through it.
+SETTINGS_FILE=$SETTINGS
+n=0
+while [ -L "$SETTINGS_FILE" ] && [ "$n" -lt 10 ]; do
+    l=$(readlink "$SETTINGS_FILE") || break
+    case "$l" in /*) SETTINGS_FILE=$l ;; *) SETTINGS_FILE=$(dirname -- "$SETTINGS_FILE")/$l ;; esac
+    n=$((n + 1))
+done
+CREATED=0
+
+# ours <command>: 0 when a statusLine command is our binary, by path or by name.
+# A name that PATH resolves to another file is another program's.
+ours() {
+    case "$1" in
+        "$TARGET"|"$TARGET "*) return 0 ;;
+        "$BIN_NAME"|"$BIN_NAME$EXT")
+            found=$(command -v "$1" 2>/dev/null) || return 0
+            # shellcheck disable=SC3013  # dash, bash and busybox sh all have -ef
+            [ "$found" = "$TARGET" ] || [ "$found" -ef "$TARGET" ]
+            return ;;
+    esac
+    return 1
+}
+
+# write_settings <jq args...>: filter settings.json in place, same mode, after a
+# backup (none for the file this run just created). Non-zero: nothing changed.
+write_settings() {
+    tmp=$(mktemp "$(dirname -- "$SETTINGS_FILE")/.settings.kodflow.XXXXXX" 2>/dev/null) || return 1
+    cp -p "$SETTINGS_FILE" "$tmp" 2>/dev/null
+    if jq "$@" "$SETTINGS_FILE" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+        bak=$SETTINGS_FILE.kodflow-bak.$(date +%Y%m%d-%H%M%S)
+        # A backup of the same second holds the older state: keep both
+        [ -e "$bak" ] && bak=$bak-$$
+        if [ "$CREATED" -eq 1 ] || cp -p "$SETTINGS_FILE" "$bak" 2>/dev/null; then
+            mv -f "$tmp" "$SETTINGS_FILE" 2>/dev/null && return 0
+        fi
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
 # ── uninstall ───────────────────────────────────────────────────────────────
 if [ "$UNINSTALL" -eq 1 ]; then
+    # --check previews: nothing is written, nothing is deleted
+    if [ "$CHECK" -eq 1 ]; then
+        if [ -f "$SETTINGS" ] && command -v jq >/dev/null 2>&1; then
+            current=$(jq -r '.statusLine.command // ""' "$SETTINGS" 2>/dev/null)
+            ours "$current" && printf 'à retirer : statusLine de settings.json\n'
+        fi
+        [ -f "$TARGET" ] && printf 'à supprimer : %s\n' "$TARGET"
+        exit 0
+    fi
     # Only unpoint the setting when it points at our own binary: the user may
     # have configured another status line since, and that is theirs to keep.
     if [ -f "$SETTINGS" ] && command -v jq >/dev/null 2>&1; then
         current=$(jq -r '.statusLine.command // ""' "$SETTINGS" 2>/dev/null)
-        case "$current" in
-            "$TARGET"|"$TARGET "*)
-                tmp=$(mktemp) || exit 1
-                jq 'del(.statusLine)' "$SETTINGS" > "$tmp" 2>/dev/null &&
-                    mv "$tmp" "$SETTINGS" && say "statusLine retiré de settings.json"
-                rm -f "$tmp" 2>/dev/null
-                ;;
-        esac
+        if ours "$current"; then
+            # The binary stays when the setting that calls it cannot be removed
+            write_settings 'del(.statusLine)' \
+                || { warn "kodflow-statusline: settings.json non modifiable, binaire gardé"; exit 1; }
+            say "statusLine retiré de settings.json"
+        fi
     fi
     [ -f "$TARGET" ] && rm -f "$TARGET" && say "$TARGET supprimé"
     exit 0
@@ -153,7 +201,7 @@ fi
 # about a setting that points somewhere else, which is not.
 command -v jq >/dev/null 2>&1 || exit 0
 mkdir -p "$CLAUDE_CONFIG_DIR" 2>/dev/null
-[ -f "$SETTINGS" ] || printf '{}\n' > "$SETTINGS"
+[ -f "$SETTINGS" ] || { printf '{}\n' > "$SETTINGS" && CREATED=1; }
 
 # The host only redraws on its own events unless refreshInterval asks it to:
 # every 5 seconds keeps the gauges and the clock fresh without redrawing for
@@ -167,6 +215,7 @@ case "$current" in
                     done_msg="statusLine configuré sur $TARGET" ;;
     # Already us, by path or by name on PATH: only the refresh may be missing
     "$TARGET"|"$BIN_NAME"|"$BIN_NAME$EXT")
+                    ours "$current" || { say "statusLine déjà configuré sur $current — inchangé"; exit 0; }
                     jq -e '.statusLine.refreshInterval' "$SETTINGS" >/dev/null 2>&1 && exit 0
                     filter='.statusLine.refreshInterval = 5'
                     done_msg="statusLine : rafraîchissement toutes les 5 secondes activé" ;;
@@ -174,11 +223,9 @@ case "$current" in
     *)              say "statusLine déjà configuré sur $current — inchangé"; exit 0 ;;
 esac
 
-tmp=$(mktemp) || exit 0
-if jq --arg cmd "$TARGET" "$filter" "$SETTINGS" > "$tmp" 2>/dev/null; then
-    mv "$tmp" "$SETTINGS" && say "$done_msg"
+if write_settings --arg cmd "$TARGET" "$filter"; then
+    say "$done_msg"
 else
-    rm -f "$tmp"
     warn "kodflow-statusline: settings.json non modifiable"
 fi
 exit 0

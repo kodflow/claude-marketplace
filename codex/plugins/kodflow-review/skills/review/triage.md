@@ -256,7 +256,7 @@ question_handling:
 **Branch on runtime mode** (from review.md Execution Mode Detection):
 
 ```bash
-source "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rd32632d61e1f/skills/_shared/scripts/team-mode-primitives.sh"
+source "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r19f9adaec580/skills/_shared/scripts/team-mode-primitives.sh"
 MODE=$(detect_runtime_mode)
 ```
 
@@ -301,7 +301,7 @@ Task 4 (quality):
     <!-- task-contract v1
     {"contract_version":1,"scope":"review-diff","access_mode":"read-only","owned_paths":[],"acceptance_criteria":["complexity","smells","style","maintainability"],"output_format":"report","assignee":"reviewer-quality","depends_on":[]}
     -->
-    Quality review: complexity, duplication, style, DTO conventions.
+    Quality review: complexity, duplication, style.
 
 Task 5 (shell):
   subject: Review diff for shell/CI safety
@@ -391,7 +391,6 @@ parallel_analysis:
           - "Complexity metrics"
           - "Code duplication"
           - "Style issues"
-          - "DTO convention check"
 
       shell:
         name: "developer-executor-shell"

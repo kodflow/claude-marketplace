@@ -24,7 +24,7 @@ environment_detection:
 
     host_mode:
       target: "$HOME/.claude"
-      behavior: "Update user Claude configuration"
+      behavior: "Refresh scripts, docs, templates and enabled plugins; never settings.json"
       propagation: "Immediate (no rebuild needed)"
 
   4_display_context:
