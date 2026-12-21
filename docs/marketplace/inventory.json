@@ -2941,7 +2941,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-workflow/.claude-plugin/plugin.json",
-          "sha256": "0256b337eb9ad627e4c2c39373f7ff99307e95538dc494383b59bab57ddb8d3e"
+          "sha256": "d015640e5ef8018670537473e7fb6a7ac8187754f909d231743e4f3012039e68"
         },
         {
           "class": "support",
@@ -3001,7 +3001,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/plugin.json",
-          "sha256": "1a2c7a5110a87f83ad75c7c3edd9f7e8f59c176eb191441a931301654362b922"
+          "sha256": "eb5a7a71a13f8049e7488562fcabed62604350fe8915ace29bb90c4b38729548"
         },
         {
           "class": "portable",
@@ -3131,7 +3131,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/challenge/scripts/validate-goal-prompt.sh",
-          "sha256": "32394243f6f3369837ec7f3e8723891142192e493ce053ed3e864fee1fb50111"
+          "sha256": "863b6bedfe4ff54f62831b195af51ab556ed07a45d1c5bf83d6fa97805e5fa13"
         },
         {
           "class": "portable",

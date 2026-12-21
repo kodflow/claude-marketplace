@@ -23,13 +23,33 @@ ok()  { say "ok  " "$1"; }
 section() { awk -v s="$1" '$0 ~ "^##[[:space:]]+" s "([[:space:]]|$)" {f=1;next} /^##[[:space:]]/{f=0} f' "$F"; }
 # Prose without its code spans: a command is not judged as wording
 nocode() { sed -E 's/`[^`]*`//g'; }
+# Not iconv: Apple's refuses a valid file when its read buffer cuts a character.
+# need = continuation bytes still due; lo-hi = the range of the next one, which
+# is what refuses the overlong forms, the surrogates and what is past U+10FFFF.
+utf8() {
+  od -An -v -tu1 "$1" 2>/dev/null | LC_ALL=C awk '
+    { for (i = 1; i <= NF; i++) {
+        b = $i + 0
+        if (need) {
+          if (b < lo || b > hi) { broken = 1; exit }
+          need--; lo = 128; hi = 191
+        } else if (b > 127) {
+          lo = 128; hi = 191
+          if (b >= 194 && b <= 223) need = 1
+          else if (b >= 224 && b <= 239) { need = 2; if (b == 224) lo = 160; if (b == 237) hi = 159 }
+          else if (b >= 240 && b <= 244) { need = 3; if (b == 240) lo = 144; if (b == 244) hi = 143 }
+          else { broken = 1; exit }
+        }
+    } }
+    END { exit (broken || need) ? 1 : 0 }' 2>/dev/null
+}
 
 # --- size ---------------------------------------------------------------------
 # Characters, not bytes: the limit is on the prompt as /goal sees it, and an
 # accented French directive has more bytes than characters. In UTF-8 every
 # character has one byte outside \200-\277, so they are counted without python3.
 CHARS=$(LC_ALL=C tr -d '\200-\277\r' <"$F" | wc -c | tr -d ' ')
-if command -v iconv >/dev/null 2>&1 && ! iconv -f UTF-8 -t UTF-8 "$F" >/dev/null 2>&1; then
+if ! utf8 "$F"; then
   bad "the file is not UTF-8, so its length is not known — write it again in UTF-8"
 fi
 BYTES=$(wc -c <"$F" | tr -d ' ')
