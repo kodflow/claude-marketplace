@@ -1,136 +1,63 @@
-# /search — Phase 10: writing findings back to the local base
+# /search — writing back to the local base
 
-The local base only stays useful if research flows back into it. Without this
-phase every document drifts until `stale` becomes the normal state and the
-local-first gate stops meaning anything — which is exactly what happened to this
-base between March and September 2026.
-
-Phase 10 runs after Phase 9 (the context file is already written) and is the
-**only** phase permitted to modify `~/.claude/docs/`.
-
----
-
-## When it runs
-
-| Trigger | Scope |
-|---------|-------|
-| A `stale`/`expired` doc was consulted **and** the web confirmed or corrected it | that document |
-| `/search --refresh <topic>` | every document matching `<topic>` |
-| The research produced a genuinely new pattern with no existing document | a new document, only when the user asks for it |
-
-It does **not** run when the query was INTERNAL, when no local document was
-matched, or when every fetch failed. Nothing is stamped on the strength of a
-search that did not actually verify anything.
-
----
+This is the only way to change `~/.claude/docs/`. It runs after the answer and the
+context file, on the documents the web confirmed, corrected or contested, or on
+those `--refresh <topic>` names. No base, no document read or every fetch failed:
+nothing to do. A new document is written only when the user asks for one.
 
 ## The three outcomes
 
-### 1. Confirmed — restamp only
+The confidence and conflict tables of step 4 in `SKILL.md` decide which one
+applies.
 
-The web agrees with the document. Update the date, change nothing else:
-
-```yaml
-verified: 2026-09-08   # /search --refresh restamps this
-```
-
-Append a line to the document's `## Sources` section (create it if absent):
+**Confirmed.** The web agrees. Change the date, and add a line under
+`## Sources` (create the section if it is missing):
 
 ```markdown
-- Confirmed 2026-09-08 against https://datatracker.ietf.org/doc/html/rfc9700 (tier 1)
+- Confirmed <date> against <url> (tier 1)
 ```
 
-### 2. Corrected — patch, then restamp
-
-The web contradicts part of the document. Edit **only the contradicted part**,
-in place, and record what changed:
+**Corrected.** A tier 1 text at its version, or the maintainer's own page about
+its own product, contradicts the document. Edit only the contradicted claim,
+change the date, and record it:
 
 ```markdown
 ## Changelog
 
-- **2026-09-08** — the implicit grant recommendation was removed; RFC 9700 §2.1.2
-  now forbids it for public clients. Replaced with authorization code + PKCE.
-  Source: https://datatracker.ietf.org/doc/html/rfc9700
+- **<date>**: <the old claim> is replaced by <the new one>. Source: <url>
 ```
 
-Rules:
+The old claim stays readable there: someone may have followed it.
 
-- Correct the claim, not the prose around it. A refresh is not a rewrite.
-- The correcting source must be tier 1 or 2. A tier-3 corroboration is not
-  enough to overwrite a validated document; record it as a conflict instead.
-- Keep the old claim visible in the changelog. A reader who followed the old
-  advice needs to know it moved, and why.
-- Never delete a document. A pattern that fell out of favour gets a
-  `> **Status:** superseded by <x> as of <date>` note under its title.
-
-### 3. Contested — record, do not resolve
-
-Sources disagree with each other, or a single tier-2 source contradicts the doc.
-Do not restamp. Add:
+**Contested.** Any other single tier-2 page contradicts the document, or two
+tier 1-2 sources disagree and no row settles it. Keep the date, so that the
+document stays marked as old, and add under the claim:
 
 ```markdown
-> **Contested (2026-09-08):** <maintainer docs> say X, <RFC> says Y.
-> Not resolved — treat this section as unverified until it is.
+> **Contested (<date>):** <source A> says X, <source B> says Y. Not settled.
 ```
 
-An unresolved conflict left visible is worth more than a confident wrong answer.
-`verified` stays at its old date so the index keeps flagging it.
+A tier 3 or tier 4 source alone changes nothing in a document.
 
----
+## Steps
 
-## Procedure
+1. List, per document, the claims the web touched. Renew the date only when what
+   can age in the document (libraries, versions, defaults, advice) was checked.
+2. Show the user one line per change before writing.
+3. Apply with `Edit`, never `Write`. The date is `verified:` in the front matter.
+   No private name goes into the base.
+4. Rebuild the index: `python3 ~/.claude/docs/reindex.py`.
+5. Name the documents confirmed, corrected and contested in the answer, and in the
+   *Local base* section of the context file when there is one.
 
-1. **Diff intent.** List, per document, exactly which claims the web touched.
-   A document nothing touched is not restamped — freshness is evidence of
-   verification, not of having been opened.
-2. **Show the user the diff** before writing, one line per change. Refreshing is
-   a write to a shared knowledge base; it is not a silent side effect.
-3. **Apply** with `Edit`, never `Write` — a whole-file rewrite loses the parts of
-   the document nobody verified.
-4. **Reindex:**
-
-   ```bash
-   python3 ~/.claude/docs/reindex.py
-   ```
-
-5. **Report** in the context file's *Local base* section: consulted, confirmed,
-   corrected, contested — with the dates.
-
----
+Never delete a document. A pattern that fell out of use gets
+`> **Status:** superseded by <x> as of <date>` under its title.
 
 ## `--refresh <topic>`
 
-Batch mode, used to work down the stale list rather than reacting to one query.
+Take the documents marked `(stale)` or `(expired)` in the list of step 1 that
+match the topic; fresh ones too when the user names them. Order them by risk:
+`security/` and `devops/` first, patterns last. Research what can age in each one
+with steps 2 to 4 of `SKILL.md`, then apply an outcome.
 
-```bash
-jq -r '.documents[] | select(.status != "fresh") | [.status,.path,.verified] | @tsv' \
-   ~/.claude/docs/INDEX.json
-```
-
-For each matching document: research its operational claims (libraries,
-versions, defaults, advisories) against tier 1-2 sources, then apply outcome 1,
-2 or 3 above.
-
-**Batch limit: 10 documents per invocation.** Beyond that the verification
-becomes shallow and the stamps stop meaning anything — which is the failure this
-whole mechanism exists to prevent. Report what is left and let the user run it
-again.
-
-Order the queue by risk, not alphabetically: `security/` and `devops/` first
-(180-day TTL, operational advice, real consequences), structural patterns last.
-
----
-
-## Guardrails
-
-| Action | Status |
-|--------|--------|
-| Restamp a document you did not re-verify | **FORBIDDEN** |
-| Restamp on a tier-3 or tier-4 source alone | **FORBIDDEN** |
-| Rewrite a document wholesale during a refresh | **FORBIDDEN** — patch the contradicted claim |
-| Delete a document | **FORBIDDEN** — mark it superseded |
-| Resolve a source conflict by picking the convenient side | **FORBIDDEN** — record it as contested |
-| Write to `~/.claude/docs/` before Phase 9 finished | **FORBIDDEN** |
-| Refresh more than 10 documents in one pass | **FORBIDDEN** |
-| Skip the reindex after writing | **FORBIDDEN** — the index would lie |
-| Restamp without showing the user what changed | **FORBIDDEN** |
+Ten documents at most in one run: say what is left.
