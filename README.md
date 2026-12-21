@@ -148,12 +148,12 @@ python3 scripts/build-tier-table.py      # after editing model-policy.md section
 make sync-shared                         # after editing kodflow-workflow's skills/_shared, or any script above: they write there
 uv run --project scripts python scripts/pluginctl.py roles   # after editing a role's instructions.md (or the sync above)
 uv run --project scripts python scripts/pluginctl.py workflows   # after editing an io.github.kodflow/workflows/*.yaml: rewrites its projections
+bash scripts/hooks-fingerprints.sh       # after editing a guard of kodflow-hooks: before the stamps and the inventory, which hash its file
 git add -A
 python3 scripts/stamp-versions.py        # file list from the index (stage new files), bytes from the working tree
 uv run --project scripts python scripts/pluginctl.py build --targets all
 uv run --project scripts --locked python scripts/build-codex.py
 python3 scripts/plugin-inventory.py --write docs/marketplace/inventory.json
-bash scripts/hooks-fingerprints.sh
 ```
 
 Stage the results, then check them before pushing: `stamp-versions.py`,
