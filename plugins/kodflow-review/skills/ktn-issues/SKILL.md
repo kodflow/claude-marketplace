@@ -210,7 +210,7 @@ Follow the modules in order: `triage.md` (precedents, selection, verdicts), `laz
 (closing the lazy), `fix.md` (red test, narrow fix, controls, heavy issues),
 `commits.md` (one commit per issue, fixup and autosquash, per-commit build),
 `gate.md` (the review round). `--triage-only` stops after `lazy.md` and prints
-the ledger and `other-defects.md`.
+the ledger and `$STATE/other-defects.md`.
 
 ## Phase 8 — Push, PR, report
 
