@@ -1,9 +1,9 @@
 # Review Dimension Taxonomy (consumed by Phase 5 micro pass)
 
 The full per-dimension checklist that `developer-executor-*` and `developer-specialist-*`
-producers run during the **MICRO PASS** (review.md Phase 5) and that the **MACRO PASS**
+producers run during the **MICRO PASS** (SKILL.md, Phases 4-5) and that the **MACRO PASS**
 (Phase 4) consumes at file level. Not prose — a checklist. Each dimension declares its
-**owner agent** (binding, from review.md Phase 5 `dimensions_checked`), the **required
+**owner agent** (binding, from the table of `passes.md`, Phase 5), the **required
 counterexample type**, and its **activation gate**.
 
 ## How producers consume this file
@@ -11,10 +11,9 @@ counterexample type**, and its **activation gate**.
 ```yaml
 consume_protocol:
   - "You own only the dimensions whose `owner` names your agent. Run those macro + micro checks."
-  - "A finding ships ONLY with file:line(s) + the dimension's required counterexample. No counterexample -> DEMOTE to Needs-Verification (gating), never drop. (review.md §Severity)"
-  - "Mark a dimension checked:true ONLY if you emitted a finding OR an explicit clean statement:
-       clean: \"<reason> @ <file:line>\"  (cited line mandatory)."
-  - "A checked:true with neither a finding nor a cited clean line is REJECTED by the Judge (Phase 7.5) and reverts the dimension to `unverified` -> verdict cannot be APPROVE."
+  - "A finding ships ONLY with file:line(s) + the dimension's required counterexample. No counterexample -> DEMOTE to Needs-Verification (gating), never drop. (contract.md, Severity & Confidence Model)"
+  - "A dimension is clean ONLY by a cited line: an entry {file, symbol, line, checked} in `reviewed` whose `checked` says what you verified for it (clean_template gives the wording)."
+  - "A dimension with neither a finding nor such an entry is `unverified` -> verdict cannot be APPROVE."
   - "Gated dimensions (portability, a11y/i18n): if the gate is false, emit `N/A` with the gate reason; do NOT fabricate checks."
   - "Ground every library/API/deprecation/license claim via mcp__context7__* before asserting it."
 ```
@@ -79,13 +78,13 @@ counterexample: source->sink     # exact source line + sink line; minimal POC wh
 gate: always
 why: |
   Highest blast radius per defect. Deterministic SAST/secrets/SCA tiers (Phase 3) feed
-  grounded hits here; the old FP loopholes (defer secrets to a hook, dismiss 'theoretical')
-  are abolished — dismissal requires a cited justifying line (else it is itself a finding).
+  grounded hits here; a committed secret is never deferred to a hook, and a race is never
+  dismissed as 'theoretical' — dismissal requires a cited justifying line (else it is itself a finding).
 macro:
   - "Manual taint/dataflow from every user-controlled SOURCE (request params, env, files, network) to sensitive SINK (SQL, shell, eval, deserialization, file path, template) ACROSS file boundaries."
   - "Auth/authorization on every new/changed endpoint: authN present, authZ/ownership enforced (IDOR), privilege boundary not crossed, session/JWT validated."
   - "Trust-boundary map: what newly crosses process/network/tenant boundaries; CORS, security headers, TLS/cert validation, SSRF surface."
-  - "Ingest Phase 3 security tiers as grounded input: semgrep, gitleaks/trufflehog/detect-secrets, osv-scanner/trivy/govulncheck, checkov/tfsec, actionlint, hadolint."
+  - "Ingest Phase 3 security tiers as grounded input: semgrep, gitleaks/trufflehog, osv-scanner/trivy/govulncheck, checkov/tflint, actionlint, hadolint."
   - "ENFORCEMENT-COMPLETENESS (independent threat-model of the PROPOSED control, #397). For EVERY new/changed security control (signature/MAC verification, revocation/CRL/OCSP, auth, access control, input validation, sandboxing), red-team the control ITSELF from a blank threat-model — do NOT start from what the diff/plan CLAIMS. Walk the checklist: (a) AUTHENTICITY — is the artifact cryptographically bound to the trusted authority? e.g. CRL parsed but no CheckSignatureFrom(CA) ⇒ any CRL revokes anything; (b) FRESHNESS — expiry/validity window enforced? [ThisUpdate,NextUpdate], nonce, monotonic counter, replay; (c) INPUT ROBUSTNESS — every accepted encoding/format handled or explicitly rejected? DER-only path breaks on a PEM input; (d) FAIL MODE — on parse/verify/IO error does it fail-CLOSED (deny) or fail-OPEN (allow)? A missing verify step is a MISSING half of a control, and a half-enforced security control is a HIGH finding even when every claim the document makes is individually true."
 micro:
   - "Injection: SQL/NoSQL, command, LDAP/XPath, XXE, template, path traversal — cite exact source line AND sink line."
@@ -111,7 +110,7 @@ clean_template: 'clean: "no tainted source reaches a sink; secrets/crypto/authZ 
 
 ```yaml
 dimension: idioms
-owner: developer-specialist-{lang}    # routed via "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r3badfbbe1408"/skills/_shared/scripts/route-agent.sh (review.md Phase 6)
+owner: developer-specialist-{lang}    # routed by route-agent.sh (dispatch.md, Who reviews)
 counterexample: repro                  # idiom footgun -> wrong output; PURE style -> nitpick bucket, no CE
 gate: always (fire only on matching file extensions)
 why: |
@@ -205,7 +204,7 @@ counterexample: benchmark               # A/B before-vs-after in scratch (build/
 gate: always
 why: |
   Regressions degrade UX and cost money; static review catches algorithmic and query issues.
-  Asserted speedups with NO benchmark cannot raise confidence (review.md §5.5).
+  Asserted speedups with NO benchmark cannot raise confidence.
 macro:
   - "Identify changes on hot paths (cross-ref behavioral hotspots = git change-frequency x complexity) and weight findings there."
   - "Detect N+1 query patterns, missing batching/pagination, unbounded fan-out, synchronous calls in loops across the call graph."
@@ -409,24 +408,24 @@ why: |
   Code drifts the prose. Stale docs and a stale CLAUDE.md hierarchy mislead the NEXT review
   iteration (and every human reader). This dimension keeps human docs honest and keeps every
   touched folder's CLAUDE.md *iso* with the change. It is gated: the non-LLM verifier
-  recomputes the required CLAUDE.md set from the diff and INVALIDATES the run (exit 1) if any
-  required folder's CLAUDE.md is absent from manifest.doc_sync.claude_md[]. Review is
+  recomputes the existing CLAUDE.md files on the touched paths from the diff and INVALIDATES the
+  run (exit 1) if one is absent from the `claude_md` list of the manifest. Review is
   LOCAL-ONLY and NON-MUTATING — this dimension DETECTS and EMITS the updates into the plan;
   they are applied via /refine -> /goal, never written here.
 macro:                                 # impacted PROJECT documentation (stale vs the diff)
   - "From the diff, find human docs now stale vs the code that MUST be updated: README*, docs/** (vision / architecture / workflow / guides), API docs (OpenAPI, *.proto doc comments), changelog, and any *.md whose claims the diff contradicts."
   - "Each stale doc is a finding with a cited doc line that contradicts the new code (contract-diff: doc claim vs actual post-change behavior). New docs/*.md must be registered in the project's nav/index where one exists."
-  - "Record impacted docs in manifest.doc_sync.docs[] as {path, status}."
+  - "List impacted docs in the report and in the fix plan, each with its cited line."
 micro:                                 # CLAUDE.md re-sync — touched folders + ALL ancestors
-  - "Compute the required set = EVERY directory touched by the change AND all its ANCESTOR directories up to the repo root (the repo root maps to the bare top-level CLAUDE.md). Scope is touched-folders+ancestors ONLY — NOT the whole repo."
-  - "For each required directory, re-synchronize <dir>/CLAUDE.md following /warmup:update refresh mechanics (../warmup/update.md): keep within the /warmup size table, reflect new/removed files, structure, and decisions so it stays iso for future iterations."
-  - "If a touched folder has NO CLAUDE.md, one is CREATED (status: created). An existing-and-already-accurate CLAUDE.md is status: current; an edited one is status: updated."
-  - "Emit each required CLAUDE.md into manifest.doc_sync.claude_md[] as {path, status: updated|created|current}. The verifier FAILS the run if any required path is missing or carries any other status."
+  - "Compute the set = the CLAUDE.md files that EXIST (at the reviewed revision) in every directory touched by the change and all its ANCESTOR directories up to the repo root (the repo root maps to the bare top-level CLAUDE.md; <dir>/.claude/CLAUDE.md counts for <dir>; none under vendor/, node_modules/, third_party/ or testdata/). Scope is touched-folders+ancestors ONLY — NOT the whole repo."
+  - "For each file, check it by the rules of `/warmup update`: correct a line the change made false; add a rule or a pitfall the change introduces when Claude would get it wrong without the line and could not find it by reading the code. Never add a tree or a list of files."
+  - "Create no CLAUDE.md. A touched folder without one is counted, and the report ends with one line: 'N touched folders have no CLAUDE.md; run /warmup update'. No severity, no effect on the verdict. None on the touched paths: nothing to record."
+  - "Emit each file into the `claude_md` list of the report as {path, status: current|needs-update|updated}: current carries the `line` checked (one whole line of that file, copied as it stands, list marker included; not its number), needs-update the `finding` id, updated must be in the diff. The verifier FAILS the run if a path is missing, lacks its proof, carries another status, is marked updated outside the diff or names a file that does not exist."
 emit: |
   The concrete doc + CLAUDE.md edits are written into .claude/plans/review-fixes-{ts}.md
-  (applied by /refine -> /goal), and summarized in manifest.doc_sync. Nothing is written to
+  (applied by /refine -> /goal), and summarized in the report. Nothing is written to
   the repo by /review itself.
-clean_template: 'clean: "all touched-dir+ancestor CLAUDE.md iso with change; no doc line contradicts code @ <file:line>"'
+clean_template: 'clean: "every existing touched-dir+ancestor CLAUDE.md iso with change; no doc line contradicts code @ <file:line>"'
 ```
 
 ---
@@ -434,7 +433,7 @@ clean_template: 'clean: "all touched-dir+ancestor CLAUDE.md iso with change; no 
 ## Counterexample Reference (binding per category)
 
 ```yaml
-counterexample_contract:               # review.md §5.5 / §Severity — missing CE => DEMOTE (gating), never drop
+counterexample_contract:               # contract.md — missing CE => DEMOTE (gating), never drop
   repro:
     must_contain: "concrete input -> observed wrong output (runnable repro in scratch when feasible, else a step-by-step simulation trace)."
     used_by: [correctness, idioms, error_handling, portability, testing(mutation), observability, a11y_i18n]
@@ -457,8 +456,7 @@ demotion_rule: "A finding lacking its required counterexample is DEMOTED to Need
 
 ```yaml
 clean_statement_rule:
-  - "Every dimension marked checked:true with no finding MUST carry a clean: line with a cited file:line."
+  - "A dimension said clean, with no finding, MUST cite a file:line: an entry of `reviewed` whose `checked` says what was verified for it."
   - "A clean statement with no cited line -> dimension reverts to `unverified`; verdict cannot be APPROVE."
-  - "Cross-checked against the Phase 0.8 canary: if the seeded defect was not flagged, an empty findings array -> INCONCLUSIVE."
   - "Gated dimensions emit `N/A` + gate reason (not `clean`) when their gate is false."
 ```
