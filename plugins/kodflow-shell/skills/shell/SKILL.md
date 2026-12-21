@@ -57,12 +57,10 @@ le marketplace suffit à mettre à jour le shell, sans rien retaper.
    **demander avant de retirer** : une règle que l'utilisateur voulait aussi à la main
    partirait avec les autres. Après accord, lancer les trois mêmes commandes, dans cet
    ordre, sans `--check` (les deux dernières sauvegardent `settings.json` en
-   `settings.json.kodflow-bak.<horodatage>` avant de l'écrire). Dire que **les sessions
-   Claude ne sont pas touchées** : les scripts ne retirent que leurs propres liens, leur
-   copie, la status line si elle est à nous et les règles de `permissions.json`.
-   Dire ce qui part : les liens, la copie dans `<dossier de configuration>/kodflow-shell`, la
-   ligne marquée de `.zshrc` (le lien qu'est peut-être `.zshrc` reste un lien), la status
-   line et les règles ; les sessions ne sont pas touchées.
+   `settings.json.kodflow-bak.<horodatage>` avant de l'écrire). Dire ce qui part : les
+   liens, la copie dans `<dossier de configuration>/kodflow-shell`, la ligne marquée de
+   `.zshrc` (le lien qu'est peut-être `.zshrc` reste un lien), la status line si elle est à
+   nous et les règles de `permissions.json` ; **les sessions Claude ne sont pas touchées**.
    Puis donner à l'utilisateur la commande qui retire le plugin, sans quoi le hook
    `SessionStart` repose tout au prochain lancement :
    `claude plugin uninstall kodflow-shell@kodflow` (ou `disable`). `kodflow-shell-setup`

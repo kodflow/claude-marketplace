@@ -147,10 +147,13 @@ if [ "$UNINSTALL" -eq 1 ]; then
         else
             tmp=$ZSHRC_FILE.kodflow-shell.$$
             cp -p "$ZSHRC_FILE" "$tmp" 2>/dev/null
-            if grep -v "$MARKER" "$ZSHRC_FILE" > "$tmp" && mv "$tmp" "$ZSHRC_FILE"; then
+            # grep answers 1 when no line is left to keep: that is a success.
+            grep -v "$MARKER" "$ZSHRC_FILE" > "$tmp"; rc=$?
+            if [ "$rc" -le 1 ] && mv "$tmp" "$ZSHRC_FILE"; then
                 say "nettoyé $ZSHRC"
             else
                 rm -f "$tmp"
+                warn "kodflow-shell: ligne non retirée de $ZSHRC"
             fi
         fi
     fi

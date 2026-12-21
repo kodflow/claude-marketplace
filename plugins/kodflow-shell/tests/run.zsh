@@ -404,6 +404,12 @@ run_setup $fakehome --quiet >/dev/null 2>&1 || true
 run_setup $fakehome --uninstall >/dev/null 2>&1 || true
 [[ -L $fakehome/.zshrc ]] && ok "--uninstall : .zshrc reste un lien" || ko "--uninstall : .zshrc reste un lien" "fichier ordinaire"
 is "--uninstall : ligne retirée à travers le lien" "$(<$fakehome/dot/zshrc)" "export A=1"
+# A .zshrc that holds our line only: nothing is left to keep, it still goes.
+run_setup $fakehome >/dev/null 2>&1 || true
+ours=$(grep kodflow-shell $fakehome/dot/zshrc)
+print -r -- "$ours" > $fakehome/dot/zshrc
+run_setup $fakehome --uninstall >/dev/null 2>&1 || true
+is "--uninstall : un .zshrc fait de notre seule ligne est vidé" "$(<$fakehome/dot/zshrc)" ""
 print -r -- '[ -r ~/.zsh/claude-sessions.zsh ] && source ~/.zsh/claude-sessions.zsh' >> $fakehome/dot/zshrc
 run_setup $fakehome --quiet >/dev/null 2>&1 || true
 [[ -L $fakehome/.zshrc ]] && ok "migration : .zshrc reste un lien" || ko "migration : .zshrc reste un lien" "fichier ordinaire"
