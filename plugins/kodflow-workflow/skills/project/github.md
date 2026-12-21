@@ -130,7 +130,7 @@ if printf '%s\n' "$urls" | grep -qvixF \
   [ $? -ne 1 ]   # 1: grep found no other address
 then
   echo "origin does not push to <owner>/<name> only:" >&2
-  printf '%s\n' "$urls" | sed -E -e 's#://[^/]*@#://#' -e 's#^[^:/@]+(:[^/@]*)?@##' >&2
+  printf '%s\n' "$urls" | sed -E -e 's#://[^/]*@#://#' -e 's#^[^:/@]+(:[^/@]*)?@([^/:@]+:)#\2#' >&2
   false
 fi &&
 git -C "<CODE_HOME>/<name>" add CLAUDE.md .gitignore docs/manifest.json &&
@@ -138,9 +138,11 @@ git -C "<CODE_HOME>/<name>" commit -m "chore: initialise project workspace" &&
 git -C "<CODE_HOME>/<name>" push -u origin main
 ```
 
-An SSH alias or an Enterprise host of the user's own configuration stops here too.
-Show the addresses as the block prints them, without their user part, and ask
-whether they are the right repository. Only on a yes, run the last three commands.
+An SSH alias or an Enterprise host of the user's own configuration stops here too,
+and so does a GitHub address that carries a user part. Show the addresses as the
+block prints them, without their user part, and ask whether they are the right
+repository. When every printed address looks right, say that a hidden user part is
+the only difference. Only on a yes, run the last three commands.
 
 Commit messages follow Conventional Commits and carry no AI attribution.
 
