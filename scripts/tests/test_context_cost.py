@@ -122,11 +122,19 @@ def lines_fixture():
 
     sc, tn, ph, co, di = "skill_call", "typed_name", "placeholder", "chain_order", "dead_include"
     add(sc, True, 'Then `Skill(skill="plan", args="--context x")`.')
-    add(sc, True, 'Then Skill(\n  skill = "adr"\n).')
+    add(sc, True, 'Then Skill(\n  skill = "debug"\n).')
     add(sc, True, "echo \"run Skill(skill=\\\"review\\\")\"", "plugins/kodflow-alpha/hooks/a.sh")
     add(sc, True, "const t = 'Skill(skill=\"review\")';", "plugins/kodflow-alpha/hooks/a.ts")
     add(sc, False, 'Then `Skill(skill="kodflow-workflow:plan", args="x")`.')
-    add(sc, False, "`Skill(*)`, `Skill(...)`, `Skill(skill=…)` and `Skill(skill=\"<name>\")` are not calls.")
+    for call in ('Skill("plan")', "Skill('plan', 'x')", 'Skill(skill: "plan")', '{skill: "plan"}', '{"skill": "plan"}',
+                 "Skill(skill=plan)", 'Skill(args="see plan (v2)", skill="plan")', 'Skill(skill="s0")'):
+        add(sc, True, f"Then `{call if call.startswith('Skill') else f'Skill({call})'}`.")
+    add(sc, True, "echo \"run Skill(args=\\\"a (b)\\\", skill=\\\"review\\\")\"", "plugins/kodflow-alpha/hooks/b.sh")
+    add(sc, False, 'Then `Skill("kodflow-workflow:plan")` or `Skill({skill: "kodflow-workflow:plan"})`.')
+    add(sc, False, 'Then `Skill(skill=kodflow-workflow:plan)`, `Skill(args="skill: plan", skill="kodflow-review:adr")`.')
+    add(sc, False, 'Then `Skill(skill="code-review", args="max main...HEAD")`, the host\'s own skill.')
+    add(sc, False, "`Skill(plan)` allows a skill; `Skill(*)`, `Skill(...)`, `Skill(skill=…)` and "
+                   "`Skill(skill=\"<name>\")` are not calls.")
     add(sc, False, "const t = 'Skill(skill=\"review\")';", "plugins/kodflow-alpha/tests/a.ts")
 
     add(tn, True, "Usage: /plan <description> [options]")
@@ -136,6 +144,28 @@ def lines_fixture():
     add(tn, True, "Suggested next step: /recap")
     add(tn, True, "Suggested next step:\n  /update --check")
     add(tn, True, "5. Workflow: /project → x", session)
+    add(tn, True, "**Usage**: /plan <x>")
+    add(tn, True, "**Next step**: `/plan <x>`")
+    add(tn, True, "Next step: **/plan**")
+    add(tn, True, "**Workflow**: /search → /plan")
+    add(tn, True, "Chain: /search ->/plan")
+    add(tn, True, "Usage: /feature x\n       /plan y")
+    add(tn, True, "Usage:\n```\n/plan <x>\n```")
+    add(tn, True, "Usage:\n\n```bash\n/feature x\n\n/plan <x>\n```")
+    add(tn, True, "Next steps:\n\n- read it\n- `/plan <x>`")
+    add(tn, True, 'echo "  → Run: /update --component hooks"')
+    add(tn, True, 'Print: `/debug "x"`')
+    add(tn, True, "absent: \"Report 'no ledger' and suggest /project.\"")
+    add(tn, True, "Text.", head=skill.replace("description: Short.", "description: Short. Not /plan."))
+    add(tn, True, "Text.", head=skill.replace("effort: low", "when_to_use: For one defect\n  use /debug.\neffort: low"))
+    add(tn, False, "Text.", head=skill.replace("description: Short.", "description: Short, unlike kodflow-workflow:plan."))
+    add(tn, False, "Next: open ~/project and read it")
+    add(tn, False, "Usage: /project-x <owner>/project")
+    add(tn, False, "Next: open .claude/<slug>/review")
+    add(tn, False, "Run: grep -r x */plan")
+    add(tn, False, "Usage: /feature x\n`/plan` reads it.")
+    add(tn, False, "```\nUsage:\n```\n\n- `/plan` reads it.")
+    add(tn, False, "Next steps:\n\nThe `/plan` skill reads it.")
     add(tn, False, "Usage: /kodflow-workflow:plan <description>")
     add(tn, False, "Usage: /feature <what>, writes docs/plan and /plan-b and /plan/x and /plan.md")
     add(tn, False, "`/plan` reads the context, and the next `/review` too.")
@@ -146,7 +176,10 @@ def lines_fixture():
     add(ph, True, "Name: `$1` if given.")
     add(ph, True, "awk '{print \\\\$2}'")
     add(ph, False, "awk '{print \\$1}' and $ARGUMENTS and ${1}")
-    add(ph, False, "Owner: $0, name: $1.")
+    add(ph, True, "Owner: $0.")
+    add(ph, True, "awk '{print $0}' f; awk '{print $1}' f")
+    add(ph, True, "awk 'length($0) > 5' f")
+    add(ph, False, "Owner: $0.", head=declared)
     add(ph, False, "Name: $1.", head=declared)
     add(ph, False, "`$1` is literal in a supporting file.", "plugins/kodflow-alpha/skills/s0/more.md")
 
@@ -155,6 +188,21 @@ def lines_fixture():
     add(co, True, "/kodflow-workflow:plan → /refine → /challenge → /goal")
     add(co, True, "/fix → /debug   prove the cause\n     → /challenge   debate it")
     add(co, True, "`warmup` → `refine`")
+    add(co, True, "/search ──▶ /refine")
+    add(co, True, "/plan ──▶ /refine ──▶ /challenge ──▶ /goal")
+    add(co, True, "/plan → /refine, then /challenge → /goal")
+    add(co, True, "/plan → /challenge and /refine → /goal")
+    add(co, True, "/plan → /challenge + /refine → /goal")
+    add(co, True, "/refine, then /challenge → /goal")
+    add(co, True, "/feature → /search → challenge or refine → /goal")
+    add(co, True, "/feature → /search →\n  /challenge → /goal")
+    add(co, True, "| `/search` → `/refine` | x |")
+    add(co, False, "| `/search` → facts | `/refine` → contract |")
+    add(co, False, "/plan →\n  /challenge (arguable) or /refine (settled) → /goal")
+    add(co, False, "/plan → /challenge <slug>, /refine <slug> → /goal")
+    add(co, False, "/challenge and /refine → /goal")
+    add(co, False, "/search →\n\n/refine takes a sentence too.")
+    add(co, False, "/search → plan or design → /refine")
     add(co, False, "/project → /warmup → /search <topic> → /kodflow-workflow:plan → /refine → /goal")
     add(co, False, "/search → /plan → /challenge or /refine → /goal")
     add(co, False, "/plan → /challenge | /refine → /goal")
@@ -166,6 +214,11 @@ def lines_fixture():
 
     add(di, True, "@../_shared/team-mode.md")
     add(di, True, "  @../_shared/team-mode.md", "plugins/kodflow-alpha/skills/s0/inc.md")
+    add(di, True, "- @../_shared/x.md")
+    add(di, True, "> @../_shared/x.md")
+    add(di, True, "1. @../_shared/x.md")
+    add(di, True, "@./x.md")
+    add(di, False, "- @someone reads it, `@/x` too.")
     add(di, False, "Read `@../_shared/team-mode.md` when it applies.")
 
     mf = "missing_file"
@@ -178,6 +231,9 @@ def lines_fixture():
 
     root = pathlib.Path(tempfile.mkdtemp())
     write(root / "plugins/kodflow-alpha/skills/s0/scripts/real.sh", "true\n")
+    # The owners of the names the calls use
+    for owned in ("kodflow-workflow/skills/plan", "kodflow-review/skills/review", "kodflow-review/skills/debug"):
+        write(root / "plugins" / owned / "SKILL.md", skill)
     for _, path, text, _ in cases:
         if path != session:
             write(root / path, text)

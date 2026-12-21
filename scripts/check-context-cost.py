@@ -10,10 +10,10 @@ memory block copied out of the harness is paid for twice; a bare cross-plugin
 reference silently resolves to a same-named user-local copy.
 
 The hand-off checks: a `Skill()` call that names no plugin, one of the seven
-names the host keeps for its own commands typed bare, a `$1` the host replaces
-in a skill body, a chain that reaches /challenge or /refine without a plan, an
-`@../` line that includes nothing, and a file a skill names or ships that
-nobody can find.
+names the host keeps for its own commands left bare where it is typed or listed,
+a `$1` the host replaces in a skill body, a chain that reaches /challenge or
+/refine without a plan, an `@../` line that includes nothing, and a file a skill
+names or ships that nobody can find.
 
 Every finding is a warning until its check is opted in, once the tree is clean
 for it: a gate that starts red becomes noise people route around.
@@ -54,26 +54,41 @@ PREFIXED = re.compile(r"^/?([a-z0-9][a-z0-9-]*):([a-z0-9][a-z0-9-]*)$")
 HOST_NAMES = {"project": "kodflow-workflow", "plan": "kodflow-workflow", "recap": "kodflow-workflow",
               "review": "kodflow-review", "debug": "kodflow-review",
               "usage": "kodflow-devops", "update": "kodflow-devops"}
-# `/plan`, not `x:plan`, `docs/plan`, `/plan/x`, `/plan-b` nor `/plan.md`
-BARE_HOST_NAME = re.compile(r"(?<![\w:/.}-])/(" + "|".join(HOST_NAMES) + r")(?![\w/-]|\.\w)")
-# A line the user types or copies from: what follows the label, and when the
-# label ends its line, the lines below it up to a blank one or a fence.
-TYPED_LABEL = re.compile(r"^\W*(?:Usage|Chain|Workflow):|^[\s*>-]*Next(?: steps?)?\b\s*(?=[:→/`-]|$)"
-                         r"|\bNext(?: steps?)?:|\bSuggested next(?: steps?)?\b")
+# `/plan`, not `x:plan`, `docs/plan`, `~/plan`, `<dir>/plan`, `*/plan`,
+# `/plan/x`, `/plan-b` nor `/plan.md`; an arrow may touch it (`->/plan`)
+BARE_HOST_NAME = re.compile(r"(?<![\w:/.}~*-])(?<![^=-]>)/(" + "|".join(HOST_NAMES) + r")(?![\w/-]|\.\w)")
+# What precedes text the user types or copies from. typed_lines says how far it goes.
+TYPED_LABEL = re.compile(r"^\W*(?:Usage|Chain|Workflow)\**:|^[\s*>-]*Next(?: steps?)?\b\**\s*(?=[:→/`-]|$)"
+                         r"|\bNext(?: steps?)?\**:|\bSuggested next(?: steps?)?\b"
+                         r"|\b(?:Run|Print)\**:|\b[Ss]uggest\b")
 SESSION_TEXT = "plugins/kodflow-hooks/hooks/scripts/on-session.sh"
 
-# Quotes may be escaped, in a shell or TypeScript string
-SKILL_CALL = re.compile(r"\bSkill\([^()]*?\bskill\s*=\s*\\?[\"']([^\"'\\]*)\\?[\"']")
+# Skill(skill="x"), Skill(skill: x), Skill({"skill": "x"}) and Skill("x"). A
+# parenthesis before the name counts only inside quotes, which may be escaped
+# (a shell or TypeScript string). `Skill(x)` is a permission rule, not a call.
+SKILL_CALL = re.compile(r"""
+    \bSkill\(\s*\{?\s*
+    (?: (?: \\?"[^"]*" | \\?'[^']*' | [^()"'\\] | \\(?!["']) )*?
+        (?: (?P<k>\\?["'])skill(?P=k) | (?<![\w-])skill ) \s*[=:]\s*
+        (?: (?P<bare>/?[A-Za-z0-9][\w-]*)(?=\s*[,)}]) | \\?["'](?P<named>[^"'\\]*)\\?["'] )
+    | \\?["'](?P<first>[^"'\\]*)\\?["'] )""", re.X)
 SKILL_NAME = re.compile(r"^/?[A-Za-z0-9][\w-]*$")
 
 DIGIT_PLACEHOLDER = re.compile(r"(\\*)\$(\d+)")
 
-ARROW = re.compile(r"→|-+>")
+ARROW = re.compile(r"→|▶|-+>")
 COMMAND = re.compile(r"(?<![\w:/.}-])/(?:[a-z0-9-]+:)?([a-z][a-z0-9-]*)(?![\w/:-])")
 BEFORE_A_PLAN = {"project", "warmup", "search", "feature", "fix", "debug"}
 AFTER_A_PLAN = {"challenge", "refine"}
 
-DEAD_INCLUDE = re.compile(r"^\s*@\.\./\S*")
+# What may lie between two alternatives, and what a command carries with it
+EITHER = re.compile(r"[\s`*]*(?:,?\s*\bor\b|[|/,])[\s`*]*")
+OPERAND = re.compile(r"\([^()]*\)|<[^<>]*>|\[[^\[\]]*\]|\"[^\"]*\"")
+IN_TURN = re.compile(r"\bthen\b")
+TOGETHER = re.compile(r"\band\b|\+")
+EDGES = " \t`*()\"'.,;:─-│├└|"
+
+DEAD_INCLUDE = re.compile(r"^\s*(?:(?:[-*>]|\d+\.)\s+)?(@\.{1,2}/\S*)")
 
 FILE_NAME = re.compile(r"^[\w./@+-]+\.(?:sh|py|bats|tsv|json)$")
 # Names a skill may write though this repository has no such file -> why
@@ -217,53 +232,97 @@ def product_texts(root, *suffixes):
 
 
 def typed_lines(text):
-    """Yield (line number, the part of the line the user is told to type)."""
-    block = False
+    """Yield (line number, the part of the line the user is told to type).
+
+    After a label that ends its line: the lines below it up to a blank one, or
+    the whole fenced block, or the list, that opens there. After a label with
+    text: the lines indented deeper than it.
+    """
+    fenced, block, indent, above = False, None, 0, ""
     for n, line in enumerate(text.split("\n"), 1):
-        if m := TYPED_LABEL.search(line):
+        blank, depth = not line.strip(), len(line) - len(line.lstrip())
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            block = "fence" if fenced and block == "waiting" else None
+        elif m := TYPED_LABEL.search(line):
             rest = line[m.end():]
-            block = not rest.strip(" :*`")
+            block, indent = ("under" if rest.strip(" :*`") else "waiting"), depth
             yield n, rest
-        elif block and (not line.strip() or line.lstrip().startswith("```")):
-            block = False
+        elif block == "waiting" and not blank:
+            # A blank line, then plain prose: the label announced nothing here
+            if above.strip() or depth or re.match(r"(?:[-*>]|\d+\.)\s", line):
+                block = "lines"
+                yield n, line
+            else:
+                block = None
+        elif block == "under" and (blank or depth <= indent) or block == "lines" and blank:
+            block = None
         elif block:
             yield n, line
+        above = line
 
 
-def steps(segment, last):
-    """The skills a chain passes through at one end of a segment between arrows.
+def steps(segment):
+    """The skills one segment between two arrows passes through, in order: a
+    list of (what joins it to the one before, the skills).
 
-    Two alternatives, "/challenge or /refine", are one step. A bare word counts
-    only when it is the whole segment, prose around an arrow being common.
+    Alternatives, "/challenge (arguable) or /refine", are one step. Bare words
+    count only when they are the whole segment, prose around an arrow being
+    common.
     """
-    names = COMMAND.findall(segment)
-    end = -1 if last else 0
-    if not names and re.fullmatch(r"[a-z][a-z0-9-]*", word := segment.strip(" `*()\"'.,;")):
-        names = [word]
-    if not names:
-        return set()
-    if names[end] in AFTER_A_PLAN and AFTER_A_PLAN <= set(names):
-        return set(AFTER_A_PLAN)
-    return {names[end]}
+    out, end = [], 0
+    for m in COMMAND.finditer(segment):
+        between = OPERAND.sub("", segment[end:m.start()])
+        if out and EITHER.fullmatch(between):
+            out[-1][1].add(m.group(1))
+        else:
+            out.append((between, {m.group(1)}))
+        end = m.end()
+    if not out:
+        words = re.split(r"\s+or\s+|\s*[|/,]\s*", segment.strip(EDGES))
+        if all(re.fullmatch(r"[a-z][a-z0-9-]*", w) for w in words):
+            out = [("", set(words))]
+    return out
 
 
 def chain_faults(text):
     """Yield (line number, message) for each hand-off that skips or doubles the plan's debate.
 
-    A line that starts with an arrow goes on from the line above it.
+    A line that starts with an arrow goes on from the line above it, and one
+    that ends with an arrow goes on below. Each cell of a table row is a chain
+    of its own.
     """
-    above = ""
+    both = "/challenge and /refine follow one another: a plan goes to one of them"
+    above, open_end = "", None
     for n, line in enumerate(text.split("\n"), 1):
-        parts = ARROW.split(line)
-        if len(parts) > 1 and not parts[0].strip(" `*|│"):
-            parts[0] = above
-        for a, b in zip(parts, parts[1:]):
-            tail, head = steps(a, True), steps(b, False)
-            if head & AFTER_A_PLAN and tail & BEFORE_A_PLAN:
-                yield n, f"/{min(tail)} leads to /{min(head)} with no plan in between"
-            elif head & AFTER_A_PLAN and tail & AFTER_A_PLAN and head != tail:
-                yield n, "/challenge and /refine follow one another: a plan goes to one of them"
-        above = parts[-1]
+        row = line.strip()
+        if len(row) > 1 and row[0] == row[-1] == "|":
+            chains, above, open_end = [ARROW.split(c) for c in re.split(r"(?<!\\)\|", row)], "", None
+        else:
+            parts = ARROW.split(line)
+            starts = len(parts) > 1 and not parts[0].strip(EDGES)
+            if open_end is not None and row:
+                parts = [open_end, *(parts[1:] if starts else parts)]
+            elif starts:
+                parts[0] = above
+            ends = len(parts) > 1 and not parts[-1].strip(EDGES)
+            above, open_end = ("", parts[-2]) if ends else (parts[-1], None)
+            chains = [parts]
+        for parts in chains:
+            if len(parts) < 2:
+                continue
+            passed = [steps(p) for p in parts]
+            for a, b in zip(passed, passed[1:]):
+                tail, head = a[-1][1] if a else set(), b[0][1] if b else set()
+                if head and head <= AFTER_A_PLAN and tail and tail <= BEFORE_A_PLAN:
+                    yield n, f"/{min(tail)} leads to /{min(head)} with no plan in between"
+                elif head & AFTER_A_PLAN and tail & AFTER_A_PLAN and head != tail:
+                    yield n, both
+            for i, segment in enumerate(passed):
+                for (_, x), (joint, y) in zip(segment, segment[1:]):
+                    if x != y and x <= AFTER_A_PLAN and y <= AFTER_A_PLAN and \
+                            (IN_TURN.search(joint) or i and TOGETHER.search(joint)):
+                        yield n, both
 
 
 def names_file(text, rel):
@@ -284,10 +343,12 @@ def handoffs(root, owners, add):
     """The checks on how skills name each other, their files and their arguments."""
     for f, text in product_texts(root, ".md", ".sh", ".ts"):
         for m in SKILL_CALL.finditer(text):
-            if SKILL_NAME.match(m.group(1)):
-                name = m.group(1).lstrip("/")
-                owner = "/".join(sorted(owners.get(name, ()))) or "<plugin>"
-                add("skill_call", f, f"line {line_of(text, m.start())}: Skill(skill=\"{m.group(1)}\") names no "
+            called = m["bare"] or m["named"] or m["first"] or ""
+            name = called.lstrip("/")
+            # Another name is the host's own skill (`code-review`), rightly bare
+            owner = "/".join(sorted(owners.get(name, ()))) or HOST_NAMES.get(name)
+            if SKILL_NAME.match(called) and owner:
+                add("skill_call", f, f"line {line_of(text, m.start())}: Skill(skill=\"{called}\") names no "
                                      f"plugin — write \"{owner}:{name}\"")
         for n, why in chain_faults(text):
             add("chain_order", f, f"line {n}: {why}")
@@ -296,7 +357,7 @@ def handoffs(root, owners, add):
         else:
             typed = typed_lines(text) if f.suffix == ".md" else []
         for n, line in typed:
-            for name in dict.fromkeys(BARE_HOST_NAME.findall(line)):
+            for name in dict.fromkeys(BARE_HOST_NAME.findall(line.replace("**", ""))):
                 add("typed_name", f, f"line {n}: `/{name}` opens the host's own command — "
                                      f"write `/{HOST_NAMES[name]}:{name}`")
 
@@ -307,7 +368,7 @@ def handoffs(root, owners, add):
         seen = set()
         for n, line in enumerate(text.split("\n"), 1):
             if m := DEAD_INCLUDE.match(line):
-                add("dead_include", f, f"line {n}: `{m.group(0).strip()}` includes nothing — say when to read the file")
+                add("dead_include", f, f"line {n}: `{m.group(1)}` includes nothing — say when to read the file")
             for span in INLINE_CODE.findall(line):
                 for token in span.split():
                     token = token.lstrip(",;:!?()[]\"'").rstrip(".,;:!?()[]\"'")
@@ -365,13 +426,18 @@ def check(root):
             add("skill_size", f, f"{size} characters without the front matter (budget {SKILL_SIZE_BUDGET}): "
                                  f"rules past the limit are lost after a compaction: move them up first")
 
-        # The host replaces $0, $1... by the words of the request. A body that
-        # uses $0 or declares its arguments means it; elsewhere it is an awk
-        # field or a shell parameter that reaches Claude changed.
+        # Every session loads these two, and the names in them are what gets typed
+        for key in ("description", "when_to_use"):
+            for name in dict.fromkeys(BARE_HOST_NAME.findall(scalar(frontmatter(text), key) or "")):
+                add("typed_name", f, f"{key}: `/{name}` opens the host's own command — "
+                                     f"write `{HOST_NAMES[name]}:{name}`")
+
+        # The host replaces $0, $1... by the words of the request. A skill that
+        # declares its arguments means it; elsewhere it is an awk field or a
+        # shell parameter that reaches Claude changed.
         found_digits = [(len(m.group(1)), m.group(2), line_of(text, len(text) - len(body(text)) + m.start()))
                         for m in DIGIT_PLACEHOLDER.finditer(body(text))]
-        meant = pinned(frontmatter(text), "arguments") or re.search(r"^arguments:\s*\n\s*-", frontmatter(text), re.M) \
-            or any(slashes != 1 and digit == "0" for slashes, digit, _ in found_digits)
+        meant = pinned(frontmatter(text), "arguments") or re.search(r"^arguments:\s*\n\s*-", frontmatter(text), re.M)
         for slashes, digit, n in found_digits:
             if slashes != 1 and not meant:
                 add("placeholder", f, f"line {n}: `${digit}` is replaced by a word of the request — "
