@@ -27,7 +27,7 @@ allowed-tools:
 - Bash(git ls-files:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/challenge/scripts/validate-goal-prompt.sh:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh:*)
-- Bash(command:*)
+- Bash(command -v:*)
 - Bash(wc:*)
 - Bash(jq:*)
 - Bash(date:*)
