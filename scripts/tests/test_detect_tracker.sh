@@ -100,9 +100,38 @@ for plugin in kodflow-workflow kodflow-review kodflow-devops; do
     for n in $(seq 1 25); do : > "$r/.claude/issues/n$n.md"; done
     out="$(cd "$r" && HOME="$tmp" bash "$script")"
     check "$plugin: state: twenty ledgers at most" "20" "$(printf '%s\n' "$out" | grep -c '^LEDGER ')"
+    # Ledgers a subagent committed on the subject's branch, not in the checkout.
+    b="$tmp/branch.$plugin"
+    g() { git -C "$b" -c user.name=t -c user.email=t@example.com "$@"; }
+    git init -q "$b" && g commit -q --allow-empty -m base && g branch -q -M main
+    g checkout -q -b feature/csv-export && mkdir -p "$b/.claude/issues"
+    printf -- '---\ntitle: CSV export\n---\n' > "$b/.claude/issues/csv-export.md"
+    g add -A && g commit -q -m ledger && g branch -q fix/on-top && g branch -q other/x && g checkout -q main
+    out="$(cd "$b" && HOME="$tmp" bash "$script"; echo "rc=$?")"
+    check "$plugin: state: a ledger on a branch, once" "1" "$(printf '%s\n' "$out" | grep -cE '^LEDGER (feature/csv-export|fix/on-top):\.claude/issues/csv-export\.md \| (feature/csv-export|fix/on-top) \| CSV export$')"
+    check "$plugin: state: no other ledger, exit 0" "1 rc=0" "$(printf '%s\n' "$out" | grep -c '^LEDGER ') $(printf '%s\n' "$out" | tail -1)"
+    g checkout -q feature/csv-export
+    out="$(cd "$b" && HOME="$tmp" bash "$script")"
+    check "$plugin: state: a ledger of the checkout is not repeated" "1" "$(printf '%s\n' "$out" | grep -c '^LEDGER .*csv-export\.md |')"
     out="$(cd "$tmp" && HOME="$tmp" bash "$script"; echo "rc=$?")"
     check "$plugin: state: outside a repository" "rc=0" "$(printf '%s\n' "$out" | tail -1)"
 done
+# The branch commands of tracker.md section 4: an origin that cannot be reached
+# must stop them before a branch is cut from the old origin/HEAD.
+br="$tmp/br"; up="$tmp/up.git"
+git init -q "$br" && git -C "$br" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m base
+git -C "$br" branch -q -M main && git init -q --bare "$up" && git -C "$up" symbolic-ref HEAD refs/heads/main
+git -C "$br" remote add origin "$up" && git -C "$br" push -q origin main
+awk '/^```bash$/ { f = 1; b = ""; next } f && /^```$/ { f = 0; if (b ~ /git branch --no-track/) printf "%s", b; next } f { b = b $0 "\n" }' \
+    "$ROOT/plugins/kodflow-workflow/skills/_shared/tracker.md" | sed -e 's/<kind>/feature/' -e 's/<iid>/12/' -e 's/<slug>/new/' > "$tmp/br.sh"
+(cd "$br" && bash "$tmp/br.sh" >/dev/null 2>&1)
+check "branch commands: exit code" "0" "$?"
+check "branch commands: the branch is cut" "feature/12-new" "$(git -C "$br" branch --list --format='%(refname:short)' 'feature/*')"
+git -C "$br" branch -q -D feature/12-new && git -C "$br" remote set-url origin "$tmp/gone.git"
+(cd "$br" && bash "$tmp/br.sh" >/dev/null 2>&1)
+check "branch commands: an unreachable origin fails" "yes" "$([ "$?" -ne 0 ] && echo yes)"
+check "branch commands: and cuts nothing" "" "$(git -C "$br" branch --list 'feature/*')"
+
 check "state mirrors identical" "1" "$(cd "$ROOT/plugins" && cksum ./*/skills/_shared/scripts/tracker-state.sh | awk '{print $1$2}' | sort -u | wc -l | tr -d ' ')"
 
 printf '%d passed, %d failed\n' "$pass" "$fail"

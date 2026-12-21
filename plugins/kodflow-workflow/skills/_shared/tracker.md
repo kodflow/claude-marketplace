@@ -112,10 +112,13 @@ with its own worktree. The text goes in the pull request of the change it
 explains; only a text with no change under way gets its own. Otherwise write
 directly, on a branch.
 
-Leave the ledger uncommitted. The subagent that delivers the change works in its
-own worktree, which does not hold that file: name its absolute path in the brief,
+When the main thread wrote the ledger itself, leave it uncommitted. The subagent
+that delivers the change works in its own worktree, which does not hold that
+file: name its absolute path in the brief,
 have the subagent copy it into the worktree and commit the copy, leave the
-original alone and name it to the user once the pull request is merged. The ledger of an exploitable defect is never kept in the
+original alone and name it to the user once the pull request is merged. When a
+subagent wrote it, it is committed on the subject's branch, and every later
+section goes there too. The ledger of an exploitable defect is never kept in the
 repository (`/fix`, phase 1).
 
 ---
@@ -128,8 +131,9 @@ duplicate. Resolve the existing subject in this order:
 1. `BRANCH_ISSUE` from the detector names a candidate, not the subject. Read
    that issue's title and body: same subject, it is a re-run; different subject,
    go on to items 2 and 3; unclear, ask with both titles.
-2. For the local destination, a ledger file under `.claude/issues/` whose slug
-   or title matches the new argument.
+2. For the local destination, a ledger whose slug or title matches the new
+   argument, in the checkout or on a branch: the state lists both, the second as
+   `<branch>:<path>`. Read that one with `git show <branch>:<path>`.
 3. An open issue on the forge whose title matches closely — search before
    creating. **Always search.** A duplicate issue is the most common and most
    annoying failure of a skill like this.
@@ -165,8 +169,8 @@ the user's checkout and their uncommitted files stay as they are, and the
 subagent that delivers takes the branch in its own worktree.
 
 ```bash
-git fetch origin --quiet
-git remote set-head origin -a
+git fetch origin --quiet &&
+git remote set-head origin -a &&
 git branch --no-track "<kind>/<iid>-<slug>" origin/HEAD
 ```
 
@@ -178,7 +182,7 @@ git branch --no-track "<kind>/<iid>-<slug>" origin/HEAD
 
 | Condition | Action |
 |-----------|--------|
-| `git remote set-head` fails, or there is no `origin` | Ask which branch to start from. Never guess it. |
+| `git fetch` or `git remote set-head` fails, or there is no `origin` | Ask which branch to start from. Never guess it. |
 | Branch already exists | Leave it, say so. Do not recreate. |
 | No issue number (local draft destination) | Use `<kind>/<slug>` with no number, and say the branch is not linked to any tracker. |
 
