@@ -13,15 +13,20 @@ argument-hint: <what the feature is> [--no-branch] [--local] [--status]
 model: inherit
 effort: medium
 allowed-tools:
-- Bash(git:*)
-- Bash(gh:*)
-- Bash(glab:*)
-- Bash(curl:*)
+- Bash(git status:*)
+- Bash(git show:*)
+- Bash(git diff:*)
+- Bash(git log:*)
+- Bash(git rev-parse:*)
+- Bash(git ls-files:*)
+- Bash(gh repo view:*)
+- Bash(gh issue list:*)
+- Bash(gh issue view:*)
+- Bash(glab issue list:*)
+- Bash(glab issue view:*)
 - Bash(jq:*)
-- Bash(bash:*)
-- Bash(python3:*)
+- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/detect-tracker.sh:*)
 - Bash(date:*)
-- Bash(mkdir:*)
 - Bash(ls:*)
 - Read(**/*)
 - Glob(**/*)
@@ -101,7 +106,7 @@ Resolve the destination per `../_shared/tracker.md` §1, and check whether this
 subject is already tracked per §3 — `BRANCH_ISSUE`, then the ledger, then an
 open-issue search on the forge. **Always search before creating.**
 
-Found → this is a re-run, go to phase 4. Not found → phase 1.
+Found, and the same subject → this is a re-run, go to phase 4. Not found → phase 1.
 
 ### 1 — Make the feature describable
 
@@ -176,6 +181,8 @@ a colleague reads first.
 ⏸  Open a feature on <destination>
    Title  : <title>
    Labels : <labels or "none">
+   Visible: <public | private | internal>
+   Redacted: <replacements, or "none">
    Body   : <N> lines
 
    <the body, in full when under 40 lines, else the first 20 and a count>
@@ -203,7 +210,8 @@ The subject already exists. Nothing is rewritten.
    change, an answered question.
 3. **Nothing new?** Say so and stop. A comment that restates the issue is noise
    in the trail you are trying to keep readable.
-4. Post it as a comment (§3 shape) and append a dated ledger section.
+4. Show the comment and the issue it goes to, and wait for a yes, as in phase 2.
+   Then post it (§3 shape) and append a dated ledger section.
 
 ### 5 — Branch
 
