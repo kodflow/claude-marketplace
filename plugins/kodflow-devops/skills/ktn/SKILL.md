@@ -17,7 +17,7 @@ allowed-tools:
 - Edit(.ktn-linter.yaml)
 - Bash(curl:*)
 - Bash(jq:*)
-- Bash(command:*)
+- Bash(command -v:*)
 - Bash(which:*)
 - Bash(ktn-linter:*)
 - Bash(project-linter:*)
