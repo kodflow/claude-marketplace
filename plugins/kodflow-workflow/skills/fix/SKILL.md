@@ -256,7 +256,7 @@ then isolate. Once the cause is proven, run this skill again to record it.
 
 | State | Next |
 |-------|------|
-| cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>` |
+| cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
 | cause proven, fix arguable | `/kodflow-workflow:plan`, then `/challenge` or `/refine` |
 
 `kodflow-review:debug` enforces no-fix-without-root-cause. Send it there rather
