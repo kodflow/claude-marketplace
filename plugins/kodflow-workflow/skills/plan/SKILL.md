@@ -35,6 +35,8 @@ allowed-tools:
 - Edit(.claude/plans/*.md)
 - Write(.claude/contexts/*.md)
 - Edit(.claude/contexts/*.md)
+- Write(~/.claude/contexts/*.md)
+- Edit(~/.claude/contexts/*.md)
 - ExitPlanMode(*)
 - Skill(*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/plan/scripts/artifacts.sh:*)
@@ -61,10 +63,14 @@ nothing was. If the request is exactly `--help`, print this table and stop.
 | Option | Effect |
 |--------|--------|
 | `--context=<slug>` | Start from that research file of `/search`, and give the plan the same slug |
-| `--context` | Start from the most recent file of `.claude/contexts/` |
+| `--context` | Start from the most recent research file |
 | `--auto` | Ask no design question: decide, and record each choice with its reason. The approval stays |
 | `--goal` | After the approval: review the plan, then write the contract |
 | `--goal --fast` | After the approval: write the contract, without the review |
+
+Research files are in `.claude/contexts/` at the top of the repository; without a
+repository, in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/contexts/`. One that the
+request names by its path is read there, wherever it is.
 
 ## Rules that hold in every run
 
@@ -89,7 +95,8 @@ Project documents that exist (none when nothing is listed):
 
 If a command is shown above instead of its output, run it once, exactly as
 written. Do not scan the structure again: the commands of the brief are the
-plan's first verification commands.
+plan's first verification commands. When the brief says `BRIEF=none`, Glob the
+manifests and the top-level folders instead.
 
 **Slug.** The one given to `--context=`, else derived from the description:
 lowercase, hyphens, 40 characters at most. Then find what the subject already
@@ -183,10 +190,10 @@ the host named, in the same format. Write for a skilled developer who does not
 know this project: exact paths, named symbols, exact commands. If the write is
 refused, print the whole plan in the answer and say that no file exists.
 
-`.claude/contexts/<slug>.md` belongs to `/search` and is never rewritten. What
+The research file `<slug>.md` belongs to `/search` and is never rewritten. What
 planning learned goes in the plan, section `## Planning notes`. On normed work
 only, add the conformance matrix (`../_shared/standards.md` section 4) as the
-last section of that context file, or create the file with that section alone;
+last section of that file, or create it with that section alone;
 in plan mode, do it after the approval. Every `Missing` row is a step of the
 plan or is named out of scope.
 
