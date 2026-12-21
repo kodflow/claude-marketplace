@@ -178,8 +178,8 @@ empty one, means that it was cut short: start it again. It
 runs the linters, the scanners, the build and the tests on the changed files and
 prints the table. A `WARNING` it prints goes in the report; "the tree changed": run the
 setup again first. When the setup says "Third-party code", ask the user first and
-add `--exec-approved` on a yes; without it, what would run that code is written
-`absent`. How to read a row: `deterministic.md`.
+add `--exec-approved` on a yes, `--no-exec` on a no, each time in this review; without a
+yes, what would run that code is written `absent`. How to read a row: `deterministic.md`.
 
 ### 3. Callers (Phases 3.5, 3.7)
 

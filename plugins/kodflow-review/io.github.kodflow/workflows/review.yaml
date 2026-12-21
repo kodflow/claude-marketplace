@@ -22,8 +22,11 @@ tasks:
       base..head on standard input. It writes run.env, files.tsv, profile.json
       and facts.json in a scratch directory outside the repository. facts.json is
       what review-verify-manifest.sh --print-facts computes: the files with their
-      class, hunks and changed symbols. Return the absolute paths. Exit 4 means an
-      empty diff and exit 5 a base that was not found: stop there and report it.
+      class, hunks, changed symbols and what is to be read (to_read). Exit 4 means
+      an empty diff and exit 5 a base that was not found: stop there and report it.
+      Then write in the scratch directory dispatched.json, the reviewers sent:
+      [{"name": "correctness"}, {"name": "defensive-security"}, {"name": "quality"}].
+      Return the absolute paths.
     inputSchema: &task_input
       type: object
       required: [inputs, dependencies]
@@ -72,11 +75,10 @@ tasks:
       Review the selected diff for correctness and regression risk. Cite source
       locations and concrete failure conditions using the existing /review
       evidence rules. The facts file of setup is your work list: return one
-      reviewed entry for each changed symbol, and for each hunk of a file without
-      symbols, that you read, with a line inside the change and one sentence on
-      what you checked there. Write your output as JSON to
-      reports/correctness.json in the scratch directory before you return it. Do
-      not modify code or publish comments.
+      reviewed entry for each item of to_read that you read, with the item as its
+      symbol, one of its lines and one sentence on what you checked there. Write
+      your output as JSON to reports/correctness.json in the scratch directory
+      before you return it. Do not modify code or publish comments.
     inputSchema: *task_input
     outputSchema: &specialist_findings
       type: object
@@ -85,7 +87,7 @@ tasks:
         status: {enum: [complete, incomplete]}
         reviewed:
           type: array
-          description: What the reviewer read, one entry per changed symbol or hunk. The symbol is empty for a hunk.
+          description: What the reviewer read, one entry per item of to_read. The symbol is that item.
           items:
             type: object
             required: [file, symbol, line, checked]
@@ -131,10 +133,11 @@ tasks:
       unsafe defaults, secret exposure and permission regressions. Return source
       locations, impact, and remediation. Do not attempt exploitation or
       reproduction of a vulnerability. The facts file of setup is your work list:
-      return one reviewed entry for each changed symbol or hunk you read, with a
-      line inside the change and one sentence on what you checked there. Write
-      your output as JSON to reports/defensive-security.json in the scratch
-      directory before you return it. Do not change files or publish comments.
+      return one reviewed entry for each item of to_read that you read, with the
+      item as its symbol, one of its lines and one sentence on what you checked
+      there. Write your output as JSON to reports/defensive-security.json in the
+      scratch directory before you return it. Do not change files or publish
+      comments.
     inputSchema: *task_input
     outputSchema: *specialist_findings
   - id: quality
@@ -148,8 +151,8 @@ tasks:
       Review maintainability, API consistency, and missing tests on the selected
       diff. Return concrete findings with source locations and evidence. The
       facts file of setup is your work list: return one reviewed entry for each
-      changed symbol or hunk you read, with a line inside the change and one
-      sentence on what you checked there. Then check each CLAUDE.md that exists
+      item of to_read that you read, with the item as its symbol, one of its lines
+      and one sentence on what you checked there. Then check each CLAUDE.md that exists
       in the folders of the changed files and in their parents, or in the .claude
       folder of one of these; leave out vendor, node_modules, third_party and
       testdata. Return in claude_md its path with status current and one whole

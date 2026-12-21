@@ -516,6 +516,9 @@ mv "$DET/_table.tsv" "$DET/kept"
 { grep -v '^tree' "$DET/kept"; printf 'tree\tchanged\t\t\tp/a.go\n'; } > "$DET/_table.tsv"; manifest; says "tools that ran on a tree that had changed" 1 'tree: a reviewed file changed after the setup'
 : > "$DET/_table.tsv"; manifest; says "an empty table while the diff has code" 1 'missing or empty while the diff has code'
 mv "$DET/kept" "$DET/_table.tsv"; manifest; says "back to a full run" 0 .
+# The row that review-tiers.sh writes is the one the verifier refuses.
+cp "$M/p/a.go" "$R/man.kept"; echo '// later' >> "$M/p/a.go"; tiers; manifest; says "a file edited after the setup, from the tools to the verifier" 1 'tree: a reviewed file changed after the setup'
+cp "$R/man.kept" "$M/p/a.go"; tiers; manifest; says "and put back" 0 .
 
 echo "== review-verify-manifest: what is to be read"
 toread() { jq -c --arg p "$1" '.files[] | select(.path == $p) | .to_read' "$SCRATCH/facts.json"; }

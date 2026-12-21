@@ -36,7 +36,7 @@ Two to four reviewers in a targeted review; in a full one, every row whose condi
 |---|---|---|
 | `developer-executor-correctness` | always | correctness, concurrency, error handling |
 | `developer-executor-security` | full; targeted when the diff touches untrusted input, authentication, cryptography, secrets, SQL, a shell command or a dependency | security, privacy, licensing, supply chain |
-| the language specialists | each one the router lists | idioms, portability, and accessibility or translation for a user interface |
+| the language specialists | full: each one the router lists; targeted: those with the most changed lines first, within the four (`SKILL.md`, step 4) | idioms, portability, and accessibility or translation for a user interface |
 | `developer-executor-design` | full; targeted when a module, an interface, a public contract or a package boundary changes | architecture, performance, API compatibility |
 | `developer-executor-quality` | full; targeted when criteria are stated or tests change | tests, maintainability, documentation |
 | `developer-executor-shell` | a shell script, a Dockerfile, a Makefile or a CI file changes | shell and CI safety, observability |

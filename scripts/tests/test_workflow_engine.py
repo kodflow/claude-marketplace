@@ -50,6 +50,12 @@ class WorkflowCompilerTest(unittest.TestCase):
         for script in (b"review-setup.sh", b"review-tiers.sh", b"review-manifest.sh", b"--print-facts"):
             self.assertIn(script, native)
         self.assertNotIn(b"canary", native)
+        # The manifest looks for one report per name: the list and the reviewers go together.
+        setup = next(t for t in yaml.safe_load(REVIEW.read_text(encoding="utf-8"))["tasks"] if t["id"] == "setup")
+        self.assertIn("dispatched.json", setup["instructions"])
+        for reviewer in ("correctness", "defensive-security", "quality"):
+            self.assertIn('{"name": "%s"}' % reviewer, setup["instructions"])
+            self.assertIn(("reports/%s.json" % reviewer).encode(), native)
         blocked = render_projection(review, "perplexity")
         self.assertIn(b"Stop before starting any task", blocked)
         self.assertNotIn(b"## defensive-security", blocked)
