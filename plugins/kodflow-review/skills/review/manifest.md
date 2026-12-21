@@ -236,9 +236,10 @@ coverage_manifest:                 # $SCRATCH/review-manifest-{ts}.json
                                    # repo root (repo root => the bare "CLAUDE.md"). A folder without one
                                    # has no entry. The verifier RECOMPUTES the set from the diff and
                                    # FAILS (exit 1, INVALID) if a file is absent here, lacks its proof,
-                                   # carries another status, or is marked updated outside the diff.
+                                   # carries another status, is marked updated outside the diff, or when
+                                   # an entry names a file that does not exist (an ignored one included).
                                    # No file on the touched paths: [] and the verifier says not applicable.
-      - {path: "<dir>/CLAUDE.md", status: "current", line: "<the line checked>"}
+      - {path: "<dir>/CLAUDE.md", status: "current", line: "<one whole line of that file, copied as it stands, list marker included; not its number>"}
       - {path: "CLAUDE.md",       status: "needs-update", finding: "<finding id>"}   # repo root
       - {path: "<dir>/CLAUDE.md", status: "updated"}                                  # must be in the diff
     docs:                          # human docs impacted/stale vs the diff (informational; not gated)
@@ -330,14 +331,15 @@ verifier_checks:                   # review-verify-manifest.sh — mirror EXACTL
 
   6_doc_sync:                       # STRUCTURAL (exit 1, like checks 1-4)
     do:  "RECOMPUTE, from the pinned diff's changed file paths plus any untracked, non-ignored
-          WORKTREE additions (name-status, new path for renames/copies), every touched directory
+          WORKTREE additions (both sides of a rename), every touched directory
           + ALL ancestor directories up to the repo root (repo root => the bare \"CLAUDE.md\").
           Derive <dir>/CLAUDE.md, keep the files that EXIST at the reviewed revision (or in the
           working tree), and look each up in manifest.doc_sync.claude_md[]. None exists: not
           applicable, PASS."
     fail_if: "an existing CLAUDE.md is ABSENT from doc_sync.claude_md[], carries a status not in
-              {current,needs-update,updated}, lacks its proof (`line` for current, `finding` for
-              needs-update), or is marked updated while its path is not in the diff."
+              {current,needs-update,updated}, lacks its proof (`line`, one whole line of the file,
+              for current; `finding` for needs-update), or is marked updated while its path is not in
+              the diff; or an entry names a file that does not exist."
     catches: "a change that drifts a folder's CLAUDE.md and leaves it unsynced for the next
               iteration, or a status typed for a file that does not exist; scope is
               touched-folders+ancestors, not the whole repo."
