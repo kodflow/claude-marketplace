@@ -56,10 +56,31 @@ jq -e --arg r "$R" '.version == 1 and .root == $r and .manifest == "docs/manifes
 [ "$(jq -r '[.docs[].state] | unique | join(",")' "$SD/docs.json")" = missing ] && ok "an empty repository: all missing" || bad "states" ""
 jq -e '.docs[0] | keys == ["id","name","path","source","state","why"]' "$SD/docs.json" >/dev/null && ok "an entry carries id, name, path, state, source, why" || bad "entry" "$(jq -c '.docs[0]' "$SD/docs.json")"
 IDX=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // empty')
-[ "$(printf '%s\n' "$IDX" | grep -c '^- ')" = 15 ] && ok "the index: one line per document" || bad "index lines" "$IDX"
-printf '%s' "$IDX" | grep -q '^- flow Parcours: docs/product/flow.md, missing$' && ok "a line: id, name, path, state" || bad "line" "$IDX"
+[ "$(printf '%s\n' "$IDX" | grep -c '^- ')" = 0 ] && ok "the index: no line for a missing document" || bad "index lines" "$IDX"
+printf '%s' "$IDX" | grep -q '^- flow ' && bad "a missing document is not listed" "$IDX" || ok "missing documents appear only on the Missing line"
 printf '%s' "$IDX" | grep -q '^Missing: prd, trd, flow' && ok "the missing ones are named" || bad "missing" "$IDX"
 [ "${#IDX}" -lt 1600 ] && ok "the index stays short (${#IDX} characters)" || bad "index size" "${#IDX}"
+
+echo "== UserPromptSubmit · the plan and the goal carry their age and boxes"
+mkdir -p "$R/.claude/plans" "$R/.claude/goals"
+printf '# p\n- [x] a\n- [ ] b\n- [X] c\n' > "$R/.claude/plans/cur.md"
+printf '# g\n' > "$R/.claude/goals/old.md"; touch -t 202001010000 "$R/.claude/goals/old.md"
+prompt() { hook '{"hook_event_name":"UserPromptSubmit","prompt":"go"}' on-user.sh; CTX=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null); }
+KODFLOW_LANG=fr prompt
+printf '%s' "$CTX" | grep -q 'Dernier plan : .claude/plans/cur.md (0 j, 2/3 cochées ; ' && ok "the same line in French" || bad "plan line, French" "$CTX"
+printf '# p\n' > "$R/.claude/plans/cur.md"; KODFLOW_LANG=fr prompt
+printf '%s' "$CTX" | grep -q 'Dernier plan : .claude/plans/cur.md (0 j ; ' && ok "no count for a plan without boxes" || bad "plan without boxes" "$CTX"
+printf '# p\n- [x] a\n- [ ] b\n- [X] c\n' > "$R/.claude/plans/cur.md"
+KODFLOW_LANG=en prompt
+printf '%s' "$CTX" | grep -q 'Latest plan: .claude/plans/cur.md (0 d, 2/3 ticked' && ok "the plan line has its age and ticked boxes" || bad "plan line" "$CTX"
+printf '%s' "$CTX" | grep -q 'Latest goal' && bad "an old goal is left out" "$CTX" || ok "a goal older than 30 days is left out"
+: > "$T/tmp/sp/compacted"
+KODFLOW_LANG=en prompt
+printf '%s' "$CTX" | grep -Eq 'Latest goal: \.claude/goals/old\.md \([0-9]+ d\)$' && ok "the first prompt after a compaction shows it, without a count of boxes it has not" || bad "after compaction" "$CTX"
+[ ! -e "$T/tmp/sp/compacted" ] && ok "the marker is consumed" || bad "marker" "left"
+KODFLOW_LANG=en prompt
+printf '%s' "$CTX" | grep -q 'Latest goal' && bad "the next prompt leaves it out again" "$CTX" || ok "the next prompt leaves it out again"
+rm -rf "$R/.claude"
 
 echo "== the manifest: path moves, ignored greys, unknown ids and bad JSON"
 mkdir -p "$R/docs/adr" "$R/docs/ops" "$R/notes"
@@ -76,6 +97,9 @@ start
 [ "$(state adr)" = ok ] && ok "a directory with a .md anywhere below is present" || bad "adr" "$(state adr)"
 [ "$(state ops)" = missing ] && ok "a directory with no .md, or an empty one, is missing" || bad "ops" "$(state ops)"
 [ "$(state threat)" = missing ] && ok "an empty file is missing" || bad "empty file" "$(state threat)"
+IDX=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // empty')
+printf '%s' "$IDX" | grep -q '^- prd .*: docs/vision.md, ok$' && ok "the index lists a document that exists" || bad "index ok line" "$IDX"
+printf '%s' "$IDX" | grep -Eq '^- (design|glossary|ops|threat) ' && bad "index lists an ignored or missing document" "$IDX" || ok "the index leaves out ignored and missing documents"
 rm -f "$R/docs/security/threat-model.md"
 [ "$(state readme)" = ok ] && ok "README.md at the root" || bad "readme" "$(state readme)"
 jq -e '[.docs[].id] | index("nope") == null' "$SD/docs.json" >/dev/null && ok "an unknown id is not a document" || bad "unknown" ""

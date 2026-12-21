@@ -127,6 +127,30 @@ def repo_files(root):
     return keep
 
 
+IGNORED_SKIP = SKIP_DIRS | {"worktrees", "venv", "target", "bin", "testdata", "logs", "audits",
+                            "zig-out", "zig-cache", "__pycache__"}
+
+
+def ignored_claude_files(root):
+    """CLAUDE.md files the project keeps out of git: found by a second listing,
+    outside the folders a build or a tool fills."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard",
+             "--", "*CLAUDE.md"],
+            capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if out.returncode != 0:
+        return []
+    keep = []
+    for n in out.stdout.decode("utf-8", "replace").split("\0"):
+        parts = n.split("/")
+        if parts[-1] == "CLAUDE.md" and not any(p in IGNORED_SKIP for p in parts[:-1]):
+            keep.append(os.path.join(root, n))
+    return keep
+
+
 def global_files():
     home = os.path.expanduser("~")
     out = []
@@ -398,7 +422,7 @@ def cmd_budget(a):
     except ValueError:
         return 0
     cut, over = [], []
-    for f in repo_files(root):
+    for f in sorted(set(repo_files(root) + ignored_claude_files(root))):
         if os.path.basename(f) != "CLAUDE.md":
             continue
         try:
@@ -420,7 +444,7 @@ def cmd_budget(a):
     bits += ["%s %d lines > %d" % (r, -n, lim) for n, r in over[: max(0, 3 - len(bits))]]
     total = len(cut) + len(over)
     more = " (+%d more)" % (total - len(bits)) if total > len(bits) else ""
-    print("CLAUDE.md budget: %s%s. Trim or split (/warmup --update); official target: under %d lines per file." % ("; ".join(bits), more, lim))
+    print("CLAUDE.md budget: %s%s. Trim or split (/kodflow-workflow:warmup update); official target: under %d lines per file." % ("; ".join(bits), more, lim))
     return 0
 
 

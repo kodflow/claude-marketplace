@@ -127,6 +127,10 @@ Anything naming a version, a date, a library, a vulnerability, a price or a
 default is VERSIONED. When unsure, it is VERSIONED — the cost of one extra web
 pass is minutes; the cost of planning against a stale API is a rewrite.
 
+In a git repository, find the version in use before searching:
+`git grep -n "<library>" -- '*go.mod' '*package.json' '*Cargo.toml' '*pyproject.toml' '*requirements*.txt'`.
+It goes into the query and into the Versions table as "in use here".
+
 **INTERNAL queries exit here** with a one-line redirect. `/search` researches the
 world outside the repository; it is not a code reader, and dressing up a source
 read as "research" produces a context file with no citable sources.

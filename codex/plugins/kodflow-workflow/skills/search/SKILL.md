@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/search
   argument-hint: <query> | --refresh <topic> | --append | --status | --list | --clear [--all]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r0e2c83164512`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r1e6e1df5bc22`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /search — research that produces a plannable answer
@@ -128,6 +128,10 @@ The classification, not a coverage percentage, decides whether the web runs.
 Anything naming a version, a date, a library, a vulnerability, a price or a
 default is VERSIONED. When unsure, it is VERSIONED — the cost of one extra web
 pass is minutes; the cost of planning against a stale API is a rewrite.
+
+In a git repository, find the version in use before searching:
+`git grep -n "<library>" -- '*go.mod' '*package.json' '*Cargo.toml' '*pyproject.toml' '*requirements*.txt'`.
+It goes into the query and into the Versions table as "in use here".
 
 **INTERNAL queries exit here** with a one-line redirect. `/search` researches the
 world outside the repository; it is not a code reader, and dressing up a source

@@ -111,7 +111,7 @@ clean_template: 'clean: "no tainted source reaches a sink; secrets/crypto/authZ 
 
 ```yaml
 dimension: idioms
-owner: developer-specialist-{lang}    # routed via "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rfb469da3835f"/skills/_shared/scripts/route-agent.sh (review.md Phase 6)
+owner: developer-specialist-{lang}    # routed via "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-ra90ff7cc53bd"/skills/_shared/scripts/route-agent.sh (review.md Phase 6)
 counterexample: repro                  # idiom footgun -> wrong output; PURE style -> nitpick bucket, no CE
 gate: always (fire only on matching file extensions)
 why: |
@@ -419,8 +419,8 @@ macro:                                 # impacted PROJECT documentation (stale v
   - "Record impacted docs in manifest.doc_sync.docs[] as {path, status}."
 micro:                                 # CLAUDE.md re-sync — touched folders + ALL ancestors
   - "Compute the required set = EVERY directory touched by the change AND all its ANCESTOR directories up to the repo root (the repo root maps to the bare top-level CLAUDE.md). Scope is touched-folders+ancestors ONLY — NOT the whole repo."
-  - "For each required directory, re-synchronize <dir>/CLAUDE.md following /warmup:update refresh mechanics (../warmup/update.md): keep within the /warmup size table, reflect new/removed files, structure, and decisions so it stays iso for future iterations."
-  - "If a touched folder has NO CLAUDE.md, one is CREATED (status: created). An existing-and-already-accurate CLAUDE.md is status: current; an edited one is status: updated."
+  - "For each required directory, check <dir>/CLAUDE.md by the rules of `/warmup update`: correct a line the change made false; add a rule or a pitfall the change introduces when Claude would get it wrong without the line and could not find it by reading the code. Never add a tree or a list of files."
+  - "A required folder with NO CLAUDE.md is a suggestion, never a finding: status created, and one line in the plan, 'run /warmup update to create <dir>/CLAUDE.md'; no severity, no effect on the verdict. An existing-and-already-accurate CLAUDE.md is status: current; an edited one is status: updated."
   - "Emit each required CLAUDE.md into manifest.doc_sync.claude_md[] as {path, status: updated|created|current}. The verifier FAILS the run if any required path is missing or carries any other status."
 emit: |
   The concrete doc + CLAUDE.md edits are written into .claude/plans/review-fixes-{ts}.md

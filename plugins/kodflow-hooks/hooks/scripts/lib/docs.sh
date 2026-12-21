@@ -100,13 +100,13 @@ kf_docs_write() {
     return 0
 }
 
-# $1 session directory → the index: one document per line, then the missing
-# ones named. Never the documents' text.
+# $1 session directory → the index: one line per document that exists, then
+# the missing ones named. Never the documents' text.
 kf_docs_index() {
     [ -s "$1/docs.json" ] || return 0
     jq -r '
         "## Project documents (kodflow-hooks, docs/manifest.json)",
-        (.docs[] | "- \(.id) \(.name): \(.path), \(.state)"),
+        (.docs[] | select(.state == "ok") | "- \(.id) \(.name): \(.path), \(.state)"),
         ([.docs[] | select(.state == "missing") | .id] as $miss
          | if ($miss | length) > 0
            then "Missing: \($miss | join(", ")). /kodflow-workflow:docs <id> creates one; docs/manifest.json moves or ignores one."

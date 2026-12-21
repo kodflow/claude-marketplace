@@ -113,13 +113,35 @@ UserPromptSubmit)
     _branch
     NL=$'\n' ctx=""
     [ "$BRANCH" != detached ] && ctx=$(kf_msg user.branch branch="$BRANCH")
+    # The plan and the goal carry their age; one older than 30 days is left
+    # out, except on the first prompt after a compaction.
+    _now=$(date +%s) _all=""
+    if [ -z "$SYSTURN" ] && [ -f "$STATE/compacted" ]; then _all=1; rm -f -- "$STATE/compacted" 2>/dev/null; fi
+    _age() {
+        local m
+        m=$(stat -c %Y "$1" 2>/dev/null) || m=$(stat -f %m "$1" 2>/dev/null)
+        case "$m" in ''|*[!0-9]*) AGE=0 ;; *) AGE=$(( (_now - m) / 86400 )) ;; esac
+        [ "$AGE" -lt 0 ] && AGE=0
+        [ -n "$_all" ] || [ "$AGE" -le 30 ]
+    }
+    _ticked() { # $1 file → TICKED, empty when it has no checkbox
+        local d t
+        t=$(grep -c '^[[:space:]]*[-*] \[[ xX]\]' "$1" 2>/dev/null); d=$(grep -c '^[[:space:]]*[-*] \[[xX]\]' "$1" 2>/dev/null)
+        TICKED=""; [ "${t:-0}" -eq 0 ] || TICKED=$(kf_msg user.ticked done="${d:-0}" total="$t")
+    }
     if [ -d "$PROJECT_DIR/.claude/plans" ]; then
         newest=$(ls -t "$PROJECT_DIR/.claude/plans"/*.md 2>/dev/null | head -1)
-        [ -n "$newest" ] && ctx="${ctx:+$ctx$NL}$(kf_msg user.plan file="${newest##*/}")"
+        if [ -n "$newest" ] && _age "$newest"; then
+            _ticked "$newest"
+            ctx="${ctx:+$ctx$NL}$(kf_msg user.plan file="${newest##*/}" age="$AGE" ticked="$TICKED")"
+        fi
     fi
     if [ -d "$PROJECT_DIR/.claude/goals" ]; then
         newest=$(ls -t "$PROJECT_DIR/.claude/goals"/*.md 2>/dev/null | head -1)
-        [ -n "$newest" ] && ctx="${ctx:+$ctx$NL}$(kf_msg user.goal file="${newest##*/}")"
+        if [ -n "$newest" ] && _age "$newest"; then
+            _ticked "$newest"
+            ctx="${ctx:+$ctx$NL}$(kf_msg user.goal file="${newest##*/}" age="$AGE" ticked="$TICKED")"
+        fi
     fi
 
     # The main agent's epics as the task tools left them, so the triage below

@@ -120,8 +120,7 @@ supersede reflects a genuine architectural decision, also write an ADR with
 
 ## File layout and size
 
-`CLAUDE.md` obeys the `/warmup` size table (its `--help`: 500 lines ideal,
-FORBIDDEN past 1000). The ledger spills earlier: when it pushes the file past **250 lines**, split it:
+`CLAUDE.md` stays under 200 lines (`../warmup/update.md`, size table). When the ledger pushes the file past **200 lines**, split it:
 
 ```markdown
 <!-- CLAUDE.md -->
@@ -146,15 +145,7 @@ unlike `.claude/goals/`). Both files stay under the thresholds.
 ```markdown
 # <project>
 
-<one paragraph: what this is and who it is for>
-
-## Stack
-
-| Layer | Choice |
-|-------|--------|
-| Language | … |
-| Build | … |
-| Test | … |
+<one line: what this is and who it is for>
 
 ## Commands
 
@@ -164,10 +155,17 @@ unlike `.claude/goals/`). Both files stay under the thresholds.
 | test | … |
 | lint | … |
 
+## Rules
+
+## Pitfalls
+
 ## Constraints
 
 <!-- Appended by /project. Append-only: supersede, never rewrite. -->
 ```
+
+Leave out an empty Rules or Pitfalls. What each section holds: "What a CLAUDE.md
+holds" in `../warmup/update.md`.
 
 ---
 

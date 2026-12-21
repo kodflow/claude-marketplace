@@ -75,6 +75,18 @@ class DecisionMap(unittest.TestCase):
         env = dict(self.env, KODFLOW_CLAUDE_MD_LINES="300", KODFLOW_CLAUDE_MD_TRUNC_CHARS="50000")
         self.assertEqual(self.cli("budget", env=env), "")
 
+    def test_budget_sees_gitignored_claude_md(self):
+        self.put(".gitignore", "CLAUDE.md\nsub/\nbuild/\n")
+        os.makedirs(os.path.join(self.repo, "sub"))
+        os.makedirs(os.path.join(self.repo, "build"))
+        self.put("CLAUDE.md", "x\n" * 250)
+        self.put("sub/CLAUDE.md", "y\n" * 250)
+        self.put("build/CLAUDE.md", "z\n" * 250)
+        out = self.cli("budget")
+        self.assertIn("CLAUDE.md 250 lines > 200", out)
+        self.assertIn("sub/CLAUDE.md 250 lines", out)
+        self.assertNotIn("build/CLAUDE.md", out)
+
     def test_notes_md_is_indexed_like_claude_md(self):
         sys.path.insert(0, os.path.dirname(SCRIPT))
         import kf_docs

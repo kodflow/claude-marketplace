@@ -161,6 +161,13 @@ def lines_fixture():
     add(tn, True, "Next steps:\n- run:\n  ```\n  x\n  ```\n- `/plan`")
     add(tn, False, "Next steps:\n\n- run:\n\n  ```\n  x\n  ```\n\nThen `/plan` reads it.")
     add(tn, False, "Next steps:\n\n- run it\n\n```\n/plan x\n```\n\n- `/plan`")
+    add(tn, True, "Next steps:\n\n+ run it\n\n+ `/plan`")
+    add(tn, True, "Next steps:\n\n1) run it\n\n2) `/plan`")
+    # A fence is closed by its own marker, as long and alone
+    add(tn, False, "Next steps:\n\n- run:\n\n  ````\n  ```\n  x\n  ````\n\nThen `/plan` reads it.")
+    add(tn, False, "Next steps:\n\n- run:\n\n  ```\n  ```sh\n  x\n  ```\n\nThen `/plan` reads it.")
+    add(tn, False, "Next steps:\n\n- run:\n\n  ~~~\n  ```\n  x\n  ~~~\n\nThen `/plan` reads it.")
+    add(tn, True, "Usage:\n````\n```\n\n/plan <x>\n````")
     add(tn, True, 'echo "  → Run: /update --component hooks"')
     add(tn, True, 'Print: `/debug "x"`')
     add(tn, True, "absent: \"Report 'no ledger' and suggest /project.\"")

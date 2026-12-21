@@ -61,7 +61,10 @@ BARE_HOST_NAME = re.compile(r"(?<![\w:/.}~*-])(?<![^=-]>)/(" + "|".join(HOST_NAM
 TYPED_LABEL = re.compile(r"^\W*(?:Usage|Chain|Workflow)\**:|^[\s*>-]*Next(?: steps?)?\b\**\s*(?=[:→/`-]|$)"
                          r"|\bNext(?: steps?)?\**:|\bSuggested next(?: steps?)?\b"
                          r"|\b(?:Run|Print)\**:|\b[Ss]uggest\b")
-LIST_ITEM = re.compile(r"\s*(?:[-*>]|\d+\.)\s")
+LIST_ITEM = re.compile(r"\s*(?:[-*+>]|\d+[.)])\s")
+# The marker of a fenced block, and what follows it. No backtick may follow
+# backticks: "```x```" is inline code.
+FENCE = re.compile(r"\s*(`{3,}(?=[^`]*$)|~{3,})(.*)")
 SESSION_TEXT = "plugins/kodflow-hooks/hooks/scripts/on-session.sh"
 
 # Skill(skill="x"), Skill(skill: x), Skill({"skill": "x"}) and Skill("x"). A
@@ -239,16 +242,18 @@ def typed_lines(text):
     the whole fenced block, or the list, blank lines between its items
     included, that opens there, with the fenced blocks indented under them.
     After a label with text: the lines indented deeper than it.
+    A fenced block ends at a line of its own marker, at least as long and alone.
     """
-    fenced, nested, block, indent, above = False, False, None, 0, ""
+    fence, nested, block, indent, above = "", False, None, 0, ""
     for n, line in enumerate(text.split("\n"), 1):
         blank, depth = not line.strip(), len(line) - len(line.lstrip())
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            if nested or fenced and block == "list" and depth > indent:
-                nested, line = fenced, ""                   # the list goes on after it
+        mark = FENCE.match(line)
+        if mark and (not fence or mark[1].startswith(fence) and not mark[2].strip()):
+            fence = "" if fence else mark[1]
+            if nested or fence and block == "list" and depth > indent:
+                nested, line = bool(fence), ""              # the list goes on after it
             else:
-                block = "fence" if fenced and block == "waiting" else None
+                block = "fence" if fence and block == "waiting" else None
         elif nested:
             yield n, line
         elif m := TYPED_LABEL.search(line):

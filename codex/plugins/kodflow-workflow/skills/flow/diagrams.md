@@ -44,9 +44,9 @@ The whole thing. Default view.
   │ the conversation becomes         .claude/{contexts,plans,goals}/
   │ numbered, checkable rules
   ▼
-  /warmup [--update]                — reads only —                   /search
-  │ the CLAUDE.md funnel, root       --update rewrites every
-  │ to leaf, plus the ledger         CLAUDE.md it touched
+  /warmup [update]                  — reads only —                   /search
+  │ state, commands, open plans,     update proposes the
+  │ constraints: one script          CLAUDE.md files to change
   ▼
   /search <topic>                   .claude/contexts/<slug>.md       /plan
   │ the local base first; the web    ~/.claude/docs/ + INDEX.json
@@ -79,7 +79,7 @@ The whole thing. Default view.
   │ on every changed hunk           ──▶ /refine ──▶ /goal   (the cycle)
   ◆ an external, non-LLM verifier recomputes the manifest from git
   ◆ and VOIDS the whole run on a mismatch. That is the anti-fake-pass.
-  └──▶ /warmup --update · /adr   once the change is committed
+  └──▶ /warmup update · /adr   once the change is committed
 
 
   OPENING WORK — either of these starts the trail and cuts the branch
@@ -152,9 +152,9 @@ The whole thing. Default view.
   | the conversation becomes        .claude/{contexts,plans,goals}/
   | numbered, checkable rules
   v
-  /warmup [--update]               -- reads only --                /search
-  | the CLAUDE.md funnel, root      --update rewrites every
-  | to leaf, plus the ledger        CLAUDE.md it touched
+  /warmup [update]                 -- reads only --                /search
+  | state, commands, open plans,    update proposes the
+  | constraints: one script         CLAUDE.md files to change
   v
   /search <topic>                  .claude/contexts/<slug>.md      /plan
   | the local base first; the web   ~/.claude/docs/ + INDEX.json
@@ -187,7 +187,7 @@ The whole thing. Default view.
   | on every changed hunk          --> /refine --> /goal   (the cycle)
   <> an external, non-LLM verifier recomputes the manifest from git
   <> and VOIDS the whole run on a mismatch. That is the anti-fake-pass.
-  +--> /warmup --update . /adr   once the change is committed
+  +--> /warmup update . /adr   once the change is committed
 
 
   OPENING WORK -- either of these starts the trail and cuts the branch
@@ -328,7 +328,7 @@ skills barely call each other, they hand each other files.
   ──────────────── ───────────────────────────────────── ────────────────────────────
 
   /project         CLAUDE.md  ## Constraints             /warmup  /plan  /refine
-  /warmup --update   C-NNN — a rule + its verifier       /challenge  /review
+  /warmup update     C-NNN — a rule + its verifier       /challenge  /review
                      append-only: a changed rule         — a finding cites the ID
                      gets a new ID, the old one
                      is marked superseded
@@ -375,7 +375,7 @@ skills barely call each other, they hand each other files.
   ---------------- ------------------------------------ ------------------------
 
   /project         CLAUDE.md  ## Constraints            /warmup  /plan  /refine
-  /warmup --update   C-NNN - a rule + its verifier      /challenge  /review
+  /warmup update     C-NNN - a rule + its verifier      /challenge  /review
                      append-only: a changed rule        - a finding cites the ID
                      gets a new ID, the old one
                      is marked superseded
