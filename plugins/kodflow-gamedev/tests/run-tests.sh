@@ -86,14 +86,18 @@ n=$(grep -rliwE "wren|lucky" "$PLUG/agents" "$PLUG/skills" "$PLUG/hooks" "$PLUG/
 [ "$n" -eq 0 ] && ok "no name of an evaluated project in the plugin" || bad "evaluated project named" "$n file(s)"
 # A shell variable set in one Bash call is empty in the next: a skill has its
 # paths printed at launch (session-root.sh) and writes them out afterwards.
-for s in move anim-review anim-feedback; do
+for s in move anim-review anim-feedback reference meshy; do
     f=$PLUG/skills/$s/SKILL.md
     grep -qF '!`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh '"$s"' 2>&1 || true`' "$f" \
-        && sed -n '2,/^---$/p' "$f" | grep -qxF -e '- Bash(bash:*)' -e '- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)' \
+        && sed -n '2,/^---$/p' "$f" | grep -qxF -e '- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)' \
         && ok "/$s has its paths printed at launch, by a command it allows" || bad "$s paths at launch"
     v=$(grep -nE '\$\{?(ROOT|SCRATCH|P|M)([^A-Za-z_]|$)|^(ROOT|SCRATCH|P|M)=' "$f")
     [ -z "$v" ] && ok "/$s counts on no shell variable" || bad "$s shell variable" "$v"
+    v=$(sed -n '2,/^---$/p' "$f" | grep -xE -e '- (Skill|Bash|Bash\((bash|sh):\*\))')
+    [ -z "$v" ] && ok "/$s allows no skill and no shell script but its own" || bad "$s allowed-tools" "$v"
 done
+sed -n '2,/^---$/p' "$PLUG/skills/meshy/SKILL.md" | grep -qE 'python3 -I:\*|python3:\*' && bad "/meshy approves any Python" \
+    || ok "/meshy approves its own Python script only"
 grep -q "coverage" "$PLUG/agents/gamedev-animation-director.md" && ok "the director names the coverage rule" || bad "director coverage"
 
 # Meshy: the API facts live in meshy-api.md, the licence rule in
