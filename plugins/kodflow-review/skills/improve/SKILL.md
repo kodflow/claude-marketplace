@@ -97,9 +97,16 @@ nothing to remove.
 python3 "$COLLECT" --tree "$TREE" --handled "$LEDGER" [--session …] [--since …] [--agent …] [--target …] [--kind …]
 ```
 
-First step: for each PR number in the ledger still marked `delivered`,
-`gh pr view <n> --json state`; CLOSED without a merge: `--reopen <n>`, which
-puts its needs back to `open`.
+First step: list the needs whose last ledger line is still `delivered`, as
+`PR key` (the PR is its fourth column):
+
+```bash
+awk -F '\t' '{v[\$1]=\$2; r[\$1]=\$4} END {for (k in v) if (v[k]=="delivered") print r[k], k}' "$LEDGER" 2>/dev/null | sort
+```
+
+For each PR number there, `gh pr view <n> --json state`. CLOSED without a merge:
+`--reopen <n>`, which puts its needs back to `open`. MERGED: `--mark <key>=fixed`
+for each of its keys, so that it is not asked about again.
 
 Run `--summary` first: one line per kind (targets, entries, needs), no text.
 Judge `--kind agent,skill,hook,plugin` needs one by one. Then read `brief` and
