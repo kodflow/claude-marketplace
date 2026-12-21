@@ -105,6 +105,7 @@ same shape computed from the catalogue and the manifest: `docs[]` with `id`,
 |------|---------|----|
 | 3 | `jq` missing | say so, stop |
 | 4 | not in a git work tree | say so and point at `/project`, stop |
+| 6 | manifest unreadable (`ignore`, `unignore`, `path`, `init`; `state` adds `manifest_error`) | show the jq error, ask the user to repair it, never rewrite it |
 
 Then resolve the targets:
 
