@@ -3,7 +3,9 @@
 # hunt-ledger — the only writer of a /hunt journal, and of the two state files
 # derived from it (status.json, active.json).
 #
-#   hunt-ledger init SLUG                     register SLUG in active.json
+#   hunt-ledger init SLUG                     register SLUG in active.json; refused when
+#                                             another hunt there is SLUG-… or a prefix
+#                                             of SLUG: their worktrees would be mixed up
 #   hunt-ledger append SLUG KIND [JSON]       append one event, fold it into status.json
 #   hunt-ledger read SLUG [--since SEQ]       complete events, one JSON object per line
 #   hunt-ledger rebuild SLUG                  status.json from the whole ledger (printed)
@@ -381,6 +383,13 @@ cmd_init() {
       active_unlock
       die 1 "la chasse '$slug' a un propriétaire vivant (pid $(jq -r .pid <<<"$owner"))"
     fi
+  fi
+  local near
+  near=$(active_read | jq -r --arg s "$slug" '[.hunts[].slug | strings | . as $o
+    | select(($o | startswith($s + "-")) or ($s | startswith($o + "-")))] | .[0] // empty')
+  if [[ -n $near ]]; then
+    active_unlock
+    die 1 "le slug '$slug' et celui de la chasse '$near' commencent pareil: leurs worktrees se confondraient, choisir un autre slug"
   fi
   # A slug reused after its ledger was emptied is a new hunt: new `created`.
   created=$now

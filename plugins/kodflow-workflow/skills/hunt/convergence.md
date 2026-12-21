@@ -24,13 +24,13 @@ integrator, per `owned` repository:
    base: that would replay other people's commits into the merge request;
 3. exit 1: `hunt/<slug>` did not move; append `pause` (`reason: "user"`, the
    message as `detail`) and stop;
-4. when the printed SHA differs, verifies it as an integration (`roles.md`,
+4. appends `tip-after` with `files` empty (what the base brought is not the
+   hunt's change, and root must not match it against the globs), then runs
+   `hunt-git … bundle` and appends `bundle`: the tip has moved whatever comes next;
+5. when the printed SHA differs, verifies it as an integration (`roles.md`,
    Integrator, step 3). A witness that fails there is a `finding` on the new
    tip and sends the hunt back to hunting; never `reset-tip`, which refuses the
-   old tip;
-5. appends `tip-after` with `files` empty (what the base brought is not the
-   hunt's change, and root must not match it against the globs), then runs
-   `hunt-git … bundle` and appends `bundle`.
+   old tip.
 
 The frozen SHA of each repository is its tip after that
 (`hunt-git <slug> <repo> tip`).

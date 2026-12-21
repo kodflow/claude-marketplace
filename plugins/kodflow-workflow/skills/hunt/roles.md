@@ -145,8 +145,8 @@ branch and a directory).
    cause → mechanism → symptom, with `file:line`. When it is not evident from the
    witness, invoke `kodflow-review:debug` with the Skill tool and follow its
    phases 2 and 3. Then write the fix and confirm the witness is green at a small
-   N through `hunt-queue`. After three failed fixes, append `decision` instead of
-   trying again.
+   N through `hunt-queue`. After three failed fixes, append `decision`, then
+   `release`, instead of trying again.
 4. `hunt-git <slug> <repo> commit fix-<N> "fix(<area>): <what> (#N)"` — one
    fix commit per issue on top of the witness commit; one commit may close
    several issues when they share the cause — say so in the body. Put the cause
@@ -166,7 +166,8 @@ leaving the machine is this one — no bare git in a role — not the deny list.
 A fixer that finds the issue cannot be fixed without a decision (behaviour
 change, API break, a defect too rare to verify in the budget) labels it
 (`issue-label <N> --add hunt:needs-decision`) and appends `decision`
-(`repo`, `issue`, `title`, `question`): the issue leaves the counter, the
+(`repo`, `issue`, `title`, `question`), then `release`, since an open `claim` forbids
+the freeze: the issue leaves the counter, the
 witness is excluded by the `huntopen` tag (adapter), and root assigns the
 question to the user.
 
@@ -178,7 +179,7 @@ main checkout. Integrates in series, **all or nothing**:
 1. `tip-before` event (current tip SHA, issue(s)).
 2. `hunt-git <slug> <repo> integrate hunt-fix/<slug>/<N>` — rebases a
    detached copy of the branch on the tip and fast-forwards `hunt/<slug>` in
-   the integration worktree (`hunt-git … integ-init <base>` creates it once);
+   the integration worktree (`hunt-git … integ-init <base>` creates it once, from the remote base);
    prints the new tip. A conflict leaves the tip exactly where it was (exit 1).
    A diff that overlaps the previous integration is rebased and re-tested,
    never merged by hand.

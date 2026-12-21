@@ -27,6 +27,7 @@ allowed-tools:
 - Bash(docker ps:*)
 - Bash(kind get clusters:*)
 - Bash(date:*)
+- Bash(sha256sum:*)
 - Bash(mkdir:*)
 - Bash(ls:*)
 - Bash(systemctl --user:*)
@@ -93,7 +94,9 @@ These hold for root and every role, in every phase.
 | `--teardown <slug> [--force]` | Remove what the hunt created (`teardown.md`); refused in `awaiting-merge` without `--force` |
 | `--help` | Print this table and stop |
 
-The slug is `[a-z0-9-]{1,40}`, derived from the topic and shown in the scope.
+The slug is `[a-z0-9-]{1,40}`, derived from the topic and shown in the scope. Two
+hunts of one machine never have slugs where one is the other followed by `-…`
+(`pay`, `pay-core`): `hunt-ledger init` refuses the second.
 
 **If the arguments contain `--help`:** print the table above and STOP.
 
@@ -143,7 +146,7 @@ half-created.
 | 3 | Forge login | `github`: `gh auth status`; `gitlab`: one read of the target project with the forge MCP; `forgejo`: nothing here, phase 2 checks it | refuse; never print or echo a token |
 | 4 | Codex reachable | `codex login status` | **not** blocking: record `codex: unavailable`, the final report will say "converged without Codex" |
 | 5 | Machine budget | `nproc`, `MemAvailable` from `/proc/meminfo` → hunters, fixers, heavy tokens (below) | refuse when even the minimum (1 hunter, 1 fixer, 1 token) does not fit |
-| 6 | Disk | `df -P` on `~/Projects/.worktrees`, `~/.local/state` and the build caches; show the free space | refuse only when it cannot be read; phase 1 compares it to the scope |
+| 6 | Disk | `df -P` on `~/Projects/.worktrees`, `~/.local/state` and the build caches, each replaced by its nearest existing parent when it does not exist yet; show the free space | refuse only when it cannot be read; phase 1 compares it to the scope |
 | 7 | Other workloads | running kind clusters / containers (`docker ps`, `kind get clusters`) | ask the user to stop them; record what was stopped, teardown restarts it |
 | 8 | Host | Linux, with `flock` on `PATH` and `/proc` mounted: the scripts need both | refuse |
 | 9 | Not already running | `~/.local/state/hunt/active.json` — `hunt-ledger init` refuses a slug whose owner process is alive | refuse; offer `--status` |
@@ -228,7 +231,9 @@ tasks, never blocking prompts.
 
 1. `hunt-ledger init <slug>` — registers the hunt in `active.json` with this
    session's process identity (its nearest `claude` ancestor); refuses a slug
-   whose owner is another live process. Then `hunt-ledger append <slug> start`.
+   whose owner is another live process. Then `hunt-ledger append <slug> start
+   '{"topic":…,"scope_sha256":"<sha256sum of scope.json>","budget":{…}}'`: without
+   the hash every script refuses the scope. Keep the seq it prints.
 2. `hunt-forge <slug> <repo> auth` for every repository: the only check of the
    token the scripts themselves use. On a failure, append `pause`
    (`reason: "user"`, `detail: "auth <repo>"`) and stop.
@@ -241,8 +246,11 @@ tasks, never blocking prompts.
    of a command, so `env git push` or a script gets past them. If the command is
    blocked, show the user the rules and let them add them; never write the file
    another way.
-4. Arm **Monitor** on `hunt-status <slug> --watch` with `timeout_ms` 1800000 (its
-   default is 5 minutes); re-arm it at each expiry and on every resume. It prints
+4. Arm **Monitor** on `hunt-status <slug> --watch --since <seq of start>` with
+   `timeout_ms` 1800000 (its default is 5 minutes). Re-arm it at each expiry and on
+   every resume with `--since <seq of the last line received>`, or, when none was
+   received, the seq the previous watch started from: an event written in between
+   is then printed. It prints
    one line per event that may need root, and a `stall` line when the hunt stops
    beating. Routine events (`verdict`, `job`, `claim`…) print nothing; `--all`
    shows them.
@@ -255,8 +263,8 @@ tasks, never blocking prompts.
    absolute path: install it again after every plugin update (resume does).
 6. `hunt-ledger owner <slug> --set-state hunting` (a `state` event), then per
    `owned` repository `hunt-git <slug> <repo> integ-init <base>` and
-   `hunt-git <slug> <repo> sync-base`, so the hunt starts on the remote base and
-   not on an older local copy. If `sync-base` fails, append `pause`
+   `hunt-git <slug> <repo> sync-base`, so the hunt starts on the remote base,
+   never on the local branch or its unpushed commits. If one of them fails, append `pause`
    (`reason: "user"`, its message as `detail`) and stop. Then dispatch per
    `roles.md`.
 

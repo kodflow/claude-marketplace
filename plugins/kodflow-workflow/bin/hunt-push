@@ -236,6 +236,11 @@ for k in "${order[@]}"; do
   prev=$(ev -r --arg k "$k" --arg f "$fsha" '[.[] | select(.kind == "push" and .repo == $k and .frozen == $f)] | last | .sha // empty')
   if [[ -n $prev ]]; then
     say "$k: déjà poussé ($prev)"
+    # Interrupted after the push: hunt/<slug> may still be on the frozen SHA.
+    if [[ -d $wt && $(tip_of "$k") == "$fsha" ]]; then
+      git -C "$wt" checkout -q -f "hunt/$slug"
+      git -C "$wt" reset -q --hard "$prev"
+    fi
     pushed[$k]=$prev
   else
     [[ -d $wt ]] || die 1 "worktree d'intégration absent: $wt"
@@ -263,10 +268,11 @@ for k in "${order[@]}"; do
     done
     out=$(git -C "$wt" rev-parse HEAD)
     push_tip "$k" "$out" force || { git -C "$wt" checkout -q -f "hunt/$slug"; die 1 "$k: push en échec"; }
-    git -C "$wt" checkout -q -f "hunt/$slug"
-    git -C "$wt" reset -q --hard "$out"
+    # The event first: without it, a run cut short here could never be resumed.
     append push "$(jq -cn --arg r "$k" --arg f "$fsha" --arg s "$out" --arg b "hunt/$slug" \
       '{repo:$r, frozen:$f, sha:$s, branch:$b}')"
+    git -C "$wt" checkout -q -f "hunt/$slug"
+    git -C "$wt" reset -q --hard "$out"
     pushed[$k]=$out
   fi
 

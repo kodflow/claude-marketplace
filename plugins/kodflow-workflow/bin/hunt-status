@@ -4,10 +4,13 @@
 #
 #   hunt-status SLUG             table, in French, from status.json
 #   hunt-status SLUG --json      status.json as is
-#   hunt-status SLUG --watch [--all]
+#   hunt-status SLUG --watch [--all] [--since SEQ]
 #                                for Monitor: one line per new ledger event that
 #                                may need root (every kind but WATCH_SILENT;
-#                                --all prints them too), plus one `stall` line when `beat` is older than
+#                                --all prints them too), after SEQ (default: the
+#                                last event at launch, so what came between two
+#                                watches needs --since), plus one `stall` line
+#                                when `beat` is older than
 #                                scope.thresholds.stall_ms in an active state and
 #                                no queued job is live; silent otherwise. Ends
 #                                when the hunt directory disappears.
@@ -136,11 +139,11 @@ render() { # SLUG
 
 ledger_size() { stat -c %s "$ROOT/$1/ledger.jsonl" 2>/dev/null || echo 0; }
 
-watch() { # SLUG SILENT_KINDS_JSON
-  local slug=$1 silent=$2 new d last size prev_size="" st lim stall_beat="" beat
+watch() { # SLUG SILENT_KINDS_JSON [SEQ]
+  local slug=$1 silent=$2 last=${3:-} new d size prev_size="" st lim stall_beat="" beat
   d="$ROOT/$slug"
   [[ -d $d ]] || die 1 "chasse inconnue: $slug"
-  last=$("$SELF_DIR/hunt-ledger" read "$slug" | tail -n 1 | jq -r '.seq // 0')
+  [[ -n $last ]] || last=$("$SELF_DIR/hunt-ledger" read "$slug" | tail -n 1 | jq -r '.seq // 0')
   [[ -n $last ]] || last=0
   lim=$(stall_ms "$slug")
   while [[ -d $d ]]; do
@@ -271,11 +274,16 @@ case ${1:-} in
       "") render "$slug" ;;
       --json) load_status "$slug" >/dev/null; cat "$ROOT/$slug/status.json" ;;
       --watch)
-        case ${3:-} in
-          "") watch "$slug" "$WATCH_SILENT" ;;
-          --all) watch "$slug" '[]' ;;
-          *) usage 2 ;;
-        esac ;;
+        shift 2
+        silent=$WATCH_SILENT since=""
+        while [[ $# -gt 0 ]]; do
+          case $1 in
+            --all) silent='[]'; shift ;;
+            --since) [[ ${2:-} =~ ^[0-9]+$ ]] || die 2 "--since SEQ"; since=$2; shift 2 ;;
+            *) usage 2 ;;
+          esac
+        done
+        watch "$slug" "$silent" "$since" ;;
       *) usage 2 ;;
     esac ;;
 esac

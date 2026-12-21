@@ -59,6 +59,18 @@ check "the refused line was not written" test "$(lines conc)" -eq 80
 edge=$(head -c 4000 /dev/zero | tr '\0' y)
 check "a line under 4096 bytes is accepted" hunt-ledger append conc finding "{\"summary\":\"$edge\"}"
 
+new_hunt pay
+mkdir -p "$S/pay-core" "$S/payroll"; cp "$S/pay/scope.json" "$S/pay-core/"; cp "$S/pay/scope.json" "$S/payroll/"
+hunt-ledger init pay-core >/dev/null 2>"$T/near.err"
+check "a slug that extends another hunt's with a dash is refused" test $? -eq 1
+check "  and the refusal names that hunt" grep -q "'pay'" "$T/near.err"
+check "a slug that only starts alike is accepted" hunt-ledger init payroll
+check "a hunt registers again under its own slug" hunt-ledger init pay
+hunt-ledger append pay state '{"to":"done"}' >/dev/null; hunt-ledger owner pay --release >/dev/null
+check "once the first hunt is released the slug is free" hunt-ledger init pay-core
+hunt-ledger init pay >/dev/null 2>&1
+check "a slug that is the start of another hunt's is refused" test $? -eq 1
+
 new_hunt torn
 for k in start agent state; do hunt-ledger append torn "$k" '{"to":"hunting"}' >/dev/null; done
 printf '{"seq":4,"ts":1,"ki' >>"$S/torn/ledger.jsonl"
@@ -328,6 +340,65 @@ hunt-git s r sync-base >/dev/null 2>&1
 check "sync-base refuses a dirty worktree" test $? -eq 1
 rm -f "$SW/dirty"
 
+# A git that kills its caller (kill -9) right after the call $KILL_AT names.
+mkdir -p "$T/shim"
+cat >"$T/shim/git" <<SH
+#!/usr/bin/env bash
+"$(command -v git)" "\$@"; rc=\$?
+case " \$* " in *"\$KILL_AT"*) kill -9 "\$PPID" ;; esac
+exit \$rc
+SH
+chmod +x "$T/shim/git"
+killed_at() { # WORDS COMMAND... — the command, killed after the git call that holds WORDS
+  local at=$1; shift
+  ( KILL_AT=$at PATH="$T/shim:$PATH" "$@" >/dev/null 2>&1; exit $? ) 2>/dev/null
+}
+printf 'a\nTHEIRS\nc\n' >"$SW/f"; hunt-git s r commit integ "fix: f again" >/dev/null
+hunt-git s r reset-tip "$(git -C "$SW" rev-parse HEAD~2)" >/dev/null   # the conflicting commits go
+n=0
+for at in " checkout -q --detach " " rebase -q " " checkout -q hunt/s " " reset -q --hard "; do
+  n=$((n + 1)); upstream "k$n" "$n\n"
+  killed_at "$at" hunt-git s r sync-base
+  check "sync-base killed after$at" test $? -eq 137
+  hunt-git s r abort integ >/dev/null 2>&1
+  check "  abort integ, then sync-base, end on the remote base" bash -c '
+    synced=$(hunt-git s r sync-base) && [[ $(hunt-git s r tip) == "$synced" ]] \
+      && git -C "$0" merge-base --is-ancestor "$1" "$synced" && [[ $(git -C "$0" symbolic-ref --short HEAD) == hunt/s ]]' \
+    "$SW" "$(git -C "$T/up" rev-parse main)"
+done
+
+# Two hunts of one clone that sync at the same moment.
+mkdir -p "$S/t"; cp "$S/s/scope.json" "$S/t/scope.json"; hunt-ledger init t >/dev/null; approve t
+hunt-git t r integ-init main >/dev/null
+rm -f "$T/sync.fail"
+for n in 1 2 3 4 5; do
+  upstream "p$n" "$n\n"
+  hunt-git s r sync-base >/dev/null 2>&1 || echo s >>"$T/sync.fail" & a=$!
+  hunt-git t r sync-base >/dev/null 2>&1 || echo t >>"$T/sync.fail" & b=$!
+  wait "$a" "$b"
+done
+check "two hunts sync at once, five times, without a failure" test ! -e "$T/sync.fail"
+
+# The hunt starts on the remote base whatever the local branch holds.
+git -C "$T/up" push -q origin main:develop
+start_on() { # SLUG BASE — a hunt on a fresh clone whose local main holds a private commit
+  mkdir -p "$S/$1"; jq --arg p "$T/$1" --arg b "$2" '.repos.r.path = $p | .repos.r.base = $b' "$S/s/scope.json" >"$S/$1/scope.json"
+  hunt-ledger init "$1" >/dev/null; approve "$1"
+  git -C "$T/$1" commit -q --allow-empty -m "private, never pushed"
+  hunt-git "$1" r integ-init "$2" >/dev/null 2>&1
+}
+git clone -q "$T/up.git" "$T/ahead"; start_on ahead main
+check "a local base ahead: its unpushed commit stays out" test "$(hunt-git ahead r tip)" = "$(git -C "$T/up" rev-parse main)"
+git clone -q "$T/up.git" "$T/apart"; upstream z 'z\n'; start_on apart main
+check "a local base that diverged: the tip is the remote base" test "$(hunt-git apart r tip)" = "$(git -C "$T/up" rev-parse main)"
+git clone -q "$T/up.git" "$T/remote-only"; start_on remote-only develop
+check "a base that exists only on the remote" test "$(hunt-git remote-only r tip)" = "$(git -C "$T/up.git" rev-parse develop)"
+git -C "$T/ahead" remote set-url origin "$T/gone.git"
+hunt-git ahead r worktree-remove integ; hunt-git ahead r bundle >/dev/null; hunt-git ahead r branch-delete hunt/ahead
+hunt-git ahead r integ-init main >/dev/null 2>&1
+check "integ-init fails when the remote cannot be read" test $? -eq 1
+check "  and creates no branch" test -z "$(git -C "$T/ahead" branch --list 'hunt/*')"
+
 echo "== hunt-forge (local)"
 n1=$(hunt-forge g r issue-create --title "bug one" --body "observed / expected" --nonce n-1 --label hunt:g)
 n1b=$(hunt-forge g r issue-create --title "bug one" --body "observed / expected" --nonce n-1 --label hunt:g)
@@ -382,6 +453,29 @@ check "still one MR" test "$(ls "$S/g/forge-local/r/mrs" | wc -l)" -eq 1
 check "hunt-push leaves no push token behind" test ! -e "$S/g/.push-token"
 hunt-push g --repin >/dev/null 2>&1
 check "--repin with no dependency has nothing to do" test $? -eq 0
+
+echo "== hunt-push (killed after the push)"
+mkdir -p "$S/kp"; cp "$S/g/scope.json" "$S/kp/scope.json"; hunt-ledger init kp >/dev/null; approve kp
+hunt-git kp r integ-init main >/dev/null; KW=$T/wt/repo-hunt-kp
+echo 1 >"$KW/k"; hunt-git kp r commit integ "fix: k" >/dev/null
+echo 2 >"$KW/k"; hunt-git kp r commit integ "fixup! fix: k" >/dev/null
+hunt-ledger append kp pass-start "{\"n\":1,\"sha\":{\"r\":\"$(hunt-git kp r tip)\"},\"cells_total\":1}" >/dev/null
+hunt-ledger append kp verdict '{"pass":1,"cell":"c1","repo":"r","result":"clean"}' >/dev/null
+killed_at " reset -q --hard " hunt-push kp
+check "hunt-push killed while it moves hunt/<slug>" test $? -eq 137
+check "  run again, it exits 0" hunt-push kp
+check "  the branch is on the pushed commit, and one MR is open" \
+  test "$(hunt-git kp r tip) $(ls "$S/kp/forge-local/r/mrs" | wc -l)" = "$(git -C "$T/origin.git" rev-parse refs/heads/hunt/kp) 1"
+mkdir -p "$S/kq"; cp "$S/g/scope.json" "$S/kq/scope.json"; hunt-ledger init kq >/dev/null; approve kq
+hunt-git kq r integ-init main >/dev/null; KW=$T/wt/repo-hunt-kq
+echo 1 >"$KW/k"; hunt-git kq r commit integ "fix: k" >/dev/null
+echo 2 >"$KW/k"; hunt-git kq r commit integ "fixup! fix: k" >/dev/null
+hunt-ledger append kq pass-start "{\"n\":1,\"sha\":{\"r\":\"$(hunt-git kq r tip)\"},\"cells_total\":1}" >/dev/null
+hunt-ledger append kq verdict '{"pass":1,"cell":"c1","repo":"r","result":"clean"}' >/dev/null
+killed_at " checkout -q -f " hunt-push kq
+check "hunt-push killed before it moves hunt/<slug>, then run again" hunt-push kq
+check "  the branch is on the pushed commit" \
+  test "$(hunt-git kq r tip) $(git -C "$KW" symbolic-ref --short HEAD)" = "$(git -C "$T/origin.git" rev-parse refs/heads/hunt/kq) hunt/kq"
 
 echo "== hunt-push (a dependency and its consumer)"
 for r in lib app; do
@@ -515,6 +609,13 @@ check "--watch prints a finding and a tip-after, not the job nor the verdict" \
 watched "$T/watch-all" --all
 check "--watch --all prints every event" \
   test "$(awk '{ print $2 }' "$T/watch-all" | paste -sd ' ' -)" = "job finding verdict tip-after"
+seq0=$(hunt-ledger read wit | tail -n 1 | jq .seq)
+hunt-ledger append wit finding '{"repo":"r","cell":"c1","summary":"between two watches"}' >/dev/null
+HUNT_WATCH_INTERVAL=0.2 hunt-status wit --watch --since "$seq0" >"$T/watch-since" & w=$!
+sleep 1; kill "$w"; wait "$w" 2>/dev/null
+check "--watch --since prints what came between two watches" grep -q 'between two watches' "$T/watch-since"
+hunt-status wit --watch --since x >/dev/null 2>&1
+check "--since wants a seq (exit 2)" test $? -eq 2
 mkdir -p "$S/v99"; echo '{"matrix":[]}' >"$S/v99/scope.json"
 cp "$HERE/fixtures/status-v99.json" "$S/v99/status.json"
 hunt-status v99 >/dev/null 2>&1

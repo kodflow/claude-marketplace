@@ -5,7 +5,10 @@
 # working tree, never writes a ledger event (the calling role does).
 #
 #   hunt-git SLUG REPO integ-init BASE        integration worktree on hunt/SLUG,
-#                                             cut from BASE (idempotent)
+#                                             cut from <remote>/BASE, fetched first:
+#                                             never from the local branch, whose
+#                                             unpushed commits would go into the
+#                                             merge request (idempotent)
 #   hunt-git SLUG REPO worktree-add NAME BASE fix-<N> → flat branch hunt-fix/SLUG/<N>;
 #                                             any other NAME (sha-<k>, ver-<seq>)
 #                                             is detached at BASE
@@ -13,7 +16,8 @@
 #   hunt-git SLUG REPO commit NAME MSG        add -A + commit in worktree NAME
 #   hunt-git SLUG REPO cherry-pick NAME SHA   in worktree NAME
 #   hunt-git SLUG REPO abort NAME             abort a rebase/cherry-pick/merge in
-#                                             progress (NAME `integ` = integration)
+#                                             progress (NAME `integ` = integration,
+#                                             put back on hunt/SLUG)
 #   hunt-git SLUG REPO witness-branch N SHA   hunt-w/SLUG/<N> on the witness commit
 #                                             SHA (idempotent; never moves an
 #                                             existing branch elsewhere)
@@ -72,6 +76,7 @@ wt_root=${HUNT_WORKTREES:-$HOME/Projects/.worktrees}
 repo_name=$(basename "$repo_path")
 integ_wt="$wt_root/$repo_name-hunt-$slug"
 tip_branch="hunt/$slug"
+remote=$(jq -r --arg k "$key" '.repos[$k].remote // "origin"' "$scope_f")
 
 bundle_path() {
   local n; n=$(jq '.repos | length' "$scope_f")
@@ -106,6 +111,14 @@ restore() { # SHA — the integration worktree back on hunt/SLUG at SHA
   gw "$integ_wt" checkout -q -f "$tip_branch" >/dev/null 2>&1 || true
   gw "$integ_wt" reset -q --hard "$1" >/dev/null 2>&1 || true
 }
+fetch_base() { # BASE -> refs/remotes/<remote>/BASE up to date
+  # One fetch at a time in a repository: two hunts that move the same ref fail
+  # on git's own lock. The lock is not inherited by git, whose background
+  # maintenance would keep it.
+  local common; common=$(cd "$repo_path" && realpath "$(git rev-parse --git-common-dir)")
+  ( flock -w 300 9 || exit 1
+    g fetch -q "$remote" "+refs/heads/$1:refs/remotes/$remote/$1" 9>&- ) 9>>"$common/hunt-fetch.lock"
+}
 make_bundle() { # -> path of the verified bundle
   local out; out=$(bundle_path)
   tmp="$out.tmp.$$"
@@ -124,11 +137,11 @@ case $op in
         || die 1 "$integ_wt n'est pas sur $tip_branch"
     else
       mkdir -p "$wt_root"
-      base=$(commit_of "$1")
       if g show-ref --verify --quiet "refs/heads/$tip_branch"; then
         g worktree add "$integ_wt" "$tip_branch" >/dev/null 2>&1 || die 1 "worktree d'intégration impossible"
       else
-        g worktree add -b "$tip_branch" "$integ_wt" "$base" >/dev/null 2>&1 || die 1 "worktree d'intégration impossible"
+        fetch_base "$1" || die 1 "lecture de $remote/$1 impossible: $tip_branch n'est pas créée"
+        g worktree add --no-track -b "$tip_branch" "$integ_wt" "refs/remotes/$remote/$1" >/dev/null 2>&1 || die 1 "worktree d'intégration impossible"
       fi
     fi
     printf '%s\n' "$integ_wt" ;;
@@ -176,7 +189,11 @@ case $op in
   abort)
     [[ $# -eq 1 ]] || usage 2
     wt=$(wt_of "$1")
-    abort_all "$wt" ;;
+    abort_all "$wt"
+    if [[ $1 == integ ]]; then
+      # An interrupted integrate or sync-base leaves the worktree detached.
+      gw "$wt" checkout -q "$tip_branch" || die 1 "retour sur $tip_branch impossible"
+    fi ;;
 
   witness-branch)
     [[ $# -eq 2 && $1 =~ ^[0-9]+$ ]] || usage 2
@@ -198,7 +215,6 @@ case $op in
     g show-ref --verify --quiet "refs/heads/$br" || exit 0
     if [[ $br == "hunt/$slug" ]]; then
       cur=$(tip_sha)
-      remote=$(jq -r --arg k "$key" '.repos[$k].remote // "origin"' "$scope_f")
       rsha=$(g rev-parse --verify --quiet "refs/remotes/$remote/$br" || true)
       bsha=$(bundle_head "$(bundle_path)" || true)
       if ! { [[ -n $rsha ]] && g merge-base --is-ancestor "$cur" "$rsha"; } && [[ $bsha != "$cur" ]]; then
@@ -231,7 +247,6 @@ case $op in
 
   sync-base)
     [[ $# -eq 0 ]] || usage 2
-    remote=$(jq -r --arg k "$key" '.repos[$k].remote // "origin"' "$scope_f")
     base=$(jq -r --arg k "$key" '.repos[$k].base // empty' "$scope_f")
     [[ -n $base ]] || die 1 "pas de .repos.$key.base dans le scope"
     [[ -d $integ_wt ]] || die 1 "worktree d'intégration absent (integ-init d'abord)"
@@ -241,7 +256,7 @@ case $op in
     [[ $(gw "$integ_wt" symbolic-ref -q --short HEAD || true) == "$tip_branch" ]] \
       || die 1 "$integ_wt n'est pas sur $tip_branch"
     up="refs/remotes/$remote/$base"
-    g fetch -q "$remote" "+refs/heads/$base:$up" || die 1 "lecture de $remote/$base impossible: $tip_branch inchangé"
+    fetch_base "$base" || die 1 "lecture de $remote/$base impossible: $tip_branch inchangé"
     if g merge-base --is-ancestor "$up" "$before"; then printf '%s\n' "$before"; exit 0; fi
     if g merge-base --is-ancestor "$before" "$up"; then
       new=$(commit_of "$up")               # no commit of the hunt yet: a plain move
