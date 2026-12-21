@@ -98,7 +98,8 @@ output_generation:
           # Review Fixes Plan
           Generated: {timestamp}
           Branch: {branch}
-          Pass: {n}/{N}            # --loop only; 1 on the first pass (cyclic.md)
+          Loop: {timestamp of its first pass}, {open|closed}   # --loop only (cyclic.md)
+          Pass: {n}/{N}            # --loop only; 1 on the first pass
           Reviewed head: {Head}
           Files: {files_count}
           Findings: CRIT={n}, HIGH={n}, MED={n}
