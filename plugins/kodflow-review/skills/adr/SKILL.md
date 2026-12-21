@@ -36,9 +36,11 @@ six months later nobody re-litigates a settled trade-off or silently violates it
 - **`--list [--status S] [--area A] [--need N]`**: read the header of every
   file, not the search index (which returns a few hits only):
   ```bash
-  for f in docs/adr/[0-9]*.md; do printf '%s\t%s\n' "${f##*/}" "$(grep -m1 -iE '^[-*] +(\*\*)?Status' "$f")"; done
+  find docs/adr -maxdepth 1 -name '[0-9]*.md' 2>/dev/null | sort | while IFS= read -r f; do printf '%s\t%s\n' "${f##*/}" "$(grep -m1 -iE '^[-*] +(\*\*)?Status' "$f")"; done
   ```
-  Read Date, Area and Need with the same `grep`, then filter.
+  An empty second column means the file writes its status another way (a
+  `## Status` heading, for instance): read it. Read Date, Area and Need with the
+  same `grep`, then filter.
 - **`--find <topic>`**: `docs_search` with `all: true` and `limit: 20`, else the
   `kodflow-hooks` CLI, with `--all --limit 20`:
   ```bash
@@ -155,13 +157,13 @@ Existing ADRs are not backfilled by this skill.
 
 ## Integration
 
-- **`/plan`**: when a plan settles a non-obvious architectural trade-off, it
-  emits a `Suggested next step: /adr <decision>` so the *why* is captured before
+- **`kodflow-workflow:plan`**: when a plan settles a non-obvious architectural trade-off, it
+  emits a `Suggested next step: /kodflow-review:adr <decision>` so the *why* is captured before
   implementation, not lost.
 - **Pull requests**: a PR that changes architecture (new dependency, layering,
-  public contract, protocol) should carry a matching ADR; run `/adr` if none
+  public contract, protocol) should carry a matching ADR; run `/kodflow-review:adr` if none
   exists. ADRs are committed with the change.
-- **`/debug`**: an architecture-checkpoint conclusion ("the bug was a wrong
+- **`kodflow-review:debug`**: an architecture-checkpoint conclusion ("the bug was a wrong
   abstraction") is a decision worth an ADR.
 
 ## Bar for "significant" (when to write one)
@@ -174,6 +176,8 @@ one for routine implementation choices fully evident from the code.
 
 ## Notes
 
-- Pure-prose skill, no external dependency. Plain-markdown KB, greppable, diffable.
+- Plain-markdown KB, greppable, diffable. `--find` uses `docs_search` or
+  `kf_docs.py` of kodflow-hooks; without them, search the titles and the text of
+  `docs/adr/` with Grep.
 - Keep each ADR immutable once `accepted` — change a decision by superseding,
   never by rewriting history.
