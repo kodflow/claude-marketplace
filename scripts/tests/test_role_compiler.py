@@ -39,10 +39,11 @@ REVIEWED_INSTRUCTIONS = {
     "domain-specialist-systemd", "domain-specialist-telecom", "devops-orchestrator",
 }
 # Metadata changed on purpose after the migration (a tool added to the list,
-# a description that now says what the role does not run).
+# a description that now says what the role does not run, or cut to the budget).
 # Their historical metadata hash stays in the migration fixture.
 REVIEWED_METADATA = {
     "developer-specialist-go", "developer-specialist-nodejs", "developer-executor-correctness",
+    "developer-specialist-python",
 }
 
 
@@ -96,7 +97,8 @@ class RoleCompilerTests(unittest.TestCase):
                     historical_roles.add(relative.stem)
                     if "codexSha256" in expectations:
                         original_codex_count += 1
-                        if relative.stem not in REVIEWED_INSTRUCTIONS:
+                        # The Codex file holds the description beside the body
+                        if relative.stem not in REVIEWED_INSTRUCTIONS | REVIEWED_METADATA:
                             rendered = render_agent(metadata, baseline_body, relative.name)
                             self.assertEqual(digest(rendered.encode("utf-8")), expectations["codexSha256"])
         self.assertEqual(len(historical_roles), 49)
