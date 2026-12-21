@@ -37,6 +37,7 @@ allowed-tools:
 - Bash(terraform-docs:*)
 - Bash(op item list:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/route-agent.sh:*)
+- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/team-mode-primitives.sh:*)
 - Bash(git status:*)
 - Bash(git diff:*)
 - Task(*)
@@ -147,8 +148,8 @@ Safety:
 
 ## Execution Mode Detection (Agent Teams)
 
-Before Phase 1.5 (agent dispatch), run `detect_runtime_mode` (made available by
-`source "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/team-mode-primitives.sh`).
+Before Phase 1.5 (agent dispatch), run
+`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/team-mode-primitives.sh`: it prints the mode.
 Only when it answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, read `../_shared/team-mode.md`.
 Then branch:
 

@@ -7,6 +7,9 @@
 #   - Hooks: task-created.sh, task-completed.sh, teammate-idle.sh
 #   - Unit tests: .devcontainer/tests/unit/test-*.sh
 #
+# Run as a script (bash team-mode-primitives.sh) it prints detect_runtime_mode;
+# sourced, it only defines the functions below.
+#
 # Provides:
 #   team_mode_debug_log <msg>            — stderr log when TEAM_MODE_DEBUG=1
 #   classify_terminal                    — known-compatible | known-incompatible | unknown
@@ -215,3 +218,10 @@ version_at_least() {
     [ "$c3" -ge "$r3" ] && return 0
     return 1
 }
+
+# -----------------------------------------------------------------------------
+# Run as a script: print the mode. Sourced: nothing runs.
+# -----------------------------------------------------------------------------
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    detect_runtime_mode
+fi
