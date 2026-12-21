@@ -96,6 +96,16 @@ def main():
         box.run(claude=False)
         check("installed_plugins.json gives the root", [r["name"] for r in box.data["roots"] if r["kind"] == "plugin"] == ["kodflow-demo"], box.out)
 
+        # -- two versions of one plugin in the cache: only the installed one is read
+        box = Box(tmp + "/versions")
+        now = box.plugin("kodflow-demo")
+        write(now / "agents/a.md", "---\nname: a\ndescription: d\n---\nBody\n")
+        old = box.tmp / "cache" / "kodflow-demo-old"
+        write(old / "agents/stale.md", "no frontmatter\n")
+        box.run()
+        plugin_roots = [r for r in box.data["roots"] if r["kind"] == "plugin"]
+        check("an older cached version is not read", len(plugin_roots) == 1 and box.dim("agents")["faults"] == [], box.out)
+
         # -- module links
         box = Box(tmp + "/links")
         base = box.plugin("kodflow-demo")
