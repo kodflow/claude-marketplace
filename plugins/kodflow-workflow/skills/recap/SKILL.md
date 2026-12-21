@@ -52,8 +52,6 @@ conversation is how a finished task stays "en cours" on screen.
 
 `--tick` is what the loop sends; the user does not need to type it.
 
-`/recap` alone is Claude Code's own one-line summary; this skill is `/kodflow-workflow:recap`.
-
 ---
 
 ## Gather
@@ -166,7 +164,7 @@ This skill writes none.
 4. Print the table as for a plain `/recap` (it records the fingerprint), then
    one line under it, the only time something goes there. Take the expiry and
    the next run from the CronCreate result, never from this file:
-   `Boucle toutes les N min, prochaine à <next run from the CronCreate result>. Arrêt : /kodflow-workflow:recap --stop. Expire seule après le délai indiqué par CronCreate (30 jours depuis Claude Code 2.1.330).`
+   `Boucle toutes les N min, prochaine à <next run from the CronCreate result>. Arrêt : /kodflow-workflow:recap --stop. Expire seule après <delay given by CronCreate>.`
 
 If `CronCreate` is not available in this engine, schedule nothing and say:
 `Planificateur absent. Tape /loop Nm /kodflow-workflow:recap --tick, arrêt comme /loop l'indique.`
@@ -207,7 +205,7 @@ Print `Boucle arrêtée.` or `Aucune boucle active.`, nothing else.
 | A cell that changes with the clock alone | FORBIDDEN |
 | Writing a scheduler, a sleep loop or a background shell | FORBIDDEN |
 | More than one `/kodflow-workflow:recap --tick` job in a session | FORBIDDEN |
-| Changing a task, a PR or a job other than `/kodflow-workflow:recap --tick` | FORBIDDEN |
+| Changing a task, a PR or a job other than the recap tick (either form) | FORBIDDEN |
 | Printing the table on a tick `seen` answered `same` | FORBIDDEN |
 
 The recap reads. It never closes a task, merges a PR or retries a CI run,
