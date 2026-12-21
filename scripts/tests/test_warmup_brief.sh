@@ -298,7 +298,22 @@ printf 'lint: ## %s\n' "$(awk 'BEGIN { for (i = 0; i < 400; i++) printf "é" }')
 git -C "$B" add -A; git -C "$B" commit -qm big; brief "big" "$B"
 check "45 lines at most" yes "$([ "$(awk 'END { print NR }' "$T/out")" -le 45 ] && echo yes)"
 has "what is left out of the constraints is counted" "+34 more"
-check "a long line is cut between two characters" 1 "$(iconv -f UTF-8 -t UTF-8 < "$T/out" 2>/dev/null | grep -c 'make lint.*\.\.\.$')"
+# Not iconv: Apple's refuses a valid file when its read buffer cuts a character
+utf8() {
+    od -An -v -tu1 "$1" | LC_ALL=C awk '
+        { for (i = 1; i <= NF; i++) {
+            b = $i + 0
+            if (need) { if (b < 128 || b > 191) { broken = 1; exit }; need-- }
+            else if (b > 127) {
+                if (b >= 194 && b <= 223) need = 1
+                else if (b >= 224 && b <= 239) need = 2
+                else if (b >= 240 && b <= 244) need = 3
+                else { broken = 1; exit }
+            }
+        } }
+        END { exit (broken || need) ? 1 : 0 }'
+}
+check "a long line is cut between two characters" 1 "$(utf8 "$T/out" && grep -c 'make lint.*\.\.\.$' "$T/out")"
 
 printf '%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

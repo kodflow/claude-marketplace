@@ -130,12 +130,34 @@ reset; STOP=''; invalid "an empty STOP" "STOP is empty"
 
 echo "== the length is measured, or the contract is refused"
 reset; CONTEXT=$(printf '%3000s' '' | sed 's/ /é/g'); valid "3000 accented characters, 6000 bytes"
-reset; CONTEXT=$(printf '%2000s' '' | sed 's/ /é/g'); write
-iconv -f UTF-8 -t ISO-8859-1 "$F" > "$F.x"; mv "$F.x" "$F"; refused "a Latin-1 file" "not UTF-8"
+# Bytes are written as octal escapes: the cases need no converter
+# shellcheck disable=SC2059  # the argument is the escapes
+bytes() { printf "$1"; }
+reset; CONTEXT="$CONTEXT $(bytes '\303\251 \342\202\254 \360\237\230\200')"
+valid "characters of two, three and four bytes"
+reset; CONTEXT="$CONTEXT $(bytes '\302\200 \337\277 \340\240\200 \355\237\277 \356\200\200 \360\220\200\200 \364\217\277\277')"
+valid "the first and last character of each range"
+# 8400 bytes of four-byte characters ahead of the sections, moved one byte at a
+# time: every cut of a character falls on 1024, 4096 and 8192
+FILL=$(printf '%2100s' '' | sed "s/ /$(bytes '\360\237\230\200')/g")
+for shift in '' a aa aaa; do
+    reset; write
+    { printf '%s%s\n' "$shift" "$FILL"; cat "$F"; } > "$F.x"; mv "$F.x" "$F"
+    run; [ "$RC" -eq 0 ] && ok "characters across the read blocks, moved by ${#shift}" \
+        || bad "characters across the read blocks, moved by ${#shift}" "$OUT"
+done
+reset; CONTEXT="$CONTEXT $(bytes 'caf\351 cr\350me')"; invalid "a Latin-1 file" "not UTF-8"
+reset; write; bytes '\342\202' >> "$F"; refused "a file cut in the middle of a character" "not UTF-8"
+for c in 'a lone continuation byte:\251' 'an overlong form of two bytes:\300\257' \
+         'an overlong form of three bytes:\340\200\257' 'an overlong form of four bytes:\360\200\200\257' \
+         'a surrogate:\355\240\200' 'past U+10FFFF:\364\220\200\200' 'a lead byte that does not exist:\365\200\200\200'; do
+    reset; CONTEXT="$CONTEXT $(bytes "${c#*:}") end"; invalid "${c%%:*}" "not UTF-8"
+done
 mkdir "$T/bin"
-for c in awk sed grep wc tr sort cat iconv; do ln -s "$(command -v "$c")" "$T/bin/$c"; done
+for c in awk sed grep wc tr sort cat od; do ln -s "$(command -v "$c")" "$T/bin/$c"; done
 B=$(command -v "$B"); FULL=$PATH; PATH=$T/bin
 reset; valid "without python3, a correct contract"
+reset; CONTEXT="$CONTEXT $(bytes 'caf\351')"; invalid "without iconv, a Latin-1 file" "not UTF-8"
 reset; CONTEXT=$(printf '%5000s' '' | sed 's/ /a/g'); invalid "without python3, over 4000 characters" "> 4000"
 PATH=$FULL
 
