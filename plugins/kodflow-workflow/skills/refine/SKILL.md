@@ -7,8 +7,9 @@ description: >-
   .claude/goals/<slug>.md. A plan first goes through review lenses; no debate,
   no rewriting of the plan.
 when_to_use: >-
-  Use when the approach is settled and the work goes to /goal, or to print the
-  directive again from a contract edited by hand. Not to question a plan
+  Use when the approach is settled and the work goes to /goal, or, with
+  --from-contract <slug>, to print the directive again from a contract edited
+  by hand. Not to question a plan
   (kodflow-workflow:challenge).
 argument-hint: <slug> | "<description>" [--bare | --full <slug> | --from-contract <slug>] [--slug <name>] [--lenses light|full] [--triplet | --square]
 model: inherit
@@ -224,7 +225,7 @@ medium   : /kodflow-workflow:plan ... --auto → /refine my-feature
                                                             →  Suggested next: /goal my-feature
 full     : /search → /kodflow-workflow:plan → /refine my-feature
                                                             →  Suggested next: /goal my-feature
-edited   : (edit .claude/goals/my-feature.md) → /refine my-feature
+edited   : (edit .claude/goals/my-feature.md) → /refine --from-contract my-feature
                                                             →  Suggested next: /goal my-feature
 ```
 
