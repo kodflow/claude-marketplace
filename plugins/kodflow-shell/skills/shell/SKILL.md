@@ -30,6 +30,11 @@ allowed-tools:
 | la status line | `~/.local/bin/status-line` et `statusLine` dans `settings.json` | téléchargée une fois, se met à jour seule |
 | des règles de permission | `permissions.allow` et `autoMode.allow` de `settings.json` | fusionnées à chaque lancement ; `KODFLOW_PERMISSIONS=off` les coupe |
 
+Le dossier est `${CLAUDE_CONFIG_DIR:-~/.claude}/kodflow-shell`. Un essai isolé fixe les deux :
+`HOME` et `CLAUDE_CONFIG_DIR`. `--check` et `--uninstall` impriment la destination en première
+ligne ; `--uninstall` s'arrête (code 3) quand aucun lien ne pointe vers elle et qu'elle est
+hors de `HOME`.
+
 Le hook `SessionStart` relance la synchronisation à chaque lancement de Claude : mettre à jour
 le marketplace suffit à mettre à jour le shell, sans rien retaper.
 
@@ -55,10 +60,15 @@ le marketplace suffit à mettre à jour le shell, sans rien retaper.
    `settings.json.kodflow-bak.<horodatage>` avant de l'écrire). Dire que **les sessions
    Claude ne sont pas touchées** : les scripts ne retirent que leurs propres liens, leur
    copie, la status line si elle est à nous et les règles de `permissions.json`.
-   Dire aussi que le hook `SessionStart` repose tout (liens, copie, ligne de `.zshrc`,
-   status line, règles) au prochain lancement tant que le plugin est installé : pour un
-   retrait durable, désinstaller le plugin. `KODFLOW_PERMISSIONS=off` ne coupe que les
-   règles de permission.
+   Dire ce qui part : les liens, la copie dans `<dossier de configuration>/kodflow-shell`, la
+   ligne marquée de `.zshrc` (le lien qu'est peut-être `.zshrc` reste un lien), la status
+   line et les règles ; les sessions ne sont pas touchées.
+   Puis donner à l'utilisateur la commande qui retire le plugin, sans quoi le hook
+   `SessionStart` repose tout au prochain lancement :
+   `claude plugin uninstall kodflow-shell@kodflow` (ou `disable`). `kodflow-shell-setup`
+   n'est pas dans le PATH : la forme complète est
+   `"${CLAUDE_PLUGIN_ROOT}"/bin/kodflow-shell-setup --uninstall`. `KODFLOW_PERMISSIONS=off`
+   ne coupe que les règles de permission.
 
 ## Ce qu'il faut vérifier et dire
 
@@ -74,6 +84,20 @@ le marketplace suffit à mettre à jour le shell, sans rien retaper.
   Le dire au lieu de laisser croire que ça n'a pas marché.
 - Si `~/.local/bin` n'est pas dans le PATH, le script le signale : c'est la seule chose que
   l'utilisateur doit corriger lui-même, dans son `.zshrc` ou `.profile`.
+
+## Du symptôme au geste
+
+| Symptôme | Geste |
+|---|---|
+| `synchronisation incomplète au démarrage` | relancer les trois scripts sans `--quiet`, lire la ligne en erreur |
+| `super-claude: command not found` | `ls -l ~/.local/bin/super-claude` ; lien absent : `install` ; lien présent : le PATH |
+| `is a shell function` | `grep -n super-claude` dans les fichiers du shell ; `install` ne migre que `~/.shell-functions.sh`, le reste est à l'utilisateur |
+| `existe et n'est pas un lien — laissé tel quel` | fichier étranger : le montrer, ne pas l'écraser |
+| `non relié vers` ou `copie bin échouée` | droits ou disque de `~/.local/bin` et du dossier de la copie ; corriger, relancer `install` |
+| TAB ne propose rien | `exec zsh`, puis lien `$ZSH_CUSTOM/kodflow-shell.zsh` ou ligne marquée de `.zshrc` |
+| ancienne version exécutée | comparer `<dossier>/kodflow-shell/.source` avec le chemin installé |
+
+Chaque diagnostic finit par `--check` et `type super-claude`.
 
 ## Ce que l'intégration donne, une fois posée
 

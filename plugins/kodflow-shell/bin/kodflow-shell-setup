@@ -20,6 +20,15 @@ DEST=$CLAUDE_CONFIG_DIR/kodflow-shell
 BINDIR=$HOME/.local/bin
 OMZ_CUSTOM=${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}
 ZSHRC=$HOME/.zshrc
+# A .zshrc that is a symlink (dotfiles) stays a symlink: rewrites go to the file
+# it points at, never over the link.
+ZSHRC_FILE=$ZSHRC
+n=0
+while [ -L "$ZSHRC_FILE" ] && [ "$n" -lt 10 ]; do
+    l=$(readlink "$ZSHRC_FILE") || break
+    case "$l" in /*) ZSHRC_FILE=$l ;; *) ZSHRC_FILE=$(dirname -- "$ZSHRC_FILE")/$l ;; esac
+    n=$((n + 1))
+done
 MARKER='# kodflow-shell'
 
 QUIET=0; CHECK=0; UNINSTALL=0
@@ -100,7 +109,34 @@ unlink_ours() {
     esac
 }
 
+# Where the mirror lives, said first: a HOME and a CLAUDE_CONFIG_DIR that do not
+# go together act on another configuration than the one the user has in mind.
+{ [ "$CHECK" -eq 1 ] || [ "$UNINSTALL" -eq 1 ]; } && say "destination : $DEST"
+
+# points_into_dest <path>: 0 when the link or launcher at <path> targets our mirror.
+points_into_dest() {
+    if is_launcher "$1"; then
+        t=$(sed -n 2p "$1" 2>/dev/null); t=${t#"$LAUNCHER_TAG "}
+    else
+        t=$(readlink "$1" 2>/dev/null || echo "")
+    fi
+    case "$t" in "$DEST"/*) return 0 ;; esac
+    return 1
+}
+
 if [ "$UNINSTALL" -eq 1 ]; then
+    # Neither command links into this mirror: the environment may be mixed (a
+    # throwaway HOME with the real CLAUDE_CONFIG_DIR). Refuse only when the
+    # folder lies outside HOME; a second configuration folder under the same
+    # HOME legitimately has no link.
+    if [ -d "$DEST" ] && ! points_into_dest "$BINDIR/super-claude" \
+       && ! points_into_dest "$BINDIR/claude-sessions"; then
+        warn "aucun lien de $BINDIR ne pointe vers $DEST : HOME et CLAUDE_CONFIG_DIR vont-ils ensemble ?"
+        case "$CLAUDE_CONFIG_DIR" in
+            "$HOME"|"$HOME"/*) ;;
+            *) [ "$CHECK" -eq 1 ] || exit 3 ;;
+        esac
+    fi
     # superclaude is no longer installed, but a machine set up before its
     # removal may still carry it: uninstall takes it along when it is ours.
     for f in super-claude claude-sessions superclaude; do unlink_ours "$BINDIR/$f"; done
@@ -109,8 +145,13 @@ if [ "$UNINSTALL" -eq 1 ]; then
         if [ "$CHECK" -eq 1 ]; then
             say "à nettoyer $ZSHRC"
         else
-            tmp=$ZSHRC.kodflow-shell.$$
-            grep -v "$MARKER" "$ZSHRC" > "$tmp" && mv "$tmp" "$ZSHRC" && say "nettoyé $ZSHRC"
+            tmp=$ZSHRC_FILE.kodflow-shell.$$
+            cp -p "$ZSHRC_FILE" "$tmp" 2>/dev/null
+            if grep -v "$MARKER" "$ZSHRC_FILE" > "$tmp" && mv "$tmp" "$ZSHRC_FILE"; then
+                say "nettoyé $ZSHRC"
+            else
+                rm -f "$tmp"
+            fi
         fi
     fi
     if [ "$CHECK" -eq 1 ]; then
@@ -157,7 +198,7 @@ fi
 for f in super-claude claude-sessions; do
     want=$DEST/bin/$f
     have=$(readlink "$BINDIR/$f" 2>/dev/null || echo "")
-    if [ "$have" = "$want" ] || is_launcher "$BINDIR/$f" "$want"; then
+    if { [ "$have" = "$want" ] || is_launcher "$BINDIR/$f" "$want"; } && [ -x "$want" ]; then
         say "ok      $BINDIR/$f"
         continue
     fi
@@ -249,7 +290,8 @@ if [ -f "$ZSHRC" ] && grep -q '\.zsh/claude-sessions\.zsh' "$ZSHRC" 2>/dev/null;
     if [ "$CHECK" -eq 1 ]; then
         say "à retirer $ZSHRC (ancienne ligne ~/.zsh/claude-sessions.zsh)"
     else
-        tmp=$ZSHRC.kodflow-shell.$$
+        tmp=$ZSHRC_FILE.kodflow-shell.$$
+        cp -p "$ZSHRC_FILE" "$tmp" 2>/dev/null
         # The comment block directly above the line belongs to it: drop both,
         # or every reinstall leaves another orphan paragraph behind.
         awk '
@@ -257,7 +299,8 @@ if [ -f "$ZSHRC" ] && grep -q '\.zsh/claude-sessions\.zsh' "$ZSHRC" 2>/dev/null;
             /^[[:space:]]*#/               { buf = buf $0 "\n"; next }
             { printf "%s", buf; buf=""; print }
             END { printf "%s", buf }
-        ' "$ZSHRC" > "$tmp" && mv "$tmp" "$ZSHRC"
+        ' "$ZSHRC_FILE" > "$tmp" && mv "$tmp" "$ZSHRC_FILE"
+        [ -e "$tmp" ] && rm -f "$tmp"
         say "retiré  ancienne ligne dans $ZSHRC"
     fi
 fi

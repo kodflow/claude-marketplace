@@ -371,6 +371,44 @@ chmod u+w "$fakehome/.local/bin"
 [[ $EUID -eq 0 ]] || { [[ $out != *"lié     $fakehome/.local/bin/super-claude"* && -L $fakehome/.local/bin/super-claude ]] \
   && ok "dossier non inscriptible : échec signalé, lien intact" || ko "dossier non inscriptible : échec signalé" "$out"; }
 
+# --- 13c. désinstallation : destination affichée, HOME et dossier désassortis -
+box=$(new_sandbox mixed)
+fakehome=$box/home; mkdir -p $fakehome
+run_setup $fakehome --quiet >/dev/null 2>&1 || true
+out=$(run_setup $fakehome --check 2>&1)
+is "--check : la destination est la première ligne" "${out%%$'\n'*}" "destination : $fakehome/.claude/kodflow-shell"
+# autre HOME, dossier de configuration réel (hors de ce HOME) : refus, rien supprimé
+otherhome=$box/other; mkdir -p $otherhome
+out=$(HOME=$otherhome CLAUDE_CONFIG_DIR=$fakehome/.claude ZSH_CUSTOM=$otherhome/omz ZDOTDIR=$otherhome \
+  $ROOT/bin/kodflow-shell-setup --uninstall 2>&1); rc=$?
+is "--uninstall : HOME et dossier désassortis, code 3" "$rc" "3"
+has "--uninstall : le dit" "$out" "HOME et CLAUDE_CONFIG_DIR vont-ils ensemble ?"
+[[ -d $fakehome/.claude/kodflow-shell ]] && ok "--uninstall désassorti : la copie reste" || ko "--uninstall désassorti : la copie reste" "supprimée"
+# deuxième dossier de configuration sous le même HOME, sans lien : on continue
+mkdir -p $fakehome/B/kodflow-shell/bin; : > $fakehome/B/kodflow-shell/.stamp
+HOME=$fakehome CLAUDE_CONFIG_DIR=$fakehome/B ZSH_CUSTOM=$fakehome/omz ZDOTDIR=$fakehome \
+  $ROOT/bin/kodflow-shell-setup --uninstall >/dev/null 2>&1; rc=$?
+is "--uninstall : second dossier sous le même HOME, code 0" "$rc" "0"
+[[ ! -d $fakehome/B/kodflow-shell ]] && ok "--uninstall : second dossier supprimé" || ko "--uninstall : second dossier supprimé" "encore là"
+# --check : un lien dont la cible a disparu n'est pas « ok »
+rm -rf $fakehome/.claude/kodflow-shell
+out=$(run_setup $fakehome --check 2>&1)
+hasnt "--check : lien cassé non déclaré ok" "$out" "ok      $fakehome/.local/bin/super-claude"
+
+# --- 13d. .zshrc lien symbolique : reste un lien --------------------------------
+box=$(new_sandbox zshlink)
+fakehome=$box/home; mkdir -p $fakehome/dot
+print -r -- 'export A=1' > $fakehome/dot/zshrc
+ln -s dot/zshrc $fakehome/.zshrc
+run_setup $fakehome --quiet >/dev/null 2>&1 || true
+run_setup $fakehome --uninstall >/dev/null 2>&1 || true
+[[ -L $fakehome/.zshrc ]] && ok "--uninstall : .zshrc reste un lien" || ko "--uninstall : .zshrc reste un lien" "fichier ordinaire"
+is "--uninstall : ligne retirée à travers le lien" "$(<$fakehome/dot/zshrc)" "export A=1"
+print -r -- '[ -r ~/.zsh/claude-sessions.zsh ] && source ~/.zsh/claude-sessions.zsh' >> $fakehome/dot/zshrc
+run_setup $fakehome --quiet >/dev/null 2>&1 || true
+[[ -L $fakehome/.zshrc ]] && ok "migration : .zshrc reste un lien" || ko "migration : .zshrc reste un lien" "fichier ordinaire"
+hasnt "migration : ancienne ligne retirée à travers le lien" "$(<$fakehome/dot/zshrc)" ".zsh/claude-sessions.zsh"
+
 # --- 14. mise à jour : un fichier retiré en amont disparaît -----------------
 box=$(new_sandbox stale)
 fakehome=$box/home; mkdir -p $fakehome
