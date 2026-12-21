@@ -1,9 +1,9 @@
 # Review Dimension Taxonomy (consumed by Phase 5 micro pass)
 
 The full per-dimension checklist that `developer-executor-*` and `developer-specialist-*`
-producers run during the **MICRO PASS** (review.md Phase 5) and that the **MACRO PASS**
+producers run during the **MICRO PASS** (SKILL.md, Phases 4-5) and that the **MACRO PASS**
 (Phase 4) consumes at file level. Not prose — a checklist. Each dimension declares its
-**owner agent** (binding, from review.md Phase 5 `dimensions_checked`), the **required
+**owner agent** (binding, from SKILL.md Phases 4-5, `dimensions_checked`), the **required
 counterexample type**, and its **activation gate**.
 
 ## How producers consume this file
@@ -11,7 +11,7 @@ counterexample type**, and its **activation gate**.
 ```yaml
 consume_protocol:
   - "You own only the dimensions whose `owner` names your agent. Run those macro + micro checks."
-  - "A finding ships ONLY with file:line(s) + the dimension's required counterexample. No counterexample -> DEMOTE to Needs-Verification (gating), never drop. (review.md §Severity)"
+  - "A finding ships ONLY with file:line(s) + the dimension's required counterexample. No counterexample -> DEMOTE to Needs-Verification (gating), never drop. (contract.md, Severity & Confidence Model)"
   - "Mark a dimension checked:true ONLY if you emitted a finding OR an explicit clean statement:
        clean: \"<reason> @ <file:line>\"  (cited line mandatory)."
   - "A checked:true with neither a finding nor a cited clean line is REJECTED by the Judge (Phase 7.5) and reverts the dimension to `unverified` -> verdict cannot be APPROVE."
@@ -79,8 +79,8 @@ counterexample: source->sink     # exact source line + sink line; minimal POC wh
 gate: always
 why: |
   Highest blast radius per defect. Deterministic SAST/secrets/SCA tiers (Phase 3) feed
-  grounded hits here; the old FP loopholes (defer secrets to a hook, dismiss 'theoretical')
-  are abolished — dismissal requires a cited justifying line (else it is itself a finding).
+  grounded hits here; a committed secret is never deferred to a hook, and a race is never
+  dismissed as 'theoretical' — dismissal requires a cited justifying line (else it is itself a finding).
 macro:
   - "Manual taint/dataflow from every user-controlled SOURCE (request params, env, files, network) to sensitive SINK (SQL, shell, eval, deserialization, file path, template) ACROSS file boundaries."
   - "Auth/authorization on every new/changed endpoint: authN present, authZ/ownership enforced (IDOR), privilege boundary not crossed, session/JWT validated."
@@ -111,7 +111,7 @@ clean_template: 'clean: "no tainted source reaches a sink; secrets/crypto/authZ 
 
 ```yaml
 dimension: idioms
-owner: developer-specialist-{lang}    # routed via "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/route-agent.sh (review.md Phase 6)
+owner: developer-specialist-{lang}    # routed via "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/route-agent.sh (SKILL.md, Phase 6)
 counterexample: repro                  # idiom footgun -> wrong output; PURE style -> nitpick bucket, no CE
 gate: always (fire only on matching file extensions)
 why: |
@@ -205,7 +205,7 @@ counterexample: benchmark               # A/B before-vs-after in scratch (build/
 gate: always
 why: |
   Regressions degrade UX and cost money; static review catches algorithmic and query issues.
-  Asserted speedups with NO benchmark cannot raise confidence (review.md §5.5).
+  Asserted speedups with NO benchmark cannot raise confidence.
 macro:
   - "Identify changes on hot paths (cross-ref behavioral hotspots = git change-frequency x complexity) and weight findings there."
   - "Detect N+1 query patterns, missing batching/pagination, unbounded fan-out, synchronous calls in loops across the call graph."
@@ -434,7 +434,7 @@ clean_template: 'clean: "every existing touched-dir+ancestor CLAUDE.md iso with 
 ## Counterexample Reference (binding per category)
 
 ```yaml
-counterexample_contract:               # review.md §5.5 / §Severity — missing CE => DEMOTE (gating), never drop
+counterexample_contract:               # contract.md — missing CE => DEMOTE (gating), never drop
   repro:
     must_contain: "concrete input -> observed wrong output (runnable repro in scratch when feasible, else a step-by-step simulation trace)."
     used_by: [correctness, idioms, error_handling, portability, testing(mutation), observability, a11y_i18n]

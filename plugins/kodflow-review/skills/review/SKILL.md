@@ -259,13 +259,14 @@ A diff over 30 files or 1500 lines: the budget section of `output.md`.
 
 ## The loop (Phase 10)
 
-`--loop N` stops after N passes whatever is left: print what is open and ask.
-Without N, the conditions below decide. Each pass is a full review; its fixes go
-through `/kodflow-workflow:refine review-fixes-<TS>`, whose `/goal` line the user
-types. The next pass keeps every reviewer and reads the whole diff, the fixes
-marked as new code. The fix brief and the re-review: `cyclic.md`.
+`--loop` runs one pass per call. A pass is a full review; its fixes go through
+`/kodflow-workflow:refine review-fixes-<TS>`, whose `/goal` line the user types, and the
+pass ends there. The next pass is a new call by the user once the goal is met; `N` counts
+those calls, and at `N` print what is open and ask. The next pass keeps every reviewer and
+reads the whole diff, the fixes marked as new code. The fix brief and the re-review:
+`cyclic.md`.
 
-Exit only when all hold:
+No further pass is needed only when all hold:
 
 1. no CRITICAL or HIGH confirmed;
 2. no CRITICAL or HIGH in Needs Verification;

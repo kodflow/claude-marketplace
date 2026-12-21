@@ -51,7 +51,7 @@ verifier's result, a summary of the manifest and the list of removals. Files:
 /kodflow-review:review <target>            # A PR number, !<MR>, a branch, a range a..b, a path
 /kodflow-review:review --staged            # Staged changes only
 /kodflow-review:review --deep              # Full level, three passes
-/kodflow-review:review --loop [N]          # Full level, review and fix; stops after N passes whatever is left
+/kodflow-review:review --loop [N]          # Full level, review and fix; one pass per call, N counts the calls
 /kodflow-review:review --plan <slug>       # Review a plan before /goal
 /kodflow-review:review --comment           # Post the findings and answers on the PR/MR (no fix, no watch)
 /kodflow-review:review --full [<PR#>|<branch>]   # Full level; commit, push, open PR/MR, review, fix, watch until merged/closed (full.md)
