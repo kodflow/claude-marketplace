@@ -35,7 +35,7 @@ tasks:
               source: {type: string, minLength: 1}
               checked: {type: boolean}
   - id: primary-sources
-    role: developer-executor-design
+    role: developer-executor-correctness
     access: read
     timeout: 240
     retries: 1
