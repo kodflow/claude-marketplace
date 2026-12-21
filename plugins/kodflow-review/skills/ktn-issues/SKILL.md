@@ -70,7 +70,7 @@ Usage: /ktn-issues [<owner>/<repo>] [--triage-only] [--issue N,...] [--resume]
   Lazy     close not_planned + label `lazy` + a rewrite that lints clean
   Fix      red test first · narrow · negative control both directions
   Ship     one commit per issue (Fixes #N) · a PR per train · never merges
-  Review   /code-review max · /review · exemption breaker · corpus diff
+  Review   /code-review max · /kodflow-review:review · exemption breaker · corpus diff
 
   Ledger   ${XDG_STATE_HOME:-~/.local/state}/ktn-issues/<owner>-<repo>/
 ════════════════════════════════════════════════════════════════
@@ -195,7 +195,8 @@ the ledger.
    (exemptions challenged, too wide, narrowed), the corpus diff per rule when
    the project has one, and the measured size against the soft ceiling (row 9).
    Lazy closures belong to no train; list them in the first PR.
-3. **Never merge.** Watch CI to its end; a red check is fixed by a new commit
+3. **Never merge.** Watch CI and comments as `kodflow-review:review`'s `full.md`
+   section 4 describes, without its merge step, to the end; a red check is fixed by a new commit
    on the branch, never by a force-push over a reviewed history unless the
    project allows it.
 4. Report: issues read, lazy closed (with precedent), fixed, obsolete, the PR

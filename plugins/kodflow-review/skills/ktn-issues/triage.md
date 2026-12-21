@@ -10,10 +10,16 @@ a time is how a rule erodes.
 ## Phase 2 — Read the precedents
 
 ```bash
-gh issue list -R <owner>/<repo> --state closed --label lazy --limit 1000 \
-  --json number,title,body,stateReason,closedAt,url > "$STATE/lazy.json"
-jq '[.[] | select(.stateReason == "NOT_PLANNED")]' "$STATE/lazy.json" > "$STATE/precedents.json"
+set -o pipefail
+gh api --paginate 'repos/<owner>/<repo>/issues?state=closed&labels=lazy&per_page=100' \
+  --jq '.[] | select(.pull_request == null and .state_reason == "not_planned") | {number, title, body, closed_at, html_url}' \
+  | jq -s . > "$STATE/precedents.json" || echo "PRECEDENTS FAILED"
+jq length "$STATE/precedents.json"
 ```
+
+Print the count. If the command failed, stop: an empty file is not "no
+precedent". If the count is 0, confirm it against the number of closed issues
+the `lazy` label holds before judging anything.
 
 For every precedent, fetch the **closing comment** (`gh issue view <N>
 --comments`, the last comment by the maintainer before the close). That comment
@@ -41,7 +47,7 @@ narrowed, which tells you where the boundary now sits.
 | Kind | Examples | Path |
 |------|----------|------|
 | `rule` | false positive, wrong message, asks for an exemption, severity complaint | verdict below |
-| `other` | crash, wrong output, feature, refactor, performance, docs, CI | straight to `fix.md`, after checking it still holds on the default branch |
+| `other` | crash, wrong output, feature, refactor, performance, docs, CI | straight to `fix.md`, after checking it still holds on the default branch; with no visible cause, `kodflow-review:debug` first, before `fix.md` section 3 |
 
 An `other` issue whose reproduction no longer reproduces on the default branch
 is `obsolete`: close it as completed citing the commit that fixed it (`git log
