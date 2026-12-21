@@ -1,4 +1,4 @@
-# Cyclic Workflow & Guardrails (Phase 14-15)
+# Cyclic Workflow & Guardrails
 
 ## Path Resolution (MANDATORY)
 
@@ -6,54 +6,16 @@ All `.claude/` paths MUST be absolute: `${WORKSPACE_ROOT}/.claude/plans/` (resol
 
 ---
 
-## Phase 14.0: Language-Specialist Dispatch
+## Fix brief
 
-**Route fixes to language-specialist agents via /goal:**
+Fixes are not applied by `/review`. With `--loop`, it writes `.claude/plans/review-fixes-{timestamp}.md`; `kodflow-workflow:refine` compacts it into a goal contract and prints the `/goal` line; the user types it, and the language specialist of each file applies the fixes. `--loop` stops there after each pass. The brief of the fixing agent holds two rules:
 
-```yaml
-language_specialist_dispatch:
-  goal: "Delegate fixes to language specialist"
-
-  routing:
-    ".go":    "developer-specialist-go"
-    ".py":    "developer-specialist-python"
-    ".ts":    "developer-specialist-nodejs"
-    ".js":    "developer-specialist-nodejs"
-    ".rs":    "developer-specialist-rust"
-    ".cpp":   "developer-specialist-cpp"
-    ".cc":    "developer-specialist-cpp"
-    ".hpp":   "developer-specialist-cpp"
-    ".c":     "developer-specialist-c"
-    ".h":     "developer-specialist-c"
-    ".zig":   "developer-specialist-zig"
-    ".sql":   "data-specialist-postgres"
-    ".sh":    "developer-executor-shell"
-    "Dockerfile": "developer-executor-shell"
-
-  dispatch:
-    # skills-cleanup C2: fixes are not auto-applied here. /review --loop writes the fixes
-    # plan; /refine compacts it into a goal contract; /goal (the canonical executor) then
-    # drives that contract to completion. The handoff is /refine -> /goal, matching the
-    # other review modules (review.md Phase 5 "applied by /refine -> /goal"); no custom loop engine.
-    primitive: |
-      /refine review-fixes-{timestamp}      # prepares the goal contract from the fixes plan
-      # -> emits a /goal directive that applies each fix_patch grouped by language via
-      #    developer-specialist-{lang}, stopping when a re-review reports 0 CRITICAL and 0 HIGH.
-    fallback_when_goal_absent: "apply the fixes listed in the review-fixes plan manually"
-    executor: "developer-specialist-{lang}"
-
-  integration_with_goal:
-    workflow:
-      1: "/review generates plan with findings + fix_patch"
-      2: "/refine compacts the review-fixes plan into a goal contract (.claude/goals/<slug>.md)"
-      3: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
-      4: "language-specialist agents apply fixes until the stop condition holds"
-      5: "the user runs --loop again: the new pass checks the six conditions of SKILL.md Phase 10"
-```
+- A finding with more than one acceptable fix goes to the user as a question. The fixing agent never settles it, and the final report lists it as decided by the user or still open.
+- A fix that needs a new mechanism (store, queue, protocol step, background task) is not written inside the loop: it becomes a question to the user or its own change.
 
 ---
 
-## Phase 15.0: Cyclic Validation
+## Cyclic Validation
 
 **One pass per call, until nothing is left OR the --loop limit.** A pass ends on the
 `/goal` line. Each iteration is a new call by the user, after the goal is met; N counts
@@ -65,12 +27,12 @@ cyclic_workflow:
 
   modes:
     no_flag: "Single review, no fix, no loop"
-    loop_only: "--loop → One pass per call, no limit on the calls"
-    loop_N: "--loop 5 → At most 5 calls"
+    loop_only: "--loop: one pass per call; the conditions of SKILL.md (Phase 10) say when no further pass is needed"
+    loop_N: "--loop N: N counts the calls; at N print what is open and ask the user"
 
   flow:
     iteration_1:
-      1_review: "Full analysis (15 phases, 5 agents)"
+      1_review: "Full analysis"
       2_generate_plan: ".claude/plans/review-fixes-{timestamp}.md"
       3_dispatch_to_goal: "/refine prints the /goal line, the user types it; --loop stops there after each pass"
 
@@ -83,18 +45,15 @@ cyclic_workflow:
         checked on every input type and every call site it now receives, and the
         criteria table is recomputed, since a test added by a fix may prove a
         different path than the criterion's.
-      2_check_remaining:
-        if: "one of the exit conditions of SKILL.md Phase 10 does not hold (CRITICAL or HIGH left, verifier not passing, a CLAUDE.md in needs-update)"
+      2_check_loop_limit:
+        if: "iteration >= N"
+        then: "Say that the limit is reached, print what is open and ask"
+      3_check_remaining:
+        if: "a condition of SKILL.md (Phase 10) fails"
         then: "Generate a new plan, print its /goal line, stop: the next pass is the user's next call"
         else: "Say that nothing is left (success)"
-      3_check_loop_limit:
-        if: "iteration >= N"
-        then: "Say that the limit is reached, with what is left"
 
-  exit_conditions:
-    - "All six conditions of SKILL.md Phase 10 hold"
-    - "--loop limit reached"
-    - "User interrupt (Ctrl+C)"
+  exit_conditions: "No further pass is needed only when the six conditions of SKILL.md (Phase 10) all hold; or the --loop limit N, or a user interrupt."
 
   output_per_iteration:
     format: |
@@ -114,6 +73,7 @@ cyclic_workflow:
 |--------|--------|
 | Auto-approve; merge without the user's go | FORBIDDEN (`--full`: `full.md` §5) |
 | Skip security issues | FORBIDDEN |
+| The fixing agent settles a finding that has several acceptable fixes | FORBIDDEN (ask the user) |
 | Modify code directly | FORBIDDEN (fixes go through specialists) |
 | Post comment without user validation | FORBIDDEN, except under `--comment` / `--full` |
 | Mention AI in PR responses | **ABSOLUTE FORBIDDEN** |
@@ -161,64 +121,3 @@ error_handling:
 ```
 
 ---
-
-## Shell Safety Checks (if *.sh present)
-
-```yaml
-shell_safety_axes:
-  1_download_safety:
-    checks:
-      - "mktemp for temporary files?"
-      - "curl --retry --proto '=https'?"
-      - "install -m instead of chmod?"
-      - "rm -f cleanup?"
-
-  2_download_robustness:
-    checks:
-      - "Track download failures?"
-      - "Exit if critical?"
-      - "Avoid silent failures?"
-
-  3_path_determinism:
-    checks:
-      - "Absolute paths in configs?"
-      - "No implicit PATH dependency?"
-
-  4_fallback_completeness:
-    checks:
-      - "Fallback copies binary to correct location?"
-
-  5_input_resilience:
-    checks:
-      - "Handles empty input?"
-      - "set -e with graceful handling?"
-
-  6_url_validation:
-    checks:
-      - "Release URL exists?"
-      - "Official script if available?"
-```
-
----
-
-## Review Iteration Loop
-
-```yaml
-iteration_loop:
-  description: |
-    Continuous improvement based on bot feedback.
-
-  process:
-    1: "Collect bot suggestions (Phase 2.6)"
-    2: "Extract BEHAVIOR (not the fix)"
-    3: "Categorize (shell/security/quality)"
-    4: "Add to workflow (user approves)"
-    5: "Commit the improvement"
-
-  example:
-    input: "Use mktemp to prevent partial writes"
-    output:
-      behavior: "Downloads should use temp files"
-      category: "shell_safety"
-      axis: "1_download_safety"
-```

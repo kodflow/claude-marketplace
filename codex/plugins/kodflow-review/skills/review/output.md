@@ -2,7 +2,7 @@
 
 How the review is rendered, which flags change it, and the budget controller
 that keeps a large diff from exhausting the run. Read this at Phase 9, when
-the findings are settled and the report is being written.
+the findings are settled, or for an option of the request.
 
 ## Output
 
@@ -15,42 +15,58 @@ Posting depends on the flags:
 | `--full` | the same, plus replies to every review comment (human or bot) and the resolution of the threads it fixed — `full.md` |
 
 The NO-AI-mention rule applies to everything posted, committed or titled, drafts
-included. Generates:
-- Console report: walkthrough, Mermaid (when applicable), verdict (0–5 or INCONCLUSIVE),
-  Confirmed findings (by severity×confidence), **Needs-Verification tier (gating)**,
-  nitpicks bucket, tier-status table (from `.out`), verifier result, coverage-manifest
-  summary, suppression appendix.
-- `$SCRATCH/review-manifest-{ts}.json` (machine, verifier-checked).
-- `.claude/plans/review-fixes-{timestamp}.md` for `/refine` -> `/goal`.
+included.
 
-Synthesis details: **read `synthesis.md`**.
+## Targeted report
+
+```markdown
+Level: targeted; not run: manifest, verifier, <absent tools, checks the user refused>
+
+| Severity | Where | Failing case | Fix |
+|---|---|---|---|
+
+Needs verification: <same columns, with what is missing to confirm>
+Tools: <the table printed by review-tiers.sh>
+Open questions: <a finding with several acceptable fixes, or a fix that needs a new mechanism>
+Targeted review: not an approval.
+```
+
+An empty table is said in words: what was read, by whom, and "no defect found".
+
+## Full report
+
+First line `Level: full; not run: <list, or none>`, then the layout of `synthesis.md`:
+walkthrough, a diagram when several services, a schema or core logic change, the verdict
+line, the confirmed findings, Needs Verification, the nitpicks, the tool table, the
+verifier's result, a summary of the manifest and the list of removals. Files:
+`$SCRATCH/manifest.json`, and `.claude/plans/review-fixes-<TS>.md` for
+`/refine`.
 
 ---
 
 ## Usage / Flags
 
 ```
-/review                     # Single review (no fix, no loop)
-/review --loop [N]          # Cyclic until correctness-clear AND verifier-green
+/review                     # Targeted review of the current branch and working tree (no fix, no loop)
+/review <target>            # A PR number, !<MR>, a branch, a range a..b, a path
+/review --staged            # Staged changes only
+/review --deep              # Full level, three passes
+/review --loop [N]          # Full level, review and fix; one pass per call, N counts the calls
+/review --plan <slug>       # Review a plan before /goal
 /review --comment           # Post the findings and answers on the PR/MR (no fix, no watch)
-/review --full [<PR#>|<branch>]   # Commit, push, open PR/MR, review, fix, watch until merged/closed (full.md)
+/review --full [<PR#>|<branch>]   # Full level; commit, push, open PR/MR, review, fix, watch until merged/closed (full.md)
 /review --full --merge      # Same, and merge when everything is green without asking
                             #   (an explicit "merge it" in the prompt does the same; never for a
                             #   third-party PR or a production deploy)
-/review --pr <n>            # GitHub PR    /review --mr <n>   # GitLab MR
-/review --staged            # Staged changes only
-/review --file <path>       # Single file (still macro+micro+manifest+verifier for it)
 /review --security|--correctness|--design|--quality|--concurrency|--perf|--portability|--privacy
-/review --deep              # Force deep pass + ensemble (N=3)
+                            # Only the reviewers that own this dimension
 /review --strictness chill|assertive       # default: assertive
-/review --triage            # Large-diff mode (>30 files OR >1500 lines); micro-deferral -> INCONCLUSIVE
+/review --triage            # Large diff (>30 files OR >1500 lines): see the budget below
 /review --describe          # Force auto-describe (draft only)
 /review --tier all|internal|external|coderabbit|deterministic
-/review --no-poc            # Skip POC/benchmark (findings demoted; verdict forced INCONCLUSIVE)
+/review --no-poc            # Skip POC/benchmark (findings demoted; a full verdict becomes INCONCLUSIVE)
 /review --help
 ```
-
-**IF `the arguments` contains `--help`**: print this Usage block and STOP.
 
 ---
 
@@ -60,17 +76,10 @@ Synthesis details: **read `synthesis.md`**.
 budget:
   normal: {max_files: 30, max_lines: 1500, max_comments: 80}
   graph:  {max_symbols: 40, max_callers_per_symbol: 25}     # hard caps to bound context
-  manifest: "compact form: counts + ranges, not full source echoes"
   triage:
     trigger: "files > 30 OR lines > 1500"
-    action: "Prioritize risk-touched + security; STILL emit a manifest covering 100% of hunks
-             at macro level. Deferred micro on risk-touched files -> verdict INCONCLUSIVE
-             (never a clean pass); deferred micro on low-risk files -> listed as
-             micro_pass: deferred(reason), never silently omitted."
+    action: "Read risk-touched and security files first. Targeted: name in the first line the
+             files nobody read. Full: every file still gets its macro pass; a function left
+             unread is listed with its reason and makes the verdict INCONCLUSIVE."
   output_caps: {critical: unlimited, high: 10, medium: 5, low(nitpicks): collapsed}
 ```
-
-Even in TRIAGE the verifier accounts for **every** hunk; deferred micro passes are
-explicit and downgrade the verdict.
-
----

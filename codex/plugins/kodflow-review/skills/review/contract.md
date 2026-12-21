@@ -1,9 +1,7 @@
-# /review — scoring contract and anti-theater rules
+# /review — severity, confidence and verdict
 
-Reference material for the phases in `SKILL.md`: how severity and confidence
-are scored (they are decoupled), and the hard rules that make a fake pass
-mechanically detectable. Read this before assigning a severity or writing the
-verdict.
+How a finding is scored, and what each guardrail rests on. Read it before giving a
+severity or writing the verdict. The gates themselves are in `SKILL.md`.
 
 ## Severity & Confidence Model (decoupled — and the gate is real)
 
@@ -39,16 +37,16 @@ missing-but-applicable tool caps the achievable confidence for that dimension.
 category-appropriate counterexample (repro / source->sink / interleaving / benchmark).
 Missing the counterexample -> **demote** (which now gates), never drop.
 
-**Verdict synthesis:** one **0–5 PR merge score** fusing max severity + blast-radius/
+**Verdict synthesis (full level only):** one **0–5 PR merge score** fusing max severity + blast-radius/
 complexity + pattern-alignment: `5 = merge`, `3 = address-first`, `0–1 = rethink`. Plus a
 sixth terminal state **INCONCLUSIVE** (see below). A **ratchet/delta gate** blocks only
 when the change makes a *touched* file WORSE, not on pre-existing debt.
 
-**INCONCLUSIVE (non-APPROVE) is forced when:** verifier failed; canary failed; `--no-poc`
+**INCONCLUSIVE (non-APPROVE) is forced when:** the verifier failed; `--no-poc`
 was used; TRIAGE deferred micro on risk-touched files; or an applicable tier needed for a
 CRITICAL-capable dimension is absent and no manual grounding replaced it; or a clause the
 conformance pass needs is BLOCKED (`passes.md` Phase 5.4). INCONCLUSIVE is
-the honest outcome and is preferred over a fabricated green manifest.
+the honest outcome: prefer it to a manifest filled for the form.
 
 **Output discipline:** rank by severity × confidence; collapse a nitpicks bucket; cap
 surfaced findings per tier with a verbose appendix; tunable strictness (`--strictness
@@ -58,24 +56,22 @@ Full rubric anchors + JSON schema: **read `triage.md`**.
 
 ---
 
-## Anti-Theater Guardrails (hard rules)
+## Guardrails
 
-| Guardrail | Enforcement |
-|-----------|-------------|
-| Evidence-or-reject | No `file:line` -> Judge auto-rejects before output |
-| Counterexample per category | repro / source->sink / interleaving / benchmark, else demote (gating) |
-| External manifest verifier | `review-verify-manifest.sh` recomputes hunks+symbols from git; exit 0=PASS, 1=INVALID, 2=not-approve-eligible, 3=usage (any nonzero blocks APPROVE) |
-| Symbol-set binding | `symbols_inspected` must ⊇ verifier's diff-extracted symbol set; under-count = INVALID |
-| Doc & CLAUDE.md sync | verifier recomputes the CLAUDE.md files that exist on the touched dirs + ancestors (none = not applicable); any absent, unproven or wrong-status entry in `doc_sync.claude_md[]` = INVALID; `needs-update` blocks loop exit |
-| Tier table from output | exit/findings PARSED from `.out`; model-authored tier numbers = INVALID |
-| Dimension ownership | every `checked:true` names an owner that emitted a finding or a cited `clean:` line |
-| Canary self-test | seeded defect must be flagged; failure -> empty-findings verdict becomes INCONCLUSIVE |
-| Needs-Verification gate | any CRITICAL/HIGH there caps score <=3 and blocks loop exit (no "unexamined" weasel) |
-| --no-poc / TRIAGE micro-defer | forces INCONCLUSIVE, never a clean APPROVE |
-| Judge stage | re-grounds every finding; logs all drops; "empty grep != proof" |
-| No theater edits | replying/LGTM/re-emitting a summary is NOT a review; diff_hash mismatch detects no-op |
-| Tool-absent honesty | `absent` is loud and caps confidence; never silently treated as pass |
-| Auditable suppression | every FP exclusion MUST cite the justifying line; unjustified exclusion is itself a finding |
-| Hard gates live here | the verdict-gating rules live in THIS file + the verifier script, not only in "read the module" prose |
+| Guardrail | Rests on |
+|---|---|
+| A finding shows its place | no `file:line`: sent back once, then rejected and logged (`triage.md`) |
+| A counterexample per category | repro, source to sink, interleaving, benchmark, contract difference; none: Needs Verification, which gates |
+| Tool table | printed by `review-tiers.sh`; the verifier compares it with `$DET` row by row |
+| An absent tool | named, lowers the confidence, never a pass |
+| Work list | files, classes, hunks and symbols come from git (`facts.json`), not from the reader |
+| What was read | each symbol has, in a reviewer's report, a line inside the change and one sentence on what was checked there; a sentence repeated on several symbols is refused |
+| A dimension said clean | only by a reviewer that ran and cites a line, else it is unverified |
+| CLAUDE.md | every existing one on the touched folders and their parents is `current` with its line, `needs-update` with a finding, or `updated` in the diff |
+| Needs Verification | a CRITICAL or HIGH there caps the score at 3 and blocks the end of the loop |
+| `--no-poc`, or a function left unread | INCONCLUSIVE |
+| Removals | logged with the line that justifies them; an unjustified removal is itself a finding |
+| Not a review | "LGTM", an edited comment, an earlier summary sent again |
 
----
+The verifier shows that the coverage was listed. It cannot show that the reading was
+good: a sentence can be written without thought. That judgment stays with you.

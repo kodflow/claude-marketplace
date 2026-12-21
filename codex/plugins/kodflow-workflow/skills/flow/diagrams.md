@@ -77,11 +77,13 @@ The whole thing. Default view.
        ╰────────────────────────────────────────────────────╯
                │
                ▼
-  /review [PR | MR | --local]       .claude/plans/review-fixes-<ts>.md
-  │ macro on every file, micro      $SCRATCH/review-manifest-<ts>.json
-  │ on every changed hunk           ──▶ /refine ──▶ /goal   (the cycle)
-  ◆ an external, non-LLM verifier recomputes the manifest from git
-  ◆ and VOIDS the whole run on a mismatch. That is the anti-fake-pass.
+  /review [PR | MR | branch | path]
+  │ targeted (default)   scanners, 2-4 reviewers, a short table
+  │ full (--deep --loop --full, or a sensitive change)
+  │                      every file and hunk, $SCRATCH/manifest.json,
+  │                      .claude/plans/review-fixes-<ts>.md
+  │                      ──▶ /refine ──▶ /goal   (the cycle)
+  ◆ no approval unless a script finds the manifest true to git
   └──▶ /warmup update · /adr   once the change is committed
 
 
@@ -104,7 +106,7 @@ The whole thing. Default view.
   /debug <symptom>   ◀── /fix        ──▶ /plan  /adr
   ◆ no fix is permitted until cause → mechanism → symptom is cited at file:line
   ( the proof gate returns the run to isolation rather than waving it through
-  /review --loop     converges on correctness, not on tone
+  /review --loop N   review, fix, review; stops after N passes and asks
   /lint              `make lint` if the Makefile has it, else the toolchain, to zero
   /hunt "<topic>"    matrix ──▶ verified issues ──▶ fixes ──▶ frozen pass ──▶ MR
   ◆ one scope approval; nothing is pushed before a frozen pass finds nothing
@@ -189,11 +191,13 @@ The whole thing. Default view.
       +--------------------------------------------------+
               |
               v
-  /review [PR | MR | --local]      .claude/plans/review-fixes-<ts>.md
-  | macro on every file, micro     $SCRATCH/review-manifest-<ts>.json
-  | on every changed hunk          --> /refine --> /goal   (the cycle)
-  <> an external, non-LLM verifier recomputes the manifest from git
-  <> and VOIDS the whole run on a mismatch. That is the anti-fake-pass.
+  /review [PR | MR | branch | path]
+  | targeted (default)   scanners, 2-4 reviewers, a short table
+  | full (--deep --loop --full, or a sensitive change)
+  |                      every file and hunk, $SCRATCH/manifest.json,
+  |                      .claude/plans/review-fixes-<ts>.md
+  |                      --> /refine --> /goal   (the cycle)
+  <> no approval unless a script finds the manifest true to git
   +--> /warmup update . /adr   once the change is committed
 
 
@@ -216,7 +220,7 @@ The whole thing. Default view.
   /debug <symptom>  <-- /fix        --> /plan  /adr
   <> no fix is permitted until cause -> mechanism -> symptom is cited file:line
   ( the proof gate returns the run to isolation rather than waving it through
-  /review --loop    converges on correctness, not on tone
+  /review --loop N  review, fix, review; stops after N passes and asks
   /lint             `make lint` if the Makefile has it, else the toolchain
   /hunt "<topic>"   matrix --> verified issues --> fixes --> frozen pass --> MR
   <> one scope approval; nothing is pushed before a frozen pass finds nothing
@@ -351,8 +355,8 @@ skills barely call each other, they hand each other files.
                      one file: findings sit in it           /review
 
   /review          .claude/plans/review-fixes-<ts>.md    /refine ──▶ /goal
-                     $SCRATCH/review-manifest-<ts>.json  an external non-LLM
-                     edits the plan in place, keeping    verifier — it can VOID it
+                     $SCRATCH/manifest.json (full level)  a script, which can
+                     edits the plan in place, keeping     refuse the approval
                      a backup under .history/
 
   /refine          .claude/goals/<slug>.md               you, with the /goal
@@ -398,8 +402,8 @@ skills barely call each other, they hand each other files.
                      one file: findings sit in it          /review
 
   /review          .claude/plans/review-fixes-<ts>.md   /refine -> /goal
-                     $SCRATCH/review-manifest-<ts>.json an external non-LLM
-                     edits the plan in place, keeping   verifier can VOID it
+                     $SCRATCH/manifest.json (full level) a script, which can
+                     edits the plan in place, keeping    refuse the approval
                      a backup under .history/
 
   /refine          .claude/goals/<slug>.md              you, with the /goal
@@ -548,7 +552,7 @@ dispatched in one message.
 ```text
   WHICH SKILL SENDS WORK DOWN HERE
   ─────────────────────────────────────────────────────────────────────────────
-  /review      the five executors, always · a language specialist per extension
+  /review      two to four reviewers; every owner the diff needs at full level
   /refine      no agent: it compiles, and reports a gap instead of filling it
   /challenge   three fixed lenses + every specialist the plan's evidence matches
   /feature  /fix   every specialist the technology matches — mandatory
@@ -603,7 +607,7 @@ dispatched in one message.
 ```text
   WHICH SKILL SENDS WORK DOWN HERE
   ------------------------------------------------------------------------------
-  /review     the five executors, always . a language specialist per extension
+  /review     two to four reviewers; every owner the diff needs at full level
   /refine     no agent: it compiles, and reports a gap instead of filling it
   /challenge  three fixed lenses + every specialist the plan's evidence matches
   /feature /fix   every specialist the technology matches -- mandatory

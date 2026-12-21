@@ -188,30 +188,29 @@ specialist), with a **cited doc line that contradicts the new code** as the requ
 counterexample (a `contract-diff`: doc claim vs actual behavior).
 
 **MICRO — CLAUDE.md re-synchronization (touched folders + ancestors).** Only the CLAUDE.md
-files that exist count: at the reviewed revision, or in the working tree when that is what is
-reviewed. Compute them and check each against the change, by the rules of
+files that exist count: at the reviewed revision (a local review of the working tree is read as a
+snapshot commit). Compute them and check each against the change, by the rules of
 `/warmup update`: no line may be false after it:
 
 ```bash
 # Touched directories + ALL ancestor directories up to the repo root, then keep the
-# CLAUDE.md files that exist. The repo root maps to the bare "CLAUDE.md". The verifier's
-# doc-sync check recomputes the same list: both sides of a rename, ignored files left out.
-ROOT="$(git -C "$PROJECT_DIR" rev-parse --show-toplevel)"
-in_root() { git -C "$ROOT" -c core.quotepath=false "$@"; }
-if [ "$HEAD" = "WORKTREE" ]; then
-  in_root diff --no-renames --name-only "$BASE" --
-  in_root ls-files --others --exclude-standard
-else
-  in_root diff --no-renames --name-only "$BASE...$HEAD" --
-fi | while IFS= read -r f; do
-  d="$(dirname "$f")"
-  while [ "$d" != "." ] && [ "$d" != "/" ]; do echo "$d/CLAUDE.md"; d="$(dirname "$d")"; done
-  echo "CLAUDE.md"
-done | sort -u | while IFS= read -r p; do
-  if [ "$HEAD" = "WORKTREE" ]; then
-    if [ -f "$ROOT/$p" ] && ! in_root check-ignore -q "$p"; then echo "$p"; fi
-  elif in_root cat-file -e "$HEAD:$p" 2>/dev/null; then echo "$p"; fi
-done
+# CLAUDE.md files that exist. The repo root maps to the bare "CLAUDE.md". This is
+# EXACTLY what the verifier's doc-sync check recomputes. HEAD comes from run.env:
+# always a commit (uncommitted work is read as a snapshot commit).
+DOC_DIRS="$(
+  printf '%s\n' "$CHANGED_FILES" | while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    d="$(dirname "$f")"
+    while :; do
+      if [ "$d" = "." ] || [ "$d" = "/" ] || [ -z "$d" ]; then echo "."; break; fi
+      echo "$d"; d="$(dirname "$d")"
+    done
+  done | sort -u
+)"
+printf '%s\n' "$DOC_DIRS" | while IFS= read -r d; do
+  [ "$d" = "." ] && p="CLAUDE.md" || p="$d/CLAUDE.md"
+  git cat-file -e "$HEAD:$p" 2>/dev/null && echo "$p"
+done | sort -u
 ```
 
 For each such file: correct a line the change made false, and add a rule or a pitfall the
@@ -226,13 +225,12 @@ severity and never changes the verdict. Route every CLAUDE.md/doc edit to the
 docs/commentator specialist (`developer-commentator`) — see `dimensions.md` dimension
 "Documentation & CLAUDE.md sync".
 
-**Emit into the manifest + plan.** Record the outcome in `coverage_manifest.doc_sync`
-(§Phase 8): per existing CLAUDE.md a `{path, status: current|needs-update|updated}` entry
-(`line` for current, `finding` for needs-update), plus the stale `docs[]`. The non-LLM
-verifier RECOMPUTES the set of existing CLAUDE.md files from the diff and **FAILS (exit 1,
-INVALID) if one is absent** from `doc_sync.claude_md[]`, lacks its `line` or `finding`, or
-carries another status; an entry marked `updated` whose path is not in the diff also fails,
-and so does an entry for a file that does not exist.
+**Emit into the report.** Put the outcome in the `claude_md` list of your report: per existing
+CLAUDE.md a `{path, status: current|needs-update|updated}` entry (`line` for current, `finding`
+for needs-update). `review-manifest.sh` copies it into the manifest. The non-LLM verifier
+RECOMPUTES the set of existing CLAUDE.md files from the diff and **FAILS (exit 1, INVALID) if
+one is absent** from `claude_md`, lacks its `line` or `finding`, or carries another status; an
+entry marked `updated` whose path is not in the diff also fails.
 The concrete edits go into `.claude/plans/review-fixes-{ts}.md`, applied by `/refine` -> `/goal`.
 
 ---

@@ -61,8 +61,8 @@ conventional commit subject, and: never merge, never push to the default branch,
   `Closes #<iid>` in the PR/MR body when the change completes the issue,
   `Refs #<iid>` otherwise.
 - **Forge.** GitHub PRs and GitLab MRs both. the GitHub tool / the GitLab tool
-  first; `gh` / `glab` only for what the MCP lacks (resolving a review thread,
-  a job's failed log), and say which.
+  first; `gh` / `glab` only for what the MCP lacks (a job's
+  failed log), and say which.
 - **Third-party PR** (its author is not the authenticated account): no push to
   its branch and no rebase without asking, fixes posted as review suggestions,
   and never an automatic merge — `--merge` does not cover it.
