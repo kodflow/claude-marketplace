@@ -66,11 +66,11 @@ State the destination and why in the confirmation question. Only the last row is
 1. The conversation is the source for corrections, workarounds and decisions.
 2. For repeated failures, one command and no script:
 
-```bash
-cat "${CLAUDE_PROJECT_DIR}"/.claude/logs/*/session.jsonl 2>/dev/null | jq -r --arg s "${CLAUDE_SESSION_ID}" 'select(.session_id==$s and .error) | [.tool_name, (.error|gsub("[\n\t]";" ")|.[:120])] | @tsv' | sort | uniq -c | awk '\$1>1'
-```
+   ```bash
+   cat "${CLAUDE_PROJECT_DIR}"/.claude/logs/*/session.jsonl 2>/dev/null | jq -r --arg s "${CLAUDE_SESSION_ID}" 'select(.session_id==$s and .error) | [.tool_name, (.error|gsub("[\n\t]";" ")|.[:120])] | @tsv' | sort | uniq -c | awk '\$1>1'
+   ```
 
-It reads every branch folder, since a session can change branch. No output means nothing repeated, or no log. `git log --oneline -20` completes it.
+   It reads every branch folder, since a session can change branch. No output means nothing repeated, or no log. `git log --oneline -20` completes it.
 3. After a compaction, say that the earlier part is seen only through its summary, and ask what was corrected instead of guessing.
 
 ### Phase 2: Identify Extractable Patterns
