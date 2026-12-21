@@ -69,7 +69,7 @@ The main thread detects, runs the linter, dispatches the fixes and verifies. Whe
 
 ## Routing
 
-The JSON above holds `languages[]` (each with its `marker` path and all its `markers[]`), `build_system.targets[]`, `tools{}` and `project_type`. Use it for every routing decision; do not check the markers again. It covers the whole project: when `/lint` got a path, run the script again with that path (the folder, for a file) as its argument and use that result. When it is empty or holds an error, run the script again by hand; if it still fails, read "Detection without the script" in `generic.md`.
+The JSON above holds `languages[]` (each with its `marker` path and all its `markers[]`), `build_system.targets[]`, `tools{}` and `project_type`. Use it for every routing decision; do not check the markers again. It covers the whole project: when `/lint` got a path, run the script again with that path (the folder, for a file) as its argument and use that result, whose markers are relative to its `project_root`. When it is empty or holds an error, run the script again by hand; if it still fails, read "Detection without the script" in `generic.md`.
 
 When the markers are nested (`services/api/go.mod`), run the linter in the folder of each one, and name in the report any folder left out: at the root of such a repository golangci-lint has no module. A marker at the root covers the ones below only when it declares them (npm or Cargo workspace) or when its tool walks the subfolders.
 
