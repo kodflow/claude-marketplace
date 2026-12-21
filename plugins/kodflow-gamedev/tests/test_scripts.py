@@ -591,6 +591,52 @@ class References(unittest.TestCase):
                          (True, "public domain, open access"))
         shutil.rmtree(root)
 
+    def test_confirm_reads_the_entities_of_the_page(self):
+        pages = {"&#39;": b"<p>The museum&#39;s image is in the <b>public&nbsp;domain</b>. &copy; none</p>",
+                 "&amp;": b"<p>Arts &amp; Crafts: public domain image</p>"}
+        for ent, sentence in (("&#39;", "The museum's image is in the public domain."),
+                              ("&amp;", "Arts & Crafts: public domain image"),
+                              ("&amp;", "Arts &amp; Crafts: public domain image")):
+            root = pathlib.Path(tempfile.mkdtemp())
+            rec = fx.run(self.args(root, url="https://museum.example/i.png", page="https://museum.example/obj/1",
+                                   licence_id="CC0-1.0", author="M"), getter=lambda url: (self.PNG, url), meta_getter=None)
+            a = type("A", (), {"root": str(root), "confirm": rec["sha256"], "excerpt": sentence})
+            self.assertTrue(fx.confirm(a, getter=lambda url, limit=0: (pages[ent], url))["licence_verified"], sentence)
+            shutil.rmtree(root)
+
+    def test_one_image_serves_two_moves(self):
+        root = pathlib.Path(tempfile.mkdtemp())
+        path = root / "art/reference/manifest.json"
+        entry = lambda: json.loads(path.read_text())["images"][0]
+        def fetch(move, **kw):
+            kw = dict({"url": "https://museum.example/i.png", "page": "https://museum.example/obj/1",
+                       "licence_id": "CC0-1.0", "author": "M"}, **kw)
+            return fx.run(self.args(root, move=move, **kw), getter=lambda url: (self.PNG, url), meta_getter=None)
+        sha = fetch("diagonal-cut")["sha256"]
+        fx.confirm(type("A", (), {"root": str(root), "confirm": sha, "excerpt": "public domain, open access"}),
+                   getter=lambda url, limit=0: (b"<p>Public domain, open access</p>", url))
+        fetch("run-guard")
+        self.assertEqual((entry()["moves"], entry()["licence_verified"], entry()["licence_excerpt"]),
+                         (["diagonal-cut", "run-guard"], True, "public domain, open access"))
+        cli = lambda *argv: run_cli(fx, ["--root", str(root)] + list(argv))     # --keep downloads nothing
+        self.assertEqual(cli("--keep", sha, "--move", "sword-grip")[0], 0)
+        self.assertEqual(entry()["moves"], ["diagonal-cut", "run-guard", "sword-grip"])
+        self.assertTrue(entry()["licence_verified"])
+        self.assertEqual(cli("--keep", sha)[0], 1)
+        self.assertEqual(cli("--keep", "0" * 64, "--move", "x")[0], 1)
+        fetch("run-guard", licence_id="CC-BY-4.0")                              # another licence: to be confirmed again
+        self.assertFalse(entry()["licence_verified"])
+        self.assertNotIn("licence_excerpt", entry())
+        self.assertEqual(len(entry()["moves"]), 3)
+        old = dict(entry(), move="diagonal-cut")                                # an entry written with a single move
+        del old["moves"]
+        path.write_text(json.dumps({"images": [old]}))
+        cli("--keep", sha, "--move", "run-guard")
+        self.assertEqual((entry()["moves"], "move" in entry()), (["diagonal-cut", "run-guard"], False))
+        (path.parent / old["file"]).unlink()
+        self.assertEqual(cli("--keep", sha, "--move", "x")[0], 1)
+        shutil.rmtree(root)
+
     def test_placement(self):
         root = pathlib.Path(tempfile.mkdtemp())
         get = lambda url: (self.PNG, url)
