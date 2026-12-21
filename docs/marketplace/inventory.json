@@ -846,7 +846,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/.claude-plugin/plugin.json",
-          "sha256": "36457f2f1971fe6a260778932b49c02ef7eba717c8179c207b0aa1024ce445b3"
+          "sha256": "1cad6373ab8df20659890498988618900551e2f5f0a29091771fb516f256367d"
         },
         {
           "class": "support",
@@ -1196,7 +1196,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-hooks/plugin.json",
-          "sha256": "7cd8bc8e9c8fa4a56c51dc35aa3d2d00b6c7d92c11c54ecf6cbf2f05faeb1748"
+          "sha256": "bc9bffb754f5e8a2ec7d08c54a93dde059e4a2616d1424c75baa01776c67705e"
         },
         {
           "class": "verification",
