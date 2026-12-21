@@ -99,9 +99,16 @@ printf '#!/bin/sh\n' > "$tmp/tools/node_modules/.bin/eslint"
 chmod +x "$tmp/tools/node_modules/.bin/eslint"
 
 newrepo unstaged
-printf '*.gen.go\n' > "$tmp/unstaged/.gitignore"
-mkdir "$tmp/unstaged/svc"
+printf '*.gen.go\ngen/\n' > "$tmp/unstaged/.gitignore"
+mkdir "$tmp/unstaged/svc" "$tmp/unstaged/gen"
+: > "$tmp/unstaged/gen/Cargo.toml"; : > "$tmp/unstaged/gen/x.rs"
 : > "$tmp/unstaged/svc/go.mod"; : > "$tmp/unstaged/svc/a.go"; : > "$tmp/unstaged/b.gen.go"
+
+newrepo tsempty
+mkdir "$tmp/tsempty/web"
+echo '{}' > "$tmp/tsempty/web/package.json"; echo '{}' > "$tmp/tsempty/web/tsconfig.json"
+for i in 1 2 3 4 5; do : > "$tmp/tsempty/f$i.lua"; done
+track tsempty
 
 newrepo tsonly
 echo '{}' > "$tmp/tsonly/tsconfig.json"; : > "$tmp/tsonly/a.ts"
@@ -138,6 +145,9 @@ for copy in kodflow-workflow kodflow-review kodflow-devops; do
 
     out=$(d "$tmp/unstaged")
     check "$copy untracked files count, ignored ones do not" "go" \
+        "$(echo "$out" | jq -r '[.languages[].name] | join(",")')"
+    out=$(d "$tmp/tsempty")
+    check "$copy a nested tsconfig without a source file hides nothing" "lua" \
         "$(echo "$out" | jq -r '[.languages[].name] | join(",")')"
     out=$(d "$tmp/tsonly")
     check "$copy root tsconfig without package.json" "typescript tsconfig.json true" \
