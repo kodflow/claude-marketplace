@@ -2,21 +2,25 @@
 
 Terragrunt 1.x commands. A release from before the CLI redesign has no `run --all`: check `terragrunt --version` and use `run-all` there, `graph-dependencies` for `dag graph`, `--terragrunt-parallelism` for `--parallelism`.
 
-Every `--filter` given to the plan is given unchanged to the apply. `<dir>` is an absolute path, new and empty (`mktemp -d`).
+Every `--filter` given to the plan is given unchanged to the apply. `<dir>` is an absolute path, new and empty (`mktemp -d`). `run --all` goes through the user's permission mode.
+
+## Summary of each unit
+
+`--out-dir` writes one plan per unit, `<dir>/<unit>/tfplan.tfplan`, where `<unit>` is the path of the unit from the directory of the run. List them with `find "<dir>" -name tfplan.tfplan`, then for each one run the plan summary of `SKILL.md` on `<dir>/<unit>/tfplan.tfplan` with `--tool terragrunt --dir <unit>`. Exit 1 on one of them stops the apply.
 
 ## Plan only (--plan --all)
 
-`terragrunt run --all --out-dir <dir> -- plan`, then show the summary of each unit: create, update, replace, destroy, and its changes to outputs.
+`terragrunt run --all --out-dir <dir> -- plan`, then the summary of each unit (above): create, update, replace, destroy, and its changes to outputs.
 
 ## Apply (--apply --all)
 
-Terragrunt adds `-auto-approve` to every `run --all apply`: the saved plans are the only review.
+Terragrunt adds `-auto-approve` to every `run --all apply`: the saved plans are the only review. It also asks its own yes or no question before the run, which gets no answer here: `--non-interactive` answers it, so pass it only after the AskUserQuestion of the step before.
 
 1. Plan: `terragrunt run --all --out-dir <dir> -- plan`.
 2. Review: the summary of each unit. Name the units whose plan has outdated inputs.
 3. Outdated inputs, or a unit whose plan failed because a dependency has no outputs yet: ask nothing for the whole set and apply no plan of `<dir>`. Remove `<dir>`, run steps 1 to 6 on the dependencies alone (`--filter`, a new `<dir>`), then on the units that read them, until every unit is applied. Any other plan failure stops; a unit skipped because such a unit failed is not one.
 4. Ask with AskUserQuestion: "Apply these plans to <N> units?" naming the number of units.
-5. Apply: `terragrunt run --all --out-dir <dir> -- apply`, with `--parallelism 3` when units must not run all at once.
+5. Apply: `terragrunt run --all --non-interactive --out-dir <dir> -- apply`, with `--parallelism 3` when units must not run all at once. Run it in the background with its log and its exit code, as in `terraform.md`, Apply, steps 3 to 5; the log goes outside `<dir>`.
 6. Remove `<dir>` on every way out: applied, refused, a plan or an apply that failed, a unit without a saved plan. Its plan files hold configuration values in clear text.
 
 Rules:
@@ -26,12 +30,12 @@ Rules:
 
 ## Destroy (--destroy --all)
 
-Terragrunt adds `-auto-approve` here too: the saved destroy plans are the only review.
+Terragrunt adds `-auto-approve` here too, and asks the same question: the saved destroy plans are the only review.
 
 1. `terragrunt run --all --out-dir <dir> -- plan -destroy`.
-2. Show what each unit would destroy, and the stateful resources among them.
+2. Show what each unit would destroy (the summary of each unit, above), and the stateful resources among them.
 3. AskUserQuestion, always, `--auto-approve` included: the number of units and resources.
-4. `terragrunt run --all --out-dir <dir> -- apply`.
+4. After a yes only: `terragrunt run --all --non-interactive --out-dir <dir> -- apply`, in the background as above.
 5. Remove `<dir>`, as in the apply.
 
 ## Dependency graph

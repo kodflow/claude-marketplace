@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/search
   argument-hint: <query> | --refresh <topic> | --append | --status | --list | --clear [--all]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8098245a35bb`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-re8e3ebbd931f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /search — research that produces a plannable answer

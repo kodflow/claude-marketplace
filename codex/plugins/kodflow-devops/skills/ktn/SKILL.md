@@ -12,7 +12,7 @@ metadata:
   generated-from: plugins/*/skills/ktn
   argument-hint: '[--check] [--phases <spec>] [--scope <diff|full|show>] [--restart] [--uninstall]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8d08bdf1d095`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc3be22745ccf`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /ktn — ktn-linter stack, checked and healed
@@ -21,7 +21,7 @@ the arguments
 
 State of the stack, read by `scripts/ktn-check.sh` (read-only; exit 0 healthy, 1 drift, 3 not a Go project; `actions` lists what to run):
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8d08bdf1d095"/skills/ktn/scripts/ktn-check.sh || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc3be22745ccf"/skills/ktn/scripts/ktn-check.sh || true`
 
 `/ktn` checks the stack around `ktn-linter` and lets ktn-linter heal itself: it
 complements `kodflow-review:lint`, which runs scans. ktn-linter owns its hooks
@@ -85,22 +85,49 @@ per-project daemon (exit 42): do not add `--force` to a project's `make lint`.
 
 ## Steps
 
+`--uninstall`: do step 7 only, no Go question, no healing. `--restart` alone: do
+step 6 only.
+
 1. **Go gate.** `go` false in the state above: with `--check`, ask nothing,
    report the machine-level state and mark phases and MCP "not applicable";
    otherwise read `gating.md` and ask. A "no" stops the skill.
 2. **Read** the state: `binary`, `license`, `phases`, `hooks`, `daemon`, `mcp`
    and `warnings`. An exit code or a text the script passes through is shown
-   as is; no remedy is invented for an unknown one.
+   as is; no remedy is invented for an unknown one. `root` is the project for every step.
 3. **`--check`:** print the report (below) with `actions` as the drift, and stop.
 4. **`--phases` / `--scope`:** read `phases.md`, apply, then continue.
-5. **Heal**, each `actions` entry in this order, then run `ktn-check.sh` again:
+5. **Heal**, each `actions` entry in this order, then run `ktn-check.sh` again. `run: tell` means: give the user its `why`, run nothing.
    1. `binary`: run its command. When the binary is missing or `upgrade` fails, read `install.md`.
    2. `license`: print its action to the user; run nothing.
-   3. `hooks`: `ktn-linter hook install`, then `hook doctor --json` must report `ok`. A defect `hook install` cannot fix (`hooks_path`, `unreadable_file`) is reported with its message, never patched by hand.
-   4. `mcp` (`run: ask`): ask first; on yes run `claude mcp add ktn-linter --scope user -- ktn-linter serve` and say the session must restart. When `via_super_claude` is true and the session was not started with `super-claude`, say so instead. Run `ktn-linter mcp install` only when something passes its `mcp.json` with `--mcp-config`.
+   3. `hooks`: `ktn-linter hook install`, then `hook doctor --json` must report `ok`. A defect `hook install` cannot fix (`hooks_path`, `unreadable_file`), a timeout or an unknown answer comes as `tell`: report it, never patch it by hand.
+   4. `mcp` (`run: ask`): ask first; on yes run `claude mcp add ktn-linter --scope user -- ktn-linter serve` and say the session must restart. When `via_super_claude` is true and the session was not started with `super-claude`, say so instead. With `tell`, the server is declared but the session cannot use it: a pending approval is given in `/mcp`, a failed connection there too, with the status text. Run `ktn-linter mcp install` only when something passes its `mcp.json` with `--mcp-config`.
    5. `daemon`: `ktn-linter daemon ensure`.
 6. **`--restart`:** `ktn-linter daemon stop`, then `daemon ensure`.
-7. **`--uninstall`:** `ktn-linter hook uninstall`; `claude mcp remove ktn-linter` when `mcp.registered`; delete the `ktn-linter` (and an old `project-linter`) key from `<root>/mcp.json` and `<root>/.mcp.json` with `jq 'del(.servers["ktn-linter"], .mcpServers["ktn-linter"], .servers["project-linter"], .mcpServers["project-linter"])'` into a temporary file, then `mv`; `ktn-linter daemon stop`. When the binary is missing or `hook doctor` exits 40, still do the MCP part and say `ktn-linter hook uninstall` is left to run with a current binary.
+7. **`--uninstall`:** `ktn-linter hook uninstall`; run `claude mcp get ktn-linter` yourself (the state says nothing of it outside a Go project), and when it knows the server, `claude mcp remove ktn-linter`; run the block below, with `root` for `<root>`; `ktn-linter daemon stop`. Name each file the block could not change. When the binary is missing or `hook doctor` exits 40, still do the MCP part and say `ktn-linter hook uninstall` is left to run with a current binary.
+
+Delete the `ktn-linter` key, and an old `project-linter` one, from the MCP files of the project. A file that `jq` cannot read stays as it is:
+
+```bash
+for f in "<root>/mcp.json" "<root>/.mcp.json"; do
+    [ -f "$f" ] || continue
+    while [ -L "$f" ]; do t=$(readlink "$f"); case "$t" in /*) f=$t ;; *) f=$(dirname "$f")/$t ;; esac; done
+    jq -e '[.servers, .mcpServers] | any(. != null and (has("ktn-linter") or has("project-linter")))' "$f" >/dev/null 2>&1; rc=$?
+    [ "$rc" -eq 1 ] && continue
+    if [ "$rc" -eq 0 ] && cp -p "$f" "$f.new" &&
+        jq 'del(.servers["ktn-linter"], .mcpServers["ktn-linter"], .servers["project-linter"], .mcpServers["project-linter"])' "$f" > "$f.new" &&
+        mv "$f.new" "$f"; then echo "entry removed: $f"; else rm -f "$f.new"; echo "NOT CHANGED, edit it by hand: $f"; fi
+done
+```
+
+## Writing in the project
+
+If the main thread may not write in this repository (kodflow-hooks refuses with
+[motif:root], or the session context says that code in a repository goes to a
+subagent, in whatever language), do not retry. Hand the exact text, the file names
+and the commands to the running subagent of the epic, or dispatch one (model
+sonnet, effort low) with its own worktree. The text goes in the pull request of the
+change it explains; only a text with no change under way gets its own. Otherwise
+write directly, on a branch.
 
 ## Report
 
@@ -110,7 +137,7 @@ Healthy, nothing written:
 ✓ ktn-linter healthy — nothing to do.
     binary    {version} ({path})
     hooks     hook doctor ok ({hook_binary})
-    mcp       {registered | waiting for the licence | not applicable}
+    mcp       {registered | pending approval | not connected | waiting for the licence | not applicable}
     daemon    {level}
     license   {status}
     phases    {active}  scope={diff|full}  (source={default|yaml})

@@ -8,7 +8,7 @@
 # {root, go, binary{path,version,dev,legacy,hook_client,upgrade_check,outdated},
 #  license{status,reason,action}, phases{file,active,source,scope,scope_source,problems},
 #  hooks{exit,...hook doctor --json}, daemon{exit,...daemon status --json},
-#  mcp{registered,status,via_super_claude,waiting_for_licence},
+#  mcp{registered,connected,status,via_super_claude,waiting_for_licence},
 #  warnings[], actions[{id,run,command,why}]}
 #
 # `run` is "auto" (the skill runs it), "ask" (after the user's yes) or "tell"
@@ -33,23 +33,36 @@ if [ -n "$ROOT_ARG" ] && [ ! -d "$ROOT_ARG" ]; then echo "ktn-check.sh: not a fo
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ktn-check.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT INT TERM
 
-# bounded SECONDS CMD... — output on stdout, the command's exit code (124 on timeout)
+# end_group PID: stop what is left of the process group that PID leads
+end_group() {
+    kill -0 -- "-$1" 2>/dev/null || return 0
+    kill -- "-$1" 2>/dev/null
+    sleep 0.2
+    kill -9 -- "-$1" 2>/dev/null
+    return 0
+}
+
+# bounded SECONDS CMD... — output on stdout, the command's exit code (124 on timeout).
+# Each probe leads a process group of its own (set -m), so that a server it
+# starts to test it ends with it.
 bounded() {
     local secs="$1" out pid killer rc
     shift
     out="$WORK/bounded.$$.$RANDOM"
+    set -m
     "$@" >"$out" 2>&1 </dev/null &
     pid=$!
-    ( sleep "$secs"; kill "$pid" 2>/dev/null ) >/dev/null 2>&1 &
+    ( sleep "$secs"; end_group "$pid" ) >/dev/null 2>&1 &
     killer=$!
     wait "$pid" 2>/dev/null
     rc=$?
-    pkill -P "$killer" 2>/dev/null
-    kill "$killer" 2>/dev/null
+    set +m
+    end_group "$killer"
     wait "$killer" 2>/dev/null
+    end_group "$pid"
     cat "$out"
     rm -f "$out"
-    [ "$rc" -eq 143 ] && rc=124
+    case "$rc" in 143|137) rc=124 ;; esac
     return "$rc"
 }
 
@@ -75,8 +88,7 @@ while :; do
     d=$(dirname "$d")
 done
 # Git answers at any depth: the tracked files still on disk, then those not
-# added yet. When it names none, find looks four levels down (outside a
-# repository, submodules, nested clones, ignored folders).
+# added yet. Where git does not answer, find looks four levels down.
 go_files() {
     git -C "$WORKSPACE" ls-files -z "$@" -- go.mod '*/go.mod' go.work '*/go.work' '*.go' \
         ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/node_modules/**' \
@@ -88,7 +100,8 @@ go_files() {
 if [ "$GO_SIGNALS" -eq 0 ]; then
     hit=$(go_files)
     [ -n "$hit" ] || hit=$(go_files --others --exclude-standard)
-    [ -n "$hit" ] || hit=$(find "$WORKSPACE" -mindepth 1 -maxdepth 4 \
+    [ -n "$hit" ] || git -C "$WORKSPACE" rev-parse --show-toplevel >/dev/null 2>&1 ||
+        hit=$(find "$WORKSPACE" -mindepth 1 -maxdepth 4 \
         \( -name vendor -o -name node_modules -o -name .git -o -name dist -o -name build \) -prune -o \
         -type f \( -name go.mod -o -name go.work -o -name '*.go' \) -print 2>/dev/null | head -1)
     [ -n "$hit" ] && GO_SIGNALS=1
@@ -132,11 +145,16 @@ if [ -n "$BIN" ]; then
     done
     if [ -x "$(dirname "$p")/ktn-hook" ]; then HOOK_CLIENT="present"; else HOOK_CLIENT="missing"; fi
     if [ "$DEV" = false ]; then
-        UPGRADE_TEXT=$(bounded "$TIMEOUT" "$BIN" upgrade --check | clip)
-        case "$UPGRADE_TEXT" in
-            *[Uu]p\ to\ date*|"") ;;
-            *) OUTDATED=true ;;
-        esac
+        UPGRADE_TEXT=$(bounded "$TIMEOUT" "$BIN" upgrade --check); URC=$?
+        UPGRADE_TEXT=$(printf '%s' "$UPGRADE_TEXT" | clip)
+        if [ "$URC" -ne 0 ]; then
+            warn "upgrade check failed (exit $URC): $(printf '%s' "$UPGRADE_TEXT" | tr '\n' ' ')"
+        else
+            case "$UPGRADE_TEXT" in
+                *[Uu]p\ to\ date*|"") ;;
+                *) OUTDATED=true ;;
+            esac
+        fi
     else
         warn "dev build of ktn-linter: no upgrade is offered over it"
     fi
@@ -269,7 +287,14 @@ if [ -n "$BIN" ]; then
         [ "$DEV" = false ] && action binary auto "ktn-linter upgrade" "hook doctor exits 40: this binary predates hook install"
         [ "$DEV" = true ] && warn "hook doctor exits 40 on a dev build: it predates hook install"
     elif [ "$HRC" -ne 0 ]; then
-        action hooks auto "ktn-linter hook install" "hook doctor reports defects"
+        # `hook install` repairs neither a hooks path nor a file it cannot read,
+        # and an answer that names no defect names no remedy.
+        read_defects() { printf '%s' "$HOOKS_JSON" | jq -r "[.defects[]? | objects | select((.code == \"hooks_path\" or .code == \"unreadable_file\") == $1) | \"\(.code): \(.message // \"\")\"] | join(\"; \")" 2>/dev/null; }
+        FIXABLE=$(read_defects false); UNFIXABLE=$(read_defects true)
+        [ -z "$FIXABLE" ] || action hooks auto "ktn-linter hook install" "$FIXABLE"
+        [ -z "$UNFIXABLE" ] || action hooks tell "ktn-linter hook doctor" "$UNFIXABLE"
+        [ -n "$FIXABLE$UNFIXABLE" ] ||
+            action hooks tell "ktn-linter hook doctor" "hook doctor exits $HRC: $(printf '%s' "$HOUT" | clip)"
     fi
     DOUT=$(bounded "$TIMEOUT" "$BIN" daemon status --json); DRC=$?
     if printf '%s' "$DOUT" | jq -e . >/dev/null 2>&1; then
@@ -289,11 +314,25 @@ if [ "$GO_SIGNALS" -eq 1 ]; then
     CONF="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
     VIA=false
     if [ -f "$CONF/mcp.json" ] && jq -e '(.mcpServers["ktn-linter"]? // .servers["ktn-linter"]?) != null' "$CONF/mcp.json" >/dev/null 2>&1; then VIA=true; fi
-    REG=null; MSTATUS=""
+    REG=null; CONNECTED=null; MSTATUS=""
     if command -v claude >/dev/null 2>&1; then
         MSTATUS=$(bounded "$TIMEOUT" claude mcp get ktn-linter); MRC=$?
         MSTATUS=$(printf '%s' "$MSTATUS" | clip)
-        if [ "$MRC" -eq 0 ]; then REG=true; else REG=false; fi
+        if [ "$MRC" -eq 0 ]; then REG=true; elif [ "$MRC" -ne 124 ]; then REG=false; fi
+        if [ "$MRC" -eq 124 ]; then
+            CONNECTED=false
+            action mcp tell "claude mcp get ktn-linter" "no answer within $TIMEOUT s"
+        fi
+        # A server that is declared may still wait for an approval, or fail to start
+        LINE=$(printf '%s\n' "$MSTATUS" | sed -n 's/^[[:space:]]*Status:[[:space:]]*//p' | head -1)
+        if [ "$REG" = true ] && [ -n "$LINE" ]; then
+            case "$LINE" in
+                *[Nn]ot\ connected*) CONNECTED=false ;;
+                *[Cc]onnected*) CONNECTED=true ;;
+                *) CONNECTED=false ;;
+            esac
+            [ "$CONNECTED" = true ] || action mcp tell "claude mcp get ktn-linter" "$LINE"
+        fi
     else
         warn "claude is not on PATH: the MCP registration cannot be judged"
     fi
@@ -306,8 +345,8 @@ if [ "$GO_SIGNALS" -eq 1 ]; then
             WAITING=true
         fi
     fi
-    MCP_JSON=$(jq -nc --argjson reg "$REG" --arg st "$MSTATUS" --argjson via "$VIA" --argjson waiting "$WAITING" \
-        '{registered:$reg,status:(if $st=="" then null else $st end),via_super_claude:$via,waiting_for_licence:$waiting}')
+    MCP_JSON=$(jq -nc --argjson reg "$REG" --argjson connected "$CONNECTED" --arg st "$MSTATUS" --argjson via "$VIA" --argjson waiting "$WAITING" \
+        '{registered:$reg,connected:$connected,status:(if $st=="" then null else $st end),via_super_claude:$via,waiting_for_licence:$waiting}')
 fi
 
 # --- the report ---------------------------------------------------------------

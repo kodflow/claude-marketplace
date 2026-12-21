@@ -9,14 +9,14 @@ metadata:
   argument-hint: --init | --plan | --apply | --destroy | --validate | --docs [--module <path>]
     [--all] [--environment <name>]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8d08bdf1d095`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc3be22745ccf`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /infra - Infrastructure Automation (Terraform, OpenTofu, Terragrunt)
 
 Use the library-documentation tool and the library-documentation tool for provider documentation, cloud API references and HashiCorp tools.
 
-Steps: peek at the state, validate, plan, apply, document. The tool is the detected binary (`terraform`, `tofu` or `terragrunt`); the commands use `<tool>`.
+Steps: peek at the state, validate, plan, apply, document. The commands use `<tool>`: the detected binary, `terraform` or `tofu`, and `terragrunt run --` inside a Terragrunt unit. The `terragrunt run` commands, `--all` included, go through the user's permission mode.
 
 ## Arguments
 
@@ -34,6 +34,16 @@ Steps: peek at the state, validate, plan, apply, document. The tool is the detec
 | `--environment <name>` | Environment of `.infra.yml`; one with `require_approval` is always confirmed |
 | `--auto-approve` | Skip the apply question; never for destroy |
 | `--dry-run` | Show the commands without running them |
+
+## Plan summary
+
+The one way to read a plan file, from the directory the plan was made in:
+
+```bash
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rc3be22745ccf"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
+```
+
+One line per change (resources, imports, moves, outputs), then totals: names and actions, never a value. Exit 0 no change, 2 changes, 3 at least one delete or replace, 1 error: the plan failed or cannot be read, never "no change".
 
 ## Report
 
@@ -59,4 +69,4 @@ End with one list: tool, module, backend, counts of create, update, replace and 
 
 ## Writing in the repository
 
-If the main thread may not write in this repository (kodflow-hooks refuses with [motif:root], or the session context says that code in a repository goes to a subagent, in whatever language), do not retry. Hand the exact text, the file names and the commands to the running subagent of the epic, or dispatch one with its own worktree. The text goes in the pull request of the change it explains; only a text with no change under way gets its own. Otherwise write directly, on a branch.
+If the main thread may not write in this repository (kodflow-hooks refuses with [motif:root], or the session context says that code in a repository goes to a subagent, in whatever language), do not retry. Hand the exact text, the file names and the commands to the running subagent of the epic, or dispatch one (model sonnet, effort medium) with its own worktree. The text goes in the pull request of the change it explains; only a text with no change under way gets its own. Otherwise write directly, on a branch.

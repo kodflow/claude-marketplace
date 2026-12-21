@@ -14,7 +14,7 @@ case "$(uname -s)" in Linux) GOOS=linux ;; Darwin) GOOS=darwin ;; *) echo "unsup
 case "$(uname -m)" in x86_64|amd64) GOARCH=amd64 ;; aarch64|arm64) GOARCH=arm64 ;; *) echo "unsupported arch"; exit 1 ;; esac
 
 # The directory of an existing ktn-linter (symlinks followed), else the first
-# writable one of ~/.local/bin and ~/bin that is on PATH.
+# writable one of ~/.local/bin and ~/bin that is on PATH, else ~/.local/bin.
 target=""
 if p=$(command -v ktn-linter 2>/dev/null); then
     while [ -L "$p" ]; do
@@ -25,8 +25,13 @@ if p=$(command -v ktn-linter 2>/dev/null); then
 fi
 if [ -z "$target" ]; then
     for d in "$HOME/.local/bin" "$HOME/bin"; do
+        case ":$PATH:" in *":$d:"*) ;; *) continue ;; esac
         mkdir -p "$d" 2>/dev/null && [ -w "$d" ] && { target=$d; break; }
     done
+    if [ -z "$target" ] && mkdir -p "$HOME/.local/bin" 2>/dev/null && [ -w "$HOME/.local/bin" ]; then
+        target=$HOME/.local/bin
+        echo "$target is not on PATH: add it, or ktn-linter will not be found"
+    fi
 fi
 [ -n "$target" ] || { echo "no writable install directory"; exit 1; }
 
@@ -49,6 +54,9 @@ for f in ktn-linter ktn-hook; do
 done
 "$target/ktn-linter" version
 ```
+
+When it says that the folder is not on PATH, tell the user to add it to their
+shell's profile; edit no profile yourself.
 
 Then run `ktn-check.sh` again: `hooks.client_build` reports a client of another
 build. When only `project-linter` was found, it is left in place and reported.

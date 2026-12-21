@@ -2,13 +2,14 @@
 
 ## Validation (--validate)
 
-Run in this order, with `<tool>` the detected binary:
+Run in this order, with `<tool>` as in `SKILL.md`:
 
-1. Format: `<tool> fmt -check -recursive`. Fix with `<tool> fmt -recursive`.
-2. Validate: `<tool> validate`.
-3. `tflint --config .tflint.hcl`. Without that file, `tflint` with its defaults; a config that enables the recommended `terraform` plugin preset is the usual one.
-4. Security scan: `trivy config --severity HIGH,CRITICAL --exit-code 1 .`. Keep `tfsec .` only when the project has a `.tfsec` configuration or a CI job that runs it.
-5. Optional: `checkov -d . --framework terraform`.
+1. Format: `<tool> fmt -check -recursive`. Fix with `<tool> fmt -recursive`. In a Terragrunt unit: `terragrunt hcl fmt --check`, then `terragrunt hcl fmt`.
+2. Initialise, when `.terraform` does not exist: `<tool> init -backend=false -input=false -lockfile=readonly`. When the lock file lacks an entry, show the message and ask. In a Terragrunt unit, skip this step.
+3. Validate: `<tool> validate`.
+4. `tflint --config .tflint.hcl`. Without that file, `tflint` with its defaults; a config that enables the recommended `terraform` plugin preset is the usual one.
+5. Security scan: `trivy config --severity HIGH,CRITICAL --exit-code 1 .`. Keep `tfsec .` only when the project has a `.tfsec` configuration or a CI job that runs it.
+6. Optional: `checkov -d . --framework terraform`.
 
 A finding of the scan fails the validation: never add `--soft-fail` or `--exit-code 0`.
 
@@ -31,6 +32,6 @@ Apply, destroy, import and state commands are left out of the skill's
 - `terraform state mv`
 - `terraform import`
 - `terraform force-unlock`
-- `terragrunt destroy --non-interactive`
+- a destroy without a saved plan that was shown: `terragrunt destroy --non-interactive`, `terragrunt run --all --non-interactive -- destroy`
 
 The same commands with `tofu` are blocked too.

@@ -4,11 +4,11 @@ Versions checked: Terragrunt 1.2.4, Terraform 1.17.3, 2026-12-21.
 
 Contents: Detection · Init · Plan · Apply · Documentation. Terragrunt: `references/terragrunt.md`. Destroy: `references/destroy.md`. Secrets: `references/secrets.md`. Reading a plan: `references/plan-review.md`.
 
-`<tool>` below is the detected binary.
+`<tool>` below is the detected binary. Inside one Terragrunt unit it is `terragrunt run --`.
 
 ## Detection
 
-- Terragrunt: a `terragrunt.hcl` in the directory. Use `references/terragrunt.md` for `--all`; inside one unit `<tool>` is what the unit's `terraform` block selects.
+- Terragrunt: a `terragrunt.hcl` in the directory. Use `references/terragrunt.md` for `--all`. Inside one unit, run every command through Terragrunt, which chooses the binary, fetches the module and passes the inputs: `terragrunt run -- plan -input=false -out=<absolute path>/tfplan`, then `terragrunt run -- apply -input=false <absolute path>/tfplan`. Terragrunt initialises by itself: skip the init steps. Remove that plan file like any other.
 - OpenTofu: a `.opentofu-version`, a `*.tofu` file, a CI job that calls `tofu`, or only `tofu` installed. Otherwise Terraform. `*.tf` and `.terraform-version` do not tell them apart (the second belongs to tfenv).
 - Backend, modules and their dependencies: read them from the `.tf` and `.hcl` files.
 
@@ -18,10 +18,10 @@ Contents: Detection · Init · Plan · Apply · Documentation. Terragrunt: `refe
 
 ## Plan (--plan)
 
-1. When `.terraform` does not exist: `<tool> init -input=false -lockfile=readonly`. It fails when the lock file lacks an entry: show the message and ask before running `<tool> init -input=false`.
+1. When `.terraform` does not exist, or a backend is configured and `.terraform/terraform.tfstate` does not (`--validate` initialises without the backend): `<tool> init -input=false -lockfile=readonly`. It fails when the lock file lacks an entry: show the message and ask before running `<tool> init -input=false`.
 2. Before the plan, run the secret check of `references/secrets.md`.
 3. `<tool> plan -input=false -out=tfplan`.
-4. `bash "${CODEX_HOME:-$HOME/.codex}"/skills/infra/scripts/plan-summary.sh tfplan --tool <tool>`: one line per changed resource, then totals. Exit 0 no change, 2 changes, 3 at least one delete or replace, 1 error.
+4. Run the plan summary of `SKILL.md` on `tfplan`. On exit 1, stop: there is no plan to apply.
 5. Read the lines against `references/plan-review.md`. Flag the sensitive ones: `aws_iam_*`, `vault_*_secret*`, `*_password*`, `*_token*`.
 6. Give the plan file's path and the next command, `/infra --apply`.
 
@@ -47,7 +47,7 @@ The plan file holds sensitive values in clear text: never print it, never paste 
 
 ## Documentation (--docs)
 
-For each directory holding `.terraform-docs.yml`: `terraform-docs --config .terraform-docs.yml .`. Check with `terraform-docs --output-check`.
+For each directory holding `.terraform-docs.yml`: `terraform-docs --config .terraform-docs.yml .`. Check with `terraform-docs --config .terraform-docs.yml --output-check .`: without a path the command prints its help and exits 0.
 
 ## Configuration (`.infra.yml`, optional)
 

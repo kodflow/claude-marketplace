@@ -64,8 +64,9 @@ the discount working. Cache *write* growing faster than cache read is the
 signal to look at — something is invalidating the prefix.
 
 **Model and effort drift.** Flagged when a second `(model, effort)` pair carries
-at least 10% of the main thread's cost in a week, or when a subagent pair is
-outside `_shared/tier-table.tsv`. Several pairs across subagents is the policy
+at least 10% of the main thread's cost in a week, or when a subagent pair
+worth at least 1% of the week's subagent cost is outside `_shared/tier-table.tsv`
+(its `exempt`, `fork` and `mode` rows are never a drift). Several pairs across subagents is the policy
 working. A main-thread drift is rarely deliberate: a model pinned in one skill,
 an effort raised for one task and left there.
 
@@ -73,7 +74,8 @@ an effort raised for one task and left there.
 context after more than an hour of silence in the same session. That is a
 session resumed once its cache had expired: the entire context is billed as a
 write, at 1.25x or 2x input, to buy back what a read would have cost: 0.1x input on
-older models, 0.05x on Opus 5.5 and Sonnet 5.5, 0.025x on Fable 5.1 and 5.2.
+Haiku 5.5 and on older models, 0.05x on Opus and Sonnet 5.5 and 5.6, 0.025x on
+Fable 5.1 and 5.2.
 A handful per week is normal. A column of them means sessions are being left
 open and returned to, and starting fresh would have been cheaper.
 
@@ -130,7 +132,8 @@ The price table is at the top of `skills/usage/scripts/usage_report.py`, one row
 id, each carrying the date it was verified. Prices move and models are
 released; a row whose date is older than the model it prices is wrong. Re-check
 it against the current published rates before trusting a total, and update the
-date when you do.
+date when you do. The report prints the oldest of these dates among the models it
+priced, and asks for a re-check after 60 days.
 
 ## Tests
 
