@@ -62,6 +62,29 @@ run "$(file "$T/repo/../etc/x.conf")";                      expect_rc "a .. path
 for f in "$CFG/projects/-home-x/memory/MEMORY.md" "$CFG/settings.json" "$CFG/settings.local.json" "$CFG/CLAUDE.md" "$HOME/CLAUDE.md"; do
     run "$(file "$f" Edit)"; expect_rc "allowed: ${f#"$T"/}" 0
 done
+# `link/..` goes to the parent of what the link points at, not to that of the link
+mkdir -p "$T/repo/deep/sub" "$T/etc/sub"
+ln -s "$T/repo/deep/sub" "$T/etc/in"; ln -s "$T/etc/sub" "$T/etc/out"; ln -s "$T/nowhere" "$T/etc/dead"
+run "$(file "$T/etc/in/../code.go")";                       expect_rc "link/.. outside that lands in a repo denied" 2
+printf '%s' "$ERR" | grep -q 'repo/deep/code.go' && ok "the refusal names the real place" || bad "real place" "$ERR"
+run "$(file "$T/etc/in/../new/code.go")";                   expect_rc "link/.. to a new folder of a repo denied" 2
+run "$(jq -n -c --argjson p "$(file ../code.go)" --arg c "$T/etc/in" '$p + {cwd:$c}')"
+expect_rc "a relative .. from a linked cwd that lands in a repo denied" 2
+run "$(payload NotebookEdit "$(jq -n -c --arg f "$T/etc/in/../n.ipynb" '{notebook_path:$f}')")"
+expect_rc "NotebookEdit through link/.. into a repo denied" 2
+run "$(file "$T/etc/out/../x.conf")";                       expect_rc "link/.. that stays outside allowed" 0
+run "$(file "$T/etc/sub/../new/x.conf")";                   expect_rc "a .. path to a new folder outside allowed" 0
+run "$(file "$T/etc/dead/../x.conf")";                      expect_rc "a dead link before .. counts as inside a repo" 2
+run "$(file "$T/etc/sub/../dead/x.conf")";                  expect_rc "a dead link after .. counts as inside a repo" 2
+run "$(file "$T/etc/missing/../x.conf")";                   expect_rc ".. after a folder that does not exist counts as inside a repo" 2
+printf '%s' "$ERR" | grep -q 'cannot be resolved' && ok "the refusal says why" || bad "unresolved reason" "$ERR"
+if [ "$(id -u)" -ne 0 ]; then
+    mkdir -p "$T/etc/shut/sub"; chmod 000 "$T/etc/shut"
+    run "$(file "$T/etc/sub/../shut/sub/x.conf")";          expect_rc "a folder nobody may enter counts as inside a repo" 2
+    chmod 755 "$T/etc/shut"
+fi
+run "$(file "$T/etc/in/../code.go" Write "$AGENT")";        expect_rc "a subagent is not judged on it" 0
+rm -rf "$T/repo/deep" "$T/etc/in" "$T/etc/out" "$T/etc/dead" "$T/etc/sub" "$T/etc/shut"
 # memory and configuration stay writable even when the config dir is a repo
 git -C "$CFG" init -q
 run "$(file "$CFG/projects/-home-x/memory/note.md")";       expect_rc "memory inside a repo still allowed" 0

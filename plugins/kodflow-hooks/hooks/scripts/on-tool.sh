@@ -1296,6 +1296,7 @@ _root_write_allowed() {
 _root_phys() {
     local p=$1 rest="" base
     while [ ! -d "$p" ] && [ -n "$p" ]; do
+        [ -L "$p" ] && return 1   # a link to no folder: nobody can say where it leads
         base=${p##*/}; rest=/$base$rest; p=${p%/*}
     done
     [ -n "$p" ] || p=/
@@ -1330,15 +1331,26 @@ _root_note_hint() {
 
 # GATE · Write/Edit. Refused only inside a git work tree: the file's
 # directory and its parents are walked up looking for .git (a directory, or
-# the gitdir file of a worktree or submodule) — plain tests, no exec. The path
-# is normalised lexically first so /repo/x/../../tmp/f is judged as /tmp/f.
+# the gitdir file of a worktree or submodule) — plain tests, no exec. A path
+# typed with `..` is judged twice, as text and where its folder really is:
+# /repo/x/../../tmp/f is /tmp/f only when no link stands on the way. It is
+# refused when either lands in a work tree, or when the folder is not known.
 # The main thread's memory and the Claude configuration stay writable even
 # when they live inside a repository.
+# ROOT_TREE: the work tree that holds $1 (empty for /). 1 when there is none.
+_root_tree_of() {
+    ROOT_TREE=${1%/*}
+    while [ ! -e "$ROOT_TREE/.git" ]; do
+        [ -n "$ROOT_TREE" ] || return 1
+        ROOT_TREE=${ROOT_TREE%/*}
+    done
+}
 _root_gate_edit() {
     [ "$ROOT_MAIN" = 1 ] || return 0
-    local f=${FILE:-$NB} cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude} part d dots=0
+    local f=${FILE:-$NB} cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude} part typed phys dots=0
     [ -n "$f" ] || return 0
     [[ $f = /* ]] || f=${CWD:-$PWD}/$f
+    typed=$f
     local -a out=()
     local IFS=/
     set -f
@@ -1351,22 +1363,24 @@ _root_gate_edit() {
     cfg=${cfg%/}
     # `link/..` was removed above as text, while the write follows the link: a
     # path typed with `..` gets none of the exceptions below.
-    case "/${FILE:-$NB}/" in */../*) dots=1 ;; esac
+    case "$typed/" in */../*) dots=1 ;; esac
     [ "$dots" = 1 ] || case "$f" in
         "$cfg"/projects/*/memory/*|"$cfg"/settings.json|"$cfg"/settings.local.json|"$cfg"/CLAUDE.md|"$HOME"/CLAUDE.md) return 0 ;;
     esac
-    d=${f%/*}
-    while :; do
-        if [ -e "${d:-}/.git" ]; then
-            if [ "$dots" = 0 ]; then
-                _root_write_allowed "$f" "${d:-}" && return 0
-                _root_session_note "$f" && return 0
-            fi
-            _root_deny "$f is inside the git work tree ${d:-/}." "$(_root_note_hint "$f")"
+    if _root_tree_of "$f"; then
+        if [ "$dots" = 0 ]; then
+            _root_write_allowed "$f" "$ROOT_TREE" && return 0
+            _root_session_note "$f" && return 0
         fi
-        [ -z "$d" ] && break
-        d=${d%/*}
-    done
+        _root_deny "$f is inside the git work tree ${ROOT_TREE:-/}." "$(_root_note_hint "$f")"
+    fi
+    [ "$dots" = 1 ] || return 0
+    # A `..` left after the deepest folder that exists: no telling where it goes.
+    phys=$(_root_phys "${typed%/*}") && case "$phys/" in */../*) false ;; esac \
+        || _root_deny "$typed holds .. and its folder cannot be resolved: it counts as inside a repository." "Type the path without .. to have it judged as it is."
+    phys=$phys/${typed##*/}
+    _root_tree_of "$phys" && _root_deny "$typed is really $phys, inside the git work tree ${ROOT_TREE:-/}."
+    return 0
 }
 
 # ============================================================================
