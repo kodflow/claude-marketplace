@@ -35,7 +35,7 @@ allowed-tools:
 - Read(**/*)
 - Glob(**/*)
 - Grep(**/*)
-- Write(~/.local/state/hunt/*/scope.json)
+- Edit(~/.local/state/hunt/*/scope.json)
 - Agent(*)
 - SendMessage
 - Monitor

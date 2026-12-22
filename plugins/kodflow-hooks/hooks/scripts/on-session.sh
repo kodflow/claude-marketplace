@@ -75,6 +75,23 @@ _fingerprints() {
     return 0
 }
 
+# $1 config dir → one line when Claude Code last refreshed the kodflow
+# marketplace more than 14 days ago, said once a day (UTC). Read from the
+# file Claude Code keeps, never from the network; anything unreadable is silent.
+_stale_plugins() {
+    local known=$1/plugins/known_marketplaces.json said=$1/kodflow/plugins-stale-said refreshed today last=""
+    [ -f "$known" ] || return 0
+    read -r refreshed today <<EOF
+$(jq -r '.kodflow.lastUpdated // empty | strings | sub("\\.[0-9]+Z$"; "Z") | . as $d | fromdateiso8601
+    | select(now - . > 14 * 86400) | $d[:10] + " " + (now | strftime("%Y-%m-%d"))' "$known" 2>/dev/null)
+EOF
+    [ -n "$today" ] || return 0
+    [ -f "$said" ] && read -r last < "$said"
+    [ "$last" = "$today" ] && return 0
+    { mkdir -p "$1/kodflow" && printf '%s\n' "$today" > "$said"; } 2>/dev/null || return 0   # no mark, no notice: it would come back at every start
+    printf '%s' "kodflow plugins last refreshed $refreshed: run claude plugin marketplace update kodflow, then claude plugin update <plugin>@kodflow for each kodflow plugin installed. A session already open keeps the old copy until /reload-plugins or a restart."
+}
+
 # $1 config dir, $2 roots (one per line), $3 enabled plugins (name@mkt per
 # line) → every hooks.json declaring modules outside the kodflow marketplace.
 _foreign_modules() {
@@ -95,21 +112,22 @@ _foreign_modules() {
 }
 
 # The identity of a repository, the same from all its worktrees: its common
-# Git directory. Outside Git, the directory itself.
+# Git directory. Outside Git, the directory itself, and 1.
 _repo_id() {
-    local d
-    d=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || d=$(cd "$1" 2>/dev/null && pwd -P)
-    printf '%s' "$d"
+    git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null && return 0
+    (cd "$1" 2>/dev/null && pwd -P)
+    return 1
 }
 
 # The log that /kodflow-review:debug keeps on disk, when one is open for the
-# repository of $1 or $2 and was written in the last seven days: the header, the
-# counts its checkpoint needs, and the table. The latest one is printed, any
-# other is named. A long table keeps its last rows, the whole stays in the file.
+# repository of $1 (of $2 when $1 is in none) and was written in the last seven
+# days: the header, the counts its checkpoint needs, and the table. The latest
+# one is printed, any other is named. A long table keeps its last rows, a long
+# row its verdict, the whole stays in the file.
 _debug_log() {
     local base=${XDG_STATE_HOME:-$HOME/.local/state}/kodflow-debug id id2 f best="" others=""
     [ -d "$base" ] || return 0
-    id=$(_repo_id "$1"); id2=$(_repo_id "$2")
+    if id=$(_repo_id "$1"); then id2=$id; else id2=$(_repo_id "$2"); fi
     [ -n "$id$id2" ] || return 0
     while IFS= read -r f; do
         [ -n "$f" ] || continue
@@ -127,12 +145,38 @@ EOF
     [ -n "$others" ] && printf 'Other open logs:%s\n' "$others"
     awk '
         function cut(s) { return length(s) > 400 ? substr(s, 1, 400) "..." : s }
+        # In cutrow a \001 stands for \|, two characters once it is restored.
+        function len(s,   t) { t = s; return length(s) + gsub(/\001/, "", t) }
+        function first(s, m,   over) {
+            s = substr(s, 1, m)
+            for (over = len(s) - m; over > 0; s = substr(s, 1, length(s) - 1))
+                over -= substr(s, length(s)) == "\001" ? 2 : 1
+            return s
+        }
+        function clip(s, m) { return len(s) > m ? first(s, m) "... " : s }
+        # A long row: its longest cells are clipped, and the last one, the verdict, stays.
+        function cutrow(s,   c, n, m, i, size, out, end) {
+            if (length(s) <= 400) return s
+            gsub(/\\\|/, "\001", s)   # a \| belongs to its cell
+            n = split(s, c, "|"); if (c[n] ~ /^[ \t]*$/) n--
+            end = "|" clip(c[n], 100) "|"
+            for (m = 400; m > 10; m -= 10) {
+                size = len(end)
+                for (i = 2; i < n; i++) size += 1 + len(clip(c[i], m))
+                if (size <= 400) break
+            }
+            for (i = 2; i < n; i++) out = out "|" clip(c[i], m)
+            if (len(out) + len(end) > 400) out = first(out, 396 - len(end)) "... "
+            n = split(out end, c, "\001"); s = c[1]
+            for (i = 2; i <= n; i++) s = s "\\|" c[i]
+            return s
+        }
         /^\|/ {
             n = split($0, c, "|"); v = c[n]; if (v ~ /^[ \t]*$/) v = c[n-1]
             gsub(/[ \t`*]/, "", v); v = tolower(v)
             if (v == "refuted") refuted++
             if (v == "fixfailed") failed++
-            if (++t <= 2) head = head $0 "\n"; else row[++r] = cut($0)
+            if (++t <= 2) head = head $0 "\n"; else row[++r] = cutrow($0)
             next
         }
         t { if ($0 != "" && a < 600) { after = after cut($0) "\n"; a += length($0) } next }
@@ -189,7 +233,7 @@ $open"
 4. Never commit on main/master — commit on a branch and open a PR. Never --no-verify, -n or core.hooksPath. A forced push (--force, -f, +refspec) is refused: use --force-with-lease. A subagent never merges and never pushes to the default branch; the main thread merges a PR as soon as its CI is green and it has reviewed it, without asking the user.
 5. Workflow: /search for facts, /kodflow-workflow:plan, then ONE of /challenge (approach arguable or risk high) or /refine (approach settled); each writes .claude/goals/<slug>.md and prints the text for /goal. /feature or /fix first when the work needs an issue, /kodflow-review:debug for a cause, /kodflow-review:review before merge.
 6. Before finishing: update the CLAUDE.md of every directory this session changed — `/kodflow-workflow:warmup update` convention, only what changed, at most 200 lines. The Stop hook reminds you once per directory.
-7. Recover state from .claude/plans/*.md (latest = current task), .claude/goals/*.md (directives), .claude/contexts/*.md (research), the issue of the branch the work is on (the one the task or the plan names, else the checked-out one), its number in the branch name, read on the forge with its comments (agreed scope; for a local subject, .claude/issues/*.md whose branch: is that branch, by git show <branch>:<path> when that branch holds it and is not checked out).
+7. Recover state from .claude/plans/*.md (latest = current task), .claude/goals/*.md (directives), .claude/contexts/*.md (research), the issue of the branch the work is on (the one the task or the plan names, else the checked-out one), its number in the branch name, read on the forge with its comments (agreed scope; for a local subject, .claude/issues/*.md whose branch: is that branch, by git show <branch>:<path>, or origin/<branch>:<path> without a local branch, when that branch holds it and is not checked out).
 8. Never delete anything under .claude/ or .devcontainer/ without explicit approval.
 Context was compacted: verify the task state before continuing.'
         dbg=$(_debug_log "${CWD:-$PROJECT_DIR}" "$PROJECT_DIR")
@@ -259,6 +303,10 @@ $dbg"
             notice="kodflow-hooks: this session starts on $smodel, a gated model (gated-models.txt), chosen at launch rather than agreed. Subagents that inherit it are asked for once; /model opus moves the session off it."
         fi ;;
     esac
+
+    stale=$(_stale_plugins "$cfg")
+    [ -n "$stale" ] && notice="${notice:+$notice
+}$stale"
 
     # OBSERVE: what can switch these guards off, or run code beside them. Not
     # blocked (the settings are the user's), said to the user and to Claude.

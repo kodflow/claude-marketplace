@@ -113,11 +113,17 @@ EOF
     [ -n "$calls" ] && [ -z "$missing" ] && ok "/$s allows every script it calls" || bad "$s script not allowed" "$missing"
 done
 # Only Edit(path) rules are matched against a file written by a tool.
-v=$(grep -nE '^- Write\(//' "$PLUG"/skills/*/SKILL.md)
-[ -z "$v" ] && ok "no scratch rule is a Write(path) rule" || bad "scratch Write rule" "$v"
+v=$(grep -nE '^- Write\(' "$PLUG"/skills/*/SKILL.md)
+[ -z "$v" ] && ok "no path rule is a Write(path) rule" || bad "Write(path) rule" "$v"
 # A path with a space stays one argument.
 v=$(grep -nE -- '(--root|--params|git -C) <' "$PLUG"/skills/*/SKILL.md "$SH"/trail.md)
 [ -z "$v" ] && ok "every project path of a command is quoted" || bad "path not quoted" "$v"
+# Between double quotes the shell still expands a `$` or a backquote of the path.
+for f in "$PLUG"/skills/*/SKILL.md "$SH"/trail.md; do
+    grep -qF '"<root>' "$f" || continue
+    tr '\n' ' ' < "$f" | grep -qE 'project path that holds `\$`, a backquote, [^.:]* goes between single quotes' \
+        && ok "${f#"$PLUG"/skills/} says how to quote a path the shell would change" || bad "path the shell would change" "$f"
+done
 # A narrowed rule does not match a command continued on a second line.
 v=$(grep -nE '^ *python3 .*\\$' "$PLUG"/skills/*/SKILL.md)
 [ -z "$v" ] && ok "every Python call of a skill is written on one line" || bad "Python call continued" "$v"

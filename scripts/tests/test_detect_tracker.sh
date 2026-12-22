@@ -124,6 +124,27 @@ for plugin in kodflow-workflow kodflow-review kodflow-devops; do
     g checkout -q main && g branch -q -D feature/csv-export
     out="$(cd "$b" && HOME="$tmp" bash "$script")"
     check "$plugin: state: an inheriting branch is only where it was read" "LEDGER fix/on-top:.claude/issues/csv-export.md | feature/csv-export | CSV export" "$(printf '%s\n' "$out" | grep '^LEDGER ')"
+    # A clone that has the subject's branch from origin only, and a local one cut before the later section.
+    c="$tmp/clone.$plugin"
+    g checkout -q -b feature/far && mkdir -p "$b/.claude/issues"
+    printf -- '---\ntitle: Far\nbranch: feature/far\n---\n' > "$b/.claude/issues/far.md"
+    g add -A && g commit -q -m far && g branch -q fix/cut && printf '\n### later\n' >> "$b/.claude/issues/far.md" && g commit -qam later && g checkout -q main
+    git clone -q "$b" "$c" && git -C "$c" branch -q --no-track fix/cut origin/fix/cut && git -C "$c" remote set-url origin "$tmp/gone.git"
+    out="$(cd "$c" && HOME="$tmp" bash "$script")"
+    check "$plugin: state: a ledger only origin's branch holds, once, from that branch" "LEDGER origin/feature/far:.claude/issues/far.md | feature/far | Far" "$(printf '%s\n' "$out" | grep '^LEDGER .*far\.md')"
+    check "$plugin: state: and it can be read there" "1" "$(git -C "$c" show origin/feature/far:.claude/issues/far.md | grep -c '^### later$')"
+    # --branch: the ledger of one branch, under a ref git resolves, from any folder; what the branch inherited is not its own.
+    mkdir -p "$c/sub"
+    ask() { (cd "$c/sub" && HOME="$tmp" bash "$script" --branch "$1"; echo "rc=$?"); }
+    check "$plugin: state: --branch, on origin only" "LEDGER origin/feature/far:.claude/issues/far.md | feature/far | Far
+rc=0" "$(ask feature/far)"
+    check "$plugin: state: --branch, an inherited ledger is not its own" "rc=0" "$(ask fix/cut)"
+    check "$plugin: state: --branch, an unknown branch" "rc=0" "$(ask feature/none)"
+    git -C "$c" branch -q --no-track feature/far origin/feature/far
+    check "$plugin: state: --branch, the local branch goes first" "LEDGER feature/far:.claude/issues/far.md | feature/far | Far
+rc=0" "$(ask feature/far)"
+    check "$plugin: state: the local branch goes first" "1" "$(cd "$c" && HOME="$tmp" bash "$script" | grep -c '^LEDGER feature/far:.*far\.md |')"
+    g branch -q -D feature/far fix/cut
     # The limits are for display: --all lists every ledger, of the checkout and of the branches.
     check "$plugin: state: --all, every ledger of the checkout" "27" "$(cd "$r" && HOME="$tmp" bash "$script" --all | grep -c '^LEDGER ')"
     for n in $(seq 1 55); do

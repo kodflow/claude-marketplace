@@ -19,7 +19,7 @@ terragrunt run --all --out-dir "<dir>" -- plan -no-color > "<scratch>/plan.log" 
 Never read or show this log. After every plan, this names the units whose dependency has no outputs yet, and those planned with `mock_outputs`, each with that dependency. It prints the two paths, absolute or relative, and a count, nothing else:
 
 ```bash
-LC_ALL=C sed -nE -e '/(but detected no outputs|that has no outputs, (but mock outputs provided|resolving its outputs to an empty object))/!d' -e 's#^(.*Config |(.*msg=")?([^"=]*[]:*A-Z] +)?[[:space:]]*)"?(\.{0,2}/[^"=]*\.hcl(\.json)?)"? is a dependency of "?(\.{0,2}/[^"=]*\.hcl(\.json)?)"? (but detected|that has) no outputs.*#\6 reads \4#p' -e t -e 's/.*/?/p' "<scratch>/plan.log" | LC_ALL=C sort | awk '$0 == "?" { n++; next } !seen[$0]++; END { if (n) print "not read: " n }'
+LC_ALL=C sed -nE -e '/(but detected no outputs|that has no outputs, (but mock outputs provided|resolving its outputs to an empty object))/!d' -e 's#^((.*([]:*"A-Z][[:space:]]+|")|[[:space:]]*)Config |(.*msg=")?([^"=]*[]:*A-Z] +)?[[:space:]]*)"?(\.{0,2}/[^"=]*\.hcl(\.json)?)"? is a dependency of "?(\.{0,2}/[^"=]*\.hcl(\.json)?)"? (but detected|that has) no outputs.*#\8 reads \6#p' -e t -e 's/.*/?/p' "<scratch>/plan.log" | LC_ALL=C sort | awk '$0 == "?" { n++; next } !seen[$0]++; END { if (n) print "not read: " n }'
 ```
 
 `not read: <n>`: that many lines speak of missing outputs and their paths could not be read. Which units they name is not known: before any apply, give the user the path of the log and wait for the units they find in it.

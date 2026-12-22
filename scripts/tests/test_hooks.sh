@@ -906,7 +906,7 @@ beat; run PreToolUse mcp__github__mark_all_notifications_read '{"tool_input":{}}
 expect_rc "a forge write ending in _read is gated (exact names only)" 2
 beat; run PreToolUse mcp__someone__do_thing '{"tool_input":{}}' on-tool.sh; expect_rc "a tool nobody listed is a write" 2
 beat; KODFLOW_TRIAGE=off write_file;                                  expect_rc "KODFLOW_TRIAGE=off lifts the gate" 0
-for tool in mcp__context7__resolve-library-id mcp__context7__query-docs ListMcpResourcesTool ReadMcpResourceTool ReadMcpResourceDirTool; do
+for tool in mcp__context7__resolve-library-id mcp__context7__query-docs ListMcpResourcesTool ReadMcpResourceTool ReadMcpResourceDirTool ListAgents; do
     beat; run PreToolUse "$tool" '{"tool_input":{}}' on-tool.sh; expect_rc "a question's read-only $tool stays allowed" 0
 done
 # The shell reader trims a name as the mod does (blanks, a CR) and never takes a bare `*`
@@ -1129,6 +1129,17 @@ git -C "$T/repo" worktree add -q --detach "$T/dbgwt" 2>/dev/null
 compact "$(jq -n -c --arg c "$T/dbgwt" '{source:"compact",cwd:$c}')"
 printf '%s' "$CTX" | grep -q 'OPEN DEBUG LOG' && ok "found from another worktree of the repository" || bad "log from a worktree" "$CTX"
 git -C "$T/repo" worktree remove --force "$T/dbgwt" 2>/dev/null
+# The current folder decides: a newer log of the project's repository is not its own
+git init -q "$T/dbgother"; mkdir -p "$T/dbgplain"
+OID=$(git -C "$T/dbgother" rev-parse --path-format=absolute --git-common-dir)
+compact "$(jq -n -c --arg c "$T/dbgother" '{source:"compact",cwd:$c}')"; nolog "another repository: the log of the project's is not printed"
+dlog "$DL/mine.md" open "$OID" '| 1 | mine | p | c | o | refuted |'; touch -t "$(date +%Y%m%d)0000" "$DL/mine.md"
+compact "$(jq -n -c --arg c "$T/dbgother" '{source:"compact",cwd:$c}')"
+printf '%s' "$CTX" | grep -qF "OPEN DEBUG LOG — $DL/mine.md" && ! printf '%s' "$CTX" | grep -qF "$DL/total.md" \
+    && ok "its own older log is printed, the project's is not named" || bad "log of the current folder" "$CTX"
+compact "$(jq -n -c --arg c "$T/dbgplain" '{source:"compact",cwd:$c}')"
+printf '%s' "$CTX" | grep -qF "OPEN DEBUG LOG — $DL/total.md" && ok "outside any repository, the project's log counts" || bad "log of the project" "$CTX"
+rm -rf "$DL/mine.md" "$T/dbgother" "$T/dbgplain"
 dlog "$DL/older.md" open "$RID" '| 1 | older one | p | c | o | refuted |';
 touch -t 200001010000 "$DL/older.md"
 compact '{"source":"compact"}'
@@ -1139,6 +1150,26 @@ dlog "$DL/done.md" closed "$RID" '| 1 | h | p | c | o | proven |'; compact '{"so
 rm -f "$DL/done.md"
 dlog "$DL/other.md" open "$RID-other" '| 1 | h | p | c | o | refuted |'; compact '{"source":"compact"}'; nolog "a log of another repository: nothing printed"
 rm -f "$DL/other.md"
+# A row over 400 characters: each long cell is clipped, the short ones and the verdict stay
+LONGCMD=$(printf '%0600d' 0)
+dlog "$DL/wide.md" open "$RID" "| 1 | cache is stale | it fixes | ./t.sh \\| grep $LONGCMD | still fails | refuted |
+| 2 | h | p | $(printf '%0300d' 0) | o | supported |"
+compact '{"source":"compact"}'
+ROW=$(printf '%s\n' "$CTX" | grep '^| 1 | cache')
+case "$ROW" in
+    '| 1 | cache is stale | it fixes | ./t.sh \| grep 000'*'0... | still fails | refuted |') [ "${#ROW}" -le 420 ] && ok "a long row keeps its short cells and its verdict" || bad "long row size" "$ROW" ;;
+    *) bad "long row" "$ROW" ;;
+esac
+printf '%s\n' "$CTX" | grep -qxF "| 2 | h | p | $(printf '%0300d' 0) | o | supported |" && ok "a row under 400 characters is not changed" || bad "short row" "$CTX"
+# Escaped separators weigh two characters in the row that is printed
+PIPES=$(printf '%0200d' 0 | sed 's/0/\\|/g')
+dlog "$DL/wide.md" open "$RID" "| 1 | cache $PIPES | p | c | o | refuted |
+| 2 | $PIPES | $PIPES | c | o | refuted |
+| 3 | h | p | c | o | $PIPES |"
+compact '{"source":"compact"}'
+ROW=$(printf '%s\n' "$CTX" | grep '^| [123] |' | awk 'length($0) > 400 { print length($0) }')
+[ -z "$ROW" ] && [ "$(printf '%s\n' "$CTX" | grep -c '^| [12] |.*| refuted |$')" -eq 2 ] && ok "a row full of escaped separators keeps to 400 characters and its verdict" || bad "escaped separators" "$ROW $CTX"
+rm -f "$DL/wide.md"
 rows=""; i=1; while [ $i -le 60 ]; do rows="$rows| $i | $(printf '%0120d' 0) | p | c | o | refuted |
 "; i=$((i+1)); done
 dlog "$DL/second.md" open "$RID" '| 1 | h | p | c | o | refuted |'
@@ -1179,6 +1210,30 @@ run SessionStart "" '{"source":"startup"}' on-session.sh
 printf '%s' "$OUT" | jq -e '.systemMessage | test("other/modder") | not' >/dev/null 2>&1 \
     && ok "a plugin that is not enabled is not reported" || bad "enabled filter" "$OUT"
 rm -rf "$CLAUDE_CONFIG_DIR/plugins" "$CLAUDE_CONFIG_DIR/skills" "$CLAUDE_CONFIG_DIR/settings.json"
+
+echo "== SessionStart · plugins not refreshed for more than 14 days"
+KM=$CLAUDE_CONFIG_DIR/plugins/known_marketplaces.json; SAID=$CLAUDE_CONFIG_DIR/kodflow/plugins-stale-said
+mkdir -p "$CLAUDE_CONFIG_DIR/plugins"
+days_ago() { jq -n -r --argjson d "$1" 'now - $d * 86400 | strftime("%Y-%m-%dT%H:%M:%S.123Z")'; }
+known() { jq -n -c --arg d "$1" '{kodflow:{lastUpdated:$d},other:{lastUpdated:"2020-01-01T00:00:00.000Z"}}' > "$KM"; }
+stale_said() { run SessionStart "" "{\"source\":\"${1:-startup}\"}" on-session.sh
+    printf '%s' "$OUT" | jq -e '(.systemMessage // "" | test("claude plugin marketplace update kodflow")) and (.hookSpecificOutput.additionalContext | test("last refreshed"))' >/dev/null 2>&1; }
+OLD=$(days_ago 15); rm -f "$SAID"; known "$OLD"
+if stale_said && printf '%s' "$OUT" | jq -e --arg d "${OLD%T*}" '.systemMessage | contains("last refreshed " + $d) and contains("/reload-plugins")' >/dev/null 2>&1; then
+    ok "15 days without a refresh: said to the user and to Claude, with the date and the commands"
+else bad "stale plugins" "$OUT"; fi
+{ ! stale_said && ! stale_said resume && [ "$RC" -eq 0 ]; } && ok "said once a day" || bad "stale plugins twice" "$OUT"
+printf '2020-01-01\n' > "$SAID"; stale_said && ok "said again another day" || bad "stale plugins next day" "$OUT"
+# The mark is a folder here: it can be neither read nor written, for root either
+rm -f "$SAID"; mkdir "$SAID"
+{ ! stale_said && [ "$RC" -eq 0 ]; } && ok "the day cannot be marked: silent, not said at every start" || bad "stale plugins without a mark" "rc=$RC out=$OUT"
+rmdir "$SAID"; known "$(days_ago 13)"
+{ ! stale_said && [ "$RC" -eq 0 ] && [ ! -f "$SAID" ]; } && ok "13 days: silent" || bad "recent plugins" "$OUT"
+for doc in '{"kodflow":{"lastUpdated":"not a date"}}' '{"kodflow":{"lastUpdated":7}}' '{"other":{}}' '[]' '{'; do
+    printf '%s' "$doc" > "$KM"
+    { ! stale_said && [ "$RC" -eq 0 ] && [[ $ERR != *jq:* ]] && [ ! -f "$SAID" ]; } && ok "unreadable refresh date is silent: $doc" || bad "refresh date $doc" "rc=$RC err=$ERR out=$OUT"
+done
+rm -rf "$CLAUDE_CONFIG_DIR/plugins" "$CLAUDE_CONFIG_DIR/kodflow"
 
 echo "== SessionStart · guards checked against their fingerprints (D8)"
 # A copy of the plugin's hooks stands for the installed one.

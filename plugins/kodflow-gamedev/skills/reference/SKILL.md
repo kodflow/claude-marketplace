@@ -34,7 +34,9 @@ Without these two lines above, run
 `bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh reference` once.
 Shell variables do not survive to the next command: below, `<root>` and
 `<scratch>` stand for these two values. Write them out in every command and
-file path, and `${CLAUDE_PLUGIN_ROOT}` as it stands.
+file path, and `${CLAUDE_PLUGIN_ROOT}` as it stands. A project path that holds `$`, a
+backquote, `"` or `\` goes between single quotes there, not double ones: the
+shell would change it (write a `'` in it as `'\''`).
 
 If the main thread may not write in this repository (kodflow-hooks refuses
 with `[motif:root]`, or the session context says that code in a repository goes

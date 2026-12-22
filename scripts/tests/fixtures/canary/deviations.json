@@ -1,5 +1,237 @@
 {
-  "from": "7e9e16117cd8f35d690614c189073ddd8988c58d",
-  "note": "Intended differences of a candidate against main@7e9e1611, read only by the canary (scripts/tests/canary_golden.py). The exact CLAUDE_PLUGIN_ROOT token rewrite is not listed: canary_golden.py applies it on both sides.",
-  "deviations": []
+  "from": "af08c016b637eecd42cc1ba8263716fc04e0a82d",
+  "note": "Intended differences of a candidate against af08c016, read only by the canary (scripts/tests/canary_golden.py). The exact CLAUDE_PLUGIN_ROOT token rewrite is not listed: canary_golden.py applies it on both sides.",
+  "deviations": [
+    {
+      "plugin": "kodflow-devops",
+      "kind": "skills",
+      "name": "infra",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-devops",
+      "kind": "skills",
+      "name": "ktn",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-gamedev",
+      "kind": "skills",
+      "name": "anim-feedback",
+      "part": "body",
+      "reason": "says to put between single quotes a project path the shell would change"
+    },
+    {
+      "plugin": "kodflow-gamedev",
+      "kind": "skills",
+      "name": "anim-feedback",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules without an Edit became that Edit, the others are gone: only Edit(path) has an effect"
+    },
+    {
+      "plugin": "kodflow-gamedev",
+      "kind": "skills",
+      "name": "anim-review",
+      "part": "body",
+      "reason": "says to put between single quotes a project path the shell would change"
+    },
+    {
+      "plugin": "kodflow-gamedev",
+      "kind": "skills",
+      "name": "anim-review",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules without an Edit became that Edit, the others are gone: only Edit(path) has an effect"
+    },
+    {
+      "plugin": "kodflow-gamedev",
+      "kind": "skills",
+      "name": "meshy",
+      "part": "body",
+      "reason": "says to put between single quotes a project path the shell would change"
+    },
+    {
+      "plugin": "kodflow-gamedev",
+      "kind": "skills",
+      "name": "meshy",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules without an Edit became that Edit, the others are gone: only Edit(path) has an effect"
+    },
+    {
+      "plugin": "kodflow-gamedev",
+      "kind": "skills",
+      "name": "move",
+      "part": "body",
+      "reason": "says to put between single quotes a project path the shell would change"
+    },
+    {
+      "plugin": "kodflow-gamedev",
+      "kind": "skills",
+      "name": "move",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules without an Edit became that Edit, the others are gone: only Edit(path) has an effect"
+    },
+    {
+      "plugin": "kodflow-gamedev",
+      "kind": "skills",
+      "name": "reference",
+      "part": "body",
+      "reason": "says to put between single quotes a project path the shell would change"
+    },
+    {
+      "plugin": "kodflow-review",
+      "kind": "skills",
+      "name": "adr",
+      "part": "body",
+      "reason": "the search before writing covers amended decisions, and an amendment asked for by name goes on when the decision is the same"
+    },
+    {
+      "plugin": "kodflow-review",
+      "kind": "skills",
+      "name": "adr",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-review",
+      "kind": "skills",
+      "name": "debug",
+      "part": "body",
+      "reason": "a script finds the ledger of a branch, one that only origin has too; two sentences shorter"
+    },
+    {
+      "plugin": "kodflow-review",
+      "kind": "skills",
+      "name": "debug",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-review",
+      "kind": "skills",
+      "name": "improve",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-review",
+      "kind": "skills",
+      "name": "ktn-issues",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-review",
+      "kind": "skills",
+      "name": "lint",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-review",
+      "kind": "skills",
+      "name": "review",
+      "part": "body",
+      "reason": "a script finds the ledger of a branch, one that only origin has too"
+    },
+    {
+      "plugin": "kodflow-review",
+      "kind": "skills",
+      "name": "review",
+      "part": "frontmatter",
+      "reason": "the script that finds a ledger is allowed"
+    },
+    {
+      "plugin": "kodflow-shell",
+      "kind": "skills",
+      "name": "shell",
+      "part": "body",
+      "reason": "full uninstall with its stop on a refusal, a table from symptom to action"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "challenge",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "docs",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "feature",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "fix",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "hunt",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules without an Edit became that Edit, the others are gone: only Edit(path) has an effect"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "plan",
+      "part": "body",
+      "reason": "a script finds the ledger of a branch, one that only origin has too"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "plan",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools; the script that finds a ledger is allowed"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "recap",
+      "part": "body",
+      "reason": "the pull requests of a task are also read in the whole of a title that was cut"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "project",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules without an Edit became that Edit, the others are gone: only Edit(path) has an effect"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "refine",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "search",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "warmup",
+      "part": "frontmatter",
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    }
+  ]
 }

@@ -62,11 +62,88 @@ run "$(file "$T/repo/../etc/x.conf")";                      expect_rc "a .. path
 for f in "$CFG/projects/-home-x/memory/MEMORY.md" "$CFG/settings.json" "$CFG/settings.local.json" "$CFG/CLAUDE.md" "$HOME/CLAUDE.md"; do
     run "$(file "$f" Edit)"; expect_rc "allowed: ${f#"$T"/}" 0
 done
+# `link/..` goes to the parent of what the link points at, not to that of the link
+mkdir -p "$T/repo/deep/sub" "$T/etc/sub"
+ln -s "$T/repo/deep/sub" "$T/etc/in"; ln -s "$T/etc/sub" "$T/etc/out"; ln -s "$T/nowhere" "$T/etc/dead"
+run "$(file "$T/etc/in/../code.go")";                       expect_rc "link/.. outside that lands in a repo denied" 2
+printf '%s' "$ERR" | grep -q 'repo/deep/code.go' && ok "the refusal names the real place" || bad "real place" "$ERR"
+run "$(file "$T/etc/in/../new/code.go")";                   expect_rc "link/.. to a new folder of a repo denied" 2
+run "$(jq -n -c --argjson p "$(file ../code.go)" --arg c "$T/etc/in" '$p + {cwd:$c}')"
+expect_rc "a relative .. from a linked cwd that lands in a repo denied" 2
+run "$(payload NotebookEdit "$(jq -n -c --arg f "$T/etc/in/../n.ipynb" '{notebook_path:$f}')")"
+expect_rc "NotebookEdit through link/.. into a repo denied" 2
+run "$(file "$T/etc/out/../x.conf")";                       expect_rc "link/.. that stays outside allowed" 0
+run "$(file "$T/etc/sub/../new/x.conf")";                   expect_rc "a .. path to a new folder outside allowed" 0
+run "$(file "$T/etc/dead/../x.conf")";                      expect_rc "a dead link before .. counts as inside a repo" 2
+run "$(file "$T/etc/sub/../dead/x.conf")";                  expect_rc "a dead link after .. counts as inside a repo" 2
+run "$(file "$T/etc/missing/../x.conf")";                   expect_rc ".. after a folder that does not exist counts as inside a repo" 2
+printf '%s' "$ERR" | grep -q 'cannot be resolved' && ok "the refusal says why" || bad "unresolved reason" "$ERR"
+if [ "$(id -u)" -ne 0 ]; then
+    mkdir -p "$T/etc/shut/sub"; chmod 000 "$T/etc/shut"
+    run "$(file "$T/etc/sub/../shut/sub/x.conf")";          expect_rc "a folder nobody may enter counts as inside a repo" 2
+    chmod 755 "$T/etc/shut"
+fi
+run "$(file "$T/etc/in/../code.go" Write "$AGENT")";        expect_rc "a subagent is not judged on it" 0
+# without `..`: the write follows the link just the same
+run "$(file "$T/etc/in/code.go")";                          expect_rc "a link outside that leads into a repo denied" 2
+printf '%s' "$ERR" | grep -q 'repo/deep/sub/code.go' && ok "the refusal names where the link leads" || bad "real place of a link" "$ERR"
+run "$(file "$T/etc/in/new/dir/code.go")";                  expect_rc "a new folder behind that link denied" 2
+run "$(file "$T/etc/in/code.go" Edit)";                     expect_rc "Edit behind that link denied" 2
+run "$(jq -n -c --argjson p "$(file code.go)" --arg c "$T/etc/in" '$p + {cwd:$c}')"
+expect_rc "a relative path from a linked cwd in a repo denied" 2
+run "$(file "$T/etc/out/x.conf")";                          expect_rc "a link that stays outside allowed" 0
+run "$(file "$T/etc/sub/new/x.conf")";                      expect_rc "a new folder in no repo allowed" 0
+run "$(file "$T/etc/dead/x.conf")";                         expect_rc "a dead link counts as inside a repo" 2
+printf '%s' "$ERR" | grep -q 'cannot be resolved' && ok "the refusal of a dead link says why" || bad "dead link reason" "$ERR"
+run "$(file "$T/etc/in/code.go" Write "$AGENT")";           expect_rc "a subagent writes behind that link" 0
+# the file itself is a link
+mkdir -p "$T/etc/far"; ln -s "$T/repo/a.txt" "$T/etc/one"; ln -s one "$T/etc/two"; ln -s ../repo/new.go "$T/etc/new"
+ln -s "$T/etc/far/x.conf" "$T/etc/free"; ln -s loop "$T/etc/loop"; ln -s "$T/nowhere/x/../f" "$T/etc/lost"
+run "$(file "$T/etc/one" Edit)";                            expect_rc "a linked file that leads into a repo denied" 2
+printf '%s' "$ERR" | grep -q 'repo/a.txt' && ok "the refusal names the linked file" || bad "real place of a linked file" "$ERR"
+run "$(file "$T/etc/two" Edit)";                            expect_rc "a link to a link into a repo denied" 2
+run "$(file "$T/etc/new")";                                 expect_rc "a relative link to a file not yet in the repo denied" 2
+run "$(file "$T/etc/out/../one")";                          expect_rc "a linked file typed with .. denied" 2
+run "$(file "$T/etc/free")";                                expect_rc "a linked file that stays outside allowed" 0
+run "$(file "$T/etc/loop")";                                expect_rc "a link to itself counts as inside a repo" 2
+run "$(file "$T/etc/lost")";                                expect_rc "a link through a missing folder and .. counts as inside a repo" 2
+run "$(file "$T/etc/one" Edit "$AGENT")";                   expect_rc "a subagent writes through a linked file" 0
+rm -rf "$T/etc/far" "$T/etc/one" "$T/etc/two" "$T/etc/new" "$T/etc/free" "$T/etc/loop" "$T/etc/lost"
+mkdir -p "$T/repo/.claude/plans"; ln -s "$T/repo/.claude" "$T/etc/dot"
+run "$(file "$T/etc/dot/plans/p.md")";                      expect_rc "a note of the repo reached by a link outside allowed" 0
+run "$(file "$T/etc/dot/plans/p.sh")";                      expect_rc "a script beside that note denied" 2
+rm -rf "$T/repo/.claude/plans" "$T/etc/dot"
+rm -rf "$T/repo/deep" "$T/etc/in" "$T/etc/out" "$T/etc/dead" "$T/etc/sub" "$T/etc/shut"
+# a configuration folder that is a link into a repository of settings
+mkdir -p "$T/repo/dots/plans" "$T/repo/dots/agents"; ln -s "$T/repo/dots" "$T/etc/cfg"
+run "$(file "$T/etc/cfg/settings.json" Edit)" CLAUDE_CONFIG_DIR="$T/etc/cfg";              expect_rc "settings of a linked config allowed" 0
+run "$(file "$T/etc/cfg/projects/p/memory/n.md")" CLAUDE_CONFIG_DIR="$T/etc/cfg";          expect_rc "memory of a linked config allowed" 0
+run "$(file "$T/etc/cfg/plans/p.md")" CLAUDE_CONFIG_DIR="$T/etc/cfg";                      expect_rc "a plan of a linked config allowed" 0
+run "$(file "$T/etc/cfg/agents/a.md")" CLAUDE_CONFIG_DIR="$T/etc/cfg";                     expect_rc "other files of a linked config denied" 2
+ln -s "$T/repo/dots/agents" "$T/repo/dots/plans/link"
+run "$(file "$T/etc/cfg/plans/link/a.md")" CLAUDE_CONFIG_DIR="$T/etc/cfg";                 expect_rc "a link out of its plans denied" 2
+rm -rf "$T/repo/dots" "$T/etc/cfg"
 # memory and configuration stay writable even when the config dir is a repo
 git -C "$CFG" init -q
 run "$(file "$CFG/projects/-home-x/memory/note.md")";       expect_rc "memory inside a repo still allowed" 0
 run "$(file "$CFG/settings.json" Edit)";                    expect_rc "settings inside a repo still allowed" 0
 run "$(file "$CFG/agents/x.md")";                           expect_rc "other files of that repo denied" 2
+mkdir -p "$CFG/agents/deep" "$CFG/projects/p/memory"; ln -s "$CFG/agents/deep" "$CFG/projects/p/memory/link"
+run "$(file "$CFG/projects/p/memory/link/../x.md")";        expect_rc "link/.. under memory/ refused in that repo" 2
+run "$(file "$CFG/projects/p/memory/link/x.md")";           expect_rc "a link under memory/ into that repo denied" 2
+ln -s "$CFG/agents/x.md" "$CFG/projects/p/memory/file.md"
+run "$(file "$CFG/projects/p/memory/file.md")";             expect_rc "a linked file under memory/ into that repo denied" 2
+mkdir "$CFG/projects/p/memory/real"; ln -s real "$CFG/projects/p/memory/near"
+run "$(file "$CFG/projects/p/memory/near/x.md")";           expect_rc "a link that stays under memory/ allowed" 0
+ln -s "$T/etc" "$CFG/projects/p/memory/away"
+run "$(file "$CFG/projects/p/memory/away/x.md")";           expect_rc "a link under memory/ that leaves every repo allowed" 0
+mkdir -p "$CFG/projects/q" "$CFG/kept"; ln -s "$CFG/kept" "$CFG/projects/q/memory"
+run "$(file "$CFG/projects/q/memory/n.md")";                expect_rc "a memory folder that is itself a link allowed" 0
+ln -s "$CFG/agents/x.md" "$CFG/kept/file.md"
+run "$(file "$CFG/projects/q/memory/file.md")";             expect_rc "a linked file under it denied" 2
+rm -rf "$CFG/projects/q" "$CFG/kept"
+run "$(file "$CFG/agents/../settings.json" Edit)";          expect_rc "a settings path holding .. refused in that repo" 2
+rm -rf "$CFG/agents" "$CFG/projects/p"
 rm -rf "$CFG/.git"
 
 echo "== the commands /project gives for a new repository pass with the user's exception"
@@ -146,7 +223,23 @@ run "$(file "$T/repo/docs/adr/feedback/20261030-120000-run-guard-ab12.md")"; exp
 run "$(file "$T/repo/docs/anim/sources/x/y.md")";           expect_rc "enabled here: ** crosses directories" 0
 run "$(file "$T/repo/docs/other.md")";                      expect_rc "enabled here: a path no glob matches denied" 2
 run "$(file "$T/repo/node_modules/pkg/docs/anim/x.md")";    expect_rc "a glob matches from the root only (node_modules/…/docs/anim denied)" 2
-run "$(file "$T/repo/src/../docs/anim/n.md")";              expect_rc "a .. path is judged after normalisation (allowed)" 0
+run "$(file "$T/repo/src/../docs/anim/n.md")";              expect_rc "a .. path that comes back into the glob denied" 2
+mkdir -p "$T/repo/docs/anim" "$T/repo/src/deep"; ln -s "$T/repo/src/deep" "$T/repo/docs/anim/link"
+run "$(file "$T/repo/docs/anim/link/../main.rs")";          expect_rc "link/.. under an allowed glob denied" 2
+run "$(file "$T/repo/docs/anim/link/main.rs")";             expect_rc "a link under an allowed glob into the code denied" 2
+printf '%s' "$ERR" | grep -q 'repo/src/deep/main.rs' && ok "the refusal names the code behind it" || bad "real place under a glob" "$ERR"
+ln -s ../../src/main.rs "$T/repo/docs/anim/file.md"
+run "$(file "$T/repo/docs/anim/file.md")";                  expect_rc "a linked file under an allowed glob denied" 2
+mkdir -p "$T/repo/docs/anim/real"; ln -s real "$T/repo/docs/anim/near"
+run "$(file "$T/repo/docs/anim/near/x.md")";                expect_rc "a link that stays under the glob allowed" 0
+ln -s "$T/etc" "$T/repo/docs/anim/away"
+run "$(file "$T/repo/docs/anim/away/x.md")";                expect_rc "a link under the glob that leaves every repo allowed" 0
+rm -rf "$T/repo/docs/anim/file.md" "$T/repo/docs/anim/real" "$T/repo/docs/anim/near" "$T/repo/docs/anim/away"
+ln -s "$T/repo/docs" "$T/etc/docs"
+run "$(file "$T/etc/docs/anim/x.md")";                      expect_rc "an allowed glob reached by a link outside allowed" 0
+run "$(file "$T/etc/docs/other.md")";                       expect_rc "beside that glob, by the same link, denied" 2
+rm -f "$T/etc/docs"
+rm -f "$T/repo/docs/anim/link"; rm -rf "$T/repo/src"
 run "$(file "$T/repo/docs/anim/../../src/main.rs")";        expect_rc "a .. path out of the glob denied" 2
 run "$(file "$T/repo/notes/a.md")";                         expect_rc "a plugin of another marketplace grants nothing" 2
 run "$(file "$REPO2/docs/anim/x.md")";                      expect_rc "enabled in repo, a write in repo2 denied" 2
@@ -364,6 +457,8 @@ printf '%s' "$C" | grep -q 'TRIAGE' && ok "the triage directive stays when the g
 OUT=$(jq -n -c --arg cwd "$T/repo" '{session_id:"sess-root",hook_event_name:"SubagentStart",cwd:$cwd,agent_id:"a9",agent_type:"general-purpose"}' | bash "$S/on-agent.sh" 2>/dev/null)
 printf '%s' "$OUT" | jq -e '.hookSpecificOutput.additionalContext | test("own git worktree") and test("PR")' >/dev/null 2>&1 \
     && ok "a subagent is told to work in its own worktree and deliver a PR" || bad "subagent context" "$OUT"
+printf '%s' "$OUT" | jq -e '.hookSpecificOutput.additionalContext | test("Files that git ignores or does not track") and test("no git add and no commit")' >/dev/null 2>&1 \
+    && ok "untracked files are edited in the main checkout, never committed" || bad "untracked exception" "$OUT"
 
 echo
 echo "$pass passed, $fail failed"

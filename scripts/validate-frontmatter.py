@@ -21,6 +21,11 @@ unverified. The same holds for an agent with a `## Report file` section: it
 is told to write its findings to a file, so it needs `Write` too. An absent
 `tools` key inherits every tool; `disallowedTools` removes `Write` whatever
 `tools` says.
+
+And no tool list, of a skill or an agent, names `Write(<path>)`: Claude Code
+matches the files that Write and Edit change against `Edit(<path>)` only, so
+in a skill the line grants or refuses nothing for that path. In an agent's lists
+the path is dropped and the whole tool is meant: the bare `Write` says so.
 """
 import json, pathlib, re, sys, yaml
 
@@ -64,16 +69,48 @@ def command_scope(body):
     m = re.search(r"^## Command scope[ \t]*\n(.*?)(?=^## |\Z)", body, re.M | re.S)
     return m.group(1) if m else ""
 
+# One entry of a tool list: a name, then its specifier up to the parenthesis that
+# closes it. Quoted text and inner pairs of parentheses belong to the specifier.
+TOOL_NAME = re.compile(r"[^\s,()]+")
+ENCLOSED = {'"': re.compile(r'"(?:\\.|[^"\\])*"', re.S), "'": re.compile(r"'[^']*'")}
+
+def specifier_end(s, i):
+    """Where the specifier that starts at i is closed, or -1. Read once, left to
+    right, counting parentheses outside quotes: a quote that nothing closes is an
+    ordinary character."""
+    alone, depth = set(), 0
+    while i < len(s):
+        c = s[i]
+        if c == ")" and not depth:
+            return i
+        depth += (c == "(") - (c == ")")
+        whole = ENCLOSED[c].match(s, i) if c in ENCLOSED and c not in alone else None
+        if whole is None and c in ENCLOSED:
+            alone.add(c)  # no later one closes either: do not look again
+        i = whole.end() if whole else i + 1
+    return -1
+
+def tool_entries(v):
+    """The top-level entries of a tool list, as (name, specifier or None): a
+    string separated by commas or blanks, or a YAML list whose entries may be
+    such strings. `Bash(printf "Use Write(x)")` names Bash alone, and an entry
+    that is never closed takes the rest of its string."""
+    found = []
+    for s in (str(i or "") for i in (v if isinstance(v, list) else [v])):
+        pos = 0
+        while m := TOOL_NAME.search(s, pos):
+            pos, spec = m.end(), None
+            if s.startswith("(", pos):
+                end = specifier_end(s, pos + 1)
+                spec, pos = (s[pos + 1:end], end + 1) if end >= 0 else (None, len(s))
+            found.append((m[0], spec))
+    return found
+
 def tool_tokens(v):
-    """Exact tool names of a `tools`/`disallowedTools` value: a comma-separated
-    string, or a YAML list (`disallowedTools: [Write]`), whose entries may
-    themselves be comma-separated. A specifier is dropped: `Write(/repo/**)`
-    names the Write tool, and in disallowedTools a specifier removes the whole
-    tool."""
-    if v is None:
-        return set()
-    items = v if isinstance(v, list) else [v]
-    return {x.split("(", 1)[0].strip() for i in items for x in str(i).split(",") if x.strip()}
+    """The tool names of a `tools`/`disallowedTools` value. The specifier is
+    dropped: `Write(/repo/**)` names the Write tool, and in disallowedTools a
+    specifier removes the whole tool."""
+    return {name for name, _ in tool_entries(v)}
 
 def write_fault(rel, fm, why):
     """The fault when `why` needs Write and the frontmatter does not give it."""
@@ -81,6 +118,17 @@ def write_fault(rel, fm, why):
         return f"{rel}: {why} but disallowedTools removes Write"
     if "tools" in fm and "Write" not in tool_tokens(fm.get("tools")):
         return f"{rel}: {why} but tools lack Write"
+    return None
+
+def write_path_fault(rel, fm):
+    """`Write(<path>)` in any tool list; the bare `Write` is right."""
+    for key in ("tools", "disallowedTools", "allowed-tools", "disallowed-tools"):
+        for name, spec in tool_entries(fm.get(key)):
+            if name != "Write" or spec is None:
+                continue
+            if key in ("tools", "disallowedTools"):  # an agent's list holds whole tools
+                return f"{rel}: {key} names Write({spec}), where the path has no effect: it means the whole tool, write Write"
+            return f"{rel}: {key} names Write({spec}), which has no effect: write Edit(<path>), it covers both tools"
     return None
 
 def scratch_write_fault(rel, fm, body):
@@ -131,6 +179,7 @@ def main(root):
         if bad := effort_fault(rel, fm.get("effort")): faults.append(bad)
         if m is not None and any(t in str(m).lower() for t in gated):
             faults.append(f"{rel}: pins the gated model {m!r} — no agent may (model-policy.md §6)")
+        if bad := write_path_fault(rel, fm): faults.append(bad)
         if bad := scratch_write_fault(rel, fm, body):
             faults.append(bad)
 
@@ -142,6 +191,7 @@ def main(root):
         if bad := sorted(set(fm) - SKILL_KEYS): faults.append(f"{rel}: invalid skill keys {bad}")
         if bad := model_fault(rel, fm.get("model")): faults.append(bad)
         if bad := effort_fault(rel, fm.get("effort")): faults.append(bad)
+        if bad := write_path_fault(rel, fm): faults.append(bad)
         tot = len(" ".join(str(fm.get("description","")).split())) + \
               len(" ".join(str(fm.get("when_to_use","")).split()))
         if tot > 1536: faults.append(f"{rel}: description+when_to_use {tot} > 1536")

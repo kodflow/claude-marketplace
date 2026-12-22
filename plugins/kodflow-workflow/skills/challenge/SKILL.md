@@ -31,8 +31,6 @@ allowed-tools:
 - Bash(date:*)
 - Bash(mkdir:*)
 - Bash(cp -n:*)
-- Write(.claude/plans/*.md)
-- Write(.claude/goals/*.md)
 - Edit(.claude/plans/*.md)
 - Edit(.claude/goals/*.md)
 - Agent(*)

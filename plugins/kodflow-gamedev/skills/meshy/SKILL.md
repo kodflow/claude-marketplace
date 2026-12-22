@@ -10,7 +10,7 @@ allowed-tools:
 - Read
 - Glob
 - Grep
-- Write(docs/anim/**)
+- Edit(docs/anim/**)
 - AskUserQuestion
 - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py":*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)
@@ -38,7 +38,9 @@ Without these two lines above, run
 `bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh meshy` once.
 Shell variables do not survive to the next command: below, `<root>` and
 `<scratch>` stand for these two values. Write them out in every command and
-file path, and `${CLAUDE_PLUGIN_ROOT}` as it stands.
+file path, and `${CLAUDE_PLUGIN_ROOT}` as it stands. A project path that holds `$`, a
+backquote, `"` or `\` goes between single quotes there, not double ones: the
+shell would change it (write a `'` in it as `'\''`).
 
 ## 0. Arguments
 

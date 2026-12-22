@@ -124,7 +124,7 @@ const verdicts = numbers.filter(n => results.has(n)).map(n => {
   if (v.verdict === 'legitimate' || v.verdict === 'obsolete')
     return shown(v) ? v : { ...v, unproven: true }
   if (v.verdict !== 'lazy') return v
-  if (v.challenge && proven(v.challenge)) return { ...v, verdict: 'legitimate', overturned: true }
+  if (v.challenge && proven(v.challenge)) return { ...v, verdict: 'legitimate', overturned: true, ...(!shown(v) && { unproven: true }) }
   const why_not = lacks(v)
   return { ...v, closable: !why_not, ...(why_not && { why_not }), ...(!shown(v) && { unproven: true }) }
 })

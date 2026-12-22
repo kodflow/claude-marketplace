@@ -10,9 +10,8 @@ allowed-tools:
 - Read
 - Glob
 - Grep
-- Write(docs/anim/**)
 - Edit(docs/anim/**)
-- Write(docs/adr/feedback/**)
+- Edit(docs/adr/feedback/**)
 - Edit(//tmp/kodflow-move.*/**)
 - Edit(//private/tmp/kodflow-move.*/**)
 - Edit(//**/var/folders/**/kodflow-move.*/**)
@@ -54,7 +53,9 @@ Without these two lines above, run
 On Windows no path rule covers `SCRATCH`: writing a file there asks, and `-p` refuses it.
 Shell variables do not survive to the next command: below, `<root>` and
 `<scratch>` stand for these two values. Write them out in every command, file
-path and brief.
+path and brief. A project path that holds `$`, a
+backquote, `"` or `\` goes between single quotes there, not double ones: the
+shell would change it (write a `'` in it as `'\''`).
 
 Never use another directory for this run's files, and never read a file this
 run did not write in `<scratch>`: an answer left by an earlier run, aborted or

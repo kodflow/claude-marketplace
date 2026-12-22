@@ -113,6 +113,23 @@ test("the board keeps the open epics in the order they were opened, the active o
   expect(b.epics[0]!.tasks[2]!.assignee).toBe("human");
 });
 
+test("the whole of a cut title is shown above the description, once, and its pull request counts", () => {
+  const full = "Merge https://github.com/acme/widgets/pull/58 today";
+  const shown = (over: Record<string, unknown>) =>
+    parseTasks({ tasks: [{ id: "1", subject: "Merge", status: "pending", ...over }] })[0]!;
+  expect(shown({ full_subject: full, description: "why" }).description).toBe(`${full}\n\nwhy`);
+  expect(shown({ full_subject: full, description: "" }).description).toBe(full);
+  expect(shown({ full_subject: full, description: `${full}\nmore` }).description).toBe(`${full}\nmore`);
+  expect(shown({ full_subject: ` ${full} `, description: `\n  ${full}\nmore \n` }).description).toBe(`\n  ${full}\nmore \n`);
+  expect(shown({ full_subject: full, description: "  why\n" }).description).toBe(`${full}\n\n  why`);
+  expect(shown({ full_subject: full, description: "\n \n    first\n    second\n" }).description).toBe(`${full}\n\n    first\n    second`);
+  expect(shown({ full_subject: full, description: "  " }).description).toBe(full);
+  expect(shown({ full_subject: full }).prs).toEqual(["https://github.com/acme/widgets/pull/58"]);
+  expect(shown({ description: "why" }).description).toBe("why");
+  expect(shown({ description: "    first\n    second\n" }).description).toBe("    first\n    second\n");
+  expect(Object.hasOwn(shown({ description: "" }), "description")).toBe(false);
+});
+
 test("no file, or a broken one, is an empty board that says which", () => {
   expect(parseBoard(undefined)).toEqual({ found: false, epics: [], helpers: [] });
   expect(parseBoard("{nope")).toEqual({ found: true, epics: [], helpers: [] });

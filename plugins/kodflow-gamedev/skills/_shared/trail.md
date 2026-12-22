@@ -15,7 +15,9 @@ thread never commits.
 ## Dispatch
 
 One `Agent` call, `subagent_type: "general-purpose"`, model `sonnet`, effort `medium`
-(a code worker to a spec, model-policy §2), with this brief (fill the brackets):
+(a code worker to a spec, model-policy §2), with this brief. Fill the brackets; a
+project path that holds `$`, a backquote, `"` or `\` goes between single quotes in
+the commands, not double ones (write a `'` in it as `'\''`):
 
 ```
 [general-purpose-ok]

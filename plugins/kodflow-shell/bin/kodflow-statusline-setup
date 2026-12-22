@@ -45,6 +45,38 @@ done
 say()  { [ "$QUIET" -eq 1 ] || printf '%s\n' "$*"; }
 warn() { printf '%s\n' "$*" >&2; }
 
+# leads_into <path> <dir>: 0 when the link at <path>, or the launcher naming its
+# target on line 2, leads inside <dir>. A relative target starts at the folder
+# that holds the link; what climbs out of <dir> with `..` is not inside. The
+# same block in the three setup scripts.
+leads_into() (
+    t=$(readlink "$1" 2>/dev/null) \
+        || t=$(sed -n '2s/^# kodflow-shell launcher → //p' "$1" 2>/dev/null)
+    [ -n "$t" ] || return 1
+    case "$t" in */../*|*/..) ;; "$2"/*) return 0 ;; esac
+    case "$t" in /*) ;; *) t=$(dirname -- "$1")/$t ;; esac
+    d=$(CDPATH='' cd -P -- "$(dirname -- "$t")" 2>/dev/null && pwd -P) && t=$d/${t##*/}
+    r=$(CDPATH='' cd -P -- "$2" 2>/dev/null && pwd -P) || r=$2
+    case "$t" in */../*|*/..) return 1 ;; "$r"/*) return 0 ;; esac
+    return 1
+)
+
+# mixed_env: 0 when HOME and CLAUDE_CONFIG_DIR do not go together, the test of
+# kodflow-shell-setup --uninstall: the copy is there, outside HOME, and no
+# command of this HOME leads to it.
+mixed_env() {
+    [ -d "$CLAUDE_CONFIG_DIR/kodflow-shell" ] || return 1
+    case "$CLAUDE_CONFIG_DIR" in "$HOME"|"$HOME"/*) return 1 ;; esac
+    for f in super-claude claude-sessions; do
+        leads_into "$HOME/.local/bin/$f" "$CLAUDE_CONFIG_DIR/kodflow-shell" && return 1
+    done
+    return 0
+}
+if [ "$UNINSTALL" -eq 1 ] && mixed_env; then
+    warn "aucun lien de $HOME/.local/bin ne pointe vers $CLAUDE_CONFIG_DIR/kodflow-shell : HOME et CLAUDE_CONFIG_DIR vont-ils ensemble ?"
+    [ "$CHECK" -eq 1 ] || exit 3
+fi
+
 # ── platform ────────────────────────────────────────────────────────────────
 # Resolved before anything else: the installed file is named differently on
 # Windows, so --check and --uninstall need it too.

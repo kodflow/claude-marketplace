@@ -121,7 +121,7 @@ EOF
         "$live_def"'
     def obj: if type == "object" then . else {} end;
     def arr: if type == "array" then . else [] end;
-    # GitHub PRs a description names by URL or owner/repo#N, GitLab MRs by URL.
+    # GitHub PRs a description, or the whole of a cut title, names by URL or owner/repo#N, GitLab MRs by URL.
     def prs: [ (. // "") | tostring
                | (scan("github\\.com/([\\w.-]+/[\\w.-]+)/pull/([0-9]+)"),
                   scan("(?<![\\w/])([\\w.-]+/[\\w.-]+)#([0-9]+)"))
@@ -184,7 +184,7 @@ EOF
                     worker_stale: ($w != "" and .status == "in_progress" and (alive($w; $wid) | not)
                                    and any($stale[]; holds($w; $wid; .))),
                     waits_on: $waits_on,
-                    prs: (.description | prs),
+                    prs: ([.full_subject, .description | . // "" | tostring] | join("\n") | prs),
                     who: (if .assignee == "human" or .status == "waiting" then "user" else "agent" end),
                     blocked: (($w != "" and (alive($w; $wid) | not) and .status == "in_progress")
                               or ($waits_on | length) > 0) } ],

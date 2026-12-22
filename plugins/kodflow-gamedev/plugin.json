@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "kodflow-gamedev",
-  "version": "0.0.0-re2b4e082cf4e",
+  "version": "0.0.0-rd1d5db3f21eb",
   "description": "Combat animation that is anatomically and martially right, for game projects that enable it. /kodflow-gamedev:move briefs a panel (director, anatomy, six martial areas, animation craft, rig, imagery, Godot and three.js) and turns its sourced proposals into measurable constraints; /kodflow-gamedev:anim-review measures a sampled clip against them and asks the owner's verdict; /kodflow-gamedev:anim-feedback records that verdict as an ADR that every later run reads first; /kodflow-gamedev:reference fetches licensed reference images; /kodflow-gamedev:meshy generates characters, weapons and props with Meshy, fetches them with their licence and judges them against the rig. Enabled per project, never installed by the user installer.",
   "author": {
     "name": "kodflow",

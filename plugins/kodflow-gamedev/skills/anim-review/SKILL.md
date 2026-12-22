@@ -13,7 +13,7 @@ allowed-tools:
 - Skill(kodflow-gamedev:anim-feedback)
 - Skill(kodflow-gamedev:anim-feedback *)
 - AskUserQuestion
-- Write(docs/anim/**)
+- Edit(docs/anim/**)
 - Edit(//tmp/kodflow-anim-review.*/**)
 - Edit(//private/tmp/kodflow-anim-review.*/**)
 - Edit(//**/var/folders/**/kodflow-anim-review.*/**)
@@ -47,7 +47,9 @@ Without these two lines above, run
 On Windows no path rule covers `SCRATCH`: writing a file there asks, and `-p` refuses it.
 Shell variables do not survive to the next command: below, `<root>` and
 `<scratch>` stand for these two values. Write them out in every command, file
-path and brief.
+path and brief. A project path that holds `$`, a
+backquote, `"` or `\` goes between single quotes there, not double ones: the
+shell would change it (write a `'` in it as `'\''`).
 
 ## 1. Preconditions
 

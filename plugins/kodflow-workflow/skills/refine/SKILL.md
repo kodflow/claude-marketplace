@@ -17,7 +17,6 @@ allowed-tools:
   - "Read(/${CLAUDE_PLUGIN_ROOT}/skills/**)"
   - "Glob(**/*)"
   - "Grep(**/*)"
-  - "Write(.claude/goals/*.md)"
   - "Edit(.claude/goals/*.md)"
   - "Bash(bash \"${CLAUDE_PLUGIN_ROOT}\"/skills/plan/scripts/artifacts.sh:*)"
   - "Bash(bash \"${CLAUDE_PLUGIN_ROOT}\"/skills/challenge/scripts/validate-goal-prompt.sh:*)"

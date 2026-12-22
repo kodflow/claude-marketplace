@@ -14,7 +14,7 @@ metadata:
   argument-hint: '[<PR#>|!<MR>|<branch>|<path>|--staged] [--deep] [--loop [N]] [--plan <slug>]
     [--comment] [--full [--merge]]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r789668385d7a`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-red2d1503edb9`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /review — evidence-bound code review
@@ -51,7 +51,7 @@ the arguments
 Setup, run just before you read this:
 
 ```!
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r789668385d7a"/skills/_shared/scripts/review-setup.sh --session "${CLAUDE_SESSION_ID}" 2>&1 <<'KODFLOW_REVIEW_REQUEST'
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-red2d1503edb9"/skills/_shared/scripts/review-setup.sh --session "${CLAUDE_SESSION_ID}" 2>&1 <<'KODFLOW_REVIEW_REQUEST'
 the arguments
 KODFLOW_REVIEW_REQUEST
 true
@@ -118,9 +118,10 @@ The other files number their steps; the numbers are given here.
   not the checked-out one when they differ), on the forge (body and
   comments), and the PR or MR with its linked issue when there is one
   (`forge.md`); `.claude/issues/*.md` whose `branch:` is the reviewed branch is the
-  trail of a local subject. When that branch is not the checked-out one and holds the
-  file (`git ls-tree --name-only <branch> .claude/issues/`), read it there with
-  `git show <branch>:<path>`: the checkout may hold an earlier text. Keep every acceptance
+  trail of a local subject. When that branch is not the checked-out one,
+  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-red2d1503edb9"/skills/_shared/scripts/tracker-state.sh --branch <branch>`
+  prints it as `LEDGER <ref>:<path> | …`: read it with `git show <ref>:<path>`, the
+  checkout may hold an earlier text. Keep every acceptance
   criterion word for word; when there is none, say so and invent none.
 - Note the project's convention documents (CLAUDE.md of the root and the touched
   folders, CONTRIBUTING, REVIEW.md read at `<Base>`) and the threat model the
@@ -129,7 +130,7 @@ The other files number their steps; the numbers are given here.
 ### 2. Tools (Phase 3)
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r789668385d7a"/skills/_shared/scripts/review-tiers.sh --env <run.env>
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-red2d1503edb9"/skills/_shared/scripts/review-tiers.sh --env <run.env>
 ```
 
 Run it in the background: on a large project it outlasts the limit of a Bash call.
@@ -157,7 +158,7 @@ in the request (`--security`, `--correctness`…) replaces this choice: only the
 that own it. The router names the language specialists:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r789668385d7a"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-red2d1503edb9"/skills/_shared/scripts/route-agent.sh --skill /review --phase review --profile "<Scratch>/profile.json"
 ```
 
 Read `dispatch.md` for the roster, the exit codes of the router, the domain
@@ -192,7 +193,7 @@ with "Targeted review: not an approval."
 Last, at both levels and after the verifier, when `<Tree>` is not the repository:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r789668385d7a"/skills/_shared/scripts/review-setup.sh --close <run.env>
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-red2d1503edb9"/skills/_shared/scripts/review-setup.sh --close <run.env>
 ```
 
 ## What the full level adds
@@ -215,13 +216,13 @@ bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r78
    whoever read it. Never copy a printed name into a report.
 
    ```bash
-   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r789668385d7a"/skills/_shared/scripts/review-manifest.sh --env <run.env>
+   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-red2d1503edb9"/skills/_shared/scripts/review-manifest.sh --env <run.env>
    ```
 
 6. **The verifier.** Its exit code is the verdict's limit (gate 3):
 
    ```bash
-   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r789668385d7a"/skills/_shared/scripts/review-verify-manifest.sh --repo "<root of the repository>" --base <Base> --head <Head> --manifest "<Scratch>/manifest.json" --det "<Scratch>/det"
+   bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-red2d1503edb9"/skills/_shared/scripts/review-verify-manifest.sh --repo "<root of the repository>" --base <Base> --head <Head> --manifest "<Scratch>/manifest.json" --det "<Scratch>/det"
    ```
 
    `COVERAGE LISTED` means that the diff was listed, that each symbol has a line

@@ -199,13 +199,20 @@ configuration jetables : la suite ne peut pas voir une vraie session, encore moi
 
 ```bash
 claude-sessions --help          # ce que ça fait
-kodflow-shell-setup --uninstall # retire liens, copie et ligne de .zshrc
-kodflow-statusline-setup --uninstall   # status line : binaire et réglage s'il est à nous
-kodflow-permissions-setup --uninstall  # règles de permission livrées
+P=$(jq -r '.plugins["kodflow-shell@kodflow"][0].installPath' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json")
+"$P/bin/kodflow-shell-setup" --uninstall &&       # liens, copie et ligne de .zshrc
+"$P/bin/kodflow-statusline-setup" --uninstall &&  # status line : binaire et réglage s'il est à nous
+"$P/bin/kodflow-permissions-setup" --uninstall && # règles de permission livrées
+claude plugin uninstall kodflow-shell@kodflow     # sans cela, le prochain lancement repose tout
 ```
 
-`/shell uninstall` enchaîne les trois, après avoir montré tout ce qui serait retiré et demandé. Tant
-que le plugin est installé, le prochain lancement de Claude repose tout : pour un retrait
-durable, désinstaller le plugin.
+Les commandes partent du plugin installé, pas de la copie : la première supprime la copie. Si
+elle refuse (code 3, `HOME` et `CLAUDE_CONFIG_DIR` ne vont pas ensemble), les autres ne sont
+pas lancées.
+
+`/shell uninstall` enchaîne les trois, après avoir montré tout ce qui serait retiré et demandé,
+puis donne la commande qui retire le plugin. Ce qui part : les liens, la copie dans
+`<dossier de configuration>/kodflow-shell`, la ligne marquée de `.zshrc`, la status line et les
+règles. Tant que le plugin est installé, le prochain lancement de Claude repose tout.
 
 Les sessions Claude ne sont jamais touchées par la désinstallation.

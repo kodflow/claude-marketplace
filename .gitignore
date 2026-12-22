@@ -6,6 +6,9 @@ __pycache__/
 .venv/
 dist/
 
+# What `claude plugin eval` writes: reports and transcripts of one machine.
+plugins/*/evals/results/
+
 # Agent exhaust: session logs, plans, caches. Configuration is source and is
 # tracked; what a session happened to write is not. These appeared here because
 # the hooks this repo ships wrote them while it was itself the working directory.

@@ -31,7 +31,6 @@ allowed-tools:
 - Read(**/*)
 - Glob(**/*)
 - Grep(**/*)
-- Write(.claude/issues/*.md)
 - Edit(.claude/issues/*.md)
 - mcp__github__*
 - mcp__gitlab__*

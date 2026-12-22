@@ -66,6 +66,11 @@ test("a proven case turns the verdict, an unproven one only holds the closure", 
   const c = { found: true, kind: "worse", instance: "/i.go", proof: "loses the lock", tried: "", clean_rewrite: "", other_defect: "" };
   const turned = await one(judged("lazy"), c);
   assert.deepEqual([turned.verdict, turned.overturned, turned.closable], ["legitimate", true, undefined]);
+  assert.equal(turned.unproven, undefined);
+  for (const gap of [{ reproduction: "" }, { finding: " " }]) {
+    const line = await one(judged("lazy", gap), c);
+    assert.deepEqual([line.verdict, line.overturned, line.unproven], ["legitimate", true, true]);
+  }
   const held = await one(judged("lazy"), { ...c, proof: " " });
   assert.deepEqual([held.verdict, held.closable], ["lazy", false]);
   for (const unproven of [{ ...none, found: true }, { ...c, instance: "" }, { ...c, kind: "none" }]) {

@@ -5,8 +5,11 @@
 // them, every other byte as recorded:
 // - a subject holds 30 characters, not 40, to keep the task tree's title
 //   short (AMEND: its long subjects shortened, its limits moved);
-// - no refusal promises the status line any more (AMEND: the subject and
-//   title refusals reworded);
+// - a longer subject is cut, not refused: the steps that recorded the
+//   refusal wrote nothing, so they are left out (isLongSubject) and the cut
+//   is tested apart (tasks.test.ts, run-node.ts);
+// - no refusal promises the status line any more (AMEND: the
+//   title refusal reworded);
 // - a subagent has no epic of its own (AMEND per step: the refusals a
 //   subagent reads send it to epic=0, not to task_epic; the scenario where
 //   one opened its own epics is retired, its refusal tested apart);
@@ -85,10 +88,9 @@ export function call(
   }
 }
 
-const OLD_REFUSAL =
-  "subject is 41 characters, the limit is 40: it is shown in full on the status line.";
-const NEW_REFUSAL =
-  "subject is 31 characters, the limit is 30: it is the title column of the task tree.";
+/** A step that recorded the refusal of a subject over the limit. */
+const isLongSubject = (step: any): boolean =>
+  step.error === true && /^subject is \d+ characters/.test(String(step.text));
 const OLD_TITLE = "it is the label of a pill on the status line.";
 const NEW_TITLE = "it is the label of the epic in the task tree.";
 
@@ -99,7 +101,6 @@ const AMEND: readonly [RegExp, string][] = [
   [/(?<!y)y{41}(?!y)/g, "y".repeat(31)],
   [/(?:😀){41}/gu, "😀".repeat(31)],
   [/(?:😀){40}/gu, "😀".repeat(30)],
-  [new RegExp(OLD_REFUSAL, "g"), NEW_REFUSAL],
   [new RegExp(OLD_TITLE, "g"), NEW_TITLE],
 ];
 
@@ -137,6 +138,8 @@ export type Amended = {
   /** scenarios whose subagent refusals were reworded */
   subagent: number;
   retired: number;
+  /** steps left out: a long subject refused then, cut now */
+  cut: number;
 };
 
 /**
@@ -215,13 +218,16 @@ function amendState(scenario: any, stats: Amended): void {
 
 /** The corpus as the port answers it now: retired scenarios out, amendments in. */
 export function amendCorpus(corpus: readonly unknown[]): { scenarios: any[]; stats: Amended } {
-  const stats: Amended = { accepted: 0, steps: 0, states: 0, scenarios: 0, subagent: 0, retired: 0 };
+  const stats: Amended = { accepted: 0, steps: 0, states: 0, scenarios: 0, subagent: 0, retired: 0, cut: 0 };
   const scenarios: any[] = [];
   for (const s of amended(corpus) as any[]) {
     if ((RETIRED as readonly string[]).includes(s.name)) {
       stats.retired++;
       continue;
     }
+    const kept = s.steps.filter((step: any) => !isLongSubject(step));
+    stats.cut += s.steps.length - kept.length;
+    s.steps = kept;
     let sub = false;
     for (const step of s.steps) if ("tool" in step && amendSubagent(step)) sub = true;
     if (sub) stats.subagent++;

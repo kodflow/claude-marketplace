@@ -61,7 +61,24 @@ export function prsOf(...texts: string[]): string[] {
   return [...seen];
 }
 
+/**
+ * What the pane shows under a task: the whole of a title kodflow-hooks cut
+ * (`full_subject`, absent when it fits), then the description. Said once when
+ * the description already opens with it. The same as detailOf in kodflow-hooks'
+ * tasks.ts, except that the description stays as it was written, indentation
+ * included: trimming serves the comparison only.
+ */
+function detailOf(raw: Obj): string {
+  const full = text(raw.full_subject).trim();
+  const own = text(raw.description);
+  const body = own.trim();
+  if (!full || body === full || body.startsWith(`${full}\n`)) return own;
+  // Under the title, the blank lines before and after it go, not its indentation.
+  return body ? `${full}\n\n${own.replace(/^\s*\n/, "").trimEnd()}` : full;
+}
+
 function toTask(raw: Obj): HudTask {
+  const detail = detailOf(raw);
   const task: HudTask = {
     id: text(raw.id),
     subject: text(raw.subject),
@@ -69,7 +86,7 @@ function toTask(raw: Obj): HudTask {
     epic: Number.isInteger(raw.epic) ? raw.epic : 0,
     agent: text(raw.agent) || MAIN,
     updated: num(raw.updated) || num(raw.created),
-    prs: prsOf(text(raw.subject), text(raw.description)),
+    prs: prsOf(text(raw.subject), detail),
   };
   if (raw.worker) task.worker = text(raw.worker);
   if (raw.worker_id) task.workerId = text(raw.worker_id);
@@ -87,7 +104,7 @@ function toTask(raw: Obj): HudTask {
     );
   }
   if (raw.assignee) task.assignee = text(raw.assignee);
-  if (raw.description) task.description = text(raw.description);
+  if (detail) task.description = detail;
   if (raw.parent) task.parent = text(raw.parent);
   if (Array.isArray(raw.blockedBy)) {
     const ids = raw.blockedBy.map(text).filter((id: string) => id !== "");

@@ -24,9 +24,9 @@ import { tmpdir } from "node:os";
 import { join, dirname, delimiter } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { conformance } from "./conformance.ts";
+import { call, conformance } from "./conformance.ts";
 import { lock, mutate, unlock, type Port } from "../../hooks/mod/store.ts";
-import { closed, idle, plan } from "../../hooks/mod/tasks.ts";
+import { MAIN, closed, idle, plan } from "../../hooks/mod/tasks.ts";
 import { docsTool, isReadTool, parseReadList } from "../../hooks/mod/calls.ts";
 import { docsArgv } from "../../hooks/mod/docs.ts";
 import { EPIC_PREDICATES_JSON } from "./epic-predicates.ts";
@@ -151,6 +151,17 @@ check(
   `${c.calls} calls answered and written as tasks.py did`,
   c.failures.slice(0, 5).join("\n       "),
 );
+
+console.log("== a title over 30 characters is cut, not refused");
+{
+  const full = "Check the marketplace canary golden";
+  const got = call(undefined, "task_create", MAIN, { subject: full, epic: 0, description: "On the tree." }, 1, []);
+  const task = got.file === undefined ? undefined : JSON.parse(got.file).tasks[0];
+  check(!got.answer.error && got.answer.text.includes("the title was cut"), "the answer says so", got.answer.text);
+  check(task?.subject === "Check the marketplace canary", "cut at the last whole word", task?.subject);
+  check(task?.full_subject === full, "the whole title kept apart", task?.full_subject);
+  check(task?.description === "On the tree.", "the description as it was given", task?.description);
+}
 
 console.log("== store on a real file system");
 const root = mkdtempSync(join(tmpdir(), "kf-mod-"));
@@ -980,7 +991,7 @@ console.log("== triage: the read list (hooks/scripts/lib/read-tools.txt)");
   );
   check(!list.some((l) => /[?[\]]/.test(l) || (l.includes("*") && !l.endsWith("*"))), "no other pattern");
   for (const tool of ["Read", "Glob", "Grep", "LS", "ToolSearch", "AskUserQuestion", "WebFetch", "WebSearch", "mcp__github__get_me",
-    "mcp__context7__resolve-library-id", "mcp__context7__query-docs", "ListMcpResourcesTool", "ReadMcpResourceTool", "ReadMcpResourceDirTool"])
+    "mcp__context7__resolve-library-id", "mcp__context7__query-docs", "ListMcpResourcesTool", "ReadMcpResourceTool", "ReadMcpResourceDirTool", "ListAgents"])
     check(isReadTool(list, tool), `${tool} reads`);
   for (const tool of ["Bash", "Write", "Edit", "MultiEdit", "NotebookEdit", "Agent", "Skill", "mcp__github__mark_all_notifications_read", "mcp__github__create_pull_request", "mcp__x_tasks__task_create"])
     check(!isReadTool(list, tool), `${tool} is not on the read list`);

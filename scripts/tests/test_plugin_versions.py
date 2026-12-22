@@ -101,6 +101,17 @@ class PluginVersionTests(unittest.TestCase):
         (self.plugin / "new-input.txt").write_bytes(b"new untracked source\n")
         self.assert_stamp("--check", returncode=1)
 
+    def test_eval_cases_do_not_change_version(self) -> None:
+        self.assert_stamp()
+        self.project()
+        first = self.version()
+        case = self.plugin / "evals/case/prompt.md"
+        case.parent.mkdir(parents=True)
+        case.write_bytes(b"a prompt\n")
+        self.assert_stamp("--check")
+        self.assert_stamp()
+        self.assertEqual(first, self.version())
+
     def test_crlf_checkout_is_stable_and_binary_bytes_are_significant(self) -> None:
         (self.fixture / ".gitattributes").write_bytes(b"*.blob -text\n")
         binary = self.plugin / "binary.blob"
