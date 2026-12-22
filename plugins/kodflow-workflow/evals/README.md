@@ -39,6 +39,11 @@ A run refuses every `Write` under `.claude/`, whatever is granted. The plan or t
 contract is therefore judged on the text the skill tried to write, not on a file,
 and the validator and the `/goal` line that come after it are not covered.
 
+`login-untouched`, `limit-untouched` and `research-untouched` hold the whole file as
+`fixture.sh` writes it: change both together, `scripts/tests/test_eval_graders.mjs`
+checks that they agree. A grader that reads the text of a plan or of a contract finds
+words, not meaning: its comment says what it does not prove.
+
 The scores and the report go to `evals/results/<time>/`, which git ignores. Put the
 two scores in the pull request. A case is not part of the version of the plugin:
 adding one publishes nothing new.
