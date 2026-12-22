@@ -213,6 +213,9 @@ is "an empty root is not an error" "$STATUS" "0"
 has "and says so" "$OUT" "no priced requests in range"
 OUT="$(python3 "$REPORT" --projects "$BOX/does-not-exist" 2>&1)"; STATUS=$?
 is "a missing root is not an error either" "$STATUS" "0"
+mkdir -p "$BOX/unread/proj/s1.jsonl"          # a folder: it cannot be opened as a file, whoever runs this
+OUT="$(python3 "$REPORT" --projects "$BOX/unread" 2>&1)"
+has "a transcript that cannot be read is said" "$OUT" "1 transcripts could not be read: every total below is an UNDERSTATEMENT"
 
 # --- 10. rtk is optional ----------------------------------------------------
 echo "rtk section"

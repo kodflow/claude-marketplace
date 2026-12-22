@@ -126,7 +126,8 @@ Give the saving as the report's own figure, never an estimate.
 
 If the report prints `UNKNOWN MODEL IDS`, say so first: those requests are
 counted in tokens and priced at zero, so every total under it is an
-understatement until that model gets a price row.
+understatement until that model gets a price row. The same holds for transcripts
+that `could not be read`.
 
 ## Keeping the prices honest
 
