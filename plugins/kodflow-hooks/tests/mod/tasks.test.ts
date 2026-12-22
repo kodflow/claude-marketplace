@@ -550,6 +550,9 @@ test("detailOf: the whole title above the description, once, and a task without 
   expect(detailOf({ full_subject: full, description: "  why\n" })).toBe(`${full}\n\nwhy`);
   expect(detailOf({ full_subject: full, description: "  " })).toBe(full);
   expect(detailOf({ description: "why" })).toBe("why");
+  // The reminder sets it after the task, on the same line: no indentation.
+  expect(detailOf({ full_subject: full, description: "\n \n    first\n    second\n" })).toBe(`${full}\n\nfirst\n    second`);
+  expect(detailOf({ description: "    first\n    second\n" })).toBe("first\n    second");
   expect(detailOf({})).toBe("");
 });
 

@@ -238,7 +238,9 @@ function checkSubject(value: unknown): Subject {
  * What a reader is shown of a task: the whole of a title that was cut, then
  * the description. The two stay apart in the file (`full_subject`), so that
  * neither is ever taken for the other. Said once when the description already
- * opens with the title. kodflow-hud's board.ts does the same.
+ * opens with the title. kodflow-hud's board.ts does the same, but keeps the
+ * description's indentation: here it follows the task on its line (the
+ * reminder), so it is trimmed.
  */
 export function detailOf(task: Obj): string {
   const text = strip(pyStr(or(task.description, "")));
