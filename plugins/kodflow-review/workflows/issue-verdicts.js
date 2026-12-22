@@ -112,7 +112,9 @@ await parallel(Array.from({ length: Math.min(atOnce, numbers.length) }, () => as
 const rewritable = c => c.kind === 'flagged' && !!c.clean_rewrite.trim()
 // A case counts with its instance and its proof only.
 const proven = c => c.found && c.kind !== 'none' && !rewritable(c) && !!c.instance.trim() && !!c.proof.trim()
-const lacks = v => !v.challenge ? 'no challenge'
+const shown = v => !!v.reproduction.trim() && !!v.finding.trim()
+const lacks = v => !shown(v) ? 'no reproduction or finding'
+  : !v.challenge ? 'no challenge'
   : !rewritable(v.challenge) && (v.challenge.found || v.challenge.kind !== 'none') ? 'the challenge names a case without proving it'
   : !v.rewrite.trim() || !v.rewrite_lint.trim() ? 'no linted rewrite'
   : !v.rewrite_clean ? 'the rewrite does not lint clean'
@@ -120,11 +122,11 @@ const lacks = v => !v.challenge ? 'no challenge'
 const verdicts = numbers.filter(n => results.has(n)).map(n => {
   const v = results.get(n)
   if (v.verdict === 'legitimate' || v.verdict === 'obsolete')
-    return v.reproduction.trim() && v.finding.trim() ? v : { ...v, unproven: true }
+    return shown(v) ? v : { ...v, unproven: true }
   if (v.verdict !== 'lazy') return v
   if (v.challenge && proven(v.challenge)) return { ...v, verdict: 'legitimate', overturned: true }
   const why_not = lacks(v)
-  return { ...v, closable: !why_not, ...(why_not && { why_not }) }
+  return { ...v, closable: !why_not, ...(why_not && { why_not }), ...(!shown(v) && { unproven: true }) }
 })
 const missing = numbers.filter(n => !results.has(n)).map(n => ({ number: n, reason: unjudged.get(n) || 'no answer' }))
 if (missing.length) log(`no verdict: ${missing.map(m => `#${m.number}`).join(', ')}`)

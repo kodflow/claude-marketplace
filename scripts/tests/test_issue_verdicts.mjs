@@ -113,6 +113,11 @@ test("nothing closes without a challenge, a linted rewrite and the wrong code", 
   assert.equal((await one(judged("lazy", { rewrite_lint: "" }), none)).why_not, "no linted rewrite");
   assert.equal((await one(judged("lazy", { rewrite_lint: "3 findings", rewrite_clean: false }), none)).why_not, "the rewrite does not lint clean");
   assert.match((await one(judged("lazy", { also_silenced: "" }), none)).why_not, /^no wrong code/);
+  for (const gap of [{ reproduction: "" }, { finding: " " }]) {
+    const line = await one(judged("lazy", gap), none);
+    assert.deepEqual([line.closable, line.why_not, line.unproven], [false, "no reproduction or finding", true]);
+  }
+  assert.equal((await one(judged("lazy"), none)).unproven, undefined);
 });
 
 test("an issue without a verdict is named, the others go on", async () => {

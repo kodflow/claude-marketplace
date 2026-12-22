@@ -130,7 +130,7 @@ reason, mandatory) and `shipped`. With `--triage-only`, `judged` is final for a
 legitimate issue and for a selected `other` one.
 
 The run is finished only when **every issue number from phase 1 has a final
-state**. A number with no line is a skipped issue, and skipping is the one thing
+state**; with `--issue`, every number it lists. A number with no line is a skipped issue, and skipping is the one thing
 this skill exists to prevent.
 
 Phase 0 writes its results to `$STATE/run.env`, one `KEY=value` per line, the value
@@ -162,7 +162,7 @@ is put aside without asking. Never write over a ledger.
 | 7 | **Scratch.** `$STATE/scratch/` with one subdirectory per issue (`$STATE/scratch/<N>/`). Each agent writes only in its own; two agents sharing a scratch file overwrite each other's reproductions silently | — |
 | 8 | The `lazy` label exists on the target (`gh label list -R <owner>/<repo> --limit 1000`); create it if missing | no right to create labels |
 | 9 | **Trains and review budget.** A train is the set of tickets that ship together: those sharing one train tag in the issue body or labels (a letter after the batch, such as `L2-A`); where the target has no such tag, tickets grouped by area. Read the review budget from the target's own `.github/flow-policy.json` **on the base branch**, never from a number remembered here: each reviewer under `reviewers` carries `soft` and `hard` ceilings (files, lines, patch bytes, largest patch) and an `exclude` list of paths that do not count. Take the lowest `soft` of each measure; a train stays under all of them, and `hard` is a limit the PR never approaches. Estimate each train from the issues' scope before fixing, measure it before pushing. When the target documents a command that measures a branch against its review budget, run it; exit 1 means split at an issue boundary. Otherwise measure files, lines, patch bytes and the largest patch of `origin/<base>...HEAD`, each against its own ceiling, with the reviewer's `exclude` globs applied. Split a train that is over on any one, at an issue boundary. No policy file: split so that one commit-by-commit reading is still possible, and say so in the PR | a single issue alone exceeds the soft ceiling: stop and report it |
-| 10 | **Linter under test.** Build one binary of the base commit, once, through the wrapper, from a worktree of the base, for triage and lazy closures (`LINTER_BIN`); and one of each train's tip before `gate.md`. These are the only program builds of the run. Fixers build none: their proof is the rule's fixture test (`fix.md` sections 2 and 4). Every pasted result names the commit of its binary. The linter on PATH is a release, never a proof. The build command is the one the target's `CLAUDE.md` names for one binary | the binary does not build |
+| 10 | **Linter under test.** Build one binary of the base commit, once, through the wrapper, from a worktree of the base, for triage and lazy closures (`LINTER_BIN`); and one of each train's tip before `gate.md`, built again after the last fixup of rule code, for the corpus comparison. These are the only program builds of the run. Fixers build none: their proof is the rule's fixture test (`fix.md` sections 2 and 4). Every pasted result names the commit of its binary. The linter on PATH is a release, never a proof. The build command is the one the target's `CLAUDE.md` names for one binary | the binary does not build |
 
 ### Target-specific: kodflow/ktn-linter
 
@@ -186,7 +186,7 @@ its `CLAUDE.md` and its `.github/flow-policy.json`:
 ## Phase 1 — Inventory
 
 ```bash
-gh issue list -R <owner>/<repo> --state open --limit 1000 \
+gh issue list -R <owner>/<repo> --state open --limit 1000000 \
   --json number,title,body,labels,author,createdAt,url > "$STATE/open.json"
 ```
 
