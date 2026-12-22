@@ -92,6 +92,8 @@ run "$BIN" "$PROJ"
 is "exit 1" "$RC" "1"
 is "the action is the install recipe" "$(ids)" "binary"
 is "nothing else is run" "$(q '.hooks')" "null"
+run "$BIN" "$PROJ" STUB_MCP=0
+is "no server is offered before the licence is known" "$(ids) $(q .mcp.waiting_for_licence)" "binary true"
 
 echo "a dev build"
 run "$BOX/ktnbin:$BIN" "$PROJ" "STUB_VERSION=ktn-linter version dev" STUB_DOCTOR=40
@@ -179,6 +181,12 @@ printf 'phases:\n  enabled: [1]\n  disabled: [2]\nmax_phase: 3\nreview_scope: di
 run "$BOX/ktnbin:$BIN" "$PROJ" STUB_DAEMON=0
 is "problems are named" "$(q '.phases.problems|sort|join(",")')" "invalid-review-scope,legacy-max-phase,mutex-violation"
 is "a phase problem is drift" "$RC" "1"
+printf 'phases:\n  enabled: [structual, 12, 3]\n' > "$PROJ/.ktn-linter.yaml"
+run "$BOX/ktnbin:$BIN" "$PROJ" STUB_DAEMON=0
+is "an unknown alias and a number out of range are named" "$(q '.phases.problems|sort|join(",")') $(q '.phases.active|join(",")') $RC" "invalid-alias,out-of-range 3 1"
+printf 'phases:\n  disabled: [10]\n' > "$PROJ/.ktn-linter.yaml"
+run "$BOX/ktnbin:$BIN" "$PROJ" STUB_DAEMON=0
+is "under disabled too" "$(q '.phases.problems|join(",")') $RC" "out-of-range 1"
 rm -f "$PROJ/.ktn-linter.yaml"
 mkdir -p "$PROJ/sub/deep"
 run "$BOX/ktnbin:$BIN" "$PROJ/sub/deep" STUB_DAEMON=0
@@ -190,6 +198,8 @@ is "exit 3" "$RC" "3"
 is "go is false" "$(q .go)" "false"
 is "phases and mcp are not applicable" "$(q '[.phases,.mcp]|map(.==null)|all')" "true"
 is "the machine-level state is still reported" "$(q .hooks.ok)" "true"
+env PATH="$BOX/ktnbin:$BIN:$BASEPATH" STUB_MCP=0 bash "$CHECK" --root "$NOGO" --confirmed > "$BOX/out.json"; RC=$?
+is "confirmed by the user: phases and mcp are read, go stays false" "$(q '"\(.go) \(.phases.folder) "')$(ids) $RC" "false $NOGO mcp 1"
 
 echo "one root for every step"
 mkdir -p "$PROJ/other"; printf '#!/bin/sh\necho "fatal: detected dubious ownership" >&2\nexit 128\n' > "$BIN/git"; chmod +x "$BIN/git"
@@ -210,12 +220,46 @@ mkdir -p "$BOX/mcp" "$BOX/elsewhere"
 printf '// mine\n{"mcpServers":{"ktn-linter":{},"a":{}}}\n' > "$BOX/mcp/mcp.json"; cp "$BOX/mcp/mcp.json" "$BOX/before"
 printf '{"mcpServers":{"ktn-linter":{},"a":{"command":"x"}}}' > "$BOX/elsewhere/real.json"; chmod 640 "$BOX/elsewhere/real.json"
 ln -s ../elsewhere/real.json "$BOX/mcp/.mcp.json"
+echo mine > "$BOX/elsewhere/real.json.new"
 bash "$BOX/block.sh" > "$BOX/block.out" 2>&1
+is "a file of the user beside it stays" "$(cat "$BOX/elsewhere/real.json.new")" "mine"
 is "a file jq cannot read stays as it is" "$(cmp -s "$BOX/before" "$BOX/mcp/mcp.json" && echo same)" "same"
 is "and is named" "$(grep -c 'NOT CHANGED.*mcp/mcp.json' "$BOX/block.out")" "1"
 is "the other server stays, behind the link" "$(jq -c .mcpServers "$BOX/elsewhere/real.json")" '{"a":{"command":"x"}}'
 is "the link and the mode too" "$([ -L "$BOX/mcp/.mcp.json" ] && find "$BOX/elsewhere" -name real.json -perm 640 | wc -l | tr -d ' ')" "1"
-is "no file is left over" "$(find "$BOX/mcp" "$BOX/elsewhere" -name '*.new' | wc -l | tr -d ' ')" "0"
+is "no file is left over" "$(find "$BOX/mcp" "$BOX/elsewhere" -type f | wc -l | tr -d ' ')" "3"
+
+echo "the install block of install.md"
+awk '/^```bash$/ { on = 1; next } /^```$/ { on = 0 } on' "$ROOT/skills/ktn/install.md" > "$BOX/install.sh"
+DL="$BOX/dl"; mkdir -p "$DL/bin" "$DL/new" "$DL/target"
+for f in ktn-linter ktn-hook; do printf '#!/bin/sh\necho new\n' > "$DL/new/$f"; done
+tar -czf "$DL/a.tar.gz" -C "$DL/new" ktn-linter ktn-hook
+cat > "$DL/bin/curl" <<'STUB'
+#!/bin/sh
+case "$2" in
+    *latest) echo '{"tag_name":"v9"}' ;;
+    *checksums.txt) for a in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+        echo "$( (sha256sum "$DL/a.tar.gz" 2>/dev/null || shasum -a 256 "$DL/a.tar.gz") | awk '{print $1}')  ktn-linter_$a.tar.gz"; done > "$4" ;;
+    *) cp "$DL/a.tar.gz" "$4" ;;
+esac
+STUB
+# shellcheck disable=SC2016
+printf '#!/bin/sh\ncase "$*" in *"${FAIL_ON:-none}") exit 1 ;; esac\nexec /bin/%s "$@"\n' mv > "$DL/bin/mv"
+# shellcheck disable=SC2016
+printf '#!/bin/sh\ncase "$*" in *"${FAIL_CP:-none}") exit 1 ;; esac\nexec /bin/%s "$@"\n' cp > "$DL/bin/cp"
+chmod +x "$DL/bin"/* "$DL/new"/*
+old_pair() { rm -rf "$DL/target"; mkdir "$DL/target"; for f in ktn-linter ktn-hook; do printf '#!/bin/sh\necho old\n' > "$DL/target/$f"; chmod 755 "$DL/target/$f"; done; }
+install() { env PATH="$DL/bin:$DL/target:$BASEPATH" DL="$DL" "$@" bash "$BOX/install.sh" > "$BOX/install.out" 2>&1 </dev/null; RC=$?; }
+pair() { echo "$("$DL/target/ktn-linter") $("$DL/target/ktn-hook") $(find "$DL/target" -mindepth 1 | wc -l | tr -d ' ')"; }
+if [ "$(uname -s)" = Linux ] || [ "$(uname -s)" = Darwin ]; then
+    old_pair; install A=1
+    is "both binaries are replaced" "$RC $(pair)" "0 new new 2"
+    old_pair; install FAIL_ON=target/ktn-hook
+    is "the second one cannot be put in place: the old pair is back" "$RC $(pair)" "1 old old 2"
+    is "and it is said" "$(grep -c 'INSTALL FAILED: the previous state is back' "$BOX/install.out")" "1"
+    old_pair; install FAIL_CP=/ktn-hook
+    is "a copy that fails changes nothing" "$RC $(pair)" "1 old old 2"
+fi
 
 echo "usage"
 run "$BIN" "$BOX/does-not-exist"
