@@ -146,6 +146,10 @@ for text, want in (
     ("Read, Bash(echo it's), Write(a)", [("Read", None), ("Bash", "echo it's"), ("Write", "a")]),
     (r'Bash(echo "a\")" (b) c) Edit', [("Bash", r'echo "a\")" (b) c'), ("Edit", None)]),
     ("Read, Bash(ls, Grep", [("Read", None), ("Bash", None)]),
+    ("Bash(echo $((1+(2))) Write)", [("Bash", "echo $((1+(2))) Write")]),
+    ("Bash(echo $((1+(2))) # Write(a)), Read", [("Bash", "echo $((1+(2))) # Write(a)"), ("Read", None)]),
+    ("Bash(a (b (c) ')') \")\") Edit", [("Bash", "a (b (c) ')') \")\""), ("Edit", None)]),
+    ("Bash(a((b)) Write", [("Bash", None)]),
 ):
     check(f"entries of {text}", vf.tool_entries(text) == want, vf.tool_entries(text))
 for name, piece in (("quoted arguments", '"x" '), ("escaped quotes", '\\"'), ("apostrophes", "'"), ("parentheses", "("), ("names", "a(")):

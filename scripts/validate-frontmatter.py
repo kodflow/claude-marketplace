@@ -70,21 +70,25 @@ def command_scope(body):
     return m.group(1) if m else ""
 
 # One entry of a tool list: a name, then its specifier up to the parenthesis that
-# closes it. Quoted text and an inner pair of parentheses belong to the specifier.
+# closes it. Quoted text and inner pairs of parentheses belong to the specifier.
 TOOL_NAME = re.compile(r"[^\s,()]+")
-ENCLOSED = {'"': re.compile(r'"(?:\\.|[^"\\])*"', re.S), "'": re.compile(r"'[^']*'"), "(": re.compile(r"\([^()]*\)")}
+ENCLOSED = {'"': re.compile(r'"(?:\\.|[^"\\])*"', re.S), "'": re.compile(r"'[^']*'")}
 
 def specifier_end(s, i):
     """Where the specifier that starts at i is closed, or -1. Read once, left to
-    right: an opening mark that nothing closes is an ordinary character."""
-    alone = set()
-    while i < len(s) and s[i] != ")":
+    right, counting parentheses outside quotes: a quote that nothing closes is an
+    ordinary character."""
+    alone, depth = set(), 0
+    while i < len(s):
         c = s[i]
+        if c == ")" and not depth:
+            return i
+        depth += (c == "(") - (c == ")")
         whole = ENCLOSED[c].match(s, i) if c in ENCLOSED and c not in alone else None
-        if whole is None and c in "\"'":
+        if whole is None and c in ENCLOSED:
             alone.add(c)  # no later one closes either: do not look again
         i = whole.end() if whole else i + 1
-    return i if i < len(s) else -1
+    return -1
 
 def tool_entries(v):
     """The top-level entries of a tool list, as (name, specifier or None): a
