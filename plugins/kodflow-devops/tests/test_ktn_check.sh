@@ -17,6 +17,8 @@ ko() { printf '  FAIL  %s\n        %s\n' "$1" "$2"; FAIL=$((FAIL + 1)); }
 is() { if [ "$2" = "$3" ]; then ok "$1"; else ko "$1" "expected [$3], got [$2]"; fi; }
 
 BOX="$(mktemp -d "${TMPDIR:-/tmp}/ktn-check-tests.XXXXXX")"
+# macOS: TMPDIR ends in a slash and /var is a link, the script prints neither
+BOX="$(cd "$BOX" && pwd -P)"
 trap 'rm -rf -- "$BOX"' EXIT INT TERM
 unset CLAUDE_CONFIG_DIR
 export HOME="$BOX/home"; mkdir -p "$HOME"
