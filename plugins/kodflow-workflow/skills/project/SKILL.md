@@ -197,7 +197,7 @@ projects should live, and create that directory.
 Needed when `IN_REPO=0`, or when the Phase 0 decision was *create*.
 
 - Name: the first word of the request that is neither a flag nor the value of
-  `--owner` or `--constraint`. None: **ask with `AskUserQuestion`** (one question,
+  `--owner`, `--forge` or `--constraint`. None: **ask with `AskUserQuestion`** (one question,
   header `Project`, offering the derived candidates plus free text). Never guess a
   project name from the conversation without confirming it.
 - Forge, owner and visibility: `github.md`.
@@ -281,7 +281,8 @@ link of the pull request when a subagent delivered, § Who writes), then:
 If the workspace is not the session's directory, end with one line to type,
 alone on its line: `/cd <absolute workspace>`. Say that the project's
 CLAUDE.md, settings, hooks and MCP servers load only then. `/cd` exists only in
-Claude Code and only the user types it: do not try to run it, and do not call
+Claude Code; in Codex, the line is `codex -C "<absolute workspace>"`, in a new
+terminal. Only the user types it: do not try to run it, and do not call
 `kodflow-workflow:warmup` before the move.
 
 If the workspace is the session's directory, call

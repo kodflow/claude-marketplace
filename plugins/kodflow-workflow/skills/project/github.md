@@ -18,7 +18,7 @@ Otherwise GitHub. The commands below are GitHub's (`gh`); the GitLab ones:
 | exists | `gh api repos/<owner>/<name> --silent` | `glab api "projects/<url-encoded path>" --hostname <host>` |
 | create | `gh repo create <owner>/<name> --private` | `GITLAB_HOST=<host> glab repo create <group>/<name> --private --skipGitInit --defaultBranch main` |
 | clone | `gh repo clone` | `git clone <URL in the protocol of the user's other checkouts> "<absolute workspace>"` |
-| owners | `gh api user/orgs` | `glab api groups --hostname <host>` |
+| owners | `gh api user` (`.login`), `gh api user/orgs` | `glab api user --hostname <host>` (`.username`, the personal namespace), `glab api "groups?min_access_level=30" --paginate --hostname <host>` (`.full_path`) |
 
 Keep subgroups in the GitLab path. Where a block below writes `github.com`, read
 the instance's host. In both columns, a 404 on *exists* means free
@@ -32,7 +32,7 @@ and say so, never go on to CREATE.
 The repository name is asked, never inferred silently.
 
 1. If the request gives a name (its first word that is neither a flag nor the
-   value of `--owner` or `--constraint`), use it.
+   value of `--owner`, `--forge` or `--constraint`), use it.
 2. Otherwise call `AskUserQuestion` **once**:
    - header `Project`, question "What is this project called?"
    - options: any name already implied by the conversation, the current
@@ -58,7 +58,8 @@ gh api user --jq .login                       # personal account
 gh api user/orgs --jq '.[].login'             # organisations
 ```
 
-- `--owner <org>` given → use it, after checking it appears in that list.
+- `--owner <org>` given → use it, after checking it appears in that list, the
+  personal account included.
 - One candidate only → use it, state which.
 - Several → `AskUserQuestion` with each login as an option.
 
