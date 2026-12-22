@@ -6,12 +6,14 @@
 #   --start  end of the setup: write in $SCRATCH/left-out what already differs, outside
 #            the files of the diff (a file left out of the snapshot, one that cannot be
 #            read). It is not said later
-#   --made   end of the tools: add to it the new files that git does not follow. The
-#            build and the tests made them
+#   --made   end of the tools: add to it the new files that git does not follow and that
+#            are no code, config or iac (the classes of facts.json). The build and the
+#            tests made them; a new source file is a change
+# Each one is written with a hash of its content: an edit of it is said.
 #
 # git compares, as `git status` does, with an index of $HEAD of its own: line endings,
-# links and filters are judged by the settings of the repository. The user's index does
-# not change. Never said: what git ignores, and the notes of the review (.claude/plans,
+# links and filters are judged by the settings of the repository, and no flag of the
+# user's index (assume-unchanged, skip-worktree) hides a file. That index does not change. Never said: what git ignores, and the notes of the review (.claude/plans,
 # logs, worktrees, review-learnings.md) unless the diff holds the file.
 #
 # Prints one line: nothing when the tree is the same, else what moved.
@@ -33,9 +35,9 @@ TREE="" SCRATCH="" HEAD=""
 # shellcheck disable=SC1090
 . "$RUN"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-python3 -I - "$TREE" "$HEAD" "$SCRATCH" "$MODE" <<'PY'
-import json, os, re, shutil, subprocess, sys
-tree, head, scratch, mode = sys.argv[1:]
+python3 -I - "$TREE" "$HEAD" "$SCRATCH" "$MODE" "${BASH:-bash}" "$(dirname "$0")/review-verify-manifest.sh" <<'PY'
+import hashlib, json, os, re, shutil, stat, subprocess, sys
+tree, head, scratch, mode, bash, verifier = sys.argv[1:]
 if not os.path.isdir(tree):
     print("the reviewed tree is gone")
     sys.exit(3)
@@ -44,7 +46,8 @@ env = dict(os.environ, GIT_INDEX_FILE=index)
 
 
 def git(*args, data=None, own=True):
-    return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", tree] + list(args),
+    return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+                           "-c", "core.ignoreStat=false", "-C", tree] + list(args),
                           input=data, env=env if own else None, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
 
@@ -59,9 +62,50 @@ def shown(p):
     return re.sub(r"[\x00-\x1f\x7f]", "?", p.decode("utf-8", "replace"))
 
 
+def there(p):
+    return os.path.lexists(os.path.join(os.fsencode(tree), p))
+
+
+def stamp(p):
+    """What a file holds, in one word."""
+    full = os.path.join(os.fsencode(tree), p)
+    try:
+        s = os.lstat(full)
+        if stat.S_ISLNK(s.st_mode):
+            return hashlib.sha256(b"link " + os.fsencode(os.readlink(full))).hexdigest().encode()
+        if not stat.S_ISREG(s.st_mode):
+            return b"other"                    # a folder with a repository of its own
+        h = hashlib.sha256(b"x" if s.st_mode & 0o100 else b"-")
+        with open(full, "rb") as fh:
+            for part in iter(lambda: fh.read(1 << 20), b""):
+                h.update(part)
+        return h.hexdigest().encode()
+    except FileNotFoundError:
+        return b"none"
+    except OSError:
+        return b"unread"
+
+
+def sources(files):
+    """Those of a class that a review reads, by the rules of the verifier."""
+    if not files:
+        return set()
+    listed = os.path.join(scratch, "new.%d" % os.getpid())
+    try:
+        with open(listed, "wb") as fh:
+            fh.write(b"\0".join(sorted(files)))
+        r = subprocess.run([bash, verifier, "--repo", tree, "--base", head, "--head", head, "--print-sources", listed],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    finally:
+        os.remove(listed)
+    if r.returncode:
+        raise OSError("classes of the new files")
+    return set(p for p in r.stdout.split(b"\0") if p)
+
+
 def compare():
-    # The dates of the user's index spare a read of every file; its flags do not count
-    # for the files of the diff, whose entries are written again.
+    # The dates of the user's index spare a read of every file. Its flags do not count:
+    # the entries of the diff are written again, the others lose theirs.
     mine = git("rev-parse", "--git-path", "index", own=False).stdout.decode("utf-8", "surrogateescape").rstrip("\n")
     mine = os.path.join(tree, mine)
     if os.path.isfile(mine):
@@ -77,11 +121,18 @@ def compare():
     for e in git("ls-tree", "-r", "-z", "--full-tree", head).stdout.split(b"\0"):
         meta, _, p = e.partition(b"\t")
         if p and p.decode("utf-8", "replace") in diff:
-            if os.path.lexists(os.path.join(os.fsencode(tree), p)):
+            if there(p):
                 fresh += b" ".join(meta.split()[::2]) + b"\t" + p + b"\0"
             else:
                 absent.add(p)
     git("update-index", "-z", "--index-info", data=fresh)
+    # In a sparse checkout, skip-worktree is what says that a file is left out on purpose.
+    partial = git("config", "--type=bool", "core.sparseCheckout").stdout.strip() == b"true"
+    flags = [(e[:1], e[2:]) for e in paths("ls-files", "-v", "-z")]
+    for flag, seen in (("--no-assume-unchanged", [p for t, p in flags if t.islower()]),
+                       ("--no-skip-worktree", [p for t, p in flags if t in b"Ss" and (not partial or there(p))])):
+        if seen and git("update-index", flag, "-z", "--stdin", data=b"\0".join(seen) + b"\0").returncode:
+            raise OSError("flags of the index")
     git("update-index", "-q", "--refresh")
     # A submodule counts when it stands at another commit, unless the settings say not to look.
     moved = paths("diff-files", "--name-only", "-z") & paths("diff-files", "--name-only", "-z", "--ignore-submodules=dirty")
@@ -94,15 +145,21 @@ NOTES = re.compile(br"\.claude/(plans/|logs/|worktrees/|review-learnings\.md$)")
 known = os.path.join(scratch, "left-out")
 try:
     diff, moved, new, sparse = compare()
-    left = set()
+    left = {}
     if mode != "start" and os.path.exists(known):
         with open(known, "rb") as fh:
-            left = set(fh.read().split(b"\0"))
+            left = dict((e[1], e[0]) for e in (x.split(b" ", 1) for x in fh.read().split(b"\0")) if len(e) == 2)
+    now = dict((p, stamp(p)) for p in moved | new
+               if p.decode("utf-8", "replace") not in diff and not NOTES.match(p))
+    if mode == "start":
+        left = now
+    elif mode:
+        made = set(p for p in new if p in now and left.get(p) != now[p])
+        for p in made - sources(made):
+            left[p] = now[p]
     if mode:
-        extra = (moved | new) if mode == "start" else new
-        left |= set(p for p in extra if p.decode("utf-8", "replace") not in diff)
         with open(known, "wb") as fh:
-            fh.write(b"\0".join(sorted(p for p in left if p)))
+            fh.write(b"\0".join(left[p] + b" " + p for p in sorted(left)))
 except (OSError, ValueError, subprocess.SubprocessError) as e:
     print("not compared: %s" % e)
     sys.exit(3)
@@ -112,7 +169,7 @@ finally:
             os.remove(p)
 
 out = [p for p in sorted(moved | new)
-       if p.decode("utf-8", "replace") in diff or not (p in left or NOTES.match(p))]
+       if p.decode("utf-8", "replace") in diff or p in now and left.get(p) != now[p]]
 said = []
 if sparse:
     said.append("not in this sparse checkout, run git sparse-checkout disable: "

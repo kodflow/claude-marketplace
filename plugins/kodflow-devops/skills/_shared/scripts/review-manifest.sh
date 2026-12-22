@@ -8,9 +8,8 @@
 # dispatched*.json: [{name, files: []}], every reviewer sent, written before it
 # starts; no `files` is every changed file; `[]` when nobody is sent. A reviewer sent
 # and without a complete report is `uninspected`, whatever the others read, and so is one
-# whose report names nothing read in its files. main.json and claude-md.json are the
-# reports of the session itself. A tree that moved since the setup (review-moved.sh) is
-# `uninspected` too: what was read there is not the reviewed commit. A report holds
+# whose report names nothing read in its files, or a report that nobody was sent for.
+# main.json and claude-md.json are the reports of the session itself. A report holds
 #   status    "complete", or anything else for a pass that did not finish
 #   reviewed  [{file, symbol, line, checked}]
 #   findings  [{file, title, ...}]
@@ -41,8 +40,7 @@ SCRATCH="" DET="" REPO="" TREE="" BASE="" HEAD="" PATHSPEC=""
 . "$RUN"
 [ -f "$SCRATCH/facts.json" ] || usage "no facts.json in $SCRATCH: run review-setup.sh again"
 
-MOVED="$(bash "$(dirname "$0")/review-moved.sh" --env "$RUN" | tr -d '\r')" || MOVED="${MOVED:-not compared}"
-python3 -I - "$SCRATCH" "$DET" "$TREE" "$REPO" "$MOVED" <<'PY' || exit 2
+python3 -I - "$SCRATCH" "$DET" "$TREE" "$REPO" <<'PY' || exit 2
 import glob, json, os, re, sys
 
 scratch, det = sys.argv[1:3]
@@ -81,9 +79,6 @@ changed = set(f["path"] for f in facts["files"])
 reports = sorted(glob.glob(os.path.join(glob.escape(scratch), "reports", "*.json")))
 if not reports:
     uninspected.append("no report in reports/: nothing was reviewed")
-if sys.argv[5]:
-    uninspected.append("the tree is not that of the setup (%s): what was read there is not the reviewed commit, "
-                       "run review-setup.sh again" % sys.argv[5])
 
 
 def dicts(v):
@@ -118,10 +113,10 @@ for path in lists:
         uninspected.append("%s cannot be read: %s" % (os.path.basename(path), e))
 if not lists:
     uninspected.append("no dispatched.json: the reviewers that were sent are not known (`[]` when nobody was)")
-elif not sent:
-    uninspected += ["report %s: no reviewer is named in dispatched.json. Name those that were sent; "
+else:
+    uninspected += ["report %s: not named in dispatched.json. Name every reviewer that was sent; "
                     "the report of the session itself is main.json" % name
-                    for name, _, _ in read if name not in ("main", "claude-md")]
+                    for name, _, _ in read if name not in sent and name not in ("main", "claude-md")]
 have = set(name for name, _, _ in read)
 read += [(name, {}, "reviewer %s was sent and left no report" % name) for name in sorted(sent) if name not in have]
 

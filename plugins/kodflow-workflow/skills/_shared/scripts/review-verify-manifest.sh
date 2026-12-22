@@ -25,6 +25,9 @@
 # --print-claude-md prints the CLAUDE.md files that doc-sync asks for, one a
 # line, and exits 0. A name that holds a line break is printed as a JSON string.
 #
+# --print-sources FILE prints, of the paths in FILE, those of the working tree whose
+# class is code, config or iac. A zero byte ends each path, there and here.
+#
 # manifest.json, written by review-manifest.sh:
 #   facts      the output of --print-facts
 #   tiers      [{tool, status, exit, findings}], one per row of _table.tsv
@@ -54,6 +57,8 @@
 #              entry for a file that does not exist fails, and so does a file
 #              that git cannot give. That a file was named with a real line does
 #              not prove that it is up to date.
+#   tree       no file moved since the setup (review-moved.sh, with the run.env beside
+#              the manifest).
 #   approval   `uninspected` is empty.
 #
 # Exit: 0 COVERAGE LISTED | 1 a check failed | 2 valid, `uninspected` not empty
@@ -66,14 +71,15 @@ PROG="$(basename "$0")"
 die() { printf '%s: error: %s\n' "$PROG" "$*" >&2; exit 3; }
 usage() { sed -n '2,/^set -uo/p' "$0" | sed -e '/^set -uo/d' -e 's/^# \{0,1\}//'; }
 
-REPO="" BASE="" HEAD="" MANIFEST="" DET="" PATHSPEC="" PRINT=""
+REPO="" BASE="" HEAD="" MANIFEST="" DET="" PATHSPEC="" PRINT="" MOVED=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --repo|--base|--head|--manifest|--det|--pathspec)
+    --repo|--base|--head|--manifest|--det|--pathspec|--print-sources)
       [ $# -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --repo) REPO=$2 ;; --base) BASE=$2 ;; --head) HEAD=$2 ;;
         --manifest) MANIFEST=$2 ;; --det) DET=$2 ;; --pathspec) PATHSPEC=$2 ;;
+        --print-sources) PRINT=sources; MANIFEST=$2 ;;
       esac
       shift 2 ;;
     --print-facts|--print-claude-md) PRINT=${1#--print-}; shift ;;
@@ -98,17 +104,23 @@ if [ -z "$PRINT" ]; then
   [ -n "$DET" ] || die "--det is required"
   [ -f "$MANIFEST" ] || die "manifest not found: $MANIFEST"
   [ -d "$DET" ] || die "directory of the tool output not found: $DET"
-  if [ -z "$PATHSPEC" ] && [ -f "$(dirname "$MANIFEST")/run.env" ]; then
+  RUN="$(dirname "$MANIFEST")/run.env"
+  if [ -f "$RUN" ]; then
     # shellcheck disable=SC1090,SC1091
-    PATHSPEC="$(. "$(dirname "$MANIFEST")/run.env" && printf '%s' "${PATHSPEC:-}")"
+    [ -n "$PATHSPEC" ] || PATHSPEC="$(. "$RUN" && printf '%s' "${PATHSPEC:-}")"
+    # A tree made for the review is removed once it is over: nothing is left to compare.
+    # shellcheck disable=SC1090,SC1091
+    if (TREE="" CLEANUP=""; . "$RUN"; [ -z "$CLEANUP" ] || [ -d "$TREE" ]); then
+      MOVED="$(bash "$(dirname "$0")/review-moved.sh" --env "$RUN" | tr -d '\r')" || MOVED="${MOVED:-not compared}"
+    fi
   fi
 fi
 
 # -I: the current directory may be the reviewed tree, whose json.py must not load.
-exec python3 -I - "$REPO" "$BASE" "$HEAD" "${PATHSPEC:-.}" "$PRINT" "$MANIFEST" "$DET" <<'PY'
+exec python3 -I - "$REPO" "$BASE" "$HEAD" "${PATHSPEC:-.}" "$PRINT" "$MANIFEST" "$DET" "$MOVED" <<'PY'
 import hashlib, json, os, posixpath, re, subprocess, sys
 
-repo, base, head, pathspec, wanted, manifest_path, det = sys.argv[1:8]
+repo, base, head, pathspec, wanted, manifest_path, det, moved = sys.argv[1:9]
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", newline="\n")
 
@@ -250,6 +262,24 @@ def classify(f):
     return "code"
 
 
+if wanted == "sources":
+    with open(manifest_path, "rb") as fh:
+        asked = [p for p in fh.read().split(b"\0") if p]
+    for p in asked:
+        full = os.path.join(os.fsencode(repo), p)
+        start = b""
+        if os.path.isfile(full) and not os.path.islink(full):
+            with open(full, "rb") as fh:
+                start = fh.read(8000)
+        elif os.path.isdir(full):              # a repository of its own
+            continue
+        f = File("A", 0, text(p), text(p), "100644", "")
+        f.binary, f.source = b"\0" in start, text(start)
+        if classify(f) in GATED:
+            sys.stdout.buffer.write(p + b"\0")
+    sys.exit(0)
+
+
 # ---- symbols ----------------------------------------------------------------
 KEYWORDS = set("""if for while switch return else elif do case default func def function fn sub
 class struct interface trait enum impl type typedef namespace module package protocol record
@@ -366,6 +396,15 @@ def asides(lines, ext):
     return out
 
 
+def body_of(s, name):
+    """What follows a name on its line, without arguments nor type parameters: the braces
+    left are those of a body."""
+    s, was = name + strip_noise(s).partition(name)[2], None
+    while s != was:
+        was, s = s, re.sub(r"\([^()]*\)|(?<=\w)<[^<>();]*>", " ", s)
+    return s.split("(")[0]
+
+
 def strip_noise(s):
     s = re.sub(r"/\*.*?\*/", " ", s)
     for q in ('"', "'", "`"):
@@ -461,12 +500,15 @@ def scan(lines, ext):
         if what:
             d = Def(what[0], what[1], k + 1, len(lines))
             found.append(d)
-            bare = strip_noise(s)
+            bare = body_of(s, d.name)
+            opened = k + 1 < len(lines) and lines[k + 1].strip().startswith("{")
+            if opened:                         # `f(): { a: number }`, its body on the next line
+                bare = re.sub(r":\s*\{[^{}]*\}\s*$", "", bare)
             if not python and (bare.count("{") == bare.count("}") > 0
                                or ("{" not in bare and bare.rstrip().endswith(";"))):
                 d.last = k + 1
             else:
-                d.flat = not python and flat(s) and not (k + 1 < len(lines) and lines[k + 1].strip().startswith("{"))
+                d.flat = not python and flat(s) and not opened
                 still.append((width, d))
     for d in found:                            # what stands above the next one is not its end
         while d.last > d.first and (not lines[d.last - 1].strip()
@@ -843,6 +885,9 @@ def check_doc_sync():
 
 print("review-verify-manifest: %s...%s%s" % (base[:12], head[:12],
                                              "" if pathspec == "." else " -- " + pathspec))
+if moved:
+    report("tree", ["the tree is not that of the setup (%s): what was read there is not the reviewed commit, "
+                    "run review-setup.sh again" % one_line(moved)], "")
 check_facts()
 check_coverage()
 check_tiers()
