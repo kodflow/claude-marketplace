@@ -271,17 +271,22 @@ UserPromptExpansion)
                     "$(printf '%s' "$INPUT" | jq -r '.command_args // "" | strings' 2>/dev/null)") || exit 0
     NOTE=""
     . "$LIB/msg.sh" 2>/dev/null && { kf_lang "$PROJECT_DIR"; NOTE=$(kf_msg user.printed); }
-    printf '%s' "$TEXT" | jq -R -s -c --arg n "$NOTE" '{decision:"block", reason:("\n" + . + (if $n == "" then "" else "\n\n" + $n end) + "\n")}' 2>/dev/null
+    OUT=$(printf '%s' "$TEXT" | jq -R -s -c --arg n "$NOTE" '{decision:"block", reason:("\n" + . + (if $n == "" then "" else "\n\n" + $n end) + "\n")}' 2>/dev/null)
+    [ -n "$OUT" ] || exit 0
     # UserPromptSubmit ran first and raised the triage gate for this message.
     # Claude will not get it, so nothing could settle that cause: take the last
-    # one back, under the lock its writer takes.
+    # one back, under the lock its writer takes, before anything is printed.
+    # When it cannot be taken back, print nothing: the message then reaches
+    # Claude, which runs the skill and settles its cause. One second for the
+    # lock: this event has five in all, and each try costs more on Git Bash.
     SDIR=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/kodflow/sessions/$SID
-    [ -f "$SDIR/triage-pending" ] && (
-        . "$LIB/lock.sh" 2>/dev/null && kf_lock "$SDIR/.triage.lock.d" 2 || exit 0
-        left=$(awk '{ l[NR] = $0 } /^prompt / { last = NR } END { for (i = 1; i <= NR; i++) if (i != last) print l[i] }' "$SDIR/triage-pending" 2>/dev/null)
+    [ ! -f "$SDIR/triage-pending" ] || (
+        . "$LIB/lock.sh" 2>/dev/null && kf_lock "$SDIR/.triage.lock.d" 1 || exit 1
+        left=$(awk '{ l[NR] = $0 } /^prompt / { last = NR } END { for (i = 1; i <= NR; i++) if (i != last) print l[i] }' "$SDIR/triage-pending" 2>/dev/null) || exit 1
         if [ -n "$left" ]; then printf '%s\n' "$left" > "$SDIR/triage-pending"
         else rm -f -- "$SDIR/triage-pending" "$SDIR/triage-wrote"; fi
-    ) 2>/dev/null
+    ) 2>/dev/null || exit 0
+    printf '%s\n' "$OUT"
     _log ;;
 
 Notification)

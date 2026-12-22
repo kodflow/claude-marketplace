@@ -23,9 +23,13 @@ run() { # command args → OUT (the hook's stdout), TXT (the reason)
         | TMPDIR=$T/tmp "$SH_BIN" "$HOOK" 2>/dev/null); RC=$?
     TXT=$(printf '%s' "$OUT" | jq -r 'select(.decision == "block") | .reason' 2>/dev/null)
 }
-holds() { case "$TXT" in *"$1"*) echo yes ;; *) echo no ;; esac; }
+# An empty text would be found in anything.
+holds() { [ -n "$1" ] || { echo no; return; }; case "$TXT" in *"$1"*) echo yes ;; *) echo no ;; esac; }
 # Functions, not a case inside "$( )": bash 3.2 cannot parse that one.
 lacks() { case "$TXT" in *"$1"*) echo no ;; *) echo yes ;; esac; }
+view() { # the stored text, empty when the script fails
+    local o; o=$(bash "$VIEW" "$@") && printf '%s' "$o"
+}
 silent() { # name command args: nothing printed, the skill runs
     run "$2" "$3"; check "$1" "$([ -z "$OUT" ] && [ "$RC" = 0 ] && echo yes)" "$OUT"
 }
@@ -33,9 +37,9 @@ silent() { # name command args: nothing printed, the skill runs
 W=kodflow-workflow
 for v in "|map" "--path|path" "--artifacts|artifacts" "--hooks|hooks" "--agents|agents"; do
     run $W:flow "${v%%|*}"
-    check "flow ${v%%|*} is printed as stored" "$(holds "$(bash "$VIEW" "${v##*|}")")" "$OUT"
+    check "flow ${v%%|*} is printed as stored" "$(holds "$(view "${v##*|}")")" "$OUT"
 done
-run $W:flow "--ascii  --path"; check "--ascii in either order" "$(holds "$(bash "$VIEW" path --ascii)")" "$OUT"
+run $W:flow "--ascii  --path"; check "--ascii in either order" "$(holds "$(view path --ascii)")" "$OUT"
 run $W:flow plan;              check "a card" "$(holds "## /plan")" "$OUT"
 check "the text says Claude did not see it" "$(holds "KODFLOW_PRINT=off")" "$TXT"
 KODFLOW_LANG=fr; export KODFLOW_LANG; run $W:flow plan; unset KODFLOW_LANG
@@ -68,9 +72,10 @@ run $W:flow ""; check "printing takes it back" "$([ ! -e "$S/triage-pending" ] &
 printf 'prompt 1-1-1\nresume\n' > "$S/triage-pending"; submit "/flow --path" >/dev/null; run $W:flow --path
 check "an older cause stays" "$([ "$(cat "$S/triage-pending")" = "prompt 1-1-1
 resume" ] && echo yes)" "$(cat "$S/triage-pending")"
-printf 'prompt 1-1-1\nprompt 2-2-2\n' > "$S/triage-pending"
+printf 'prompt 1-1-1\n' > "$S/triage-pending"; submit "/flow" >/dev/null
 mkdir "$S/.triage.lock.d" && ln -s 1.1 "$S/.triage.lock.d/owner"
 run $W:flow ""
+check "without the lock nothing is printed: Claude gets the message" "$([ -z "$OUT" ] && [ "$RC" = 0 ] && echo yes)" "$OUT"
 check "without the lock no cause is rewritten" "$([ "$(grep -c '^prompt ' "$S/triage-pending")" = 2 ] && echo yes)" "$(cat "$S/triage-pending")"
 rm -f "$S/.triage.lock.d/owner"; rmdir "$S/.triage.lock.d"
 printf 'prompt 1-1-1\nresume\n' > "$S/triage-pending"
@@ -112,7 +117,7 @@ HOOK=$C/kodflow-hooks/r1/hooks/scripts/on-user.sh
 silent "kodflow-workflow not installed"   $W:flow ""
 jq -n --arg o "$C/$W/old" --arg n "$C/$W/new" '{version:2, plugins:{"kodflow-workflow@kodflow":[{installPath:$o},{installPath:$n}]}}' \
     > "$HOME/.claude/plugins/installed_plugins.json"
-run $W:flow --path; check "found through installed_plugins.json" "$(holds "$(bash "$VIEW" path)")" "$OUT"
+run $W:flow --path; check "found through installed_plugins.json" "$(holds "$(view path)")" "$OUT"
 
 printf 'print: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
