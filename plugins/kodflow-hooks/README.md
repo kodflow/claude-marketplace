@@ -293,7 +293,7 @@ is refused exactly three things:
 
 | Tool | Refused | Still allowed |
 |------|---------|---------------|
-| `Write`/`Edit`/`MultiEdit`/`NotebookEdit` | a file inside a git work tree: its directory and parents are walked up looking for `.git` (a directory, or a worktree's gitdir file), no exec, after the path is normalised lexically; a path typed with `..` is also judged where its folder really is, and refused when that folder cannot be resolved | everything outside a repository; `<config>/projects/*/memory/*`, `<config>/settings.json`, `settings.local.json`, `<config>/CLAUDE.md` and `~/CLAUDE.md` even inside one; session notes: a `.md` file under `.claude/contexts/`, `.claude/plans/` or `.claude/goals/` at the root of the repository that holds the file (a repository or a worktree cloned inside one of them is not a note), subfolders included (`.claude/plans/.history/x.md` passes), judged on the physical path: a symbolic link in the path or a linked file leading out of these folders is refused, and so are `.claude/issues/`, `.claude/contexts.md` and any non-Markdown file there |
+| `Write`/`Edit`/`MultiEdit`/`NotebookEdit` | a file inside a git work tree: its directory and parents are walked up looking for `.git` (a directory, or a worktree's gitdir file), no exec, after the path is normalised lexically; then judged again where its folder really is, so a link outside that leads into a repository is refused, and so is a folder that cannot be resolved | everything outside a repository; `<config>/projects/*/memory/*`, `<config>/settings.json`, `settings.local.json`, `<config>/CLAUDE.md` and `~/CLAUDE.md` even inside one; session notes: a `.md` file under `.claude/contexts/`, `.claude/plans/` or `.claude/goals/` at the root of the repository that holds the file (a repository or a worktree cloned inside one of them is not a note), subfolders included (`.claude/plans/.history/x.md` passes), judged on the physical path: a symbolic link in the path or a linked file leading out of these folders is refused, and so are `.claude/issues/`, `.claude/contexts.md` and any non-Markdown file there |
 | `Bash` | `git commit`, `push`, `rebase`, `cherry-pick`, `merge`, `am`, `apply`, `revert`, `reset --hard`, `worktree add`; `gh pr create`, `glab mr create` — wherever the shell reader finds them (below) | everything else: no allow-list, no redirection rule, unknown commands pass; `gh pr merge` and `glab mr merge` pass the delegation gate, and the merge gate then asks for the mod's token (above) |
 | forge MCP (`mcp__github__*`, `mcp__gitlab__*`, `mcp__GitKraken__*`) | file, branch, push and pull-request writes, and any tool not classified | reads, merges, reviews, comments, issues (decided in the jq-free fast path) |
 
@@ -453,9 +453,12 @@ there, enabled in another repository, a match deeper than the root
 (`node_modules/…/docs/anim`), a path into `.git`, or a settings file `jq`
 cannot read are all refused. A path typed with `..` gets no exception, neither
 this one nor the notes, the memory or the configuration files: the hook removes
-`link/..` as text while the write follows the link. Such a path is judged a
+`link/..` as text while the write follows the link. Every path is judged a
 second time where its folder really is, and counts as inside a repository when
-that folder cannot be resolved. The list is the plugin's data: these hooks name
+that folder cannot be resolved. A path without `..` that a link takes into a
+repository keeps its exceptions there, judged on the real path; the notes of a
+configuration folder linked into a repository (`contexts/`, `plans/`, `goals/`)
+stay writable too. The list is the plugin's data: these hooks name
 no plugin.
 
 The Stop rule closes the other side: a main-agent task `in_progress` on an
@@ -1245,7 +1248,7 @@ script fed garbage or nothing and exiting 0.
 `test_hooks.sh` runs with `KODFLOW_ROOT=off` so its main-thread payloads reach
 the guard they test. The delegation gate has its own suite,
 `tests/test_root_gate.sh` (run by `tests/run-tests.sh`): writes inside and
-outside a work tree (worktree gitdir files, relative and `..` paths), memory
+outside a work tree (worktree gitdir files, relative and `..` paths, links), memory
 and configuration inside a repository, sysadmin commands allowed, every
 producing git/forge op refused including wrapped forms, merges allowed and journaled, the
 forge MCP tools, the escapes, the subagent never gated, the Stop rule with and

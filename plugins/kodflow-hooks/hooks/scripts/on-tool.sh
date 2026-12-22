@@ -1332,9 +1332,10 @@ _root_note_hint() {
 # GATE · Write/Edit. Refused only inside a git work tree: the file's
 # directory and its parents are walked up looking for .git (a directory, or
 # the gitdir file of a worktree or submodule) — plain tests, no exec. A path
-# typed with `..` is judged twice, as text and where its folder really is:
-# /repo/x/../../tmp/f is /tmp/f only when no link stands on the way. It is
-# refused when either lands in a work tree, or when the folder is not known.
+# is judged twice, as text and where its folder really is: /outside/link/f and
+# /repo/x/../../tmp/f are outside only when no link leads into a repository. It
+# is refused when either lands in a work tree, or when the folder is not known.
+# A path without `..` keeps its exceptions there, judged on the real path.
 # The main thread's memory and the Claude configuration stay writable even
 # when they live inside a repository.
 # ROOT_TREE: the work tree that holds $1 (empty for /). 1 when there is none.
@@ -1374,13 +1375,20 @@ _root_gate_edit() {
         fi
         _root_deny "$f is inside the git work tree ${ROOT_TREE:-/}." "$(_root_note_hint "$f")"
     fi
-    [ "$dots" = 1 ] || return 0
     # A `..` left after the deepest folder that exists: no telling where it goes.
     phys=$(_root_phys "${typed%/*}") && case "$phys/" in */../*) false ;; esac \
-        || _root_deny "$typed holds .. and its folder cannot be resolved: it counts as inside a repository." "Type the path without .. to have it judged as it is."
+        || _root_deny "The folder of $typed cannot be resolved: it counts as inside a repository." "Type a path without .. and without a broken link to have it judged as it is."
     phys=$phys/${typed##*/}
-    _root_tree_of "$phys" && _root_deny "$typed is really $phys, inside the git work tree ${ROOT_TREE:-/}."
-    return 0
+    _root_tree_of "$phys" || return 0
+    if [ "$dots" = 0 ]; then
+        _root_write_allowed "$phys" "$ROOT_TREE" && return 0
+        _root_session_note "$phys" && return 0
+        # A configuration folder linked into a repository keeps its own notes.
+        cfg=$(_root_phys "$cfg") && [ ! -L "$phys" ] && case "$phys" in
+            "$cfg"/contexts/*.md|"$cfg"/plans/*.md|"$cfg"/goals/*.md) return 0 ;;
+        esac
+    fi
+    _root_deny "$typed is really $phys, inside the git work tree ${ROOT_TREE:-/}." "$(_root_note_hint "$phys")"
 }
 
 # ============================================================================
