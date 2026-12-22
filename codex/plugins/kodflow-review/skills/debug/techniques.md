@@ -125,8 +125,11 @@ git bisect reset
 
   `git diff --binary HEAD` leaves out the files that git does not follow. When the
   reproduction needs some (a fixture, a local configuration), name each one in the
-  brief; the script copies them in before the reproduction and removes them after it,
-  those only, before the next checkout.
+  brief. The script copies each one in just before the reproduction; right after it, and
+  before the diff comes out, it takes those out, and those only:
+  `git checkout -q -- "$f" 2>/dev/null || rm -f -- "$f"`. An older commit may follow a file
+  of that name: this puts its own text back, where a plain removal would block the next
+  checkout.
 
 - Verify both ends by hand first. An intermittent bug needs enough runs per
   commit (section 1), or one lucky pass sends the search the wrong way.

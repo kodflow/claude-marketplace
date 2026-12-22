@@ -116,7 +116,7 @@ binary (`LINTER_BIN`, phase 0, row 10).
 | The rewrite is impossible for a reason outside the code's control | `legitimate` |
 | The finding is factually wrong (wrong line, wrong type, misread AST) | `legitimate` |
 | The rule misses code that its documented intent covers | `legitimate` |
-| It asks the rule to catch code outside its documented intent | `feature`: ledger verdict `n/a`, `deferred`, note `planned` |
+| It asks the rule to catch code outside its documented intent | `feature`: ledger verdict `n/a`, `deferred`, note `planned`. With `--all-kinds`, or when `--issue` names it: kind `other`, verdict `n/a`, state `judged`, then `fix.md` |
 | The rule is right but the message misleads | `legitimate` — fix the message, not the verdict |
 
 "The reporting project has many of these" is never an argument: a rule that
@@ -157,7 +157,7 @@ proof and its challenge; `missing` names the issues without a verdict, each with
 `reason`: repair the setup when the reason says it failed, then call again with those
 numbers. Never ask the reporter for what the setup prevented. They are proposals: open each proof, then record the verdict yourself.
 
-- `unproven: true`: the reproduction or its output is missing. Nothing is closed nor
+- `unproven: true`, whatever the verdict: the reproduction or its output is missing. Nothing is closed nor
   fixed on it; judge that number again.
 - `lazy` with `closable` false: not closed yet, `why_not` says what it lacks. Produce it,
   yourself or by a new call with that number, then close. When it cannot be produced, the

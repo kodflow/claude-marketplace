@@ -11,7 +11,7 @@ First match wins:
 3. The tool from the project's environment, with the project's config: `npx --no-install eslint .`, `.venv/bin/ruff check .` (`uv run --no-sync ruff check .` only when `.venv` exists: it creates one otherwise), `bundle exec rubocop`, `vendor/bin/phpstan analyse`, `./gradlew detekt`.
 4. The global tool, with the project's config.
 
-A path or `--changed` limits every step below to those files, the final check included. Pass the files to the tools that accept them (ruff, eslint, prettier, rubocop, shellcheck). A tool that works on a whole project (`tsc`, which ignores `tsconfig.json` when given files, `cargo clippy`, `cargo fmt`, `dotnet build`, `golangci-lint`, which takes packages) runs on the project without its autofix or formatting: keep, and fix by hand, only the findings inside the scope.
+A path or `--changed` limits every step below to those files, the final check included. Pass the files to the tools that accept them (ruff, eslint, prettier, rubocop, shellcheck). A tool that works on a whole project (`tsc`, which ignores `tsconfig.json` when given files, `cargo clippy`, `cargo fmt`, `dotnet build`, `golangci-lint`, which takes packages) runs on the project without its autofix or formatting: fix by hand only the findings inside the scope, and list the others under "Outside the scope" in the report.
 
 `--check` runs only the linter and the type checker in their read-only form (no `--fix`, no formatter, no build, no tests) and reports. It writes nothing in the project:
 

@@ -32,7 +32,7 @@ An agent defined outside kodflow is kind "external": its owner changes it.
 pair is checked before anything is written. --reopen PR appends an `open` line
 for each key that PR delivered. Of the ledger, fixed, out-of-scope, declined and
 delivered keys are left out; an `open` key comes back, tagged "again", when a
-record with that key is newer than the ledger line (its third column is the
+record with that key is as recent as the ledger line, or newer (its third column is the
 local time of the mark; a date alone counts as the end of that day).
 
 Exit 0, also when there is nothing to report (no output line). Exit 2 on a
@@ -128,8 +128,12 @@ def stamp(when):
 
 
 def newer(ts, when):
-    """Was a record written after the ledger line? A date alone is the end of that day."""
-    return bool(ts) and stamp(datetime.datetime.fromtimestamp(ts)) > (when if "T" in when else when + "T23:59:59")
+    """Was a record written after the ledger line? A date alone is the end of that day.
+
+    Both sides hold whole seconds (feedback.jq floors its time): within the same
+    second the order is unknown, and a need shown twice costs less than one lost.
+    """
+    return bool(ts) and stamp(datetime.datetime.fromtimestamp(ts)) >= (when if "T" in when else when + "T24")
 
 
 def mark(path, pairs):
@@ -140,8 +144,7 @@ def mark(path, pairs):
         ref = ""
         if verdict.startswith("delivered:"):
             verdict, _, ref = verdict.partition(":")
-            if not ref.isdigit():
-                ref = None
+            ref = str(int(ref)) if re.fullmatch(r"[0-9]+", ref) else None  # as --reopen reads it
         if ref is None or not re.fullmatch(r"[0-9a-f]{12}", key) or verdict not in VERDICTS:
             sys.exit(f"--mark {pair!r}: want <12 hex>=<{'|'.join(sorted(VERDICTS))}>, delivered:<PR> for a PR")
         lines.append(f"{key}\t{verdict}\t{now}" + (f"\t{ref}" if ref else "") + "\n")

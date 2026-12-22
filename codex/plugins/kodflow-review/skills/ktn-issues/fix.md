@@ -77,7 +77,10 @@ Some issues are not one condition. Recognise them and do the real work:
 
 The project's own linter applies to the change: run it on the touched
 packages and files only, with the base binary (phase 0, row 10) and the
-single-file command the target documents. A fix that adds findings is not finished.
+single-file command the target documents. The base binary lacks your fix: on the issue's
+own fixture it still prints the false positive you fixed. Leave that finding out, and those
+the base already had; any other means that the fix is not finished. That the fixed rule is
+now silent there is proved by the fixture test (section 6), then by the tip binary (`gate.md`).
 
 ## 6. Verify
 

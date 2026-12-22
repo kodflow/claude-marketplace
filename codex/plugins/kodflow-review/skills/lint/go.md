@@ -11,8 +11,15 @@
 
 ```bash
 KTN="" RUN=run
+CHECK=""   # CHECK=1 with --check: nothing is built
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd); ROOT=$(cd "$ROOT" && pwd -P)
+OUT=""     # a temporary folder outside the project
+for d in "${TMPDIR:-/tmp}" /tmp; do
+  d=$(cd "$d" 2>/dev/null && pwd -P) || continue
+  case "$d/" in "$ROOT"/*) ;; *) OUT=$d; break ;; esac
+done
 if [ -x ./builds/ktn-linter ]; then KTN=./builds/ktn-linter
-elif [ -d ./cmd/ktn-linter ] && BUILDS=$(mktemp -d "${TMPDIR:-/tmp}/ktn-XXXXXX") && go build -o "$BUILDS/ktn-linter" ./cmd/ktn-linter; then KTN=$BUILDS/ktn-linter
+elif [ -z "$CHECK" ] && [ -n "$OUT" ] && [ -d ./cmd/ktn-linter ] && BUILDS=$(mktemp -d "$OUT/ktn-XXXXXX") && go build -o "$BUILDS/ktn-linter" ./cmd/ktn-linter; then KTN=$BUILDS/ktn-linter
 elif command -v ktn-linter >/dev/null 2>&1; then KTN=ktn-linter
 elif [ -x ./builds/project-linter ]; then KTN=./builds/project-linter RUN=lint
 elif command -v project-linter >/dev/null 2>&1; then KTN=project-linter RUN=lint
@@ -23,15 +30,16 @@ echo "KTN=$KTN RUN=$RUN"
    Every `ktn-linter` command this skill names (`prompt`, `rules`, `structure`, `verdict`) runs the
    executable resolved here, which may be `./builds/ktn-linter`. A variable does
    not last from one Bash call to the next: below, write the printed values in
-   place of `$KTN` and `$RUN`. A linter built here goes to a temporary folder, never
-   into the project, `--check` or not: delete that folder at the end. An old install
+   place of `$KTN` and `$RUN`. A linter built here goes to a temporary folder outside
+   the project: delete that folder at the end. With `--check` nothing is built: a
+   `cmd/ktn-linter` left without a binary is "Not run" in the report. An old install
    without `structure` goes by the message of the rule.
 
-3. If `KTN` is empty (no binary, no source): fall back to `generic.md` with `golangci-lint`
+3. If `KTN` is empty (no binary, and no source or `--check`): fall back to `generic.md` with `golangci-lint`
 
 ## Execution
 
-`<packages>` is `./...`, or the packages of the path or changed files typed, each written out as its own argument (`./internal/api/... ./cmd/app/...`), never through a shell variable: zsh passes it as one argument and the result looks clean. With a path or `--changed`, fix only the findings of the files asked for: those of the other files of these packages are reported under "Outside the scope", never edited, and steps 5 and 7 treat them like contested ones. With `--check`, do only the `run --json` of step 7, without its build and tests, then the report: `prompt` writes files in the project.
+`<packages>` is `./...`, or the packages of the path or changed files typed, each written out as its own argument (`./internal/api/... ./cmd/app/...`), never through a shell variable: zsh passes it as one argument and the result looks clean. With a path or `--changed`, fix only the findings of the files asked for: those of the other files of these packages are reported under "Outside the scope", never edited, and steps 5 and 7 treat them like contested ones. With `--check`, do only the `"$KTN" "$RUN" --json <packages>` of step 7, without its build and tests, then the report: `prompt` writes files in the project.
 
 1. **Before any change**: build and run the tests (Contract, item 1), unless the result is already known (your brief, or a previous language). Note which checks fail.
 2. **Snapshot**: step 3 overwrites `.claude/plans/linter-feedback.md` and `.claude/contexts/linter-feedback.md`. Copy those that exist to the scratch folder, under two names.

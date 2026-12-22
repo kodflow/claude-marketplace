@@ -8,7 +8,8 @@ the first push.
 Four passes, in order. Each finding becomes a `--fixup` of the commit it belongs
 to (`commits.md`), made by the train's keeper; after the last pass, autosquash and the
 per-commit check. Before the first pass, the keeper builds the binary of the train's
-tip (phase 0, row 10) and lints the train's new fixtures with every rule.
+tip (phase 0, row 10) and lints the train's new fixtures with every rule. That binary is
+out of date as soon as a fixup changes rule code: section 4 needs one of the final code.
 
 ---
 
@@ -53,10 +54,14 @@ small share of it or did not try hard enough — read its attempts before trusti
 When the project runs its linter against a corpus of real code (named in its
 `CLAUDE.md`), compare base and tip **per rule and by finding, lost and gained**, with
 the target's own comparison command when it has one, its base set to the run's base
-branch and not to a default. Without one, run the two binaries of phase 0, row 10.
+branch and not to a default. Without one, run the base binary and the tip binary of phase 0,
+row 10. Either way the tip is the train's final rule code: when a fixup of passes 1 to 3
+changed rule code, the keeper builds the tip again first.
 
 This is the one wide local run allowed: a CI gate that only watches for growth cannot
-see an exemption that is too wide. Run it once per train, alone, through the wrapper.
+see an exemption that is too wide. Run it after the last fixup of pass 3, alone, through the
+wrapper. A fixup of rule code made after it, one that narrows an exemption included, needs a
+new build and a new comparison.
 
 | Observation | Meaning | Do |
 |-------------|---------|----|
