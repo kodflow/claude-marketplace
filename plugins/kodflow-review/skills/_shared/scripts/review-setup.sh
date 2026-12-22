@@ -23,7 +23,7 @@
 #   facts.json    diff_hash, hunks_total, files[]: path, class, hunks, symbols[]
 #   files.tsv     path, class, hunks
 #   profile.json  languages, tools, lint_configs, from the diff only
-#   left-out      what differs from HEAD in the tree without being in the diff
+#   left-out      what differs from HEAD in the tree without being in the diff, with its hash
 # and the path of run.env in <session>/current. The last line printed is that path.
 #
 # Exit: 0 ok | 2 usage or environment | 4 nothing to review | 5 target or base not found
@@ -206,16 +206,48 @@ case "$HOST" in
      fi ;;
 esac
 
+# same_forge HOST URL_HOST: one name, or the ssh name of that forge.
+same_forge() {
+  local a b
+  a="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  b="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
+  a=${a#ssh.}; a=${a#altssh.}; b=${b#ssh.}; b=${b#altssh.}
+  [ -n "$a" ] && [ "$a" = "$b" ]
+}
+# alias_of HOST URL_HOST: HOST is a name of the user's ssh settings, not another forge.
+alias_of() {
+  local real
+  [ -n "$1" ] || return 1
+  case "$1" in *.*) ;; *) return 0 ;; esac
+  real="$(ssh -G -- "$1" 2>/dev/null </dev/null | awk 'tolower($1) == "hostname" { print $2; exit }')"
+  same_forge "$real" "$2"
+}
+# find_remote URL KEY: in FOUND, the remote of that repository, by host and path; else
+# one of the same path behind an ssh alias. OTHER holds the hosts that do not fit.
+find_remote() {
+  local r u host
+  FOUND="" OTHER=""
+  parse_url "$1"; host=$HOST
+  for r in $(g remote); do
+    u="$(g remote get-url "$r")"
+    parse_url "$u"
+    [ "$OWNER/$NAME" = "$2" ] || continue
+    if same_forge "$HOST" "$host"; then FOUND=$r; break; fi
+    case "$u" in http://*|https://*|git://*) false ;; *) alias_of "$HOST" "$host" ;; esac &&
+      { FOUND=${FOUND:-$r}; continue; }
+    OTHER="$OTHER${OTHER:+, }$r on $HOST"
+  done
+  URL_HOST=$host
+  [ -n "$FOUND" ] || return 1
+  parse_url "$(g remote get-url "$FOUND")"
+}
 slug_of() { printf '%s' "$1" | sed -E 's#^https?://[^/]+/##; s#/(-/)?(pull|merge_requests)/[0-9]+.*$##'; }
 # remote_of URL: from a fork, the request lives in another remote than origin.
 remote_of() {
-  local k r
+  local k
   k="$(slug_of "$1")"
   if [ -z "$k" ] || [ "$OWNER/$NAME" = "$k" ]; then return 0; fi
-  for r in $(g remote); do
-    parse_url "$(g remote get-url "$r")"
-    if [ "$OWNER/$NAME" = "$k" ]; then REMOTE=$r; return 0; fi
-  done
+  if find_remote "$1" "$k"; then REMOTE=$FOUND; return 0; fi
   REMOTE="${1%%/"$k"/*}/$k.git"
   parse_url "$REMOTE"
 }
@@ -438,17 +470,12 @@ commit_of() {
 
 if [ "$KIND" = url ]; then
   k="$(slug_of "$WORD")"
-  parse_url "$WORD"; host=$HOST known="" same=""
-  # The remote of that host first; a host alias of ssh leaves only the path to compare.
-  for r in $(g remote); do
-    parse_url "$(g remote get-url "$r")"
-    [ "$OWNER/$NAME" = "$k" ] || continue
-    [ -n "$known" ] || known=$r
-    if [ -z "$same" ] && [ "$HOST" = "$host" ]; then same=$r; fi
-  done
-  [ -n "$known" ] || stop "$k is not a remote of this repository" 5
-  REMOTE=${same:-$known}
-  parse_url "$(g remote get-url "$REMOTE")"
+  find_remote "$WORD" "$k" || {
+    [ -z "$OTHER" ] || stop "$k of $URL_HOST is not a remote of this repository, which has $OTHER" 5
+    stop "$k is not a remote of this repository" 5
+  }
+  REMOTE=$FOUND
+  same_forge "$HOST" "$URL_HOST" || note "$REMOTE, on the ssh alias $HOST, is taken for $URL_HOST"
   ASKED=(-R "${WORD%%/"$k"/*}/$k")
   case "$WORD" in */pull/*) KIND=pr PLATFORM=github ;; *) KIND=mr PLATFORM=gitlab ;; esac
   WORD="$(printf '%s' "$WORD" | sed -E 's#^.*/(pull|merge_requests)/([0-9]+).*$#\2#')"
