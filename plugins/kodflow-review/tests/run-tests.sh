@@ -522,6 +522,18 @@ printf 'test:\n\t@echo x > made.py; echo x > made.txt\n' > "$R/mk"; cp "$Q/Makef
 echo y > "$Q/made.txt"; check "a file of the tools edited after them" "$(manifest_moved)" 1
 row >/dev/null; check "and taken again as theirs in the next run" "$(row) $(manifest_moved)" "same:  0"; rm -f "$Q/made.txt"
 cp "$R/mk" "$Q/Makefile"; save "$Q"; again; check "a new source file that appears while the tools run" "$(row)" "changed: made.py"; rm -f "$Q/made.py" "$Q/made.txt"
+# made FILE...: a commit whose `make test` writes these files, then in GOT the row of the tools.
+made() { printf 'test:\n\t@mkdir -p coverage .x_cache; for f in %s; do echo x > $$f; done\n' "$*" > "$Q/Makefile"; save "$Q"; again; GOT=$(row); }
+unmade() { gt "$Q" clean -qfd; }
+O="coverage.out junit.xml coverage.json test.log report.html lcov.info notes.txt odd.zzz .coverage coverage/prettify.js .x_cache/a.py"
+made $O; check "reports, logs and caches that the tests write" "$TREE $GOT" "$Q same: "
+check "do not hold the approval" "$(manifest_moved)" 0
+echo y >> "$Q/coverage.out"; check "an edit of one of them afterwards" "$(manifest_moved)" 1; unmade
+for f in conftest.py x.go pom.xml m.mk package.json ci.yml CMakeLists.txt Dockerfile.dev coverage/x.go .eslintrc; do
+    made "$f"; check "a new source, build or configuration file ($f)" "$GOT" "changed: $f"; unmade
+done
+made notes.txt; check "a tree with a note alone" "$GOT $(manifest_moved)" "same:  0"; echo 'a:' > "$Q/GNUmakefile"; check "a Makefile added after the tools" "$(manifest_moved)" 1; unmade
+printf 'test:\n\t@echo "a:" > GNUmakefile\n' > "$Q/Makefile"; save "$Q"; again; check "or while they run" "$(row)" "changed: GNUmakefile"; unmade
 cp "$R/mk.kept" "$Q/Makefile"; save "$Q"; again; row >/dev/null
 # The flags of the user's index hide nothing.
 for f in assume-unchanged skip-worktree; do
