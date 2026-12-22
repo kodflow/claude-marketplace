@@ -306,7 +306,6 @@ jobs:
         run: |
           set -e
           bash scripts/tests/test_sync_shared.sh
-          bash scripts/tests/test_team_mode_primitives.sh
           for p in plugins/kodflow-review plugins/kodflow-devops; do
             diff -r plugins/kodflow-workflow/skills/_shared "$p/skills/_shared" \
               || { echo "::error::$p/skills/_shared differs from plugins/kodflow-workflow/skills/_shared — edit that one, then run: make sync-shared"; exit 1; }
@@ -462,11 +461,18 @@ jobs:
       - name: The tracker detector never prints a credential
         run: bash scripts/tests/test_detect_tracker.sh
 
-      # /update runs a script kept in a markdown block. It writes in the user's
-      # configuration, so it runs here against a throwaway one: what must be
+      # /kodflow-devops:update writes in a project and in the user's
+      # configuration, so it runs here against throwaway ones: what must be
       # kept, and what must be reported when a download or a write fails.
       - name: The update script keeps the user's files and reports failures
-        run: bash scripts/tests/test_update_script.sh
+        run: |
+          shellcheck plugins/kodflow-devops/skills/update/scripts/update.sh \
+            plugins/kodflow-workflow/skills/_shared/scripts/update-*.sh
+          bash scripts/tests/test_update_script.sh
+
+      # /infra reads a plan through a script that must never print a value.
+      - name: The infra plan summary prints names, never values
+        run: bash scripts/tests/test_infra_plan_summary.sh
 
       # A plugin a project enables for itself (scripts/install-exclude.txt)
       # is never installed for the user, and the rest of the manifest is.

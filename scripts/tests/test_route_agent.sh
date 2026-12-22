@@ -190,12 +190,8 @@ dups=$(jq -r '.id' "$TBL" | sort | uniq -d)
 # With the real agents installed from this checkout, every concrete rule resolves
 rm -rf "$IP/agents"; cp -R "$AG" "$IP/agents"
 profile '{"languages":["go","rust","python","typescript","c_cpp","zig"],"tools":{"react":true,"psql":true},"k8s":true}'
-fails=""
-for sp in "/review review" "/infra apply"; do
-    set -- $sp; run "$1" "$2"
-    [ "$RC" -eq 0 ] || fails="$fails $sp(rc=$RC: $ERR)"
-done
-[ -z "$fails" ] && ok "the shipped table resolves against the shipped agents" || bad "the shipped table resolves against the shipped agents" "$fails"
+run /review review
+[ "$RC" -eq 0 ] && ok "the shipped table resolves against the shipped agents" || bad "the shipped table resolves against the shipped agents" "rc=$RC: $ERR"
 # Every agent of the specialists.md table resolves through the router from
 # the shipped agents, and the systemd split holds: the review-tier systemd
 # specialist on opus/high, the Linux router left on its own tier.

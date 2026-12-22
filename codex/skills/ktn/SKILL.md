@@ -17,326 +17,15 @@ metadata:
 
 the arguments
 
----
-
-## Arguments
-
-| Pattern | Action |
-|---------|--------|
-| _(none)_ | Full reconcile (default) |
-| `--check` | Read-only diagnostic — no writes, no process started or stopped |
-| `--phases <spec>` | Configure `.ktn-linter.yaml` then reconcile (spec syntax in `--help`) |
-| `--scope <diff\|full\|show>` | Set `review_scope` in `.ktn-linter.yaml` (`show` = read-only, prints resolved scope) |
-| `--restart` | Restart the per-user daemon (`daemon stop`, then `daemon ensure`) |
-| `--uninstall` | `ktn-linter hook uninstall`, the `mcp.json` entry removed, the per-user daemon stopped (binary kept) |
-| `--help` | Show this help and STOP |
-
-**IF `the arguments` contains `--help`**: Print [Help](#help) verbatim and **STOP**. Do NOT spawn agents.
-
----
-
-## Help
-
-```text
-═══════════════════════════════════════════════════════════════
-  /ktn — ktn-linter stack, checked and healed
-═══════════════════════════════════════════════════════════════
-
-  DEFAULT (no args)
-    Wave 1: binary + phases. Wave 2: hooks/mcp + daemon + license.
-    Each agent checks ONE concern and lets ktn-linter fix it
-    iff drifted. Idempotent — a second run is a no-op.
-
-  FLAGS
-    (none)                Full reconcile (default)
-    --check               Read-only — never writes
-    --phases <spec>       Apply phase config then reconcile
-    --scope <spec>        Set review_scope (diff|full|show) then reconcile
-    --restart             Restart the per-user daemon (daemon stop, then ensure)
-    --uninstall           hook uninstall + mcp.json entry + daemon stop (binary kept)
-    --help                Show this help
-
-  PHASES SPEC (--phases)
-    default               Remove the phases: key, back to 1-7 (every other key kept)
-    all                   1-9 (1-8 leaves out the health advisories)
-    1-7                   Range
-    1,3,6                 Subset
-    structural,logic      Aliases (canonical or variants)
-    +tests                Add phase 8 to current set
-    -comment              Remove phase 7 from current set
-    show                  Print resolved active set + source
-
-  SCOPE SPEC (--scope)
-    diff                  Surface only issues on code changed vs default branch (default)
-    full                  Surface every issue across the whole project (legacy)
-    show                  Print resolved review_scope + source (no write)
-
-  REVIEW SCOPE (who honours it)
-    Daemon / MCP scan / hooks         honour review_scope (diff default)
-    ktn-linter run (CLI) / make lint  ALWAYS full (CI/audit path)
-    MCP scan accepts a per-request scope override from the same cached scan.
-
-  PROJECT GATE (always first)
-    Detects Go from the project root (go.mod, *.go, BUILD.bazel rules, etc).
-    If no signal: pauses with a Yes/No AskUserQuestion prompt.
-    Cancel = abort, no writes. Confirm = continue.
-    With --check and no Go: no question; machine-level state only.
-
-  AGENTS (after the gate)
-    1. binary       Install / upgrade ktn-linter + ktn-hook
-    2. phases       Validate .ktn-linter.yaml (write if --phases/--scope)
-    3. hooks        ktn-linter hook install → hook doctor --json → mcp install
-    4. daemon       judged by ktn-linter daemon status --json; the remedy it
-                    gives is printed as is (daemon ensure|stop to heal)
-    5. license      judged by ktn-linter license status; its action is printed
-                    as is, never run (enrolment is the user's)
-
-  EXAMPLES
-    /ktn                  First-run / fresh container reconcile
-    /ktn --check          CI-style read-only audit
-    /ktn --phases 1,3,6   Restrict to structural+logic+style
-    /ktn --phases +tests  Opt into phase 8 (KTN-TEST-*)
-    /ktn --scope full     Surface whole-project issues (restore legacy view)
-    /ktn --scope show     Print the resolved review_scope
-    /ktn --restart        After kernel-suspend / OOM kill
-
-  EXIT BEHAVIOR
-    All ✓ + no writes        → silent OK ("nothing to do")
-    Anything was written     → consolidated report + restart prompt
-                                iff hook install wrote the user settings
-    --check finds drift      → non-zero report, no writes
-
-═══════════════════════════════════════════════════════════════
-```
-
----
-
-## Overview
-
-`/ktn` is a **read–decide–heal** loop, not a configuration UI. It checks the
-stack around `ktn-linter` and complements `lint` (which runs scans). It never
-writes a hook entry, never kills a process and never binds a port itself:
-ktn-linter owns its hooks (`hook install|uninstall|doctor`) and its per-user
-daemon (`daemon ensure|start|stop|status`), and `/ktn` calls them. A second
-writer of the same entries — the HTTP-hook reconciler this skill used to carry
-— rewrote what `hook install` had just removed, and two reconciliations in two
-worktrees killed each other's daemon by port (kodflow/ktn-linter#771).
-
-**Name.** The binary is `ktn-linter` and the configuration `.ktn-linter.yaml`.
-`project-linter` / `.project-linter.yaml`, the old names, are only a detection
-fallback when `ktn-linter` is not on PATH: they are reported, and the binary
-agent replaces them with a `ktn-linter` install.
-
-| Agent | Wave | Reads | Writes (through) | Network |
-|-------|------|-------|------------------|---------|
-| `binary` | 1 | `command -v ktn-linter`, `ktn-linter version` | the binary's directory (`ktn-linter upgrade`, or the release archive) | GitHub releases (public mirror `kodflow/ktn`) |
-| `phases` | 1 | `.ktn-linter.yaml` | `.ktn-linter.yaml` (only with `--phases` / `--scope`) | — |
-| `hooks` | 2 | `ktn-linter hook doctor --json`, `mcp.json` | user settings (`ktn-linter hook install`), `mcp.json` (`ktn-linter mcp install`) | — |
-| `daemon` | 2 | `ktn-linter daemon status --json` | none — `ktn-linter daemon ensure\|stop` | — |
-| `license` | 2 | `ktn-linter license status` | none — enrolment (`license create`) is named, never run | — |
-
-Wave 2 waits for wave 1 because it runs the binary wave 1 installs. Inside a
-wave no two agents touch the same path. Inside `hooks` the order is fixed:
-`hook install` before `mcp install`, because `mcp install` writes the
-per-project hooks only when no user-level install exists — run the other way
-round, every event would be delivered twice.
-
-### Daemon guard
-
-> The CLI (`ktn-linter run`) refuses to rescan beside a live per-project daemon
-> (exit `DaemonActive=42`), and under the per-user daemon it waits for a slot.
-> Bypass with `--force` or `KTN_FORCE_LOCAL=1` (prints a loud EXCEPTIONAL
-> OVERRIDE notice). A template-consumer project's `make lint` should **NOT**
-> add `--force` — the guard keeps CI and the live daemon from disagreeing.
->
-> Note the scope asymmetry: the daemon / MCP scan honour the root
-> `review_scope` field (default `diff` — only issues on code changed vs the
-> default branch), while `ktn-linter run` and `make lint` ALWAYS run `full`. An
-> existing project with NO `review_scope` field silently moves from
-> whole-project to `diff`; pin `review_scope: full` to restore the legacy view.
-
-### `--uninstall` mode
-
-Reverses the lifecycle, still through ktn-linter:
-
-| Agent | Action |
-|-------|--------|
-| `hooks` | `ktn-linter hook uninstall` (every entry of ours, every form, from the user host files), then the `ktn-linter` entry (and a legacy `project-linter` one) deleted from `mcp.json` |
-| `daemon` | `ktn-linter daemon stop` |
-| `binary` | Skipped — the binary is intentionally kept |
-| `phases` | Skipped — `.ktn-linter.yaml` belongs to the user |
-
-Restart prompt fires iff `hook uninstall` changed the user settings.
-
----
-
-## Phase 0 — Project gating (MANDATORY first step)
-
-ktn-linter only applies to Go repositories. Detect Go signals (go.mod/go.work,
-then any `*.go`, then ancillary markers) and **stop the skill** when none are
-found — do not heal a stack the project cannot use. With `--check` and no Go
-signal, ask nothing: report the machine-level state and mark phases and MCP
-"not applicable". Detection block and question: read `gating.md`.
-
-## Phase 1 — Pre-flight (host, not an agent)
-
-Execute these checks before spawning any agent. They define the per-agent
-inputs. Each Bash call starts with empty variables: this block runs as one
-call and prints the resolved values, which the dispatch prompts receive in place
-of the variable names. The phase file sits beside the nearest go.mod or go.work
-at or above the current folder, else at the project root:
-
-```bash
-# Target dirs: the project, then the phase file beside the nearest go.mod
-WORKSPACE=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-GOMOD_DIR="$WORKSPACE"
-d=$(pwd)
-while :; do
-    if [ -f "$d/go.mod" ] || [ -f "$d/go.work" ]; then GOMOD_DIR="$d"; break; fi
-    { [ -e "$d/.git" ] || [ "$d" = "/" ]; } && break
-    d=$(dirname "$d")
-done
-MCP_FILE="$WORKSPACE/mcp.json"
-PHASES_FILE="$GOMOD_DIR/.ktn-linter.yaml"
-# The old name, read only when the new one is absent
-[ -f "$PHASES_FILE" ] || { [ -f "$GOMOD_DIR/.project-linter.yaml" ] && PHASES_FILE="$GOMOD_DIR/.project-linter.yaml"; }
-
-# The binary: ktn-linter, else the old name as a detection fallback
-BIN=$(command -v ktn-linter || command -v project-linter || echo absent)
-
-# OS/arch for the release archive
-case "$(uname -s)" in
-    Linux)   GOOS="linux"  ;;
-    Darwin)  GOOS="darwin" ;;
-    *)       echo "✗ Unsupported OS: $(uname -s)"; exit 1 ;;
-esac
-case "$(uname -m)" in
-    x86_64|amd64)   GOARCH="amd64" ;;
-    aarch64|arm64)  GOARCH="arm64" ;;
-    *)              echo "✗ Unsupported arch: $(uname -m)"; exit 1 ;;
-esac
-
-# Track if --check (read-only)
-READ_ONLY=0
-[[ "the arguments" == *"--check"* ]] && READ_ONLY=1
-
-# Track if --phases <spec> was passed (extract the spec)
-PHASES_SPEC=""
-case "the arguments" in
-    *"--phases "*)
-        PHASES_SPEC="$(echo "the arguments" | sed -n 's/.*--phases \([^ ]*\).*/\1/p')"
-        ;;
-esac
-
-# Track --scope <spec> was passed (extract the spec: diff|full|show)
-SCOPE_SPEC=""
-case "the arguments" in
-    *"--scope "*)
-        SCOPE_SPEC="$(echo "the arguments" | sed -n 's/.*--scope \([^ ]*\).*/\1/p')"
-        ;;
-esac
-
-FORCE_RESTART=0
-[[ "the arguments" == *"--restart"* ]] && FORCE_RESTART=1
-
-# Track --uninstall (mutually exclusive with reconcile)
-UNINSTALL=0
-[[ "the arguments" == *"--uninstall"* ]] && UNINSTALL=1
-
-echo "root=$WORKSPACE phases_file=$PHASES_FILE mcp_file=$MCP_FILE bin=$BIN os=$GOOS arch=$GOARCH"
-```
-
-Surface a single banner line:
-
-```text
-[ktn] os=<linux|darwin>/<arch> bin=<ktn-linter|project-linter|absent> mode={reconcile|check|uninstall} phases-spec={none|<spec>} restart={0|1}
-```
-
----
-
-## Phase 2 — Agent dispatch
-
-Two waves: `binary` and `phases` in one message, then `hooks`, `daemon` and
-`license` in one message once wave 1 has returned. With `--check` and no Go, do not dispatch `phases`.
-Full prompts and contracts: read `dispatch.md`.
-
-## Phase 3 — Synthesize results
-
-Collect the JSON payloads, one per agent dispatched. Decide the final user message in this order:
-
-1. **Any `status: "error"`** → print the agent's `notes` line by line under a
-   `═══ /ktn — ERRORS` banner, then list any agent that did succeed.
-   Exit non-zero in spirit (return code is informational; the user sees the report).
-
-2. **All `status: "ok"` AND no agent reports `wrote_file: true` AND
-   `daemon.action` is `noop` or `not-applicable`** → silent OK:
-
-   ```text
-   ✓ ktn-linter healthy — nothing to do.
-       binary    {version} ({path})
-       hooks     hook doctor ok  ({hook_binary})
-       mcp       registered
-       daemon    {level from daemon status --json}
-       license   {Status from license status}
-       phases    {active_set}  scope={diff|full}  (source={default|yaml})
-   ```
-
-   With `--check` and no Go, print `mcp not applicable` and
-   `phases not applicable`; neither line is drift.
-
-   In `--check` mode, a doctor defect, an unhealthy per-user daemon or a
-   licence that does not verify is reported as drift instead, with the defect
-   codes `hook doctor --json` lists, the `level`, `degraded` reasons and
-   `detail` of `daemon status --json`, and the action `license status`
-   prints. The remedy shown is the one those commands give (for the daemon,
-   its runbook: `daemon ensure`, or `daemon stop` then `daemon ensure` when the
-   socket is silent); this skill adds none of its own.
-
-3. **Otherwise (any fix happened)** → consolidated report:
-
-   ```text
-   ═══════════════════════════════════════════════════════════════
-     /ktn — reconcile complete
-   ═══════════════════════════════════════════════════════════════
-
-     binary    {before} → {after}   {action}
-     hooks     doctor {defects before → ok}   install={written|unchanged}
-     mcp       {drift → none}        wrote={true|false}
-     daemon    {status before → after}  {action}
-     phases    active={...}  scope={diff|full}  source={default|yaml|cli}  wrote={true|false}
-   ```
-
-   **Conditional restart prompt** — print ONLY when `hooks.wrote_file == true`
-   (`hook install` or `hook uninstall` reported `(written)`):
-
-   ```text
-   ⚠ Restart the Claude Code session to activate the new hooks.
-     (settings.json is read at session start — current session is unhooked.)
-   ```
-
-   If only `binary` / `mcp` / `daemon` / `phases` changed, DO NOT print the
-   restart prompt — mcp.json is read by the MCP client, phases hot-reload via
-   the daemon watcher, `daemon ensure` acts in place.
-
----
-
-## Idempotency contract
-
-Two consecutive `/ktn` invocations from a clean state MUST produce zero file
-changes on the second run:
-
-| Agent | Idempotency key |
-|-------|----------------|
-| binary | local version == latest tag, `ktn-hook` beside `ktn-linter` |
-| hooks | `ktn-linter hook doctor --json` → `ok: true`; `hook install` reports `(unchanged)`; `mcp.json` holds the `ktn-linter` entry |
-| daemon | `ktn-linter daemon status --json` exits 0 (`code: 0`, `level: healthy`) |
-| license | `ktn-linter license status` reports `Status:  valid` (read-only, nothing to write) |
-| phases | `.ktn-linter.yaml` parses; no spec passed |
-
-If you find yourself writing the same file twice in a row, you have a bug in
-the drift detection — fix the detection, not the write logic.
-
----
+State of the stack, read by `scripts/ktn-check.sh` (read-only; exit 0 healthy, 1 drift, 3 not a Go project; `actions` lists what to run). With no JSON below, run that script yourself, from the folder of this skill:
+
+!`bash "${CODEX_HOME:-$HOME/.codex}"/skills/ktn/scripts/ktn-check.sh || true`
+
+`/ktn` checks the stack around `ktn-linter` and lets ktn-linter heal itself: it
+complements `lint`, which runs scans. ktn-linter owns its hooks
+(`hook install|uninstall|doctor`), its per-user daemon (`daemon
+ensure|start|stop|status`) and its licence; `/ktn` calls them and adds nothing
+of its own. No agent is needed.
 
 ## Guardrails
 
@@ -346,47 +35,147 @@ the drift detection — fix the detection, not the write logic.
 - **NEVER** kill a process by port or by pattern (`kill`, `pkill`) and never
   start `serve` yourself: the per-user daemon is `ktn-linter daemon
   ensure|stop`, the only daemon there is.
-- **NEVER** overwrite `mcp.json` wholesale — `ktn-linter mcp install` merges,
-  and the uninstall `jq` deletes one key, preserving every other server.
+- **NEVER** run `license create` or `license update`: enrolment belongs to the
+  user. Print the action `license status` gives, as is.
+- **NEVER** overwrite an MCP file wholesale; the uninstall `jq` deletes one key
+  and keeps every other server.
 - **NEVER** delete `.ktn-linter.yaml` while it holds another key than `version`
   and `linter_version`.
-- **NEVER** print the restart prompt unless `hook install` / `hook uninstall`
-  actually wrote the user settings.
-- **NEVER** run `/ktn` against a binary that reports `dev` — surface a warning
-  and bail out of the upgrade step (a developer rebuilding locally doesn't
-  want their workspace clobbered by a release asset).
-- **NEVER** run scans here. That's `lint`. `/ktn` owns the **lifecycle**.
-- **`--check`** mode is read-only: no `Write`, no `Edit`, no `hook install`,
-  no `mcp install`, no `daemon ensure|stop`. It exits with a structured drift
-  report only (`hook doctor --json`, `daemon status --json`, `license status`).
+- **NEVER** run `/ktn` over a binary that reports `dev`: warn, and skip the
+  upgrade (a developer rebuilding locally does not want a release asset over it).
+- **NEVER** register the MCP server without the user's yes, and never while the
+  licence is not valid: report "MCP: waiting for the licence".
+- **NEVER** print the restart prompt unless `hook install` or `hook uninstall`
+  wrote the user settings (`(written)`), or the MCP server was just added.
+- **NEVER** run scans here: that is `lint`. `/ktn` owns the lifecycle.
+- **`--check`** is read-only and wins over every other option: no `Write`, no
+  `Edit`, no `hook install|uninstall`, no `daemon ensure|stop`, no `claude mcp
+  add|remove`. It reports the drift, names the options it left out, and stops.
 
-## Boundaries vs `lint` and `/ktn-view`
+## Arguments
 
-| `/ktn` (this skill) | `lint` |
+| Pattern | Action |
+|---------|--------|
+| _(none)_ | Full reconcile |
+| `--check` | Read-only diagnostic; no process started or stopped |
+| `--phases <spec>` | Set the active phases in `.ktn-linter.yaml`, then reconcile |
+| `--scope <diff\|full\|show>` | Set `review_scope` in `.ktn-linter.yaml` (`show` prints it, writes and heals nothing) |
+| `--restart` | `ktn-linter daemon stop`, then `daemon ensure` |
+| `--uninstall` | Hooks, MCP entry and daemon removed; binary and phase file kept |
+| `--help` | Print this section and the two tables below, then **STOP** |
+
+| `--phases` spec | Meaning |
 |---|---|
-| Installs / upgrades the binary | Runs scans |
-| Runs `ktn-linter hook install` and `hook doctor` | Reads hook output |
-| Configures `.ktn-linter.yaml` phases | Respects the configured phase set |
-| Runs `ktn-linter daemon ensure` (per-user) | Calls the daemon (or falls back) |
+| `default` | Remove the `phases:` key (back to 1-7) |
+| `all` | 1-9 (`1-8` leaves out the health advisories) |
+| `1-7`, `1,3,6`, `structural,logic` | Range, subset, aliases |
+| `+tests`, `-comment` | Add phase 8 to / remove phase 7 from the current set |
+| `show` | Print the resolved set and its source, then stop |
 
-`/ktn-view` (plugin `kodflow-ktn`) shows the per-user daemon's state and
-findings in a pane, and its launch button runs the same `daemon ensure`; it
-never touches the binary, the hooks or `mcp.json`, and `/ktn` draws nothing.
+| `--scope` | Meaning |
+|---|---|
+| `diff` | Only issues on code changed against the default branch (default) |
+| `full` | Every issue across the project |
+| `show` | Print the resolved scope and its source, then stop |
 
-## PR8 — Daily health probe (Skills Architecture v1.3)
+The daemon, the MCP scan and the hooks honour `review_scope`; `ktn-linter run`
+and `make lint` always run `full`. The daemon refuses a rescan beside a live
+per-project daemon (exit 42): do not add `--force` to a project's `make lint`.
+
+## Steps
+
+`--check` with any other option: steps 1 to 3 only. `--uninstall`: do step 7 only, no Go question, no healing. `--restart` alone: do
+step 6 only.
+
+1. **Go gate.** `go` false in the state above: with `--check`, ask nothing,
+   report the machine-level state and mark phases and MCP "not applicable";
+   otherwise read `gating.md` and ask. A "no" stops the skill.
+2. **Read** the state: `binary`, `license`, `phases`, `hooks`, `daemon`, `mcp`
+   and `warnings`. An exit code or a text the script passes through is shown
+   as is; no remedy is invented for an unknown one. `root` is the project for every step.
+3. **`--check`:** print the report (below) with `actions` as the drift, and stop.
+4. **`--phases` / `--scope`:** `show` prints the value and its source from the state, then stops: no healing. Otherwise read `phases.md`, apply, then continue.
+5. **Heal**, each `actions` entry in this order, then run `ktn-check.sh` again (with `--confirmed` after a "yes" to the Go question). `run: tell` means: give the user its `why`, run nothing.
+   1. `binary`: run its command. When the binary is missing or `upgrade` fails, read `install.md`. Then run `ktn-check.sh` again and go on with its new `actions`: without a binary it could not see the licence, the hooks nor the daemon. Do this once: an install that fails, or a `binary` action that comes back, is reported and ends the healing.
+   2. `license`: print its action to the user; run nothing. Not read is not "invalid": say which.
+   3. `hooks`: `ktn-linter hook install`, then `hook doctor --json` must report `ok`. A defect `hook install` cannot fix (`hooks_path`, `unreadable_file`), a timeout or an unknown answer comes as `tell`: report it, never patch it by hand.
+   4. `mcp` (`run: ask`): ask first; on yes run `claude mcp add ktn-linter --scope user -- ktn-linter serve` and say the session must restart. When `via_super_claude` is true and the session was not started with `super-claude`, say so instead. With `tell`, the server is declared but the session cannot use it: a pending approval is given in `/mcp`, a failed connection there too, with the status text. Run `ktn-linter mcp install` only when something passes its `mcp.json` with `--mcp-config`.
+   5. `daemon`: `ktn-linter daemon ensure`; a status that gave no report comes as `tell`.
+6. **`--restart`:** `ktn-linter daemon stop`, then `daemon ensure`.
+7. **`--uninstall`:** `ktn-linter hook uninstall`; from `root`, `claude mcp remove ktn-linter --scope user`, then the same with `--scope local` (`No MCP server named` means that this scope has none); run the block below, with `root` for `<root>`; `claude mcp get ktn-linter` must then find none, else name the scope that is left; `ktn-linter daemon stop`. Name each file the block could not change. When the binary is missing or `hook doctor` exits 40, still do the MCP part and say `ktn-linter hook uninstall` is left to run with a current binary.
+
+Delete the `ktn-linter` key, and an old `project-linter` one, from the MCP files of the project. A file that `jq` cannot read stays as it is:
 
 ```bash
-# Schedules a daily health probe at 08:07 local time (avoids :00 spike).
-/ktn --schedule-daily
-
-# Equivalent:
-# CronCreate(
-#   cron: "7 8 * * *",
-#   prompt: "/ktn --check",
-#   recurring: true,
-#   durable: true
-# )
+for f in "<root>/mcp.json" "<root>/.mcp.json"; do
+    [ -f "$f" ] || continue; n=""
+    while [ -L "$f" ]; do t=$(readlink "$f"); case "$t" in /*) f=$t ;; *) f=$(dirname "$f")/$t ;; esac; done
+    jq -e '[.servers, .mcpServers] | any(. != null and (has("ktn-linter") or has("project-linter")))' "$f" >/dev/null 2>&1; rc=$?
+    [ "$rc" -eq 1 ] && continue
+    if [ "$rc" -eq 0 ] && n=$(mktemp "$f.XXXXXX") && cp -p "$f" "$n" &&
+        jq 'del(.servers["ktn-linter"], .mcpServers["ktn-linter"], .servers["project-linter"], .mcpServers["project-linter"])' "$f" > "$n" &&
+        mv "$n" "$f"; then echo "entry removed: $f"; else [ -z "$n" ] || rm -f "$n"; echo "NOT CHANGED, edit it by hand: $f"; fi
+done
 ```
 
-`/ktn --check` is read-only (see boundaries above). Only emits a
-`PushNotification` when drift is detected; silent on a healthy stack.
+## Writing in the project
+
+If the main thread may not write in this repository (kodflow-hooks refuses with
+[motif:root], or the session context says that code in a repository goes to a
+subagent, in whatever language), do not retry. Hand the exact text, the file names
+and the commands to the running subagent of the epic, or dispatch one (model
+sonnet, effort low) with its own worktree. The text goes in the pull request of the
+change it explains; only a text with no change under way gets its own. Otherwise
+write directly, on a branch.
+
+## Report
+
+Healthy, nothing written:
+
+```text
+✓ ktn-linter healthy — nothing to do.
+    binary    {version} ({path})
+    hooks     hook doctor ok ({hook_binary})
+    mcp       {registered | pending approval | not connected | waiting for the licence | not applicable}
+    daemon    {level}
+    license   {status}
+    phases    {active}  scope={diff|full}  (source={default|yaml})
+```
+
+Otherwise one line per concern with what changed (`before → after`, the action,
+`wrote=true|false`). In `--check`, a doctor defect, an unhealthy daemon or an
+invalid licence is drift, shown with the codes and the `level`, `degraded` and
+`detail` the commands give. The remedy is the one those commands give.
+
+Print the restart prompt only under the rule of the Guardrails:
+
+```text
+⚠ Restart the Claude Code session to activate the new hooks.
+  (settings.json is read at session start — the current session is unhooked.)
+```
+
+Phases hot-reload through the daemon watcher and `daemon ensure` acts in place:
+no prompt for them.
+
+A second run from a clean state writes nothing: the hooks report `(unchanged)`,
+`hook doctor` is `ok`, the daemon exits 0, the licence is `valid`, the version
+is the latest tag. A file written twice in a row is a bug in the drift
+detection: fix the detection, not the write.
+
+## Boundaries
+
+| Command | Use |
+|---|---|
+| `/lint-setup [path]` | Typed by the user: no model tokens, asks before each fix, one Go module |
+| `/ktn` | Claude can run it itself; also phases, scope, restart, uninstall |
+| `lint` | Scans and fixes |
+| `/ktn-view` | Shows the daemon's state and findings in a pane; touches nothing |
+
+Binary missing and the user is present: suggest `/lint-setup`.
+
+## Links
+
+No schedule: ktn-hook's SessionStart hook already briefs each session, and
+`ktn-check.sh` is cheap enough to run when something looks wrong.
+`gating.md` (the Go question), `phases.md` (phase file and scope), `install.md`
+(the binary).

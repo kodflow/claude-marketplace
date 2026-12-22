@@ -85,9 +85,9 @@ text = "Launch `Explore` now.\n"
 for rel, want in (
     ("kodflow-workflow/skills/_shared/model-policy.md", 0),
     ("kodflow-workflow/skills/_shared/specialists.md", 0),
-    ("kodflow-devops/skills/_shared/team-mode.md", 0),
-    ("kodflow-review/skills/_shared/team-mode.md", 0),
-    ("kodflow-workflow/skills/_shared/team-mode.md", 1),
+    ("kodflow-devops/skills/_shared/tracker.md", 0),
+    ("kodflow-review/skills/_shared/tracker.md", 0),
+    ("kodflow-workflow/skills/_shared/tracker.md", 1),
     ("kodflow-specialists/agents/x.md", 1),
     ("kodflow-devops/skills/infra/x.md", 1),
 ):

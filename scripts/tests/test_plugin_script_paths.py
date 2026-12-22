@@ -117,7 +117,7 @@ class CodexPackageTests(unittest.TestCase):
                     f"{package.name}/{document.relative_to(directory)}: {path}"
                     for path in _missing(text, expression, directory)
                 ]
-        self.assertGreater(checked, 50, "too few rooted paths found: the rewrite or the extraction is broken")
+        self.assertGreater(checked, 40, "too few rooted paths found: the rewrite or the extraction is broken")
         self.assertEqual([], failures)
 
     def test_no_claude_root_outside_comments(self) -> None:

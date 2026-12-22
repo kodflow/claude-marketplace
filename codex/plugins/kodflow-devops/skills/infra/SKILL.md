@@ -6,154 +6,69 @@ description: 'Infrastructure automation with Terraform/Terragrunt. Dispatches to
 metadata:
   short-description: Infrastructure automation with Terraform/Terragrunt
   generated-from: plugins/*/skills/infra
-  argument-hint: --init | --plan | --apply | --validate | --docs [--module <path>]
+  argument-hint: --init | --plan | --apply | --destroy | --validate | --docs [--module <path>]
+    [--all] [--environment <name>]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-ra3f9921f53a0`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
-# /infra - Infrastructure Automation (Terraform/Terragrunt)
+# /infra - Infrastructure Automation (Terraform, OpenTofu, Terragrunt)
 
-## CONTEXT7 (RECOMMENDED)
+Use the library-documentation tool and the library-documentation tool for provider documentation, cloud API references and HashiCorp tools.
 
-Use the library-documentation tool + the library-documentation tool to:
-- Fetch Terraform provider documentation for resource configuration
-- Verify cloud service API references (AWS, GCP, Azure)
-- Check HashiCorp tool documentation (Vault, Consul, Nomad)
-
----
-
-## Overview
-
-Automates Terraform and Terragrunt workflows with RLM patterns:
-
-- **Peek** - Analyze infrastructure state before changes
-- **Validate** - Run tflint, tfsec, and terraform validate
-- **Plan** - Generate and review execution plan
-- **Apply** - Apply changes with safety checks
-- **Docs** - Generate documentation with terraform-docs
-
----
+Steps: peek at the state, validate, plan, apply, document. The commands use `<tool>`: the detected binary, `terraform` or `tofu`, and `terragrunt run --` inside a Terragrunt unit. The `terragrunt run` commands, `--all` included, go through the user's permission mode.
 
 ## Arguments
 
 | Pattern | Action |
 |---------|--------|
-| `--init` | Initialize Terraform/Terragrunt |
-| `--plan` | Generate execution plan |
-| `--apply` | Apply changes (requires plan) |
-| `--destroy` | Destroy infrastructure (with confirmation) |
-| `--validate` | Run all validations (tflint, tfsec, validate) |
-| `--docs` | Generate documentation |
-| `--help` | Show help |
+| `--init` | Initialize providers and modules |
+| `--plan` | Generate and review the execution plan |
+| `--apply` | Apply the saved plan (never without one) |
+| `--destroy` | Destroy infrastructure, always with confirmation |
+| `--validate` | Format, validate, tflint, security scan |
+| `--docs` | Generate documentation with terraform-docs |
+| `--help` | Print this table |
+| `--module <path>` | Target one module |
+| `--all` | Every unit (Terragrunt `run --all`) |
+| `--environment <name>` | Environment of `.infra.yml`; one with `require_approval` is always confirmed |
+| `--auto-approve` | Skip the apply question; never for destroy |
+| `--dry-run` | Show the commands without running them |
 
-### Options
+## Plan summary
 
-| Option | Description |
-|--------|-------------|
-| `--module <path>` | Target specific module |
-| `--all` | Run on all modules (Terragrunt `run --all`) |
-| `--auto-approve` | Skip interactive approval |
-| `--dry-run` | Show what would be done |
+The one way to read a plan file, from the directory the plan was made in:
 
----
-
-## --help
-
-```
-═══════════════════════════════════════════════════════════════
-  /infra - Infrastructure Automation (Terraform/Terragrunt)
-═══════════════════════════════════════════════════════════════
-
-Usage: /infra <action> [options]
-
-Actions:
-  --init          Initialize providers and modules
-  --plan          Generate and review execution plan
-  --apply         Apply infrastructure changes
-  --destroy       Destroy infrastructure (with confirmation)
-  --validate      Run validation suite (tflint, tfsec, validate)
-  --docs          Generate documentation with terraform-docs
-
-Options:
-  --module <path> Target specific module directory
-  --all           Apply to all modules (Terragrunt run --all)
-  --auto-approve  Skip interactive approval (use with caution)
-  --dry-run       Show what would be done without executing
-
-RLM Patterns:
-  1. Peek      - Check current state
-  2. Validate  - Run all checks
-  3. Plan      - Generate plan
-  4. Apply     - Execute changes
-  5. Docs      - Update documentation
-
-Examples:
-  /infra --validate                    # Validate all
-  /infra --plan --module terraform/k8s # Plan specific module
-  /infra --apply --all                 # Plan every unit, then apply those plans
-  /infra --docs                        # Generate all docs
-
-Safety:
-  - Never auto-approve destroy
-  - Always validate before apply
-  - Review plan output before proceeding
-
-═══════════════════════════════════════════════════════════════
+```bash
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
 ```
 
----
+One line per change (resources, imports, moves, outputs, provider actions, and `drift`: what already changed outside the configuration), then totals: names and actions, never a value. Exit 0 no change, 2 changes, drift alone included, 3 at least one delete or replace, of an output too, 1 error: the plan failed or cannot be read, never "no change".
+
+## Report
+
+End with one list: tool, module, backend, counts of create, update, replace and delete, replacements, sensitive changes, scan results, next command.
 
 ## Module Reference
 
-| Action | Module |
-|--------|--------|
-| Detection, plan, apply, docs, Terragrunt | Read `terraform.md` |
-| Agent dispatch & skill integration | Read `agents.md` |
-| Validation suite & safety guards | Read `validate.md` |
-
----
-
-## Execution Mode Detection (Agent Teams)
-
-Before Phase 1.5 (agent dispatch), run
-`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-ra3f9921f53a0"/skills/_shared/scripts/team-mode-primitives.sh`: it prints the mode.
-Only when it answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, read `../_shared/team-mode.md`.
-Then branch:
-
-- `TEAMS_TMUX` / `TEAMS_INPROCESS` → **TEAMS cloud dispatch** (below)
-- `SUBAGENTS` → legacy specialist dispatch in `agents.md` (unchanged)
-
-### TEAMS cloud dispatch
-
-Lead: `devops-orchestrator`. Spawn cloud specialists only for clouds detected in the repo (via `.tf` provider scan). Up to 4 teammates:
-
-```text
-TaskCreate × N (where N ≤ 5, only for present clouds):
-  cloud-hashicorp   → using devops-specialist-hashicorp   (if vault/consul/nomad detected)
-```
-
-### Cloud routing (PR7 — Skills Architecture v1.3)
-
-```bash
-# apply goes to the infrastructure specialist, and to the Kubernetes one when
-# the profile has k8s: true (_shared/routing-table.jsonl)
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-ra3f9921f53a0"/skills/_shared/scripts/route-agent.sh --skill /infra --phase apply --profile .claude/state/profile.json
-# Prints the Agent-tool arguments (subagent_type, resolved_model, effort) per specialist.
-```
-
-Each task embeds a task-contract v1 block:
-- `access_mode: "read-only"` for plan/validate operations (default)
-- `access_mode: "write"` with explicit `owned_paths` for apply operations (user confirmation required)
-
-Wait for all teammates (timeout: 300s per teammate, 600s total) → aggregate plan outputs → Phase 4.0 validation. Token ceiling ≤ 2x (cloud ops are IO-bound). If a teammate fails to report within timeout, proceed with partial results and log a warning.
-
----
+| Step | Read |
+|------|------|
+| Detection, init, plan, apply, docs | `terraform.md` |
+| Terragrunt `--all` | `references/terragrunt.md` |
+| Reading a plan | `references/plan-review.md` |
+| Destroy | `references/destroy.md` |
+| Secrets | `references/secrets.md` |
+| Specialist dispatch | `agents.md` |
+| Validation suite and safety guards | `validate.md` |
 
 ## Routing
 
-1. **Phase 1.0** Detection: Refer to `terraform.md` for tool/backend detection
-2. **Phase 1.5** Agent Dispatch: Refer to `agents.md` for parallel specialist dispatch
-3. **Phase 2.0** Secret Discovery: Refer to `terraform.md` for 1Password integration
-4. **--validate**: Refer to `validate.md` for validation suite
-5. **--plan / --apply / --docs**: Refer to `terraform.md` for workflows
-6. **Safety guards**: Refer to `validate.md` for blocked commands
+`--help`: print the table above and stop. `--dry-run`: print the commands of the chosen steps, run none that plans, applies or writes, and stop.
+
+1. Detection: `terraform.md`.
+2. Dispatch: read `agents.md`, one message, one Agent call per row that applies, read-only. The main thread runs plan and apply itself.
+3. `--validate`: `validate.md`. `--plan`, `--apply`, `--init`, `--docs`: `terraform.md`. `--destroy`: `references/destroy.md`.
+
+## Writing in the repository
+
+If the main thread may not write in this repository (kodflow-hooks refuses with [motif:root], or the session context says that code in a repository goes to a subagent, in whatever language), do not retry. Hand the exact text, the file names and the commands to the running subagent of the epic, or dispatch one (model sonnet, effort medium) with its own worktree. The text goes in the pull request of the change it explains; only a text with no change under way gets its own. Otherwise write directly, on a branch.

@@ -1,130 +1,180 @@
 #!/usr/bin/env bash
 # update-feature-scan.sh
 #
-# Scan the current project for devcontainer feature references and detect
-# staleness — i.e., features whose upstream install.sh hash diverges from the
-# one embedded in the currently-published GHCR digest.
+# Compare the kodflow devcontainer features with what the registry serves.
+# Called by kodflow-devops:update (scripts/update.sh), from the project root.
 #
 # Usage:
-#   update-feature-scan.sh [--template-root <path>]
+#   update-feature-scan.sh --template-root <path> [--mode downstream|template]
 #
-# Required env (template-root mode):
-#   TEMPLATE_ROOT — path to an extracted copy of kodflow/devcontainer-template
-#                   (usually populated by /update detect.md via git tarball).
+# downstream  every kodflow feature named in devcontainer.json and
+#             devcontainer.local.json; stale: the template's version is higher
+#             than the highest one published.
+# template    every feature of <path>; stale: its content (Markdown aside)
+#             changed in a commit after its last version bump, and that version
+#             is already published. The devcontainer CLI never republishes an
+#             existing version, so such a change does not reach anyone.
 #
-# Output: one line per referenced feature, pipe-delimited:
-#   <feature_ref>|<local_version>|<ghcr_digest>|<upstream_install_sha>|<state>
-# where state ∈ {fresh, stale, missing, unknown}.
+# Output: one line per feature
+#   <ref without tag>|<pinned tag>|<published version>|<template version>|<state>
+# where a pinned digest is kept with its @ (1@sha256:..., @sha256:...), and state
+# is fresh, stale, missing (not in the template) or unknown (the registry did not
+# answer, a version cannot be read, or in template mode the history cannot: no
+# commit holds the version, or the clone is shallow).
 #
-# Exit codes:
-#   0 — scan completed (zero or more stale entries)
-#   1 — prerequisite missing (jq, curl) — caller should surface cleanly
-#   2 — no devcontainer.json found (nothing to scan)
+# Exit codes: 0 scan completed, 1 prerequisite missing or file unreadable,
+# 2 nothing to scan (no devcontainer.json).
 
 set -euo pipefail
 
+PREFIX="ghcr.io/kodflow/devcontainer-features"
 TEMPLATE_ROOT=""
+MODE="downstream"
 while [ $# -gt 0 ]; do
     case "$1" in
-        --template-root) TEMPLATE_ROOT="$2"; shift 2 ;;
-        *) shift ;;
+        --template-root) TEMPLATE_ROOT="${2:-}"; shift 2 || shift ;;
+        --mode) MODE="${2:-}"; shift 2 || shift ;;
+        *) echo "unknown option: $1" >&2; exit 1 ;;
     esac
 done
-: "${TEMPLATE_ROOT:=${UPDATE_TEMPLATE_ROOT:-}}"
-
+[ -d "$TEMPLATE_ROOT/.devcontainer" ] || { echo "--template-root must name an extracted template" >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq required" >&2; exit 1; }
 command -v curl >/dev/null || { echo "curl required" >&2; exit 1; }
 
-declare -a dc_files=()
-for candidate in .devcontainer/devcontainer.json .devcontainer/devcontainer.local.json; do
-    [ -f "$candidate" ] && dc_files+=("$candidate")
-done
-if [ "${#dc_files[@]}" -eq 0 ]; then
-    echo "No devcontainer.json found in .devcontainer/" >&2
-    exit 2
-fi
+# devcontainer.json holds comments and trailing commas; jq reads neither.
+strip_jsonc() {
+    awk '{ src = src $0 "\n" }
+    END {
+        n = length(src); i = 1; instr = 0; out = ""
+        while (i <= n) {
+            c = substr(src, i, 1); two = substr(src, i, 2)
+            if (instr) {
+                if (c == "\\") { out = out two; i += 2; continue }
+                if (c == "\"") instr = 0
+            } else if (two == "//") {
+                while (i <= n && substr(src, i, 1) != "\n") i++
+                continue
+            } else if (two == "/*") {
+                i += 2
+                while (i <= n && substr(src, i, 2) != "*/") i++
+                i += 2
+                continue
+            } else if (c == "\"") {
+                instr = 1
+            } else if (c == "]" || c == "}") {
+                sub(/,[ \t\r\n]*$/, "", out)
+            }
+            out = out c; i++
+        }
+        print out
+    }' "$1"
+}
 
-# Collect every feature key that targets the kodflow namespace on GHCR.
-declare -a refs=()
-for dc in "${dc_files[@]}"; do
-    while IFS= read -r r; do
-        [ -n "$r" ] && refs+=("$r")
-    done < <(jq -r '(.features // {}) | keys[]?' "$dc" 2>/dev/null \
-             | grep '^ghcr\.io/kodflow/devcontainer-features/' || true)
-done
+is_version() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
+highest() { sort -t. -k1,1n -k2,2n -k3,3n | tail -1; }
+higher() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | highest)" = "$1" ]; }
 
-if [ "${#refs[@]}" -eq 0 ]; then
-    exit 0
-fi
+# Folder of a feature in the template, from its short name.
+feature_dir() {
+    local dir
+    for dir in ".devcontainer/features/languages/$1" ".devcontainer/features/$1"; do
+        if [ -f "$TEMPLATE_ROOT/$dir/devcontainer-feature.json" ]; then echo "$dir"; return 0; fi
+    done
+}
 
-# Compute sha256 of install.sh for a feature name under TEMPLATE_ROOT.
-upstream_install_sha() {
-    local name="$1"
-    local candidates=(
-        "${TEMPLATE_ROOT}/.devcontainer/features/languages/${name}/install.sh"
-        "${TEMPLATE_ROOT}/.devcontainer/features/${name}/install.sh"
-    )
-    for p in "${candidates[@]}"; do
-        if [ -f "$p" ]; then
-            sha256sum "$p" | awk '{print $1}'
+# Highest x.y.z the registry serves. The anonymous token is required even for a
+# public package.
+fetch() { curl -fsSL --connect-timeout 5 --max-time 20 "$@" 2>/dev/null; }
+published_version() {
+    local repo="kodflow/devcontainer-features/$1" token
+    token=$(fetch "https://ghcr.io/token?scope=repository:${repo}:pull" \
+            | jq -r '.token // empty' 2>/dev/null) || return 0
+    [ -n "$token" ] || return 0
+    fetch -H "Authorization: Bearer ${token}" "https://ghcr.io/v2/${repo}/tags/list?n=1000" \
+        | jq -r '.tags[]?' 2>/dev/null | tr -d '\r' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | highest || true
+}
+
+# version_in SPEC: the version that a commit holds, or nothing
+version_in() { git -C "$TEMPLATE_ROOT" show "$1" 2>/dev/null | jq -r '.version // empty' 2>/dev/null | tr -d '\r' || true; }
+
+# last_bump FILE: the commit since which HEAD's version stands. Values are
+# compared: a line moved or indented again is no bump, nor is a commit whose file
+# cannot be read. Fails when HEAD holds no version.
+last_bump() {
+    local now was commit commits
+    now=$(version_in "HEAD:./$1")
+    [ -n "$now" ] || return 1
+    commits=$(git -C "$TEMPLATE_ROOT" log --format=%H -- "$1" 2>/dev/null) || return 1
+    for commit in $commits; do
+        was=$(version_in "$commit^:./$1")
+        if [ "$was" != "$now" ] && { [ -n "$was" ] || ! git -C "$TEMPLATE_ROOT" cat-file -e "$commit^:./$1" 2>/dev/null; }; then
+            echo "$commit"
             return 0
         fi
     done
-    echo "MISSING"
+    return 1
 }
 
-# Query GHCR manifest for a ref and return its digest. Works anonymously for
-# public packages; curl returns empty on error.
-ghcr_digest() {
-    local ref="$1"                            # ghcr.io/kodflow/devcontainer-features/go:1
-    local path="${ref#ghcr.io/}"              # kodflow/devcontainer-features/go:1
-    local repo="${path%:*}"
-    local tag="${path##*:}"
-    local token
-    token=$(curl -fsSL "https://ghcr.io/token?scope=repository:${repo}:pull" 2>/dev/null \
-            | jq -r '.token // empty' || true)
-    [ -z "$token" ] && { echo "UNKNOWN"; return 0; }
-    local manifest
-    manifest=$(curl -fsSL -H "Authorization: Bearer ${token}" \
-               -H "Accept: application/vnd.oci.image.manifest.v1+json" \
-               -H "Accept: application/vnd.oci.image.index.v1+json" \
-               "https://ghcr.io/v2/${repo}/manifests/${tag}" 2>/dev/null || true)
-    [ -z "$manifest" ] && { echo "UNKNOWN"; return 0; }
-    echo "$manifest" | jq -r '.config.digest // .layers[0].digest // empty' | head -1
+# Did a commit after the last version bump change the feature? 0 yes, 1 no, 2 the
+# history cannot tell. In a shallow clone the oldest commit looks like a bump.
+changed_since_bump() {
+    local bump names
+    [ "$(git -C "$TEMPLATE_ROOT" rev-parse --is-shallow-repository 2>/dev/null)" = false ] || return 2
+    bump=$(last_bump "$1/devcontainer-feature.json") || return 2
+    names=$(git -C "$TEMPLATE_ROOT" diff --name-only "$bump" HEAD -- "$1" 2>/dev/null) || return 2
+    printf '%s' "$names" | grep -qv '\.md$'
 }
 
-for ref in "${refs[@]}"; do
-    name=$(echo "$ref" | sed -E 's|.*devcontainer-features/||; s|:.*||')
-    local_ver=$(echo "$ref" | awk -F: '{print $2}')
-    digest=$(ghcr_digest "$ref")
-    if [ -n "$TEMPLATE_ROOT" ]; then
-        up_sha=$(upstream_install_sha "$name")
-    else
-        up_sha="UNKNOWN"
+scan_one() { # NAME PINNED
+    local dir version="" published="" state="unknown" changed=0
+    dir=$(feature_dir "$1")
+    if [ -z "$dir" ]; then
+        printf '%s|%s|||missing\n' "$PREFIX/$1" "$2"
+        return 0
     fi
-
-    if [ "$up_sha" = "MISSING" ]; then
-        state="missing"
-    elif [ "$up_sha" = "UNKNOWN" ] || [ "$digest" = "UNKNOWN" ]; then
-        state="unknown"
-    else
-        # Heuristic: embed the install.sh SHA into the local install.sh footer
-        # at publish time (future improvement). Until then, the scan reports
-        # "unknown" state when it can't compare confidently, and /update falls
-        # back to comparing the version string in devcontainer-feature.json.
-        up_ver=$(jq -r '.version' "${TEMPLATE_ROOT}/.devcontainer/features/languages/${name}/devcontainer-feature.json" 2>/dev/null \
-                 || jq -r '.version' "${TEMPLATE_ROOT}/.devcontainer/features/${name}/devcontainer-feature.json" 2>/dev/null \
-                 || echo "?")
-        if [ "$local_ver" = "1" ] || [ "$local_ver" = "latest" ]; then
-            # Floating tag — compare upstream version to what GHCR serves by
-            # resolving the :1 / :latest tag and checking if a newer tag exists.
-            state="unknown"
-        elif [ "$up_ver" != "?" ] && [ "$up_ver" != "$local_ver" ]; then
+    version=$(jq -r '.version // empty' "$TEMPLATE_ROOT/$dir/devcontainer-feature.json" 2>/dev/null | tr -d '\r' || true)
+    if ! is_version "$version"; then
+        printf '%s|%s||%s|unknown\n' "$PREFIX/$1" "$2" "$version"
+        return 0
+    fi
+    if [ "$MODE" = template ]; then changed_since_bump "$dir" || changed=$?; fi
+    if [ "$changed" != 0 ]; then
+        if [ "$changed" = 1 ]; then state="fresh"; fi
+        printf '%s|%s||%s|%s\n' "$PREFIX/$1" "$2" "$version" "$state"
+        return 0
+    fi
+    published=$(published_version "$1")
+    if is_version "$published"; then
+        state="fresh"
+        if [ "$MODE" = template ]; then
+            if ! higher "$version" "$published"; then state="stale"; fi
+        elif higher "$version" "$published"; then
             state="stale"
-        else
-            state="fresh"
         fi
     fi
+    printf '%s|%s|%s|%s|%s\n' "$PREFIX/$1" "$2" "$published" "$version" "$state"
+}
 
-    printf '%s|%s|%s|%s|%s\n' "$ref" "${local_ver:-?}" "${digest:-UNKNOWN}" "$up_sha" "$state"
+if [ "$MODE" = template ]; then
+    find "$TEMPLATE_ROOT/.devcontainer/features" -name devcontainer-feature.json -type f \
+        | sed 's|/devcontainer-feature.json$||; s|.*/||' | sort -u \
+        | while IFS= read -r name; do scan_one "$name" ""; done
+    exit 0
+fi
+
+refs="" found=0
+for file in .devcontainer/devcontainer.json .devcontainer/devcontainer.local.json; do
+    [ -f "$file" ] || continue
+    found=1
+    keys=$(strip_jsonc "$file" | jq -r '(.features // {}) | keys[]' | tr -d '\r') \
+        || { echo "$file cannot be read" >&2; exit 1; }
+    refs="$refs$keys"$'\n'
+done
+[ "$found" = 1 ] || { echo "no devcontainer.json in .devcontainer/" >&2; exit 2; }
+
+printf '%s' "$refs" | { grep "^$PREFIX/" || true; } | sort -u | while IFS= read -r ref; do
+    rest="${ref#"$PREFIX"/}"
+    name="${rest%%[@:]*}"
+    case "$rest" in "$name":*) tag="${rest#*:}" ;; "$name"@*) tag="${rest#"$name"}" ;; *) tag="latest" ;; esac
+    scan_one "$name" "$tag"
 done

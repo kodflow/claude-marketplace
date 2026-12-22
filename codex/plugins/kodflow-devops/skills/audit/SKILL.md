@@ -11,106 +11,92 @@ metadata:
   generated-from: plugins/*/skills/audit
   argument-hint: '[--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-ra3f9921f53a0`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
-# /audit — installation health
+# /audit — kodflow installation health
 
 the arguments
 
-Checks the harness, not the project. Every check below is a **file that must
-exist** or a **reference that must resolve** — never a subjective judgement, so
+Checks the kodflow components that actually run, not the project. Every check is
+a file that must exist or a reference that must resolve, computed by a script, so
 two runs on the same machine give the same score.
 
-`--fix` repairs only the mechanically unambiguous faults (a missing directory, a
-stale index, a non-executable hook). Everything else is reported, never guessed
-at.
+## Which check
 
----
+| Problem | Command |
+|---|---|
+| Installation, PATH, settings that do not parse, slow hooks, unused extensions | `/doctor` (`claude doctor` outside a session) |
+| Outdated or contradictory wording in skills and agents | `/doctor prompt-audit [path]` |
+| Cost and usage of skills | `/skill-doctor` |
+| Manifest and unreadable or missing frontmatter of one plugin | `claude plugin validate --strict <dir>` (it does not report unknown agent keys, ignored agent fields or dead module links) |
+| Components and token cost of one plugin | `claude plugin details <name>` |
 
-## Run every check, then print the dashboard
+What stays here: references that must resolve across kodflow plugins (module
+links, `plugin:skill` names, agent names), agent keys the loader ignores, hooks
+whose command resolves to nothing, forge access end to end, credentials in git
+remotes, the freshness of the knowledge base.
 
-### 1. Agents — frontmatter validity and reachability
+## What is audited
 
-```bash
-jq -r '.plugins[]?[]?.installPath // empty' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json" 2>/dev/null | sort -u |
-  while IFS= read -r p; do find "$p/agents" -name '*.md' 2>/dev/null; done
-find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents" .claude/agents -name '*.md' 2>/dev/null
-```
+The script reads, in this order: the `installPath` of every enabled plugin
+(`claude plugin list --json`, once per path even when listed for two scopes),
+then `~/.claude/{agents,skills}`, then `<project>/.claude/{agents,skills}`, the
+project being the repository of the current folder. The copy installed for Codex
+also reads `${CODEX_HOME:-$HOME/.codex}/{agents,skills}`, not the agents of Codex in
+TOML: say that these are not checked. In each root it reads
+`agents/**/*.md`, `skills/*/SKILL.md` with their supporting files, the hooks and
+the MCP servers, those that a plugin manifest declares included. The `roots` it prints give the count per root: show them.
+A dimension with nothing to look at is `skipped (nothing found)`, never 100, and
+stays out of the average.
 
-Agents come from the `agents/` folder of each installed plugin (`installed_plugins.json` names the version in use; the cache also keeps older ones, which are not checked), the user's `agents/` folder and the project's `.claude/agents/`. A plugin agent is named `<plugin>:<name>`.
-
-Per file, verify:
-
-- frontmatter parses as YAML and starts on line 1
-- `name` and `description` are present; `name` is lowercase-with-hyphens and has no `:`
-- `tools` is a comma-separated string, not a YAML list
-- `model` ∈ {`sonnet`, `opus`, `haiku`, `fable`, `inherit`, a full `claude-*` id} or absent
-- **no invalid key** — anything outside: `name description tools disallowedTools model
-  permissionMode maxTurns skills mcpServers hooks memory background effort isolation
-  color initialPrompt experimental`
-- every `subagent_type` / agent name mentioned in the body resolves to an installed agent
-
-Score: `100 − 10×(invalid frontmatter) − 15×(dangling agent reference)`.
-
-`teamRole`, `teamSafe`, `context: fork` and `allowed-tools` are **not** agent
-fields. Their presence is an invalid-key fault: they are silently ignored at
-load time, so an agent carrying them is not doing what its file claims.
-
-### 2. Skills — module links resolve
+## Run
 
 ```bash
-ls -d ~/.codex/skills/*/ | wc -l
-find ~/.claude/skills -name SKILL.md | while read -r f; do
-  printf '%s %s\n' "$(wc -l < "$f")" "$f"
-done | sort -rn | head
+python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4"/skills/audit/scripts/audit.py --validate
 ```
 
-Per skill, verify:
+Add `--dimension NAME` once per dimension named in the arguments, from
+`agents skills hooks mcp settings security knowledge`; never paste the user's
+text into the command. The output is one JSON object: `roots`, `notes`,
+`dimensions` (`name`, `status`, `score`, `checked`, `faults` with `path`, `line`,
+`code`, `message`, `plugin`) and `overall`. Show every note. Exit 0 no fault, 1 faults, 2 usage error.
 
-- `SKILL.md` exists and its frontmatter parses
-- `description` + `when_to_use` ≤ 1536 characters combined
-- `SKILL.md` ≤ 500 lines (over that, supporting files should carry the detail)
-- **every backticked `*.md` reference resolves** to a file in the skill directory
-- every `Skill(...)` invocation in a skill body names an installed skill
-- `~/.claude/commands/` does not exist — commands are legacy; a name present in
-  both places silently shadows the command
+`agents` and `skills` score the share of their files that have no fault: one bad
+skill among twenty costs five points, however many faults it holds. `hooks`,
+`mcp`, `settings` and `security` lose fixed points per fault; `knowledge` loses
+the share of its expired documents, and half the share of the stale ones.
 
-Score: `100 − 20×(broken module link) − 10×(oversized SKILL.md) − 15×(dangling skill reference)`.
+The script covers, per dimension:
 
-A broken module link is the highest-value check here: the skill still loads and
-still claims a phase map, but the phase content is missing, so it degrades into
-improvisation without saying so.
+| Dimension | Checks |
+|---|---|
+| agents | frontmatter on line 1, `name` and `description`, keys the loader ignores (`teamRole`, `teamSafe`, `context`, `allowed-tools` are not agent fields; `hooks`, `mcpServers`, `permissionMode` are ignored on a plugin agent), `model`, kodflow agent names that resolve |
+| skills | frontmatter, 1,536 characters of description, 500 lines and 20,000 characters, backticked `*.md` paths and relative Markdown links that resolve (a bare name that resolves to nothing is a note, no point lost), kodflow skill names that resolve, supporting files included, `claude plugin validate` for each plugin with a manifest (a broken agent or hooks file counts in its own dimension) |
+| hooks | each hook command of the plugins, of `settings.json` and `settings.local.json`, yours and the project's, resolves to an executable; a command it cannot follow is a note to read by hand, never a fault |
+| mcp | commands of `~/.claude/mcp.json`, `.mcp.json`, plugin `.mcp.json` files and manifests resolve; one with an unknown variable is a note |
+| settings | `settings.json` and `settings.local.json` parse; `env` values are strings |
+| security | no git remote embeds a credential, push address included (path only, never the URL), under `$CLAUDE_CODE_HOME`, else `~/Projects`, else the parent of the main checkout, one and two levels down; the folder and the number of repositories are printed |
+| knowledge | `INDEX.json` is newer than its sources; the age of each document today; expired ones are named |
 
-### 3. Hooks and scripts
+A name of a kodflow plugin that is not enabled here is a note, never a fault: do
+not install a plugin for it unasked.
 
-```bash
-python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-ra3f9921f53a0"/skills/audit/scripts/hook_commands.py
-```
+## What the script cannot do
 
-- each `MISSING` or `NOT-EXECUTABLE` line is one missing hook script; read a
-  `NOT-CHECKED` command yourself and never count it as missing; when the line
-  names an event, open that event in `settings.json` and report the malformed entry
-- every hook command resolves to an executable file
-- `kodflow-hooks` is installed (`claude plugin list` names it) and its `hooks/scripts/on-*.sh` pass `bash -n`
-- no `hooks` entry in `settings.json` still points at a `~/.claude/scripts/*.sh` the plugin replaced (`git-guard.sh`, `rtk-rewrite.sh`, `log.sh`, `session-init.sh`, …) — that is a duplicate hook running in parallel
+**MCP servers.** Use both sources with equal weight. `claude mcp list` covers
+every registered scope; it connects to each server to test it, so say so. A
+server of `~/.claude/mcp.json` is "loaded by super-claude" and does not appear in
+`claude mcp list`: the script already checked that its command resolves. Print the
+remedy "start with `super-claude`, or `claude mcp add --scope user`" only when
+the current session lacks a server of that file. A missing file is a note, not a
+fault. The `mcp` score is the script's, minus 20 per server that fails in `claude
+mcp list` and is not already a fault, never under 0. When the script skipped `mcp`
+and `claude mcp list` shows a server, start from 100: the dimension is scored, and
+counts in `OVERALL`. No server in either source is `skipped`.
 
-Score: `100 − 25×(missing hook script) − 10×(syntax error)`.
-
-### 4. MCP servers
-
-```bash
-jq -r '.mcpServers | to_entries[] | "\(.key)\t\(.value.command // .value.url)"' ~/.claude/mcp.json
-```
-
-- every `command` resolves on `PATH` or is an existing executable path
-- servers listed in `disabledMcpjsonServers` are intentional, not accidental
-- a configured-but-unreachable server is a fault: report the binary it wants and
-  where the binary actually is, if it exists elsewhere
-
-**Forge access.** GitHub and GitLab are read and driven through their MCP
-first, their CLI last, never through Claude in Chrome (kodflow-hooks refuses
-it). So the forge path is checked end to end:
+**Forge access.** GitHub and GitLab are driven through their MCP first, their CLI
+last, never through Claude in Chrome. Check it end to end:
 
 ```bash
 claude mcp list 2>&1 | grep -iE '^(github|gitlab)\b'
@@ -118,109 +104,73 @@ if command -v gh >/dev/null 2>&1; then gh auth status 2>&1 | head -3; else echo 
 if command -v glab >/dev/null 2>&1; then glab auth status 2>&1 | head -3; else echo "glab missing: install it, then glab auth login --hostname <host>"; fi
 ```
 
-- a `github` or `gitlab` server absent, failing to connect, or answering 401 to
-  one cheap read (the GitHub tool, the GitLab tool with
-  `per_page: 1`) is a fault, reported with the steps that fix it: add the
-  server from `mcp/mcp.example.json` of kodflow/claude-marketplace, set its
-  token (`GITHUB_PERSONAL_ACCESS_TOKEN`, or `GITLAB_PERSONAL_ACCESS_TOKEN` and
-  `GITLAB_API_URL` for a self-hosted instance) in the environment the server
-  reads, then `/mcp` to reconnect. Name what is missing; never print a token
-- `gh` or `glab` absent or not logged in is reported with `gh auth login` /
-  `glab auth login --hostname <host>`: they are the last resort for what the
-  MCP does not cover (pipelines, jobs, traces)
-- a forge the user does not use (no remote on that host under the code home)
-  is noted, not scored
+A `github` or `gitlab` server absent, failing to connect, or answering 401 to one
+cheap read (the GitHub tool, the GitLab tool with `per_page: 1`)
+costs 15 points of the `mcp` score, in place of the 20; when `mcp` is `skipped`,
+report it apart, with no score. Report the steps: add the server from `mcp/mcp.example.json` of
+kodflow/claude-marketplace, set its token (`GITHUB_PERSONAL_ACCESS_TOKEN`, or
+`GITLAB_PERSONAL_ACCESS_TOKEN` and `GITLAB_API_URL` for a self-hosted instance)
+in the environment the server reads, then `/mcp`. Name what is missing; never
+print a token. `gh` or `glab` absent or not logged in: `gh auth login`, `glab auth
+login --hostname <host>`, the last resort for pipelines, jobs and traces. A forge
+the user does not use is noted, not scored. Then compute `OVERALL` again with the
+new `mcp` score.
 
-Score: `100 − 20×(unresolvable command) − 15×(forge MCP absent or unauthenticated)`.
-
-### 5. Settings
-
-- `settings.json` parses as JSON and matches its `$schema`
-- no key with a `permissions` entry naming a tool that no longer exists
-- `env` values are strings (a number or boolean here is silently dropped)
-- backup files (`settings.json.bak*`) are noted, not deleted
-
-Score: `100 − 30×(parse failure) − 5×(malformed env value)`.
-
-### 6. Security
-
-- the `kodflow-hooks` PreToolUse entry resolves to an executable `on-tool.sh` (the git guard lives there)
-- no plaintext credential in a tracked file under `~/.claude/`
-- **no git remote anywhere under the code home embeds a token** —
-  `git remote -v` output matching `://[^/]*:[^/]*@` is a leaked credential:
-
-  ```bash
-  for r in <code-home>/*/; do
-    git -C "$r" remote -v 2>/dev/null | grep -qE '://[^/@]+:[^/@]+@' &&
-      echo "TOKEN IN REMOTE: $r"
-  done
-  ```
-
-  Report the repository path only. **Never print the URL** — that would copy the
-  credential into the transcript. The fix is to rotate the token and move to a
-  credential helper; `--fix` must not attempt it.
-- last 20 commits carry no AI attribution (`Co-Authored-By.*Claude`, `Generated by AI`)
-
-Score: `100 − 40×(leaked credential) − 20×(missing git-guard) − 10×(AI attribution in a commit)`.
-
-### 7. Knowledge base freshness
-
-```bash
-python3 ~/.claude/docs/reindex.py --check
-jq -r '.by_status | to_entries[] | "\(.key)\t\(.value)"' ~/.claude/docs/INDEX.json
-```
-
-- `INDEX.json` exists and is newer than the newest **source** document
-  (exclude `INDEX.md` and `README.md` — `reindex.py` writes `INDEX.md` last,
-  so counting it always reports a false staleness)
-- report `fresh` / `stale` / `expired` counts, and name the expired ones
-- `expired` documents are the actionable finding — `/search --refresh <topic>`
-
-Score: `100 − (stale% ÷ 2) − expired%`.
-
----
+**Knowledge base.** Give the `fresh`, `stale` and `expired` numbers of `counts`, in
+the `knowledge` dimension. `python3 ~/.claude/docs/reindex.py --check` counts the
+documents on disk: another `count` than `checked` means that the index is old.
 
 ## Dashboard
 
+Print one row per dimension: score, and the counts that explain it (objects
+checked, faults, files at fault by path, with the `plugin` of each when it does
+not end with `@kodflow`). `OVERALL` is the script's `overall`, the rounded average
+of the scored dimensions, computed again when the `mcp` score changed. Add `skipped (nothing found)` rows as they are. Then:
+
 ```
-═══════════════════════════════════════════════════════════════
-  /audit — installation health                      2026-09-08
-═══════════════════════════════════════════════════════════════
-
-  Dimension        Score   Detail
-  ─────────────────────────────────────────────────────────────
-  Agents            100    28 agents, frontmatter valid, 0 dangling
-  Skills             80    17 skills · 1 SKILL.md over 500 lines
-  Hooks             100    21 events → 23 scripts, all executable
-  MCP               100    6 servers, all commands resolvable
-  Settings          100    parses, schema-clean
-  Security           60    1 remote embeds a token
-  Knowledge          89    152 docs · 130 fresh, 22 stale, 0 expired
-  ─────────────────────────────────────────────────────────────
-  OVERALL            91 / 100
-
   Act on
-    1. [security]  <repo> remote embeds a token — rotate it, then
-                   `git remote set-url origin <clean-url>` + credential helper
-    2. [skills]    ktn/SKILL.md is 1009 lines — move detail to modules
-    3. [knowledge] 22 stale docs (security/, devops/) — /search --refresh security
-
-  --fix would repair: nothing here (all three need a decision)
-═══════════════════════════════════════════════════════════════
+    1. [security]  <repo> the push address of <remote> embeds a token: rotate it, then
+                   `git remote set-url --push <remote> <clean-url>` (without `--push` for
+                   the fetch address) and use a credential helper
+    2. [skills]    <path>:<line> a module link does not resolve
+  --fix would repair: <what the table below allows, or nothing>
 ```
 
-Report the files at fault by path. A score with no path is not actionable, and
-the whole point of this skill is that the next command is obvious.
+A score with no path is not actionable. If the report holds at least one fault,
+end with the command that fixes each one, from the second table.
 
----
+## What `--fix` may do
+
+| Fault | Command | Never |
+|---|---|---|
+| `hook-not-executable` under `~/.claude` or the project | `chmod +x <path>` | a file under `~/.claude/plugins/` |
+| `index-stale` | `python3 ~/.claude/docs/reindex.py` | |
+| `~/.claude/docs/learned` missing | `mkdir -p ~/.claude/docs/learned` | |
+| any fault under `~/.claude/plugins/` | none: an update replaces the cache. Print `claude plugin update <name>@<marketplace>` | edit a cached plugin |
+
+Everything else is reported, never guessed at. After fixing, run the script again
+for the touched dimension and show the score before and after.
+
+## What to type
+
+| Fault | Command |
+|---|---|
+| ktn hook, MCP or daemon | `/ktn` |
+| super-claude missing or shadowed | `/shell install` |
+| component missing from a plugin's cache | `claude plugin update <name>@kodflow`, then restart |
+| fault in a plugin whose `plugin` ends with `@kodflow` | an issue on kodflow/claude-marketplace |
+| fault in a plugin of another marketplace | report it to the owner of that marketplace, named after the `@` |
+| hook code defect | `/fix` |
+| stale or expired document | `/search --refresh <topic>` |
 
 ## Guardrails
 
 | Action | Status |
 |--------|--------|
-| Print a leaked credential, or any part of it | **FORBIDDEN** — report the path only |
-| `--fix` a fault that needs a decision | **FORBIDDEN** — report it |
-| Delete an agent, skill or setting | **FORBIDDEN** — audit reads; it does not prune |
-| Score a dimension you did not actually check | **FORBIDDEN** — mark it `skipped` |
+| Print a leaked credential, or any part of it, or a remote URL | **FORBIDDEN**: report the path only |
+| `--fix` a fault that needs a decision | **FORBIDDEN**: report it |
+| Edit anything under `~/.claude/plugins/` | **FORBIDDEN** |
+| Delete an agent, skill or setting | **FORBIDDEN**: audit reads; it does not prune |
+| Score a dimension nothing was checked in | **FORBIDDEN**: it is `skipped` |
 | Report a score without the failing paths | **FORBIDDEN** |
 | Rotate or revoke a credential on the user's behalf | **FORBIDDEN** |

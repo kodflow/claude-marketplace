@@ -229,8 +229,8 @@ def lines_fixture():
     add(co, False, "CLAUDE.md of /project\n  --> read back by /plan  /challenge  /refine")
     add(co, False, "/warmup.\n\nfan-out → merge → challenge")
 
-    add(di, True, "@../_shared/team-mode.md")
-    add(di, True, "  @../_shared/team-mode.md", "plugins/kodflow-alpha/skills/s0/inc.md")
+    add(di, True, "@../_shared/tracker.md")
+    add(di, True, "  @../_shared/tracker.md", "plugins/kodflow-alpha/skills/s0/inc.md")
     add(di, True, "- @../_shared/x.md")
     add(di, True, "> @../_shared/x.md")
     add(di, True, "1. @../_shared/x.md")
@@ -238,7 +238,7 @@ def lines_fixture():
     add(di, True, "1) @../_shared/x.md")
     add(di, True, "@./x.md")
     add(di, False, "- @someone reads it, `@/x` too.")
-    add(di, False, "Read `@../_shared/team-mode.md` when it applies.")
+    add(di, False, "Read `@../_shared/tracker.md` when it applies.")
 
     mf = "missing_file"
     add(mf, True, "Run `scripts/ghost.sh --check`.")

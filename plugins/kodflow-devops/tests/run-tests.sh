@@ -213,6 +213,9 @@ is "an empty root is not an error" "$STATUS" "0"
 has "and says so" "$OUT" "no priced requests in range"
 OUT="$(python3 "$REPORT" --projects "$BOX/does-not-exist" 2>&1)"; STATUS=$?
 is "a missing root is not an error either" "$STATUS" "0"
+mkdir -p "$BOX/unread/proj/s1.jsonl"          # a folder: it cannot be opened as a file, whoever runs this
+OUT="$(python3 "$REPORT" --projects "$BOX/unread" 2>&1)"
+has "a transcript that cannot be read is said" "$OUT" "1 transcripts could not be read: every total below is an UNDERSTATEMENT"
 
 # --- 10. rtk is optional ----------------------------------------------------
 echo "rtk section"
@@ -221,6 +224,11 @@ OUT="$(PATH="$NORTK" "$PY" "$REPORT" --projects "$BOX/filters" 2>&1)"; STATUS=$?
 is "no rtk on PATH is not an error" "$STATUS" "0"
 has "the rtk line says why" "$OUT" "rtk: not reported"
 has "the re-prime total is printed" "$OUT" "re-primes total"
+
+# --- 11. the audit and ktn scripts (their own suites, run as units) --------
+echo "audit.py and ktn-check.sh"
+if OUT="$(python3 "$ROOT/tests/test_audit.py" 2>&1)"; then ok "audit.py: every case passes"; else ko "audit.py" "$(printf '%s' "$OUT" | grep FAIL | head -5)"; fi
+if OUT="$(bash "$ROOT/tests/test_ktn_check.sh" 2>&1)"; then ok "ktn-check.sh: every case passes"; else ko "ktn-check.sh" "$(printf '%s' "$OUT" | grep FAIL | head -5)"; fi
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

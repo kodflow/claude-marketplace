@@ -135,9 +135,9 @@ The whole thing. Default view.
 
   THE MACHINE ITSELF
   ──────────────────────────────────────────────────────────────────────────────
-  /audit    seven dimensions scored, every file at fault named  ──▶ /search --refresh
+  /audit    seven dimensions scored, every file at fault named, one fix to type each
   /update   re-sync the devcontainer from the upstream template
-  /ktn      four agents in two waves, heal the ktn-linter stack
+  /ktn      one read-only script, then ktn-linter heals itself
   /infra    --plan ──tfplan──▶ --apply
   ◆ --apply refuses to run without the tfplan that --plan wrote
 ```
@@ -250,9 +250,9 @@ The whole thing. Default view.
   THE MACHINE ITSELF
   ------------------------------------------------------------------------------
   /audit   seven dimensions scored, every file at fault named
-           --> /search --refresh
+           --> the command that fixes each fault
   /update  re-sync the devcontainer from the upstream template
-  /ktn     four agents in two waves, heal the ktn-linter stack
+  /ktn     one read-only script, then ktn-linter heals itself
   /infra   --plan --tfplan--> --apply
   <> --apply refuses to run without the tfplan that --plan wrote
 ```
@@ -557,8 +557,7 @@ dispatched in one message.
   /challenge   three fixed lenses + every specialist the plan's evidence matches
   /feature  /fix   every specialist the technology matches — mandatory
   /plan        one explorer per open question, four at most
-  /infra       devops-orchestrator ──▶ infrastructure + security, always
-  /ktn         devops-executor-linux ×5, in ONE wave
+  /infra       infra/agents.md: infrastructure + security always, the rest by need
 
   DEVELOPER
   ─────────────────────────────────────────────────────────────────────────────
@@ -612,8 +611,7 @@ dispatched in one message.
   /challenge  three fixed lenses + every specialist the plan's evidence matches
   /feature /fix   every specialist the technology matches -- mandatory
   /plan       one explorer per open question, four at most
-  /infra      devops-orchestrator --> infrastructure + security, always
-  /ktn        devops-executor-linux x5, in ONE wave
+  /infra      infra/agents.md: infrastructure + security always, the rest by need
 
   DEVELOPER
   ------------------------------------------------------------------------------

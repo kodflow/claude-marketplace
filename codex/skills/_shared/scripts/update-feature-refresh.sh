@@ -3,13 +3,18 @@
 #
 # Downstream-mode auto-fix: force a fresh pull of feature tarballs from GHCR
 # and invalidate the BuildKit layer cache so the next "Rebuild Container"
-# actually re-executes install.sh. Writes a CTA file at
-# /tmp/claude-rebuild-request.json so a companion VS Code task / human can
-# react.
+# actually re-executes install.sh. Empties the feature caches of the user
+# (~/.devcontainer/features and ~/.cache/devcontainer-cli/features), unless the
+# home folder is a project of its own. Writes a CTA file at
+# /tmp/claude-rebuild-request.json (REBUILD_REQUEST_FILE to change it) so a
+# companion VS Code task / human can react.
+#
+# Called by /update (scripts/update.sh --fix-features), after the
+# user agreed: the prune empties the build cache of every project of the machine.
 #
 # Input: feature refs on stdin, one per line (e.g. ghcr.io/kodflow/.../go:1).
 #
-# Requires a reachable Docker daemon (skipped with a warning otherwise).
+# Requires a reachable Docker daemon.
 #
 # Exit codes:
 #   0 — refresh attempted (errors per-ref are tolerated)
@@ -54,7 +59,13 @@ docker buildx prune --filter type=regular --force >/dev/null 2>&1 \
 
 # devcontainer CLI keeps its own feature cache under the user's home.
 # Remove what we find under the canonical paths; safe to recreate on demand.
-rm -rf "${HOME}/.devcontainer/features" 2>/dev/null || true
+# When the home folder is a project (a dotfiles repository), the first one holds
+# the project's own features: it stays.
+if [ -e "${HOME}/.devcontainer/devcontainer.json" ] || [ "$(cd "$HOME" && pwd -P)" = "$(pwd -P)" ]; then
+    echo "  (${HOME}/.devcontainer is a project: its features are left alone)"
+else
+    rm -rf "${HOME}/.devcontainer/features" 2>/dev/null || true
+fi
 rm -rf "${HOME}/.cache/devcontainer-cli/features" 2>/dev/null || true
 
 # Re-run sync-toolchains in-place so volume-resident tools (Go CLI tools that
@@ -67,8 +78,9 @@ if [ -x /etc/devcontainer-hooks/lifecycle/sync-toolchains.sh ]; then
 fi
 
 # CTA file — a VS Code extension (or an attentive human) can pick this up.
-mkdir -p /tmp
-cat > /tmp/claude-rebuild-request.json <<JSON
+request="${REBUILD_REQUEST_FILE:-/tmp/claude-rebuild-request.json}"
+mkdir -p "$(dirname "$request")"
+cat > "$request" <<JSON
 {
   "action": "rebuild_no_cache",
   "reason": "stale_features_refreshed",

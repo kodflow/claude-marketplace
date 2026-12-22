@@ -5,10 +5,10 @@
 # devcontainer-feature.json when its install.sh (or other non-docs content)
 # has changed since the last bump.
 #
-# Idempotent: if the current feature version is already > the last published
-# GHCR version, skip. Caller passes a list of feature names on stdin, one per
-# line. Each bump is staged (but NOT committed) — orchestrator (apply.md)
-# creates the single consolidated commit.
+# Called by /update (scripts/update.sh --fix-features), from the
+# project root, with the features update-feature-scan.sh found stale: one name
+# per line on stdin. Every name is bumped. Each bump is staged, NOT committed:
+# the skill creates the branch and the single commit.
 #
 # Usage:
 #   echo -e "go\nkubernetes" | update-feature-bump.sh
@@ -17,8 +17,10 @@
 #   <feature_name>|<old_version>|<new_version>|<bump_type>
 #
 # Exit codes:
-#   0 — all bumps attempted (orchestrator decides on errors)
-#   1 — prerequisite missing
+#   0 — every feature bumped
+#   1 — prerequisite missing, or a feature that could not be bumped. On stderr,
+#       in place of its line: not-written (the file is as it was), or
+#       written-not-staged (the file holds the new version, the index does not)
 
 set -euo pipefail
 
@@ -34,6 +36,27 @@ feature_path() {
     return 1
 }
 
+# version_in SPEC: the version that a commit holds, or nothing
+version_in() { git show "$1" 2>/dev/null | jq -r '.version // empty' 2>/dev/null | tr -d '\r' || true; }
+
+# last_bump FILE: the commit since which HEAD's version stands. Values are
+# compared: a line moved or indented again is no bump, nor is a commit whose file
+# cannot be read. Fails when HEAD holds no version.
+last_bump() {
+    local now was commit commits
+    now=$(version_in "HEAD:./$1")
+    [ -n "$now" ] || return 1
+    commits=$(git log --format=%H -- "$1" 2>/dev/null) || return 1
+    for commit in $commits; do
+        was=$(version_in "$commit^:./$1")
+        if [ "$was" != "$now" ] && { [ -n "$was" ] || ! git cat-file -e "$commit^:./$1" 2>/dev/null; }; then
+            echo "$commit"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # Decide the bump kind based on the diff since last version change.
 # - If install.sh changed → patch
 # - If devcontainer-feature.json.options changed → minor
@@ -43,9 +66,9 @@ classify_bump() {
     local path="$1"
     local dir
     dir=$(dirname "$path")
-    # Find the commit that last touched the version field.
+    # Find the commit that last changed the version.
     local last_bump_sha
-    last_bump_sha=$(git log -S '"version":' --format=%H -- "$path" 2>/dev/null | head -1 || true)
+    last_bump_sha=$(last_bump "$path" || true)
     [ -z "$last_bump_sha" ] && { echo "patch"; return 0; }
     local changed
     changed=$(git diff --name-only "${last_bump_sha}"..HEAD -- "$dir" 2>/dev/null || true)
@@ -72,15 +95,38 @@ bump_version() {
     echo "${x}.${y}.${z}"
 }
 
+# replace_version FILE VERSION: one step, so that a full disk leaves the file
+# whole, and staged or put back. Its mode stays. 1: as it was, 2: not staged.
+replace_version() {
+    local new="" old=""
+    if [ -w "$1" ] && new=$(mktemp "$1.XXXXXX") && old=$(mktemp "$1.XXXXXX") \
+        && cp -p "$1" "$old" && cp -p "$1" "$new" \
+        && jq --arg v "$2" '.version = $v' "$1" > "$new" && mv -f "$new" "$1"; then
+        if git add -- "$1"; then rm -f "$old"; return 0; fi
+        if mv -f "$old" "$1"; then return 1; fi
+        rm -f "$old"
+        return 2
+    fi
+    [ -z "$new" ] || rm -f "$new"
+    [ -z "$old" ] || rm -f "$old"
+    return 1
+}
+
+failed=0
 while IFS= read -r name; do
     [ -z "$name" ] && continue
-    path=$(feature_path "$name") || { echo "${name}|?|?|no-metadata-file" >&2; continue; }
+    path=$(feature_path "$name") || { echo "${name}|?|?|no-metadata-file" >&2; failed=1; continue; }
     old=$(jq -r '.version' "$path")
     kind=$(classify_bump "$path")
     new=$(bump_version "$old" "$kind")
-    # Rewrite JSON in place, preserving 2-space formatting.
-    tmp=$(mktemp)
-    jq --arg v "$new" '.version = $v' "$path" > "$tmp" && mv "$tmp" "$path"
-    git add "$path" >/dev/null 2>&1 || true
+    rc=0
+    replace_version "$path" "$new" || rc=$?
+    if [ "$rc" != 0 ]; then
+        if [ "$rc" = 2 ]; then echo "${name}|${old}|${new}|written-not-staged" >&2
+        else echo "${name}|${old}|?|not-written" >&2; fi
+        failed=1
+        continue
+    fi
     printf '%s|%s|%s|%s\n' "$name" "$old" "$new" "$kind"
 done
+[ "$failed" -eq 0 ]

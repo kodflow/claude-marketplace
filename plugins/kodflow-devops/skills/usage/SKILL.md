@@ -26,8 +26,10 @@ arithmetic over local files: no API key, no request, no upload, no account
 needed — and nothing it prints came from anywhere but this disk.
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}"/skills/usage/scripts/usage_report.py --since 2026-09-01
+python3 "${CLAUDE_PLUGIN_ROOT}"/skills/usage/scripts/usage_report.py
 ```
+
+Pass `--since <Monday four weeks ago>` when the question is about recent weeks.
 
 Options: `--since YYYY-MM-DD`, `--until YYYY-MM-DD` (inclusive), `--project
 FRAGMENT` (substring of the project directory name), `--json`, and `--projects
@@ -63,14 +65,19 @@ endpoint (Bedrock, Vertex) or a free tier all make the real number different.
 the discount working. Cache *write* growing faster than cache read is the
 signal to look at — something is invalidating the prefix.
 
-**Model and effort drift.** Several `(model, effort)` pairs inside one week is
-flagged. It is rarely deliberate: a model pinned in one skill, an effort raised
-for one task and left there. It is also the single cheapest thing to fix.
+**Model and effort drift.** Flagged when a second `(model, effort)` pair carries
+at least 10% of the main thread's cost in a week, or when a subagent pair
+worth at least 1% of the week's subagent cost is outside `_shared/tier-table.tsv`
+(its `exempt`, `fork` and `mode` rows are never a drift). Several pairs across subagents is the policy
+working. A main-thread drift is rarely deliberate: a model pinned in one skill,
+an effort raised for one task and left there.
 
 **Re-primes.** A main-thread request that rewrites more than half its own
 context after more than an hour of silence in the same session. That is a
 session resumed once its cache had expired: the entire context is billed as a
-write, at 1.25x or 2x input, to buy back what a read would have cost at 0.1x.
+write, at 1.25x or 2x input, to buy back what a read would have cost: 0.1x input on
+Haiku 5.5 and on older models, 0.05x on Opus and Sonnet 5.5 and 5.6, 0.025x on
+Fable 5.1 and 5.2.
 A handful per week is normal. A column of them means sessions are being left
 open and returned to, and starting fresh would have been cheaper.
 
@@ -82,6 +89,17 @@ is the case for compacting earlier.
 session, so that sessions running at the same time land in the same bucket —
 which is what makes the parallel-session count mean anything. The ten most
 expensive windows, with how many sessions were active in each.
+
+**Dispatches.** Agent calls per week, and where model and effort came from: the
+call, the agent definition, or unresolved. Unresolved is the figure to reduce.
+
+**Tier judge.** What the hooks' policy would have refused. `would_refuse`
+rising means briefs ignore the tier table.
+
+**Workflow runs.** The ten costliest, with model and effort per phase.
+
+**Sequential repetitions.** The same agent type and description started again
+after the first one ended: a prompt to look, not proof of rework.
 
 **Re-primes total and rtk.** After the windows, one line sums the re-prime cost over
 the whole range, and one reports the tokens rtk saved (`rtk gain --all --format json`,
@@ -95,9 +113,21 @@ it — usually drift, re-primes, or a subagent type nobody expected to be
 expensive — and say what it would save. Do not narrate every line; the table is
 already on their screen.
 
+## From figure to action
+
+- Re-primes are a visible share of the week: finish the session or `/clear` before a break; start fresh rather than resume a large one.
+- The `>400k` band carries most of the main-thread cost: compact earlier, move reading to subagents.
+- One agent type leads the subagent cost: read its runs; lower its tier in the tier table only after a week kept as a baseline.
+- Cache write grows faster than cache read: something changes the prefix, such as a model or effort switch, or tools or plugins changed mid-session.
+- Unresolved model on dispatches: pass model and effort on the call.
+- Large skill or instruction cost: `/skill-doctor`.
+
+Give the saving as the report's own figure, never an estimate.
+
 If the report prints `UNKNOWN MODEL IDS`, say so first: those requests are
 counted in tokens and priced at zero, so every total under it is an
-understatement until that model gets a price row.
+understatement until that model gets a price row. The same holds for transcripts
+that `could not be read`.
 
 ## Keeping the prices honest
 
@@ -105,7 +135,8 @@ The price table is at the top of `skills/usage/scripts/usage_report.py`, one row
 id, each carrying the date it was verified. Prices move and models are
 released; a row whose date is older than the model it prices is wrong. Re-check
 it against the current published rates before trusting a total, and update the
-date when you do.
+date when you do. The report prints the oldest of these dates among the models it
+priced, and asks for a re-check after 60 days.
 
 ## Tests
 

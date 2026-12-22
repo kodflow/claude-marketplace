@@ -196,5 +196,83 @@ check("the text report has the tier section", "tier judge: 4 journal line(s)" in
 check("no description or prompt text is printed",
       "same prompt" not in text.stdout and "priced p-opus" not in text.stdout)
 
+# --- Fable 5.2 price, price age, drift warning -------------------------------
+import importlib.util, datetime as _dt
+spec = importlib.util.spec_from_file_location("usage_report", REPORT)
+ur = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ur)
+
+fable = tempfile.mkdtemp()
+write(pathlib.Path(fable) / "projects" / "proj" / "f1.jsonl",
+      [record("f-1", T.format(0), "claude-fable-5-2", usage(M, M, M, M, M), effort="high")])
+rf = subprocess.run([sys.executable, str(REPORT), "--projects", str(pathlib.Path(fable) / "projects"), "--json"],
+                    capture_output=True, text=True)
+fo = json.loads(rf.stdout)
+check("Fable 5.2 is priced: 8 + 0.20 + 10 + 16 + 40", near(fo["weeks"]["2026-W45"]["cost"]["total"], 74.2)
+      and fo["unknown_models"] == {}, rf.stdout[:300])
+
+new = tempfile.mkdtemp()
+write(pathlib.Path(new) / "projects" / "proj" / "n1.jsonl",
+      [record("n-1", T.format(0), "claude-opus-5-6", usage(M, M, M, M, M), effort="high"),
+       record("n-2", T.format(1), "claude-sonnet-5-6", usage(M, M, M, M, M), effort="medium")])
+rn = subprocess.run([sys.executable, str(REPORT), "--projects", str(pathlib.Path(new) / "projects"), "--json"],
+                    capture_output=True, text=True)
+no = json.loads(rn.stdout)
+check("Opus 5.6 and Sonnet 5.6 are priced: 37.2 + 18.6", near(no["weeks"]["2026-W45"]["cost"]["total"], 55.8)
+      and no["unknown_models"] == {}, rn.stdout[:300])
+rn = subprocess.run([sys.executable, str(REPORT), "--projects", str(pathlib.Path(new) / "projects")],
+                    capture_output=True, text=True)
+check("the text report says when the prices were verified", "prices last verified 2026-12-21" in rn.stdout,
+      rn.stdout[:600])
+
+note = ur.price_age_note({"claude-opus-5-5"}, _dt.datetime(2027, 3, 1, tzinfo=_dt.timezone.utc))
+check("prices older than 60 days ask for a re-check", note and "older than 60 days" in note, str(note))
+note = ur.price_age_note({"claude-opus-5-5"}, _dt.datetime(2026, 12, 30, tzinfo=_dt.timezone.utc))
+check("recent prices only name their date", note == "prices last verified 2026-12-21", str(note))
+
+def slot(c):
+    return {"cost": ur.Cost(0, 0, 0, c), "requests": 1}
+
+def fake_week(main_pairs, agent_models):
+    return {"main": {"cost": ur.Cost(0, 0, 0, sum(x["cost"].total for x in main_pairs.values())),
+                     "requests": 1},
+            "main_pairs": main_pairs, "agent_models": agent_models}
+
+check("noise on the main thread (under 10%) draws no warning",
+      ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(95), ("claude-opus-5-5", "high"): slot(5)}, {})) == [])
+lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(60), ("claude-opus-5-5", "max"): slot(40)}, {}))
+check("a main-thread pair with 40% of the cost is named", len(lines) == 1 and "max" in lines[0], str(lines))
+lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
+                                 {("a-worker", "claude-sonnet-5-5", "medium"): slot(1),
+                                  ("a-review", "claude-opus-5-5", "high"): slot(1),
+                                  ("a-odd", "claude-sonnet-5-5", "max"): slot(3)}))
+check("several subagent pairs inside the tier table draw no warning; one outside is named",
+      len(lines) == 1 and "a-odd" in lines[0] and "outside the tier table" in lines[0], str(lines))
+lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
+                                 {("fork", "claude-fable-5-2", "high"): slot(9),
+                                  ("Plan", "claude-fable-5-2", "high"): slot(5),
+                                  ("web-fetch", "claude-haiku-5-5", "medium"): slot(4)}))
+check("web-fetch, a fork and plan mode are never outside the table", lines == [], str(lines))
+lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
+                                 {("a-small", "claude-haiku-5-5", "max"): slot(0.5),
+                                  ("a-mid", "claude-sonnet-5-5", "max"): slot(20),
+                                  ("a-big", "claude-opus-5-5", "max"): slot(80)}))
+check("the pairs worth 1% are on one line, most expensive first", len(lines) == 1 and "a-small" not in lines[0]
+      and 0 < lines[0].find("a-big") < lines[0].find("a-mid"), str(lines))
+lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
+                                 {("a-one", "claude-sonnet-5-5", "max"): slot(0.6),
+                                  ("a-two", "claude-sonnet-5-5", "max"): slot(0.6),
+                                  ("a-worker", "claude-sonnet-5-5", "medium"): slot(98.8)}))
+check("a pair worth 1% over several agents is named, with each of them",
+      len(lines) == 1 and "a-one" in lines[0] and "a-two" in lines[0], str(lines))
+lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
+                                 {("claude-code-guide", "claude-opus-5-5", "max"): slot(5),
+                                  ("a-worker", "claude-opus-5-5", "max"): slot(0.01)}))
+check("an exempt agent is no drift on another model, and does not weigh in the pair of the others", lines == [], str(lines))
+check("an absent tier table draws no subagent warning",
+      ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
+                               {("a-odd", "claude-sonnet-5-5", "max"): slot(3)}),
+                     pathlib.Path("/nonexistent/tier-table.tsv")) == [])
+
 print("FAILED" if fails else "all ok")
 sys.exit(1 if fails else 0)
