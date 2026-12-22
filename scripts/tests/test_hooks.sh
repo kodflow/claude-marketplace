@@ -1220,7 +1220,7 @@ rm -f "$SAID"; known "$(days_ago 13)"
 { ! stale_said && [ "$RC" -eq 0 ] && [ ! -f "$SAID" ]; } && ok "13 days: silent" || bad "recent plugins" "$OUT"
 for doc in '{"kodflow":{"lastUpdated":"not a date"}}' '{"kodflow":{"lastUpdated":7}}' '{"other":{}}' '[]' '{'; do
     printf '%s' "$doc" > "$KM"
-    { ! stale_said && [ "$RC" -eq 0 ] && [[ $ERR != *jq* ]] && [ ! -f "$SAID" ]; } && ok "unreadable refresh date is silent: $doc" || bad "refresh date $doc" "rc=$RC err=$ERR out=$OUT"
+    { ! stale_said && [ "$RC" -eq 0 ] && [[ $ERR != *jq:* ]] && [ ! -f "$SAID" ]; } && ok "unreadable refresh date is silent: $doc" || bad "refresh date $doc" "rc=$RC err=$ERR out=$OUT"
 done
 rm -rf "$CLAUDE_CONFIG_DIR/plugins" "$CLAUDE_CONFIG_DIR/kodflow"
 
