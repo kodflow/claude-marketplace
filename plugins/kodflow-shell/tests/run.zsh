@@ -502,15 +502,15 @@ for line in "source $f" "  . \"$f\"  # mine" "# source \"$f\"" "#[ -r \"$f\" ] &
   is "install : .zshrc intact avec « $line »" "$(<$fakehome/.zshrc)" "$line"
 done
 # l'ancienne ligne, chemin entre guillemets avec une espace
-for line in 'source "/Users/Jane Doe/.zsh/claude-sessions.zsh"' "source '/Users/Jane Doe/.zsh/claude-sessions.zsh'" \
-    '[ -r "/Users/Jane Doe/.zsh/claude-sessions.zsh" ] && source "/Users/Jane Doe/.zsh/claude-sessions.zsh"' 'source "$HOME"/.zsh/claude-sessions.zsh'; do
+for line in 'source "/srv/Jane Doe/.zsh/claude-sessions.zsh"' "source '/srv/Jane Doe/.zsh/claude-sessions.zsh'" \
+    '[ -r "/srv/Jane Doe/.zsh/claude-sessions.zsh" ] && source "/srv/Jane Doe/.zsh/claude-sessions.zsh"' 'source "$HOME"/.zsh/claude-sessions.zsh'; do
   print -r -- $line > $fakehome/.zshrc
   run_setup $fakehome >/dev/null 2>&1 || true
   hasnt "migration : partie, « $line »" "$(<$fakehome/.zshrc)" ".zsh/claude-sessions.zsh"
 done
 print -r -- $mine > $fakehome/.zshrc
-print -r -- '# source "/Users/Jane Doe/.zsh/claude-sessions.zsh"
-alias ed2="vim \"/Users/Jane Doe/.zsh/claude-sessions.zsh\""' >> $fakehome/.zshrc
+print -r -- '# source "/srv/Jane Doe/.zsh/claude-sessions.zsh"
+alias ed2="vim \"/srv/Jane Doe/.zsh/claude-sessions.zsh\""' >> $fakehome/.zshrc
 cp $fakehome/.zshrc $box/before
 run_setup $fakehome >/dev/null 2>&1 || true; run_setup $fakehome --uninstall >/dev/null 2>&1 || true
 cmp -s $box/before $fakehome/.zshrc && ok "migration : un exemple et un alias avec une espace restent" || ko "migration : un exemple et un alias avec une espace restent" "$(<$fakehome/.zshrc)"
