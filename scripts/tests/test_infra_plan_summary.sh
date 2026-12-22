@@ -220,10 +220,41 @@ for f in terraform.md references/terragrunt.md; do
   with aws_db.d[...]
 exit=1" "$(sed 's#apply.log#plan.log#' "$BOX/read.sh" | bash)"
 done
-check "the dependencies without outputs are named, and nothing else" "/live/app/terragrunt.hcl reads /live/db/terragrunt.hcl
+sed -n '/sed .*detected no outputs/p' "$doc/references/terragrunt.md" | sed "s#<scratch>#$BOX#" > "$BOX/deps.sh"
+check "the dependencies without outputs are named, a value that quotes the sentence is counted" "/live/app/terragrunt.hcl reads /live/db/terragrunt.hcl
 /live/app/terragrunt.hcl reads /live/vpc/terragrunt.hcl
-/live/my app/terragrunt.hcl reads /live/my db/terragrunt.hcl" \
-    "$(sed -n '/^sed .*detected no outputs/p' "$doc/references/terragrunt.md" | sed "s#<scratch>#$BOX#" | bash)"
+/live/my app/terragrunt.hcl reads /live/my db/terragrunt.hcl
+not read: 1" "$(bash "$BOX/deps.sh")"
+
+deps() { cat > "$BOX/plan.log"; bash "$BOX/deps.sh" 2>&1; }
+mock='that has no outputs, but mock outputs provided and returning hunter2'
+check "relative paths, with spaces, in each of the three messages" "../my net/terragrunt.hcl reads ./b/terragrunt.hcl.json
+./app/terragrunt.hcl reads ./vpc/terragrunt.hcl
+./my app/terragrunt.hcl reads ../my net/terragrunt.hcl
+./web/terragrunt.hcl reads ./app/terragrunt.hcl" "$(deps <<EOS
+Config ./vpc/terragrunt.hcl is a dependency of ./app/terragrunt.hcl $mock
+10:11:12.123 WARN   [./my app] Config ../my net/terragrunt.hcl is a dependency of ./my app/terragrunt.hcl $mock
+time=2026-01-01T10:11:12Z level=warning prefix=[./my app] msg="Config ./app/terragrunt.hcl is a dependency of ./web/terragrunt.hcl that has no outputs, resolving its outputs to an empty object hunter2"
+10:11:12.124 ERROR  ./vpc/terragrunt.hcl is a dependency of ./app/terragrunt.hcl but detected no outputs. hunter2
+	* ./b/terragrunt.hcl.json is a dependency of ../my net/terragrunt.hcl but detected no outputs. hunter2
+EOS
+)"
+check "a value before the message does not come out with the path" "./app/terragrunt.hcl reads ./vpc/terragrunt.hcl
+not read: 2" "$(deps <<EOS
+note = "/hunter2 ./hunter2" Config ./vpc/terragrunt.hcl is a dependency of ./app/terragrunt.hcl $mock
+note = "/hunter2 and ./vpc/terragrunt.hcl is a dependency of ./app/terragrunt.hcl $mock
+hunter2 vpc/terragrunt.hcl is a dependency of ./app/terragrunt.hcl $mock
+EOS
+)"
+check "a line whose paths cannot be read is counted, never printed" "not read: 3" "$(deps <<EOS
+Config C:/hunter2/terragrunt.hcl is a dependency of C:/app/terragrunt.hcl $mock
+Config ./vpc/region=hunter2/terragrunt.hcl is a dependency of ./app/terragrunt.hcl $mock
+hunter2 $mock
+EOS
+)"
+check "bytes that are not text let nothing through" "./a/terragrunt.hcl reads ./v/terragrunt.hcl
+not read: 1" "$(printf 'Config ./v/terragrunt.hcl is a dependency of ./a/terragrunt.hcl %s \377hunter2\nhunter2 \377 %s \377hunter2\n' "$mock" "$mock" | deps)"
+check "a log without such a line: nothing" "" "$(echo 'user_data = "hunter2"' | deps)"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
