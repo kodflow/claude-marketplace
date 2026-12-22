@@ -738,6 +738,9 @@ def main(argv=None, opener=urlopen, clock=time.monotonic, sleep=time.sleep):
         if a.cmd in ("create", "run"):
             sent, recorded = load_params(a)
             check_params(a.endpoint, sent)
+            if not a.dry_run and credits_of(a.endpoint, sent) is None:
+                raise Refused(f"{a.endpoint}: no known price for this request (meshy-api.md, Credits per request). "
+                              "Nothing was sent")
             if a.cmd == "run" and not a.dry_run:
                 licence_for(a.plan)        # no credit spent on a model that could not be downloaded
             if a.dry_run:

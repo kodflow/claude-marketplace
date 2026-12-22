@@ -97,14 +97,14 @@ Write `meshy_request.params` as is to
 ## 3. Dry run and the owner's go
 
 ```bash
-python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" run --dry-run --endpoint <endpoint> --params "<root>/docs/anim/assets/<slug>.request.json" --plan <plan> --asset <slug> --root <root>
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" run --dry-run --endpoint <endpoint> --params "<root>/docs/anim/assets/<slug>.request.json" --plan <plan> --asset <slug> --root "<root>"
 ```
 
-Then run `create --dry-run --endpoint <endpoint> --params <file>` on the file of
+Then run `create --dry-run --endpoint <endpoint> --params "<file>"` on the file of
 each step of `then`. The `credits` each dry run prints is the price of that very
 request: show it, not the agent's own figure. `null` means that the script has
-no price for this model: say so, and do not create the task before the pricing
-page (`../_shared/meshy-api.md`, *Credits per request*) gives it. A request
+no price for this request, and `create` and `run` refuse it: say so, and give
+the pricing page (`../_shared/meshy-api.md`, *Credits per request*). A request
 refused by the dry run goes back to step 2 with the script's words.
 
 Show the owner: the endpoint, the prompt, the parameters that matter
@@ -124,9 +124,9 @@ non-interactive run, stop here.
 ## 4. Create, wait, fetch
 
 ```bash
-python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" create --endpoint <endpoint> --params <request file> --root <root>
-python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" wait   --endpoint <endpoint> --task-id <id> --max-wait 3600 --root <root>
-python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" fetch  --endpoint <endpoint> --task-id <id> --plan <plan> --asset <slug> --root <root>
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" create --endpoint <endpoint> --params "<request file>" --root "<root>"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" wait   --endpoint <endpoint> --task-id <id> --max-wait 3600 --root "<root>"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" fetch  --endpoint <endpoint> --task-id <id> --plan <plan> --asset <slug> --root "<root>"
 ```
 
 - Run `wait` with `run_in_background: true`: the session is told when it
