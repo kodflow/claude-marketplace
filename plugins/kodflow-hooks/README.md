@@ -925,12 +925,13 @@ files, proven by a corpus recorded from it (Tests, below).
   waiting. kodflow-hud draws the tree; nothing else reads these fields.
 - **Limits:** task subjects 30 characters (the tree of kodflow-hud cuts the title at 18
   cells and shows it whole on the selected task's line; tasks.py allowed 40), refs 5, epic titles 20. A
-  longer subject is cut at its last whole word, the whole of it goes first in
-  `description`, and the answer says so; a longer ref or epic title is refused
+  longer subject is cut at its last whole word, the whole of it is kept in
+  the task's `full_subject`, apart from `description`, until the task is renamed; kodflow-hud
+  shows it above the description, and the answer says so; a longer ref or epic title is refused
   with the limit. A subject already longer in the file stays as written: the
   tree cuts it.
 - **Format version.** The tree's fields, an epic's `closed_at` and a task's
-  `workers` and `worker_assignment_order` are additive fields in version 2.
+  `full_subject`, `workers` and `worker_assignment_order` are additive fields in version 2.
   `upgrade()` keeps the fields it does not know, and every reader
   (`lib/epics.jq`, /recap, kodflow-hud) picks the fields it uses. A file
   without them is unchanged. A kodflow-hud older than this plugin still
@@ -1196,8 +1197,9 @@ file before, the call, the answer and the file after, and the port must match
 every one (`conformance.ts`, run by `claude plugin test` and by node). The
 changes since are deliberate, and the corpus is replayed amended for them,
 every other byte as recorded: the 30-character subject (its long subjects
-shortened, its limits moved); the subject and title refusals reworded to
-name the task tree (5 scenarios); a subagent's refusals sending it to
+shortened, its limits moved), and the 6 steps that recorded the refusal of a
+longer one left out, since it is cut now; the title refusals reworded to
+name the task tree; a subagent's refusals sending it to
 `epic=0` rather than `task_epic` (3 scenarios), the scenario where a
 subagent opened epics of its own retired (1) and its refusal tested apart;
 and worker history carried forward (`amendState`: from the first `worker=`

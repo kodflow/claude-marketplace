@@ -46,7 +46,8 @@ cat > "$s/tasks.json" <<'JSON'
           {"id":"2","agent":"main","epic":2,"subject":"go needed","status":"waiting","assignee":"human"},
           {"id":"3","agent":"main","epic":2,"subject":"live","status":"in_progress","worker":"impl","worker_id":"a-impl-1",
            "description":"see https://github.com/acme/widgets/pull/57 and acme/other#3"},
-          {"id":"4","agent":"main","epic":3,"subject":"orphan","status":"in_progress","worker":"gone","worker_id":"a-gone-1"},
+          {"id":"4","agent":"main","epic":3,"subject":"orphan","status":"in_progress","worker":"gone","worker_id":"a-gone-1",
+           "full_subject":"Merge https://github.com/acme/widgets/pull/58 today","description":"after acme/other#3"},
           {"id":"5","agent":"main","epic":2,"subject":"next","status":"pending","blockedBy":["3"]},
           {"id":"6","agent":"main","epic":2,"subject":"free","status":"pending","blockedBy":["1"]},
           {"id":"7","agent":"main","epic":2,"subject":"dropped","status":"deleted"},
@@ -79,6 +80,8 @@ check "an open blocker blocks"             "3"                   "$(q '.tasks[] 
 check "a completed blocker does not"       "false"               "$(q '.tasks[] | select(.id=="6") | .blocked // false')"
 check "PRs named in a description"         "acme/other#3 acme/widgets#57" \
       "$(q '[.tasks[] | select(.id=="3") | .prs[] | "\(.repo)#\(.number)"] | join(" ")')"
+check "and in the whole of a cut title"    "acme/other#3 acme/widgets#58" \
+      "$(q '[.tasks[] | select(.id=="4") | .prs[] | "\(.repo)#\(.number)"] | join(" ")')"
 check "running subagents only"             "a-gone-2 a-idle-1 a-impl-1"   "$(q '[.agents[].id] | sort | join(" ")')"
 check "a subagent's task"                  "3"                   "$(q '.agents[] | select(.id=="a-impl-1") | .task')"
 check "a subagent without a task"          "null"                "$(q '.agents[] | select(.id=="a-idle-1") | .task')"

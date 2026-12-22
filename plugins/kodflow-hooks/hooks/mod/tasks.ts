@@ -234,27 +234,24 @@ function checkSubject(value: unknown): Subject {
   return { subject: whole.replace(/[\s,;:(–—-]+$/, "") || head, full };
 }
 
-/** The description with the whole title first, once. */
-function withFull(description: unknown, full: string): string {
-  const text = strip(pyStr(or(description, "")));
-  if (text === full || text.startsWith(`${full}\n`)) return text;
+/**
+ * What a reader is shown of a task: the whole of a title that was cut, then
+ * the description. The two stay apart in the file (`full_subject`), so that
+ * neither is ever taken for the other. Said once when the description already
+ * opens with the title. kodflow-hud's board.ts does the same.
+ */
+export function detailOf(task: Obj): string {
+  const text = strip(pyStr(or(task.description, "")));
+  const full = strip(pyStr(or(task.full_subject, "")));
+  if (!full || text === full || text.startsWith(`${full}\n`)) return text;
   return text ? `${full}\n\n${text}` : full;
-}
-
-/** The description without its first line when that is the whole of a title that was cut. */
-function withoutFull(description: unknown, subject: unknown): unknown {
-  const text = pyStr(or(description, ""));
-  const first = text.split("\n", 1)[0]!;
-  if (codePoints(first) <= MAX_SUBJECT || checkSubject(first).subject !== subject)
-    return description;
-  return text.slice(first.length).replace(/^\n\n?/, "");
 }
 
 /** What the answer says of a title that was cut. */
 const cutNote = (title: Subject): string =>
   title.full === undefined
     ? ""
-    : `. Note: the title was cut to ${MAX_SUBJECT} characters at most; the whole of it is first in the description`;
+    : `. Note: the title was cut to ${MAX_SUBJECT} characters at most; the whole of it is kept with the task`;
 
 /** A ref given: the handle, or "" to clear it. */
 function checkRef(value: unknown): string {
@@ -704,7 +701,8 @@ function taskCreate(agent: string, args: Obj): Step {
         agent,
         epic: epicId,
         subject,
-        description: full === undefined ? or(args.description, "") : withFull(args.description, full),
+        ...(full === undefined ? {} : { full_subject: full }),
+        description: or(args.description, ""),
         status: "pending",
         created: ctx.now,
         updated: ctx.now,
@@ -858,15 +856,14 @@ function taskUpdate(agent: string, args: Obj): Step {
         delete task.worker_id;
       }
       if (truthy(status)) task.status = status;
-      if (title) {
-        // The whole of the old title goes with it
-        task.description = withoutFull(task.description, task.subject);
-        task.subject = title.subject;
-      }
+      // A rename drops the whole of the old title; the title already stored,
+      // sent back as it is, is no rename. The description is the caller's own
+      // text: only a new one replaces it.
+      if (title && title.full !== undefined) task.full_subject = title.full;
+      else if (title && title.subject !== task.subject) delete task.full_subject;
+      if (title) task.subject = title.subject;
       if (args.description !== undefined && args.description !== null)
         task.description = args.description;
-      if (title?.full !== undefined)
-        task.description = withFull(task.description, title.full);
       task.updated = ctx.now;
       const held = truthy(task.worker) ? ` on worker ${task.worker}` : "";
       return `Task #${taskId} updated: ${task.subject} (${task.status}${held})${title ? cutNote(title) : ""}`;
@@ -1123,7 +1120,8 @@ function taskAssignHuman(agent: string, args: Obj): Step {
         agent,
         epic: epicId,
         subject,
-        description: full === undefined ? or(args.description, "") : withFull(args.description, full),
+        ...(full === undefined ? {} : { full_subject: full }),
+        description: or(args.description, ""),
         status: "waiting",
         assignee: HUMAN,
         created: ctx.now,
@@ -1150,7 +1148,7 @@ export function humanContext(data: Data): string | undefined {
   if (!open.length) return undefined;
   const line = (t: Obj): string => {
     const epic = findEpic(data, MAIN, get(t, "epic", 0));
-    const what = strip(pyStr(or(t.description, "")));
+    const what = detailOf(t);
     const detail = what
       ? `: ${codePoints(what) > 200 ? [...what].slice(0, 200).join("") + "…" : what}`
       : "";

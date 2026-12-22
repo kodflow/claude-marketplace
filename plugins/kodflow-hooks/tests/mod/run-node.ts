@@ -159,7 +159,8 @@ console.log("== a title over 30 characters is cut, not refused");
   const task = got.file === undefined ? undefined : JSON.parse(got.file).tasks[0];
   check(!got.answer.error && got.answer.text.includes("the title was cut"), "the answer says so", got.answer.text);
   check(task?.subject === "Check the marketplace canary", "cut at the last whole word", task?.subject);
-  check(task?.description === `${full}\n\nOn the tree.`, "the whole title first in the description", task?.description);
+  check(task?.full_subject === full, "the whole title kept apart", task?.full_subject);
+  check(task?.description === "On the tree.", "the description as it was given", task?.description);
 }
 
 console.log("== store on a real file system");

@@ -11,6 +11,7 @@ import {
   closed,
   codePoints,
   idle,
+  detailOf,
   humanContext,
   humanOpen,
   parse,
@@ -464,7 +465,7 @@ function session() {
   return { run, task, file: () => JSON.parse(file!) };
 }
 
-test("subject: a longer one is cut at its last whole word, the whole kept in the description", () => {
+test("subject: a longer one is cut at its last whole word, the whole kept apart from the description", () => {
   const s = session();
   expect(MAX_SUBJECT).toBe(30);
   const cut = (subject: string, args: Record<string, unknown> = {}) => {
@@ -476,16 +477,18 @@ test("subject: a longer one is cut at its last whole word, the whole kept in the
   const fits = cut("x".repeat(30), { description: "why" });
   expect(fits.task.subject).toBe("x".repeat(30));
   expect(fits.task.description).toBe("why");
+  expect(Object.hasOwn(fits.task, "full_subject")).toBe(false);
   expect(fits.text).not.toContain("cut");
   const full = "Check the marketplace canary golden";
   const long = cut(full, { description: "Run it on the tree." });
   expect(long.task.subject).toBe("Check the marketplace canary");
-  expect(long.task.description).toBe(`${full}\n\nRun it on the tree.`);
+  expect(long.task.full_subject).toBe(full);
+  expect(long.task.description).toBe("Run it on the tree.");
   expect(long.text).toContain("created: Check the marketplace canary in epic");
-  expect(long.text).toContain("the title was cut to 30 characters at most; the whole of it is first in the description");
-  // No description: the whole title is the description; one that has it is not doubled
-  expect(cut(full).task.description).toBe(full);
-  expect(cut(full, { description: `${full}\nmore` }).task.description).toBe(`${full}\nmore`);
+  expect(long.text).toContain("the title was cut to 30 characters at most; the whole of it is kept with the task");
+  // The description is written as given: none, or one that repeats the title
+  expect(cut(full).task.description).toBe("");
+  expect(cut(full, { description: ` ${full}\nmore\n` }).task.description).toBe(` ${full}\nmore\n`);
   // A word that ends right at the limit stays whole, trailing punctuation goes
   expect(cut(`${"a".repeat(25)} bcde fgh`).task.subject).toBe(`${"a".repeat(25)} bcde`);
   expect(cut("Fix the hook on session start: say it once").task.subject).toBe("Fix the hook on session start");
@@ -503,33 +506,48 @@ test("subject: task_update and task_assign_human cut it the same way", () => {
   const kept = s.run("task_update", { id: "1", subject: full });
   expect(kept.error).toBe(false);
   expect(kept.text).toContain("updated: Rework the notice of the stale (pending). Note: the title was cut");
-  expect(s.task("1").description).toBe(`${full}\n\nthe detail`);
-  s.run("task_update", { id: "1", subject: full, description: "new detail" });
-  expect(s.task("1").description).toBe(`${full}\n\nnew detail`);
-  // An update that names no title touches neither
+  expect(s.task("1").full_subject).toBe(full);
+  expect(s.task("1").description).toBe("the detail");
+  // An update that does not rename keeps the whole title: a new description,
+  // a status, the stored title sent back
+  s.run("task_update", { id: "1", description: "new detail" });
   expect(s.run("task_update", { id: "1", status: "completed" }).text).not.toContain("cut");
-  expect(s.task("1").description).toBe(`${full}\n\nnew detail`);
-  const human = s.run("task_assign_human", { subject: "Approve the reboot of the storage server", epic: 1 });
+  s.run("task_update", { id: "1", subject: "Rework the notice of the stale" });
+  expect(s.task("1").full_subject).toBe(full);
+  expect(s.task("1").description).toBe("new detail");
+  const human = s.run("task_assign_human", { subject: "Approve the reboot of the storage server", epic: 1, description: "Tonight." });
   expect(human.error).toBe(false);
   expect(human.text).toContain("the title was cut");
   expect(s.task("2").subject).toBe("Approve the reboot of the");
-  expect(s.task("2").description).toBe("Approve the reboot of the storage server");
+  expect(s.task("2").full_subject).toBe("Approve the reboot of the storage server");
+  // Said again after a compaction: the whole title, then the description
+  expect(humanContext(s.file())).toContain("#2 Approve the reboot of the (epic #1 ");
+  expect(humanContext(s.file())).toContain(": Approve the reboot of the storage server\n\nTonight.");
 });
 
-test("subject: a renamed task drops the whole of its old title from the description", () => {
+test("subject: a rename drops the whole of the old title and no line of the description", () => {
   const s = session();
-  s.run("task_create", { subject: "Short", epic: 1, description: "detail" });
-  s.run("task_update", { id: "1", subject: "Rework the notice of the stale plugins" });
+  s.run("task_create", { subject: "Rework the notice of the stale plugins", epic: 1, description: "detail" });
   s.run("task_update", { id: "1", subject: "Rewrite the notice of the ageing plugins" });
-  expect(s.task("1").description).toBe("Rewrite the notice of the ageing plugins\n\ndetail");
+  expect(s.task("1").full_subject).toBe("Rewrite the notice of the ageing plugins");
   s.run("task_update", { id: "1", subject: "Notice" });
   expect(s.task("1").subject).toBe("Notice");
+  expect(Object.hasOwn(s.task("1"), "full_subject")).toBe(false);
   expect(s.task("1").description).toBe("detail");
-  // A long first line that is not the old title stays
-  const own = "A first line of its own, longer than any title\nmore";
-  s.run("task_update", { id: "1", description: own });
-  s.run("task_update", { id: "1", subject: "Other" });
-  expect(s.task("1").description).toBe(own);
+  // A first line that would be cut to the very title is the caller's own
+  const own = "Investigate storage failures in production\nKeep logs.";
+  s.run("task_create", { subject: "Investigate storage failures", epic: 1, description: own });
+  s.run("task_update", { id: "2", subject: "Other" });
+  expect(s.task("2").description).toBe(own);
+});
+
+test("detailOf: the whole title above the description, once, and a task without one as before", () => {
+  const full = "Check the marketplace canary golden";
+  expect(detailOf({ full_subject: full, description: "why" })).toBe(`${full}\n\nwhy`);
+  expect(detailOf({ full_subject: full, description: "" })).toBe(full);
+  expect(detailOf({ full_subject: full, description: `${full}\nmore` })).toBe(`${full}\nmore`);
+  expect(detailOf({ description: "why" })).toBe("why");
+  expect(detailOf({})).toBe("");
 });
 
 test("a longer subject already in the file is kept as written, never rewritten", () => {
