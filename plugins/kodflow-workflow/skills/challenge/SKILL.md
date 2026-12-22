@@ -203,7 +203,8 @@ line, answer it directly with at most two reviewers holding opposite positions,
 and give a recommendation. No contract is written.
 
 Read `../_shared/tracker.md` §1 only if the plan came from a `/feature` or `/fix`
-subject — the debate outcome is worth a comment on that issue.
+subject — the debate outcome is worth a comment on that issue: the one the plan
+or the request names, never the one of the checked-out branch by default.
 
 ## Phase 2 — each round is one Workflow call
 
