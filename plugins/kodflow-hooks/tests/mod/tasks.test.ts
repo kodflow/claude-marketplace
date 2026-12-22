@@ -546,6 +546,9 @@ test("detailOf: the whole title above the description, once, and a task without 
   expect(detailOf({ full_subject: full, description: "why" })).toBe(`${full}\n\nwhy`);
   expect(detailOf({ full_subject: full, description: "" })).toBe(full);
   expect(detailOf({ full_subject: full, description: `${full}\nmore` })).toBe(`${full}\nmore`);
+  expect(detailOf({ full_subject: ` ${full} `, description: `\n  ${full}\nmore \n` })).toBe(`${full}\nmore`);
+  expect(detailOf({ full_subject: full, description: "  why\n" })).toBe(`${full}\n\nwhy`);
+  expect(detailOf({ full_subject: full, description: "  " })).toBe(full);
   expect(detailOf({ description: "why" })).toBe("why");
   expect(detailOf({})).toBe("");
 });

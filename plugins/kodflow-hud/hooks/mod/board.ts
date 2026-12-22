@@ -64,11 +64,12 @@ export function prsOf(...texts: string[]): string[] {
 /**
  * What the pane shows under a task: the whole of a title kodflow-hooks cut
  * (`full_subject`, absent when it fits), then the description. Said once when
- * the description already opens with it.
+ * the description already opens with it. The same as detailOf in kodflow-hooks'
+ * tasks.ts.
  */
 function detailOf(raw: Obj): string {
-  const full = text(raw.full_subject);
-  const body = text(raw.description);
+  const full = text(raw.full_subject).trim();
+  const body = text(raw.description).trim();
   if (!full || body === full || body.startsWith(`${full}\n`)) return body;
   return body ? `${full}\n\n${body}` : full;
 }

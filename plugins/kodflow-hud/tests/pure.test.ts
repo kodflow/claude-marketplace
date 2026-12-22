@@ -120,6 +120,9 @@ test("the whole of a cut title is shown above the description, once, and its pul
   expect(shown({ full_subject: full, description: "why" }).description).toBe(`${full}\n\nwhy`);
   expect(shown({ full_subject: full, description: "" }).description).toBe(full);
   expect(shown({ full_subject: full, description: `${full}\nmore` }).description).toBe(`${full}\nmore`);
+  expect(shown({ full_subject: ` ${full} `, description: `\n  ${full}\nmore \n` }).description).toBe(`${full}\nmore`);
+  expect(shown({ full_subject: full, description: "  why\n" }).description).toBe(`${full}\n\nwhy`);
+  expect(shown({ full_subject: full, description: "  " }).description).toBe(full);
   expect(shown({ full_subject: full }).prs).toEqual(["https://github.com/acme/widgets/pull/58"]);
   expect(shown({ description: "why" }).description).toBe("why");
   expect(Object.hasOwn(shown({ description: "" }), "description")).toBe(false);
