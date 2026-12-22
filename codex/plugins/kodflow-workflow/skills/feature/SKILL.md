@@ -10,7 +10,7 @@ metadata:
   generated-from: plugins/*/skills/feature
   argument-hint: <what the feature is> [--no-branch] [--local] [--status]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rae3df94b1f5c`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rfc4c62196700`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /feature — open feature work, keep the trail
@@ -73,7 +73,7 @@ Next:   /search (open points) → /plan
 Collected just before you read this; do not run it again. If a command is shown
 instead of its output, run it once.
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rae3df94b1f5c"/skills/_shared/scripts/tracker-state.sh || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rfc4c62196700"/skills/_shared/scripts/tracker-state.sh || true`
 
 Resolve the destination per `../_shared/tracker.md` §1, and check whether this
 subject is already tracked per §3 — `BRANCH_ISSUE`, then the `LEDGER` lines,
@@ -81,7 +81,7 @@ then a search of the note store when there is one, then of
 the open issues on the forge (not under `--local`). **Always search before
 creating.** The state is that of the moment the skill loaded, and its `LEDGER` lines
 are cut. When none of them is this subject, and after a branch change, run
-`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rae3df94b1f5c"/skills/_shared/scripts/tracker-state.sh --all`: it gives them all.
+`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rfc4c62196700"/skills/_shared/scripts/tracker-state.sh --all`: it gives them all.
 
 Found, and the same subject → this is a re-run, go to phase 4. Not found → phase 1.
 

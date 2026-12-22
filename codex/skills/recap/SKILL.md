@@ -65,7 +65,7 @@ list is its business.
 | Key | Holds |
 |-----|-------|
 | `epics[]` | open epics, most recently touched first: `id`, `title`, `active`, `done`/`total`; `pending` is the number of open tasks of an epic that collapses into one row, whose tasks are not listed |
-| `tasks[]` | open tasks: `status`, `who` (`user` when assigned to the user or `waiting`, else `agent`), `worker` and `worker_alive`, `blocked` (worker stopped while `in_progress`, or a `blockedBy` not completed), `prs` named in the description, `worker_stale`; a field left out is null, false or empty |
+| `tasks[]` | open tasks: `status`, `who` (`user` when assigned to the user or `waiting`, else `agent`), `worker` and `worker_alive`, `blocked` (worker stopped while `in_progress`, or a `blockedBy` not completed), `prs` named in the description or in the whole of a cut title, `worker_stale`; a field left out is null, false or empty |
 | `agents[]` | running subagents: `type` (its name), `task` it holds, `worktrees[]` with `branch`, `forge` (`github`, `gitlab`, `unknown`, `none`), `host`, `project`, and `repo` on GitHub |
 | `source` | `none` when no task file exists: say so in the one line and print no table |
 

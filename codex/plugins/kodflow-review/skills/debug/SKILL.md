@@ -10,7 +10,7 @@ metadata:
   generated-from: plugins/*/skills/debug
   argument-hint: '[<symptom>|#<issue>] [--fix] [--resume <slug>]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r322a5140deeb`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-ra6919c2fd026`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /debug - Systematic Root-Cause Debugging

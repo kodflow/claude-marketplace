@@ -12,7 +12,7 @@ metadata:
   argument-hint: '[<decision>] [--status <s>] [--supersede <NNNN>] [--amend <NNNN>] | --list
     [--status|--area|--need] | --find <topic>'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r322a5140deeb`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-ra6919c2fd026`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /adr - Architecture Decision Records
@@ -132,7 +132,8 @@ Existing ADRs are not backfilled by this skill.
 2. **Search before writing**: `--find` on the decision's nouns. An accepted ADR,
    or an amended one read with its amendment, that says otherwise means
    supersede or amend, never a second accepted ADR; one that says the same means
-   stop and cite it.
+   stop and cite it, unless `--amend` names it: an amendment may add a
+   consequence or a mitigation to a decision that does not change.
 3. **Pick the number** (see Location & numbering) and compose
    `docs/adr/NNNN-<slug>.md` from the template, every section filled. Convert
    relative dates to absolute (today). Steps 3 to 5 only compose; the files are
