@@ -10,7 +10,8 @@ if ! command -v coderabbit >/dev/null 2>&1; then
 elif ! coderabbit auth status >/dev/null 2>&1; then
   echo "T2 CodeRabbit: not signed in (coderabbit auth login)"
 else
-  cd "$REPO" && coderabbit review --agent --committed --base-commit "$BASE" \
+  [ "$(git -C "$TREE" rev-parse HEAD)" = "$HEAD" ] || echo "T2 CodeRabbit: does not see the uncommitted changes"
+  cd "$TREE" && coderabbit review --agent --committed --base-commit "$BASE" \
     > "$SCRATCH/coderabbit.ndjson" 2> "$SCRATCH/coderabbit.err"
 fi
 ```
@@ -18,9 +19,11 @@ fi
 `--agent` prints one JSON event a line; the errors stay apart so that a warning cannot
 break the stream. Give the call 600000 ms, or run it in the background.
 
-`--committed` reads the commits of the checked-out branch. When the review covers
-uncommitted changes, or a PR that is not checked out, say in the report that T2 did
-not see them.
+`--committed` reads the commits of `$TREE`, which holds the target even when it is not
+checked out in the repository. What the block prints goes in the report.
+
+It reads the whole change. When the review is limited to a path (`$PATHSPEC` is not `.`),
+keep only the findings on a file of `facts.json`.
 
 How its events become findings, and why a skipped review is not a clean one:
 `triage.md`, Phase 11.0.

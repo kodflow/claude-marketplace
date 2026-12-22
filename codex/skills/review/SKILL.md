@@ -72,7 +72,8 @@ the other files start with `. <run.env>`, which gives the same values to the she
    counterexample of its category (input and wrong output, source to sink,
    interleaving, benchmark, contract difference). Weak evidence, or no place,
    moves it to Needs Verification with its severity; only a cited line that is
-   absent or says the opposite removes it, and the removal is logged.
+   absent or says the opposite, or a traced guard, cited by its `file:line`, that makes the
+   trigger impossible, removes it, and the removal is logged.
 2. A CRITICAL or HIGH in Needs Verification caps the score at 3 and blocks `--loop`.
 3. No approval at the targeted level, and none at the full level unless
    `review-verify-manifest.sh` exits 0. Exit 1, 2 or 3: the verdict is
@@ -232,8 +233,8 @@ A diff over 30 files or 1500 lines: the budget section of `output.md`.
 ## The loop (Phase 10)
 
 `--loop` runs one pass per call. A pass is a full review; its fixes go through
-`/refine review-fixes-<TS>`, whose `/goal` line the user types, and the
-pass ends there. The next pass is a new call by the user once the goal is met; `N`
+`/refine review-fixes-<TS>` (the full path of the file instead when it
+stayed in `<Scratch>`), whose `/goal` line the user types, and the pass ends there. The next pass is a new call by the user once the goal is met; `N`
 counts those calls, and at `N` or beyond print what is open and ask. The plan file, in
 `<Scratch>` when its write was refused, records the loop, the number of the pass and the
 head it reviewed; the next one reads them there. The next pass keeps every reviewer and

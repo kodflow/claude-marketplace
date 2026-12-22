@@ -632,7 +632,7 @@ Allow writes only in the designated scratch directory. Keep the reviewed reposit
 Assign role `kodflow-specialists:developer-orchestrator` with `read` access. Prerequisites: correctness, defensive-security, quality.
 Timeout: 180 seconds. Retries: 0.
 
-Merge duplicate findings that identify the same cause and source location, then read each one again against the cited code. Preserve the strongest evidence and the highest severity, and keep unverified findings in the existing Needs Verification tier. Reject a finding only when the cited line is absent or says the opposite, and return it under dropped with that line.
+Merge duplicate findings that identify the same cause and source location, then read each one again against the cited code. Preserve the strongest evidence and the highest severity, and keep unverified findings in the existing Needs Verification tier. Reject a finding only when the cited line is absent or says the opposite, or when a guard that you traced makes the trigger impossible, and return it under dropped with that line or the guard's.
 
 Input JSON Schema:
 

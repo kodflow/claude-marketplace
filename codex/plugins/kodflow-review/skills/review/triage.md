@@ -99,7 +99,7 @@ merge_dedupe:
         A finding maps to the fields of dispatch.md as:
           severity           critical -> CRITICAL, major -> HIGH, minor -> MEDIUM,
                              trivial -> LOW, info -> LOW (confidence low), none -> dropped
-          file               fileName
+          file               fileName; when $PATHSPEC is not ".", a file that is not in facts.json -> dropped
           title/evidence     the finding's own message text, verbatim
           recommendation     codegenInstructions when present, else suggestions, else the message
         Set: category="external"; name the tool in the evidence.
@@ -124,7 +124,7 @@ merge_dedupe:
       | file:line | send back to the producer once, then Needs Verification, severity kept, "place missing" |
       | counterexample (repro, or source and sink) | Needs Verification, severity kept |
       | recommendation | keep; the main thread writes it |
-      | cited line absent or saying the opposite | Rejected (hallucination), logged |
+      | cited line absent or saying the opposite, or a guard that you traced, cited by its file:line, that makes the trigger impossible | Rejected (hallucination), logged |
 
   dedupe:
     key: "file + line + title, case and punctuation ignored"

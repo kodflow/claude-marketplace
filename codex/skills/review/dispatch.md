@@ -92,7 +92,7 @@ It starts at most six reviewers at a time.
 At the full level, first write the same `producers` array, `[]` when nobody is sent, to `$SCRATCH/dispatched.json` with the Write tool; for a
 later call, or a dispatch by hand, a file of its own beside it (`dispatched-2.json`), never the first one again.
 `review-manifest.sh` reads them: a reviewer named there without a complete report blocks the approval, whatever the
-others read. What you review yourself goes in `reports/main.json`.
+others read, and so does a report whose name is not there. What you review yourself goes in `reports/main.json`.
 
 The result comes in a notification: do not poll for it. When it is cut short, read the output file it names.
 
@@ -193,8 +193,9 @@ The workflow runs it. By hand, one more Agent call once every report is in: `gen
 
 - confirmed: the cited line says what the finding claims, and the counterexample holds when you trace it.
 - needs-verification: you could not ground it. Say what is missing. An empty search is not proof, for or against.
-- rejected: only when the cited line is absent or says the opposite, or when the defect was there before and the change
-  does not touch it. Give that line in "shown_by": file:line, then its text. Weak confidence is never a reason to reject.
+- rejected: only when the cited line is absent or says the opposite, when a guard that you traced makes the trigger
+  impossible, or when the defect was there before and the change does not touch it. Give that line, or the guard's, in
+  "shown_by": file:line, then its text. Weak confidence is never a reason to reject.
 - duplicate: the same defect at the same place as another id, given in "of". Keep the better proven one.
 
 Once the duplicates are merged, a finding above LOW without a counterexample needs verification, its severity
