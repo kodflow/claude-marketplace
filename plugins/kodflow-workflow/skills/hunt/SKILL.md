@@ -184,7 +184,7 @@ it from the repository and the conversation:
   variable and tag template, language and its env, witness tag sets);
 - open issues on the topic, imported so the hunter does not refile them: listed
   with the forge MCP, else `gh issue list -R <project> --search "<plain words of
-  the topic>" --json number,title`; `forgejo`: leave `imported_issues` empty, the
+  the topic>" --json number,title,labels`; `forgejo`: leave `imported_issues` empty, the
   verifier's `issue-list` finds duplicates later;
 - the coverage matrix — one cell per behaviour × condition, each with the
   witness command template the adapter defines;
@@ -233,7 +233,10 @@ tasks, never blocking prompts.
    session's process identity (its nearest `claude` ancestor); refuses a slug
    whose owner is another live process. Then `hunt-ledger append <slug> start
    '{"topic":…,"scope_sha256":"<sha256sum of scope.json>","budget":{…}}'`: without
-   the hash every script refuses the scope. Keep the seq it prints.
+   the hash every script refuses the scope. Keep the seq it prints. Then one `label`
+   event (`repo`, `issue`, `label`) per imported issue that bears
+   `hunt:needs-decision`, or both `hunt:off-topic` and `hunt:<slug>` (another
+   hunt's off-topic can be this one's topic): `hunt-push` knows only the ledger.
 2. `hunt-forge <slug> <repo> auth` for every repository: the only check of the
    token the scripts themselves use. On a failure, append `pause`
    (`reason: "user"`, `detail: "auth <repo>"`) and stop.
@@ -262,11 +265,13 @@ tasks, never blocking prompts.
    is older than `thresholds.stall_ms`. The unit names the script by its
    absolute path: install it again after every plugin update (resume does).
 6. `hunt-ledger owner <slug> --set-state hunting` (a `state` event), then per
-   `owned` repository `hunt-git <slug> <repo> integ-init <base>` and
-   `hunt-git <slug> <repo> sync-base`, so the hunt starts on the remote base,
+   `owned` repository `hunt-git <slug> <repo> integ-init <base>` and the sync of
+   `convergence.md` §1, steps 1 to 4 (`tip-before`, `sync-base`, `tip-after`,
+   bundle), so the hunt starts on the remote base,
    never on the local branch or its unpushed commits. If one of them fails, append `pause`
-   (`reason: "user"`, its message as `detail`) and stop. Then dispatch per
-   `roles.md`.
+   (`reason: "user"`, its message as `detail`) and stop. Dispatch per `roles.md` only
+   once every `owned` repository has its `tip-after`: resume reads there that the
+   start was finished.
 
 ## Phases 3–5
 

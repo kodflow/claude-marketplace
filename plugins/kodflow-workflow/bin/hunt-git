@@ -194,7 +194,9 @@ case $op in
     abort_all "$wt"
     if [[ $1 == integ ]]; then
       # An interrupted integrate or sync-base leaves the worktree detached.
-      gw "$wt" checkout -q "$tip_branch" || die 1 "retour sur $tip_branch impossible"
+      # Forced: one killed in the middle of a checkout also leaves changed files,
+      # which are git's, not somebody's work.
+      gw "$wt" checkout -q -f "$tip_branch" || die 1 "retour sur $tip_branch impossible"
     fi ;;
 
   witness-branch)

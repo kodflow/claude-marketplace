@@ -3,7 +3,8 @@
 # hunt-ledger — the only writer of a /hunt journal, and of the two state files
 # derived from it (status.json, active.json).
 #
-#   hunt-ledger init SLUG                     register SLUG in active.json; refused when
+#   hunt-ledger init SLUG                     register SLUG in active.json, or take it
+#                                             over; a new one is refused when
 #                                             another hunt there is SLUG-… or a prefix
 #                                             of SLUG: their worktrees would be mixed up
 #   hunt-ledger append SLUG KIND [JSON]       append one event, fold it into status.json
@@ -384,8 +385,9 @@ cmd_init() {
       die 1 "la chasse '$slug' a un propriétaire vivant (pid $(jq -r .pid <<<"$owner"))"
     fi
   fi
-  local near
-  near=$(active_read | jq -r --arg s "$slug" '[.hunts[].slug | strings | . as $o
+  # A hunt already registered is resumed under its slug, whatever stands beside it.
+  local near=""
+  [[ -n $cur && -s $d/ledger.jsonl ]] || near=$(active_read | jq -r --arg s "$slug" '[.hunts[].slug | strings | . as $o
     | select(($o | startswith($s + "-")) or ($s | startswith($o + "-")))] | .[0] // empty')
   if [[ -n $near ]]; then
     active_unlock
