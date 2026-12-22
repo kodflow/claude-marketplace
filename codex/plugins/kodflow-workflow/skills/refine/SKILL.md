@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/refine
   argument-hint: '[<slug> | <path> | <description>] [--from-plan] [--slug <name>]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r7b1192b73823`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /refine — from a settled plan to the /goal line
@@ -36,7 +36,7 @@ One word or a path: pass it, quoted, to the finder. No argument: pass `-`. Run
 it with this command alone in its call.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/plan/scripts/artifacts.sh "<slug or path>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r7b1192b73823"/skills/plan/scripts/artifacts.sh "<slug or path>"
 ```
 
 It prints ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE and GOAL_NEWER, one
@@ -107,7 +107,7 @@ decided by the user.
   entries the work touches into CONSTRAINTS, with their ID. Same for the entries
   of CLAUDE.md.
 - The project's documents that concern the subject (the `ok` entries of
-  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/docs/scripts/docs.sh compute`) and its
+  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r7b1192b73823"/skills/docs/scripts/docs.sh compute`) and its
   ADRs. A contradiction goes in CONSTRAINTS with its `file:line`, and the user
   is told.
 - Normed domain: each `Missing` row of the conformance matrix becomes a
@@ -139,7 +139,7 @@ Read `../challenge/prompt.md`, the one definition of the format, and
 
 - **`Models:` line**: copy it from the plan. Without one, write the whole line that
   `../challenge/prompt.md` gives, with the CLAUDE_TOP_UNGATED that
-  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/_shared/scripts/detect-models.sh` prints.
+  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r7b1192b73823"/skills/_shared/scripts/detect-models.sh` prints.
 - **A `review-fixes-*` plan**: one TASK per finding with its `file:line`, grouped
   by file when they do not fit. VERIFY comes from the Evidence line when it holds
   a command, otherwise from the project's test command. The patches stay in the
@@ -155,7 +155,7 @@ to correct it.
 Then run the validator:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r7b1192b73823"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
 ```
 
 Repair what the FAIL lines name and run it again, three passes at most. Never

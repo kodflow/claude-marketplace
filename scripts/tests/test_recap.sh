@@ -288,6 +288,18 @@ sleep 14
 kill "$spid" 2>/dev/null; wait "$spid" 2>/dev/null
 check "watch: a silent host is asked once a round" "1" "$(wc -l < "$slow/calls" | tr -d ' ')"
 
+# No request at the first reading: the one that appears later is said, once.
+late="$cfg/kodflow/sessions/late"; mkdir -p "$late"
+printf '%s\n' '{"version":2,"epics":[{"id":1,"title":"L"}],"tasks":[{"id":"1","epic":1,"subject":"l","status":"pending"}]}' > "$late/tasks.json"
+FAKE="$bin" PATH="$bin:$PATH" CLAUDE_CONFIG_DIR="$cfg" RECAP_FORGE_EVERY=1 "$RUN" "$SRC" watch late 1 > "$wout" 2>/dev/null &
+wpid=$!
+i=0; while [ "$i" -lt 25 ] && [ ! -f "$late/recap-requests" ]; do i=$((i + 1)); sleep 0.2; done
+jq -c '.tasks[0].description = "https://github.com/acme/widgets/pull/57"' "$late/tasks.json" > "$late/t" && mv "$late/t" "$late/tasks.json"
+check "watch: a request that appears after an empty reading is said" "yes" "$(seenline '^RECAP request github.com/acme/widgets number 57: #57 rouge$')"
+sleep 2.5
+check "watch: that one once too" "1" "$(grep -c 'widgets number 57' "$wout")"
+kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+
 # seen: first call new, same table same, changed table new, stdin too.
 t1='| Qui | Tâche |
 | toi | #2 go |'

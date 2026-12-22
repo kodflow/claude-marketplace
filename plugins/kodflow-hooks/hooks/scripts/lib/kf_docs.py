@@ -347,7 +347,7 @@ def adr_records(root):
         title = ""
         t = re.search(r"^#\s+(.+)$", text, re.M)
         if t:
-            title = re.sub(r"^ADR[ -]?\d+\s*[-\u2014:.]*\s*", "", t.group(1)).strip()
+            title = re.sub(r"^(?:ADR[- ]?)?0*%s[.:\s\u2014\u2013-]+" % int(m.group(1)), "", t.group(1), flags=re.I).strip() or t.group(1).strip()
         short = re.split(r"\s+\(`|:\s|\s\u2014\s", title)[0].replace("`", "").strip("*_ ") or title
         if len(short) > 44:
             short = short[:43].rstrip() + "\u2026"

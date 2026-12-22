@@ -27,7 +27,7 @@
 #
 # --print-sources FILE prints, of the new files in FILE, those that are source, build or
 # infrastructure files by their name or extension. The others (a report, a log, a cache,
-# an unknown extension) are what tools write. A zero byte ends each path, there and here.
+# a build folder, an unknown extension) are what tools write. A zero byte ends each path, there and here.
 #
 # manifest.json, written by review-manifest.sh:
 #   facts      the output of --print-facts
@@ -278,15 +278,37 @@ SOURCE_NAME = re.compile(
 # Folders that only reports and caches have; a report of coverage holds scripts and styles.
 WRITTEN = re.compile(r"(?:^|/)(?:(?:htmlcov|lcov-report|\.nyc_output|test-results|playwright-report|allure-(?:results|report)|"
                      r"__pycache__|\.[\w-]*cache)/|coverage/.*\.(?:js|css)$)")
-# Folders where a build puts what it makes, whatever its extension.
-BUILT = re.compile(r"(?:^|/)(?:dist|build|out|target|\.next)/")
+# Folders where a build puts what it makes, whatever its extension. A project may keep its
+# sources under the same name: see is_built.
+BUILT = re.compile(r"(?:^|/)(dist|build|out|target|\.next)(?=/)")
+# The manifests whose tool writes in such a folder beside them.
+BUILDER = {"dist": ("package.json", "pyproject.toml", "setup.py"),
+           "build": ("package.json", "pyproject.toml", "setup.py", "build.gradle", "build.gradle.kts", "CMakeLists.txt"),
+           "out": ("package.json",),
+           "target": ("Cargo.toml", "pom.xml", "build.sbt"),
+           ".next": ("package.json",)}
+followed = None
 # Tools write pages and data too: a file of these two kinds is theirs when its name, or
 # that of a folder above it, says report.
 REPORT = re.compile(r"(?:^|[^a-z])(?:coverage|reports?|results?|junit|lcov|htmlcov)(?:[^a-z]|$)")
 
 
+def is_built(path):
+    """In a build folder of which git follows no file at HEAD, or that stands at the top
+    of the tree beside the manifest of a tool that writes there."""
+    global followed
+    for m in BUILT.finditer(path):
+        if followed is None:
+            followed = [text(p) for p in git("ls-tree", "-r", "-z", "--name-only", "--full-tree", head).split(b"\0") if p]
+        folder = path[:m.end()] + "/"
+        if (not any(p.startswith(folder) for p in followed)
+                or folder.count("/") == 1 and any(p in followed for p in BUILDER[m.group(1)])):
+            return True
+    return False
+
+
 def is_source(f):
-    if classify(f) in ("binary", "lockfile", "generated", "vendored") or WRITTEN.search(f.path) or BUILT.search(f.path):
+    if classify(f) in ("binary", "lockfile", "generated", "vendored") or WRITTEN.search(f.path) or is_built(f.path):
         return False
     name = os.path.basename(f.path).lower()
     ext = name.rsplit(".", 1)[-1] if "." in name else ""

@@ -1,8 +1,8 @@
 # /ktn-issues — fixing a legitimate issue
 
-Every legitimate `rule` issue and every `other` issue is fixed in this run — all
-of them, without exception. A fix is three things in this order: a failing case
-that pins the report, the narrowest change that makes it pass, and a control
+Every selected issue is fixed in this run: the legitimate `rule` ones and the
+selected `other` ones (`triage.md`, phase 3), without exception. A fix is three
+things in this order: a failing case that pins the report, the narrowest change that makes it pass, and a control
 that proves the change did not open a hole beside it.
 
 ---
@@ -59,6 +59,10 @@ A control that stays flagged when the boundary is widened tests nothing: it sits
 too far from the edge. Move it closer and check again. Record both runs in
 `$STATE/scratch/<N>/controls.txt`.
 
+A **false negative** is the mirror case: the red case is code that must be flagged,
+and the control is correct code just outside the new condition, which must stay
+silent, checked in the same two directions.
+
 ## 5. Heavy issues, done properly
 
 Some issues are not one condition. Recognise them and do the real work:
@@ -72,7 +76,11 @@ Some issues are not one condition. Recognise them and do the real work:
 | A wrong design under the bug | Fix the design; the narrow patch that works around it is the minimal patch this skill forbids |
 
 The project's own linter applies to the change: run it on the touched
-packages and files only, with the single-file command the target documents. A fix that adds findings is not finished.
+packages and files only, with the base binary (phase 0, row 10) and the
+single-file command the target documents. The base binary lacks your fix: on the issue's
+own fixture it still prints the false positive you fixed. Leave that finding out, and those
+the base already had; any other means that the fix is not finished. That the fixed rule is
+now silent there is proved by the fixture test (section 6), then by the tip binary (`gate.md`).
 
 ## 6. Verify
 

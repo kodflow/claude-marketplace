@@ -10,11 +10,12 @@ issue, its red case, its fix and its control — nothing else.
 
 - One branch per train (`fix/issues-<train>-<date>`), cut from the fetched base
   branch of phase 0 — `origin/develop` when the target has a `develop` branch,
-  else its default branch — in the run's worktree. A train that measures over the
+  else its default branch — in a worktree of the train, where only its keeper
+  works (Roles table of `SKILL.md`). A train that measures over the
   soft review ceiling is split at an issue boundary into two branches, never
   pushed whole.
 - Parallel agents each work in a worktree and branch of their own, cut from the
-  same base. Their single commit is cherry-picked onto its train branch in
+  same base. The keeper cherry-picks their single commit onto its train branch in
   issue-number order. Never let two agents commit to the same branch.
 
 ## The commit
@@ -35,8 +36,8 @@ same; otherwise they get their own commit.
 ## Fixups from the review round
 
 The review round (`gate.md`) will find too-wide exemptions — plan on it. Its
-fixes belong to the commit of the issue they correct, not to a "review fixes"
-commit at the end:
+fixes, made by the train's keeper, belong to the commit of the issue they
+correct, not to a "review fixes" commit at the end:
 
 ```bash
 git commit --fixup=<sha of the issue's commit>

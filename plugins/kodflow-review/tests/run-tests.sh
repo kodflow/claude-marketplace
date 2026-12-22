@@ -10,6 +10,7 @@
 #      the ledger and its refusals.
 #   3. /review's scripts: the targets, the tools, the manifest and its verifier,
 #      the Stop hook.
+#   4. The hook that shows a /ktn-issues run again after a compaction.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 PLUG=$(cd "$HERE/.." && pwd)
@@ -110,6 +111,79 @@ $PY "$COLLECT" --mark "$key=open" 2>/dev/null && bad "--mark without --handled r
 $PY "$COLLECT" --config "$CFG" --tree "$T/nowhere" >/dev/null 2>&1 && bad "a tree without plugins/ refused" || ok "a tree without plugins/ refused"
 out=$($PY "$COLLECT" --config "$T/empty" 2>&1); rc=$?
 check "no feedback: exit 0, no output" "$rc:$out" "0:"
+
+# --kind, --summary, the ledger kept whole, delivered:<PR>, --reopen.
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --kind agent,hook 2>/dev/null)
+check "--kind keeps the named kinds" "$(q 'print(sorted(set(r["kind"] for r in rows)))')" "['agent', 'hook']"
+sum=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --summary 2>/dev/null)
+check "--summary: one line per kind, no text" "$(printf '%s\n' "$sum" | grep -c .)" 5
+check "--summary counts the brief" "$(printf '%s\n' "$sum" | grep '^brief' | cut -f2-4 | tr '\t' ' ')" "targets 1 entries 1 needs 1"
+L2=$T/ledger/two.tsv
+good=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --kind brief 2>/dev/null | $PY -c 'import json,sys; print(json.loads(sys.stdin.readline())["needs"][0]["key"])')
+$PY "$COLLECT" --handled "$L2" --mark "$good=out-of-scope" && ok "--mark accepts a key the --kind filter hid" || bad "--mark accepts a key the --kind filter hid"
+rm -f "$L2"
+$PY "$COLLECT" --handled "$L2" --mark "$good=fixed" --mark "bad=fixed" 2>/dev/null && bad "a bad pair refused" || ok "a bad pair refused"
+[ ! -s "$L2" ] && ok "a bad pair leaves the ledger unchanged" || bad "a bad pair leaves the ledger unchanged"
+$PY "$COLLECT" --handled "$L2" --mark "$good=fixed:12" 2>/dev/null && bad "a PR suffix only on delivered" || ok "a PR suffix only on delivered"
+$PY "$COLLECT" --handled "$L2" --mark "$good=delivered:xx" 2>/dev/null && bad "a non numeric PR refused" || ok "a non numeric PR refused"
+$PY "$COLLECT" --handled "$L2" --mark "$good=delivered:42" && ok "--mark delivered:<PR>" || bad "--mark delivered:<PR>"
+check "the PR is the fourth column" "$(cut -f2,4 "$L2")" "delivered	42"
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L2" --kind brief 2>/dev/null)
+check "a delivered need is not reported" "$(printf '%s' "$out" | grep -c .)" 0
+$PY "$COLLECT" --handled "$L2" --reopen 41 >/dev/null
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L2" --kind brief 2>/dev/null)
+check "--reopen of another PR changes nothing" "$(printf '%s' "$out" | grep -c .)" 0
+$PY "$COLLECT" --handled "$L2" --reopen 42 >/dev/null
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L2" --kind brief 2>/dev/null)
+check "--reopen brings the need back, tagged again" "$(q 'print(rows[0]["needs"][0].get("again"))')" True
+check "the ledger stays append only" "$(wc -l < "$L2" | tr -d ' ')" 2
+L3=$T/ledger/three.tsv
+printf '%s\topen\t2000-01-01\n' "$good" > "$L3"
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L3" --kind brief 2>/dev/null)
+check "an open need reported later comes back" "$(q 'print(rows[0]["needs"][0].get("again"))')" True
+printf '%s\topen\t2999-01-01\n' "$good" > "$L3"
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L3" --kind brief 2>/dev/null)
+check "an open need not reported since stays hidden" "$(printf '%s' "$out" | grep -c .)" 0
+at() { $PY -c 'import datetime,sys; print(datetime.datetime.fromtimestamp(int(sys.argv[1])).strftime(sys.argv[2]))' "$1" "$2"; }
+printf '%s\topen\t%s\n' "$good" "$(at $((now - 1)) %Y-%m-%dT%H:%M:%S)" > "$L3"
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L3" --kind brief 2>/dev/null)
+check "an open need reported later the same day comes back" "$(q 'print(rows[0]["needs"][0].get("again"))')" True
+printf '%s\topen\t%s\n' "$good" "$(at "$now" %Y-%m-%d)" > "$L3"
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L3" --kind brief 2>/dev/null)
+check "a date alone counts as the end of that day" "$(printf '%s' "$out" | grep -c .)" 0
+printf '%s\topen\t%s\n' "$good" "$(at "$now" %Y-%m-%dT%H:%M:%S)" > "$L3"
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L3" --kind brief 2>/dev/null)
+check "an open need reported within the second of the mark comes back" "$(q 'print(rows[0]["needs"][0].get("again"))')" True
+rm -f "$L3"; $PY "$COLLECT" --handled "$L3" --mark "$good=delivered:00228"
+check "a PR number is recorded without its leading zeros" "$(cut -f4 "$L3")" 228
+$PY "$COLLECT" --handled "$L3" --mark "$good=delivered:²" 2>/dev/null && bad "a PR of other digits refused" || ok "a PR of other digits refused"
+rm -f "$L3"; $PY "$COLLECT" --handled "$L3" --mark "$good=open"
+grep -qE "^$good.open.[0-9-]{10}T[0-9:]{8}\$" "$L3" && ok "--mark writes the time" || bad "--mark writes the time" "$(cat "$L3")"
+
+echo "== the commands of /lint and /debug"
+LG=$T/lint; mkdir -p "$LG/bin" "$LG/p/tmp" "$LG/p/cmd/ktn-linter" "$LG/out"; git init -q "$LG/p"
+printf '#!/bin/sh\necho "$3" >> "%s"\nprintf x > "$3"\nchmod +x "$3"\n' "$LG/built" > "$LG/bin/go"; chmod +x "$LG/bin/go"
+sed -n '/^KTN="" RUN=run/,/^echo /p' "$PLUG/skills/lint/go.md" > "$LG/find.sh"
+sed 's/^CHECK=""/CHECK=1/' "$LG/find.sh" > "$LG/check.sh"
+resolve() { (cd "$LG/p" && PATH="$LG/bin:/usr/bin:/bin" TMPDIR="$1" bash "$2"); }
+: > "$LG/built"; out=$(resolve "$LG/p/tmp" "$LG/find.sh"); built=$(cat "$LG/built")
+case "$built" in ''|"$LG"/p/*|*/lint/p/*) bad "a linter is built outside the project" "$built" ;; *) ok "a linter is built outside the project" ;; esac
+check "and nothing is written in the project" "$(find "$LG/p" -path "$LG/p/.git" -prune -o -print | grep -c .)" 4
+check "the built linter is the one named" "$out" "KTN=$built RUN=run"
+case "$built" in */ktn-??????/ktn-linter) rm -rf "${built%/*}" ;; esac
+: > "$LG/built"; resolve "$LG/out" "$LG/find.sh" >/dev/null
+check "a TMPDIR outside the project is used" "$(grep -c '/lint/out/ktn-' "$LG/built")" 1
+: > "$LG/built"; out=$(resolve "$LG/out" "$LG/check.sh")
+check "--check builds nothing" "$(grep -c . "$LG/built") $out" "0 KTN= RUN=run"
+
+# The files a bisection copies in and takes out, on a commit that follows one of them
+B=$T/bisect; git init -q "$B"; echo old > "$B/fix.txt"; git -C "$B" add fix.txt
+git -C "$B" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm one
+takeout=$(sed -n 's/^ *`\(git checkout -q -- "$f".*\)`\..*/\1/p' "$PLUG/skills/debug/techniques.md")
+check "the take-out command is found" "$(printf '%s\n' "$takeout" | grep -c 'rm -f')" 1
+echo new > "$B/fix.txt"; echo new > "$B/other.txt"
+for f in fix.txt other.txt; do (cd "$B" && f=$f bash -c "$takeout"); done
+check "a followed file has its text back, the other is gone" "$(cat "$B/fix.txt") $(git -C "$B" status --porcelain | grep -c .)" "old 0"
 
 # ---------------------------------------------------------------------------
 # The scripts of /review. Every repository is built here; the forge and ssh are
@@ -553,7 +627,7 @@ check "a file that the setup left out, edited while the tools run" "$(row) $(man
 check "and still said after a second run" "$(row) $(manifest_moved)" "changed: data.txt 1"; rm -f "$Q/data.txt"; echo b > "$Q/m.sh"
 cp "$R/mk" "$Q/Makefile"; save "$Q"; again; check "a new source file that appears while the tools run" "$(row)" "changed: made.py"; rm -f "$Q/made.py" "$Q/made.txt"
 # made FILE...: a commit whose `make test` writes these files, then in GOT the row of the tools.
-made() { printf 'test:\n\t@mkdir -p coverage .x_cache dist sub/target obj templates config test-reports; for f in %s; do echo x > $$f; done\n' "$*" > "$Q/Makefile"; save "$Q"; again; GOT=$(row); }
+made() { printf 'test:\n\t@for f in %s; do mkdir -p $$(dirname $$f); echo x > $$f; done\n' "$*" > "$Q/Makefile"; save "$Q"; again; GOT=$(row); }
 unmade() { gt "$Q" clean -qfd; }
 O="coverage.out junit.xml coverage.json test.log report.html lcov.info notes.txt odd.zzz .coverage coverage/prettify.js .x_cache/a.py coverage/index.html test-reports/a.json test-results.json dist/app.js sub/target/gen.rs obj/a.o obj/a.d"
 made $O; check "reports, logs and caches that the tests write" "$TREE $GOT" "$Q same: "
@@ -564,6 +638,15 @@ for f in conftest.py x.go pom.xml m.mk package.json ci.yml CMakeLists.txt Docker
 done
 made notes.txt; check "a tree with a note alone" "$GOT $(manifest_moved)" "same:  0"; echo 'a:' > "$Q/GNUmakefile"; check "a Makefile added after the tools" "$(manifest_moved)" 1; unmade
 printf 'test:\n\t@echo "a:" > GNUmakefile\n' > "$Q/Makefile"; save "$Q"; again; check "or while they run" "$(row)" "changed: GNUmakefile"; unmade
+# A folder named build, out, target or dist may hold sources: git follows a file in it.
+KEPT=$Q; newrepo built; Q=$R/built; git -C "$Q" config user.email t@example.com
+mkdir -p "$Q/internal/build" "$Q/build" "$Q/out" "$Q/dist"; for f in internal/build/a.go build/ci.go out/b.sh dist/a.js; do echo x > "$Q/$f"; done
+echo 'module x' > "$Q/go.mod"; save "$Q"; gt "$Q" switch -q -c change
+for f in internal/build/task.go build/x.go out/c.sh dist/b.js; do made "$f"; check "a new source beside followed ones ($f)" "$GOT" "changed: $f"; unmade; done
+made internal/build/note.txt internal/build/out/x.go; check "a product inside such a folder" "$GOT" "same: "; unmade
+echo '{}' > "$Q/package.json"; made dist/b.js; check "a followed dist, beside the manifest of a tool that writes there" "$GOT" "same: "; unmade
+made internal/build/task.go; check "that manifest says nothing of a folder below" "$GOT" "changed: internal/build/task.go"; unmade
+Q=$KEPT
 cp "$R/mk.kept" "$Q/Makefile"; save "$Q"; again; row >/dev/null
 # The flags of the user's index hide nothing.
 for f in assume-unchanged skip-worktree; do
@@ -1063,6 +1146,57 @@ printf 'import sys\nsys.exit(9)\n' > "$O/json.py"
 setup "$O" ""; check "spaces, accents, a deletion, a rename, a binary, a trap" \
     "$RC $(jq -c '[.files[]|[.path,.class,.hunks,.symbols]]|sort' "$SCRATCH/facts.json")" \
     '0 [["b in","binary",0,[]],["d é/gone f.sh","code",1,[]],["d é/n w.sh","code",1,["f"]],["json.py","code",1,[]],["new name.sh","rename",0,[]]]'
+
+echo "== on-compact: the /ktn-issues run of this session"
+HK=$PLUG/hooks; KS=$R/state; KD=$KS/ktn-issues/o-r; mkdir -p "$KD"
+check "hooks.json calls it after a compaction only" \
+    "$(jq -r '.hooks.SessionStart[] | .matcher + " " + .hooks[0].command' "$HK/hooks.json")" 'compact "${CLAUDE_PLUGIN_ROOT}"/hooks/scripts/on-compact.sh'
+[ -x "$HK/scripts/on-compact.sh" ] && ok "on-compact.sh executable" || bad "on-compact.sh executable"
+# compacted SESSION: CTX is what Claude reads, RAW what the hook printed.
+compacted() {
+    RAW=$(printf '{"session_id":"%s","source":"compact"}' "$1" | XDG_STATE_HOME=$KS /bin/bash "$HK/scripts/on-compact.sh" 2>&1); RC=$?
+    CTX=$(printf '%s' "$RAW" | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null)
+}
+has() { case "$CTX" in *"$2"*) ok "$1" ;; *) bad "$1" "no [$2] in: $CTX$RAW" ;; esac; }
+hasnt() { case "$CTX" in *"$2"*) bad "$1" "$CTX" ;; *) ok "$1" ;; esac; }
+row() { printf '%s\trule\t%s\t-\t%s\t\t\t%s\n' "$1" "$2" "$3" "${4:-n}"; }
+compacted s1; check "no run: silent" "$RC:$RAW" "0:"
+printf 'SESSION=s1\nARGS=--all-kinds\nWRAPPER=heavy $(touch %s/pwned) --\nLINTER_BIN=/x/base-abc\n' "$KD" > "$KD/run.env"
+compacted s1; has "a run without a ledger is sent to the inventory" "phase 1"
+{ printf 'number\tkind\tverdict\tprecedent\tstate\tcommit\ttrain\tnote\n'; row 11 lazy closed-lazy; row 12 legitimate red "a \"quoted\" shape"
+  row 13 obsolete closed-obsolete; row 14 legitimate needs-info; row 15 n/a deferred; row 16 legitimate shipped; row 17 legitimate judged; } > "$KD/ledger.tsv"
+compacted s1
+has "the settings come back" 'LINTER_BIN=/x/base-abc'
+has "a value is printed as it is" 'WRAPPER=heavy $(touch'; [ -e "$KD/pwned" ] && bad "run.env is not run" || ok "run.env is not run"
+has "each state is counted" "7 issues: closed-lazy 1, red 1, closed-obsolete 1, needs-info 1, deferred 1, shipped 1, judged 1"
+has "an open issue is listed" "$(row 12 legitimate red 'a "quoted" shape')"
+has "only the open ones are" "Without a final state: 2"; hasnt "a final issue is not listed" "$(row 14 legitimate needs-info)"
+has "the skill folder is named" "$PLUG/skills/ktn-issues"
+compacted s2; check "the run of another session: silent" "$RC:$RAW" "0:"
+sed 's/$/\r/' "$KD/run.env" > "$KD/crlf" && mv "$KD/crlf" "$KD/run.env"; compacted s1; has "CRLF run.env" "LINTER_BIN=/x/base-abc"
+printf 'SESSION=s1\nARGS=--triage-only\n' > "$KD/run.env"; compacted s1; has "triage only: a legitimate verdict is final" "Without a final state: 1"
+row 1 lazy closed-lazy > "$KD/ledger.tsv"; compacted s1; check "every issue final: silent" "$RC:$RAW" "0:"
+i=1; while [ $i -le 60 ]; do row $i legitimate red "$(printf '%0900d' 0)"; i=$((i+1)); done > "$KD/ledger.tsv"; compacted s1
+has "a long ledger is cut" "40 more are only in the file."; [ "${#CTX}" -lt 8000 ] && ok "and stays short" || bad "and stays short" "${#CTX}"
+printf '11\trule\tlegitimate\t-\tred\t\t\ta\033[31mred\007 title\n' > "$KD/ledger.tsv"; compacted s1
+has "control characters are dropped" "a[31mred title"
+printf '11\trule\tlegitimate\t-\tred\t\t\tb\302\23331mred \342\200\256title é\n' > "$KD/ledger.tsv"; compacted s1
+has "so are the C1 range and the direction marks" "b31mred title é"
+printf 'SESSION=s1\nARGS=--triage-only\n' > "$KD/run.env"; row 7 n/a judged > "$KD/ledger.tsv"; compacted s1
+check "triage only: a selected defect is final once judged" "$RC:$RAW" "0:"
+row 7 lazy judged > "$KD/ledger.tsv"; compacted s1; has "triage only: a lazy verdict still waits for its closure" "Without a final state: 1"
+# Several runs of one session: the newest open one in full, the others named.
+K2=$KS/ktn-issues/o-second; mkdir -p "$K2" "$KS/ktn-issues/aside/o-third"
+printf 'SESSION=s1\nARGS=\n' > "$KD/run.env"; cp "$KD/run.env" "$K2/run.env"; cp "$KD/run.env" "$KS/ktn-issues/aside/o-third/run.env"
+touch -t 202601010000 "$KD/run.env"
+row 1 legitimate red > "$KD/ledger.tsv"; row 2 lazy closed-lazy > "$K2/ledger.tsv"; compacted s1
+has "a newer finished run does not hide an older open one" "RUN UNDER WAY — $KD"; hasnt "and is not named" "$K2"
+row 2 legitimate red > "$K2/ledger.tsv"; compacted s1
+has "two open runs: the newest in full" "RUN UNDER WAY — $K2"; has "the other by its folder" "Another open run of this session: $KD"
+hasnt "a run put aside is not shown" "o-third"
+rm -rf "$K2"; compacted s1; hasnt "one open run: no other is named" "Another open run"
+check "unreadable input" "$(printf 'no json' | XDG_STATE_HOME=$KS /bin/bash "$HK/scripts/on-compact.sh" 2>&1; echo $?)" 0
+check "without jq" "$(printf '{}' | PATH=$R/nojq bash "$HK/scripts/on-compact.sh"; echo $?)" 0
 
 echo
 echo "kodflow-review: $pass passed, $fail failed"

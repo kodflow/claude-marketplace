@@ -16,15 +16,17 @@ A plan prints its values as well as saving them. Send the output of every `run -
 terragrunt run --all --out-dir "<dir>" -- plan -no-color > "<scratch>/plan.log" 2>&1; rc=$?; echo "exit=$rc" >> "<scratch>/plan.log"; exit $rc
 ```
 
-Never read or show this log. After every plan, this names the units whose dependency has no outputs yet, and those planned with `mock_outputs`:
+Never read or show this log. After every plan, this names the units whose dependency has no outputs yet, and those planned with `mock_outputs`, each with that dependency. It prints the two paths, absolute or relative, and a count, nothing else:
 
 ```bash
-grep -oE '.* is a dependency of .* (but detected no outputs|that has no outputs, but mock outputs provided|that has no outputs, resolving its outputs to an empty object)' "<scratch>/plan.log" | sed -E 's#^([^/[]*\[[^]]*\])?[^/]*/#/#' | sort -u
+LC_ALL=C sed -nE -e '/(but detected no outputs|that has no outputs, (but mock outputs provided|resolving its outputs to an empty object))/!d' -e 's#^(.*Config |(.*msg=")?([^"=]*[]:*A-Z] +)?[[:space:]]*)"?(\.{0,2}/[^"=]*\.hcl(\.json)?)"? is a dependency of "?(\.{0,2}/[^"=]*\.hcl(\.json)?)"? (but detected|that has) no outputs.*#\6 reads \4#p' -e t -e 's/.*/?/p' "<scratch>/plan.log" | LC_ALL=C sort | awk '$0 == "?" { n++; next } !seen[$0]++; END { if (n) print "not read: " n }'
 ```
+
+`not read: <n>`: that many lines speak of missing outputs and their paths could not be read. Which units they name is not known: before any apply, give the user the path of the log and wait for the units they find in it.
 
 Mocks merged with an existing state give no message: `grep -rnE --include='*.hcl' 'mock_outputs_merge_(strategy_with_state|with_state)' .` from the root of the configuration. Any value but `no_merge` or `false`: before any apply, tell the user which units can hold a mocked input that the log does not show.
 
-On a failure, also run the block of `terraform.md`, Apply, step 4, on `plan.log`. A failure that a missing output does not explain: give the path of the log to the user, who reads it and deletes it. Otherwise delete `<scratch>`.
+On a failure, also run the block of `terraform.md`, Apply, step 4, on `plan.log`. A failure that a missing output does not explain, or a `not read` line: give the path of the log to the user, who reads it and deletes it. Otherwise delete `<scratch>`.
 
 ## Plan only (--plan --all)
 

@@ -395,6 +395,33 @@ for n in 1 2 3 4 5; do
 done
 check "two hunts sync at once, five times, without a failure" test ! -e "$T/sync.fail"
 
+# Another hunt fetches a rewritten base between the checks and the move: the
+# commits of this one, which the base held a moment before, stay on its branch.
+git clone -q --bare "$T/up.git" "$T/race.git"; git clone -q "$T/race.git" "$T/race"
+mkdir -p "$S/race"
+jq -n --arg p "$T/race" '{topic:"race", matrix:["c1"], thresholds:{cap:3},
+  repos:{r:{path:$p, forge:"local", owned:true, base:"main", mr_target:"main"}}}' >"$S/race/scope.json"
+hunt-ledger init race >/dev/null; approve race
+hunt-git race r integ-init main >/dev/null
+RW=$T/wt/race-hunt-race
+echo kept >"$RW/kept"; hunt-git race r commit integ "fix: kept" >/dev/null
+kept=$(hunt-git race r tip)
+rewritten=$(git -C "$T/race" commit-tree -p "$kept^" -m "rewritten base" "$kept^^{tree}")
+merged=$(git -C "$T/race" commit-tree -p "$kept" -m "upstream, after the merge" "$kept^{tree}")
+git -C "$T/race" push -q origin "$merged:refs/heads/main"
+mkdir -p "$T/shim2"
+cat >"$T/shim2/git" <<SH
+#!/usr/bin/env bash
+"$(command -v git)" "\$@"; rc=\$?
+case " \$* " in *" merge-base --is-ancestor $kept "*) "$(command -v git)" -C "$T/race" update-ref refs/remotes/origin/main $rewritten ;; esac
+exit \$rc
+SH
+chmod +x "$T/shim2/git"
+PATH="$T/shim2:$PATH" hunt-git race r sync-base >/dev/null 2>&1
+check "the base was rewritten during sync-base" test "$(git -C "$T/race" rev-parse origin/main)" = "$rewritten"
+check "a base rewritten during sync-base drops no commit of the hunt" \
+  git -C "$T/race" merge-base --is-ancestor "$kept" "$(hunt-git race r tip)"
+
 # The hunt starts on the remote base whatever the local branch holds.
 git -C "$T/up" push -q origin main:develop
 start_on() { # SLUG BASE — a hunt on a fresh clone whose local main holds a private commit
@@ -555,6 +582,8 @@ hunt-ledger append w label '{"repo":"r","issue":5,"label":"hunt:needs-decision"}
 hunt-ledger append w label '{"repo":"r","issue":6,"label":"fixed-local"}' >/dev/null
 hunt-ledger append w decision '{"repo":"r","issue":6,"title":"x","question":"?"}' >/dev/null
 hunt-ledger append w label '{"repo":"r","issue":7,"label":"hunt:fixed-local"}' >/dev/null
+# A verdict of another pass: the gate leaves it out, the text of the MR too.
+hunt-ledger append w verdict '{"pass":2,"cell":"c1","repo":"r","result":"waived","issue":9}' >/dev/null
 from=$(hunt-ledger read w | tail -n 1 | jq .seq)
 jq -cn --argjson f "$from" '$f + range(1; 1201) | {seq:., ts:1, kind:"job", label:"witness c1 with a label of a usual length",
   rc:0, exclusive:false, waited_ms:0, run_ms:10, concurrency:1}' >>"$S/w/ledger.jsonl"
@@ -563,6 +592,8 @@ check "the ledger is larger than one argument may be" test "$(wc -c <"$S/w/ledge
 check "hunt-push pushes with a waived cell and a long ledger" hunt-push w
 check "the MR lists the waived issue as not fixed, and does not close it" \
   bash -c 'b=$(jq -r .body "$0"); grep -q "Not fixed" <<<"$b" && grep -q "Issue #5:" <<<"$b" && ! grep -qiE "(clos|fix|resolv)[a-z]*:? +#5" <<<"$b"' "$S/w/forge-local/r/mrs/1.json"
+check "a verdict of another pass adds nothing to the MR" \
+  test "$(jq -r .body "$S/w/forge-local/r/mrs/1.json" | grep -c 'Issue #9:')" = 0
 check "it closes the fixed issue, not the one that waits for a decision since" \
   test "$(jq -r .body "$S/w/forge-local/r/mrs/1.json" | grep '^Closes' | paste -sd ' ' -)" = "Closes #7"
 

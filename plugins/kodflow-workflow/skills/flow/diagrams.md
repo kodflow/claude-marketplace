@@ -104,7 +104,7 @@ The whole thing. Default view.
   /lint              `make lint` if the Makefile has it, else the toolchain, to zero
   /hunt "<topic>"    matrix ──▶ verified issues ──▶ fixes ──▶ frozen pass ──▶ MR
   ◆ one scope approval; nothing is pushed before a frozen pass finds nothing
-  /ktn-issues        all open issues ──▶ precedents ──▶ close lazy · fix the rest
+  /ktn-issues        linter reports ──▶ precedents ──▶ close lazy · fix the rest
   ◆ narrow, never widen: every exemption gets a control and a breaker pass
 
 
@@ -221,7 +221,7 @@ skills barely call each other, they hand each other files.
                      only with neither                   no forge and no note store
 
   /adr             docs/adr/NNNN-kebab-title.md          the decision map at
-                     docs/adr/README.md (the index)      SessionStart, docs_search
+                     docs/adr/README.md (if it exists)   SessionStart, docs_search
 
   /docs            docs/<the catalogue>                  /plan  /challenge  /refine
                                                          the SessionStart index

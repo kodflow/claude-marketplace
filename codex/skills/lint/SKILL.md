@@ -29,9 +29,9 @@ Use the library-documentation tool and `query-docs` to check a linter rule or a 
 | nothing | the whole project, findings fixed |
 | `<path>` | lint and fix that path only; the final check covers that path only; nothing outside it changes |
 | `--changed` | the files changed against the default branch plus the working tree |
-| `--check` | report only: no formatter, no autofix, no edit, no worktree, no `ktn-linter prompt` (it writes files); build and tests are skipped |
+| `--check` | report only, and nothing is written in the project: no formatter, no autofix, no edit, no worktree, no `ktn-linter prompt` (it writes files); build and tests are skipped |
 
-The options combine. For Go, a path or `--changed` becomes the packages that hold those files.
+The options combine. For Go, a path or `--changed` becomes the packages that hold those files: only the findings of the files asked for are fixed, those of the other files are reported, never edited.
 
 ## Contract
 
@@ -70,7 +70,7 @@ First match wins:
 | Go without ktn-linter | Read `generic.md`, with golangci-lint |
 | Any other language | Read `generic.md`, with the language's tools |
 
-**The `lint` target.** When CI lints with another command, use that command in its place, with the same steps. Build and test once, run it, fix under the Contract until only contested findings are left, run all the tests, run it a last time. It takes no path: with a path or `--changed`, keep and fix only the findings inside the scope, and the final check is "no finding left inside the scope". With `--check`, run it alone, without build, tests or fixes. When it fixes or formats, never run it with `--check`, a path or `--changed`: take the language's own route below.
+**The `lint` target.** When CI lints with another command, use that command in its place, with the same steps. Build and test once, run it, fix under the Contract until only contested findings are left, run all the tests, run it a last time. It takes no path: with a path or `--changed`, fix only the findings inside the scope, report the others, and the final check is "no finding left inside the scope". With `--check`, run it alone, without build, tests or fixes. When it fixes or formats, never run it with `--check`, a path or `--changed`, nor with `--check` when it writes anything else in the project: take the language's own route below.
 
 Several languages: build and test once for all, then one language after the other (primary first), each under its own file. After the last one, run all the tests again (a new failure: Contract, item 1, then lint again the languages where a fix was reverted) and write one report.
 
@@ -87,8 +87,9 @@ One report, whatever the route:
   Findings         : <before> -> <after>, per language
   Build and tests  : pass | FAIL (<which>) | already failing before: <which>
   Contested        : <finding, reason, issue link>
+  Outside the scope: <findings of other files, left as they are>
   Not enabled      : <e.g. ktn-linter phase 8 (tests)>
-  Not run          : <tool missing>
+  Not run          : <tool missing, or one that --check leaves out because it writes in the project>
 ```
 
 ## Links

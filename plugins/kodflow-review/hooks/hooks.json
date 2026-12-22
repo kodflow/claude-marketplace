@@ -1,0 +1,8 @@
+{
+  "description": "One event. SessionStart after a compaction: when this session has a /ktn-issues run under way, its settings and the issues still open are put back in front of Claude. Reads the run's state folder, writes nothing, never blocks.",
+  "hooks": {
+    "SessionStart": [
+      { "matcher": "compact", "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/scripts/on-compact.sh", "timeout": 5 } ] }
+    ]
+  }
+}

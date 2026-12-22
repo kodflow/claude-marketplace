@@ -354,15 +354,17 @@ requests() {
 
 # Compare with the last reading. A request the forge did not give keeps its
 # last known text: an outage is not a change. One that had none is said when the
-# forge first answers.
+# forge first answers. Nothing is said at the first reading, even when it found no
+# request: from the next one on, a request that appears is a change.
 requests_changes() { # new text; the old one is in recap-requests, else in $old_req
-    local file="$dir/recap-requests" old="$old_req"
-    [ -f "$file" ] && old="$(cat "$file")"
+    local file="$dir/recap-requests" old="$old_req" known="$old_read"
+    [ -f "$file" ] && { old="$(cat "$file")"; known=1; }
+    old_read=1
     old_req="$(printf '%s\n%s\n%s\n' "$old" "--" "$1" | awk -F'\t' '
         $0 == "--" { new = 1; next } $1 == "" { next }
         !new { was[$1] = $0; next }
         $2 == "?" && ($1 in was) { print was[$1]; next } { print }')"
-    if [ -n "$old" ]; then
+    if [ -n "$known" ]; then
         printf '%s\n%s\n%s\n' "$old" "--" "$old_req" | awk -F'\t' '
             $0 == "--" { new = 1; next } $1 == "" { next }
             !new { text[$1] = $2; next }
@@ -376,7 +378,7 @@ watch_state() {
     local every="${1:-30}" st new old="" text out last=0 told="" now_s
     case "$every" in ''|*[!0-9]*|0) every=30 ;; esac
     local forge_every="${RECAP_FORGE_EVERY:-300}"
-    old_req=""
+    old_req="" old_read=""
     # No trap to remove it: bash then prints a line when the watch is stopped.
     [ -d "$dir" ] && printf '%s\n' "$$" > "$dir/recap-watch" 2>/dev/null
     while :; do
@@ -399,6 +401,8 @@ watch_state() {
                         told=1; echo "RECAP CI not followed: gh or glab is missing or did not answer"
                     fi
                     requests_changes "$text"
+                elif [ -z "$old_read" ] && [ ! -f "$dir/recap-requests" ]; then
+                    requests_changes ""
                 fi
             fi
         fi

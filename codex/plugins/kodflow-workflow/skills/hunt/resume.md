@@ -24,7 +24,12 @@ this module works, a `/clear` in the middle of a hunt costs a few minutes.
 
 ## 2. Repositories back to a known state
 
-First: if the ledger has no `pass-start` and one `owned` repository has no
+First: if the ledger has no `start`, the approval was never recorded, and every
+script refuses the scope. Show the approval screen of `SKILL.md`, Phase 1, again; on
+**start**, run Phase 2 from step 1 and leave the rest of this module. Never write
+that event without the answer: `scope.json` may have changed since.
+
+Then: if the ledger has no `pass-start` and one `owned` repository has no
 `tip-after`, the start was never finished, whatever stopped it. Run
 `hunt-git <slug> <repo> abort integ` for each integration worktree that exists,
 then Phase 2 of `SKILL.md` again from step 2 (every step may be repeated; the
@@ -52,7 +57,10 @@ worktree:
    `hunt-git <slug> <repo> integ-init <base>` re-attaches the integration
    worktree. If it exists but does not match, `bundle-restore` refuses to move
    it and only fetches the bundle's objects: `reset-tip <bundle sha>` when that
-   SHA is an ancestor, otherwise the user decides.
+   SHA is an ancestor, otherwise the user decides;
+4. when the tip is the SHA of the last `tip-after` and no `bundle` event of this
+   repository has that `sha`, the session stopped between the two: run
+   `hunt-git <slug> <repo> bundle` and append `bundle`.
 
 ## 3. Worktrees: resume or discard
 

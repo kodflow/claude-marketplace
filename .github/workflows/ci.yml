@@ -450,6 +450,11 @@ jobs:
       - name: The reviewers' workflow briefs, merges and judges
         run: node --test scripts/tests/test_review_fanout.mjs
 
+      # /ktn-issues judges its reports in a workflow script: the second agent is
+      # not told the verdict, and nothing closes without its proofs.
+      - name: The verdicts of /ktn-issues are challenged blind
+        run: node --test scripts/tests/test_issue_verdicts.mjs
+
       # /project creates every new checkout under the CODE_HOME this prints.
       # A wrong pick scatters code into a folder macOS may lock the shell out
       # of, so the ranking is asserted against fake homes on both platforms.

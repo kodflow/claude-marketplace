@@ -261,9 +261,10 @@ case $op in
       || die 1 "$integ_wt n'est pas sur $tip_branch"
     up="refs/remotes/$remote/$base"
     fetch_base "$base" || die 1 "lecture de $remote/$base impossible: $tip_branch inchangé"
+    up=$(commit_of "$up")   # read once: another hunt may fetch a rewritten base meanwhile
     if g merge-base --is-ancestor "$up" "$before"; then printf '%s\n' "$before"; exit 0; fi
     if g merge-base --is-ancestor "$before" "$up"; then
-      new=$(commit_of "$up")               # no commit of the hunt yet: a plain move
+      new=$up                              # no commit of the hunt yet: a plain move
     else
       make_bundle >/dev/null
       gw "$integ_wt" checkout -q --detach "$before"
