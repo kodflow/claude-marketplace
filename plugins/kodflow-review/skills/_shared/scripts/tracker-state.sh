@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The state /feature and /fix need before they start: what detect-tracker.sh
 # reports, then one line for each of the 20 most recent ledger files, and one for
-# each of 20 more that a local feature/* or fix/* branch holds and the checkout
-# lacks, or holds with another text:
+# each of 20 more that a feature/* or fix/* branch, local or last fetched from
+# origin, holds and the checkout lacks, or holds with another text:
 #   LEDGER <path> | <branch> | <title>
 #   LEDGER <ref>:<path> | <branch> | <title>
 # <branch> and <title> come from the front matter, empty when absent. <ref> is
@@ -56,7 +56,7 @@ for f in "$dir"/*.md; do
 done
 n=0
 git -C "$root" for-each-ref --count="$refs" --sort=-committerdate --format='%(refname)' \
-    refs/heads/feature refs/heads/fix 2>/dev/null | while IFS= read -r ref; do
+    refs/heads/feature refs/heads/fix refs/remotes/origin/feature refs/remotes/origin/fix 2>/dev/null | while IFS= read -r ref; do
   while IFS=$'\t' read -r blob file; do
     case "$file" in *.md) ;; *) continue ;; esac
     blob="${blob##* } ${file##*/}"
@@ -65,13 +65,17 @@ git -C "$root" for-each-ref --count="$refs" --sort=-committerdate --format='%(re
     branch=$(git -C "$root" cat-file blob "${blob%% *}" 2>/dev/null | entry - | awk -F ' [|] ' '{ print $2 }')
     case "$seen" in *$'\n'"= $branch $file"$'\n'*) continue ;; esac
     seen="$seen= $branch $file"$'\n'
-    from=$ref
-    if [ -n "$branch" ] && own=$(git -C "$root" rev-parse -q --verify "refs/heads/$branch:$file" 2>/dev/null); then
-      from=refs/heads/$branch
+    from=$ref own=""
+    [ -z "$branch" ] || for own in "refs/heads/$branch" "refs/remotes/origin/$branch" ""; do
+      [ -n "$own" ] && git -C "$root" rev-parse -q --verify "$own:$file" >/dev/null 2>&1 && from=$own && break
+    done
+    if [ -n "$own" ]; then
+      own=$(git -C "$root" rev-parse "$own:$file" 2>/dev/null)
       # The checkout may hold that very text, and the branch read here an older one.
       case "$seen" in *$'\n'"$own ${file##*/}"$'\n'*) [ "$own" = "${blob%% *}" ] || continue ;; esac
     fi
-    git -C "$root" show "$from:$file" 2>/dev/null | entry "${from#refs/heads/}:$file"
+    name=${from#refs/heads/}
+    git -C "$root" show "$from:$file" 2>/dev/null | entry "${name#refs/remotes/}:$file"
     n=$((n + 1))
     [ "$n" -lt "$cap" ] || break 2
   done <<EOF

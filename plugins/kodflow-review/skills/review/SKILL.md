@@ -165,7 +165,7 @@ The other files number their steps; the numbers are given here.
   comments), and the PR or MR with its linked issue when there is one
   (`forge.md`); `.claude/issues/*.md` whose `branch:` is the reviewed branch is the
   trail of a local subject. When that branch is not the checked-out one and holds the
-  file (`git ls-tree --name-only <branch> .claude/issues/`), read it there with
+  file (`git ls-tree --full-tree --name-only <branch> .claude/issues/`), read it there with
   `git show <branch>:<path>`: the checkout may hold an earlier text. Keep every acceptance
   criterion word for word; when there is none, say so and invent none.
 - Note the project's convention documents (CLAUDE.md of the root and the touched
