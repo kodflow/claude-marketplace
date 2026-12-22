@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/lint
   argument-hint: '[path] [--check] [--changed]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r789668385d7a`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-re3d62d1c9b38`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /lint - Multi-Language Linting
@@ -20,7 +20,7 @@ the arguments
 
 Detection result of this repository (JSON from `detect-project.sh`):
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r789668385d7a"/skills/_shared/scripts/detect-project.sh || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-re3d62d1c9b38"/skills/_shared/scripts/detect-project.sh || true`
 
 Use the library-documentation tool and `query-docs` to check a linter rule or a framework's lint configuration.
 
@@ -72,7 +72,7 @@ First match wins:
 | Go without ktn-linter | Read `generic.md`, with golangci-lint |
 | Any other language | Read `generic.md`, with the language's tools |
 
-**The `lint` target.** When CI lints with another command, use that command in its place, with the same steps. Build and test once, run it, fix under the Contract until only contested findings are left, run all the tests, run it a last time. It takes no path: with a path or `--changed`, fix only the findings inside the scope, report the others, and the final check is "no finding left inside the scope". With `--check`, run it alone, without build, tests or fixes. When it fixes or formats, never run it with `--check`, a path or `--changed`, nor with `--check` when it writes anything else in the project: take the language's own route below.
+**The `lint` target.** When CI lints with another command, use that command in its place, with the same steps. Build and test once, run it, fix under the Contract until only contested findings are left, run all the tests, run it a last time. It takes no path: with a path or `--changed`, keep and fix only the findings inside the scope, and the final check is "no finding left inside the scope". With `--check`, run it alone, without build, tests or fixes. When it fixes or formats, never run it with `--check`, a path or `--changed`, nor with `--check` when it writes anything else in the project: take the language's own route below.
 
 Several languages: build and test once for all, then one language after the other (primary first), each under its own file. After the last one, run all the tests again (a new failure: Contract, item 1, then lint again the languages where a fix was reverted) and write one report.
 
