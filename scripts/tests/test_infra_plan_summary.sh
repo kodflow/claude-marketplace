@@ -204,7 +204,8 @@ cat > "$BOX/bin/noisy" <<'EOS'
 #!/bin/sh
 echo '+ user_data = "hunter2"'
 [ -z "${FAKE_FAIL:-}" ] || { printf 'Error: hunter2\n\n  with aws_db.d["hunter2"],\n'; echo '* /live/vpc/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl but detected no outputs. hunter2' >&2
-echo 'WARN Config /live/db/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl that has no outputs, but mock outputs provided and returning hunter2'; exit 1; }
+echo 'WARN Config /live/db/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl that has no outputs, but mock outputs provided and returning hunter2'
+echo '10:11:12.123 WARN   [live/my app] Config /live/my db/terragrunt.hcl is a dependency of /live/my app/terragrunt.hcl that has no outputs, but mock outputs provided and returning hunter2'; exit 1; }
 EOS
 chmod +x "$BOX/bin/noisy"; cp "$BOX/bin/noisy" "$BOX/bin/terragrunt"
 for f in terraform.md references/terragrunt.md; do
@@ -219,6 +220,7 @@ for f in terraform.md references/terragrunt.md; do
 exit=1" "$(sed 's#apply.log#plan.log#' "$BOX/read.sh" | bash)"
 done
 check "the dependencies without outputs are named, and nothing else" "/live/db/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl that has no outputs, but mock outputs provided
+/live/my db/terragrunt.hcl is a dependency of /live/my app/terragrunt.hcl that has no outputs, but mock outputs provided
 /live/vpc/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl but detected no outputs" \
     "$(sed -n '/^grep .*detected no outputs/p' "$doc/references/terragrunt.md" | sed "s#<scratch>#$BOX#" | bash)"
 

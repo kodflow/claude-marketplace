@@ -19,8 +19,10 @@ terragrunt run --all --out-dir "<dir>" -- plan -no-color > "<scratch>/plan.log" 
 Never read or show this log. After every plan, this names the units whose dependency has no outputs yet, and those planned with `mock_outputs`:
 
 ```bash
-grep -oE '[^ ]+ is a dependency of [^ ]+ (but detected no outputs|that has no outputs, but mock outputs provided)' "<scratch>/plan.log" | sort -u
+grep -oE '.* is a dependency of .* (but detected no outputs|that has no outputs, but mock outputs provided|that has no outputs, resolving its outputs to an empty object)' "<scratch>/plan.log" | sed -E 's#^([^/[]*\[[^]]*\])?[^/]*/#/#' | sort -u
 ```
+
+Mocks merged with an existing state give no message: `grep -rnE --include='*.hcl' 'mock_outputs_merge_(strategy_with_state|with_state)' .` from the root of the configuration. Any value but `no_merge` or `false`: before any apply, tell the user which units can hold a mocked input that the log does not show.
 
 On a failure, also run the block of `terraform.md`, Apply, step 4, on `plan.log`. A failure that a missing output does not explain: give the path of the log to the user, who reads it and deletes it. Otherwise delete `<scratch>`.
 
