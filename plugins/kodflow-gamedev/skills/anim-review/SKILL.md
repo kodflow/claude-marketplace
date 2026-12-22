@@ -14,8 +14,9 @@ allowed-tools:
 - Skill(kodflow-gamedev:anim-feedback *)
 - AskUserQuestion
 - Write(docs/anim/**)
-- Write(//tmp/kodflow-anim-review.*/**)
-- Write(//**/var/folders/**/kodflow-anim-review.*/**)
+- Edit(//tmp/kodflow-anim-review.*/**)
+- Edit(//private/tmp/kodflow-anim-review.*/**)
+- Edit(//**/var/folders/**/kodflow-anim-review.*/**)
 - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py:*)
 - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py:*)
 - Bash(node:*)
@@ -43,6 +44,7 @@ and what it could not.
 `ROOT` is the project, `SCRATCH` a new, empty directory for this run only.
 Without these two lines above, run
 `bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh anim-review` once.
+On Windows no path rule covers `SCRATCH`: writing a file there asks, and `-p` refuses it.
 Shell variables do not survive to the next command: below, `<root>` and
 `<scratch>` stand for these two values. Write them out in every command, file
 path and brief.
@@ -99,9 +101,10 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py expo
 python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py --constraints "<scratch>/owner.constraints.json" --track … --status confirmed --allow-unevaluated --json > "<scratch>/owner-report.json"
 ```
 
+- After every export, name each rule it skipped, with its reason, as an owner
+  rule not measured.
 - If the export says 0 confirmed constraints, skip the second check and report
-  "no confirmed owner rule yet". It is neither a pass nor a fail. Name each
-  rule the export skipped, with its reason, as an owner rule not measured.
+  "no confirmed owner rule yet". It is neither a pass nor a fail.
 - Every **confirmed** owner constraint is measured on these tracks, whether
   or not an agent's digest showed it (a constraint for another clip is
   reported unevaluated, which is why `--allow-unevaluated` is there).
