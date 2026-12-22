@@ -435,6 +435,30 @@ rm -r "$W/m/bin"
 want_out "a fix by a substitution reference" 'M = check\nlint:\n\t@true --$(M:check=write) .\n' 'its recipe changes files (--write)'
 want_out "or by patsubst" 'M = check\nlint:\n\t@true --$(patsubst che%%,wri%%,$(M:%%ck=%%te)) .\n' 'its recipe changes files (--write)'
 want_out "a substitution in what the shell gives" 'M = $(shell pwd)\nlint:\n\t@true $(M:a=b)\n' "$TEXT"
+want_out "a shell command that writes a file" 'lint:\n\t@true $(shell git diff --name-only --output=touched)\n' "$TEXT"
+want_out "its option in quotes" 'lint:\n\t@true $(shell git diff --name-only "--output=touched")\n' "$TEXT"
+want_out "or built from a function" 'lint:\n\t@true $(shell git diff --name-only --$(wildcard f*)=touched)\n' "$TEXT"
+want_out "a sort that writes one" 'lint:\n\t@true $(shell git ls-files | sort -otouched)\n' "$TEXT"
+want_out "a go list that may edit go.mod" 'lint:\n\t@true $(shell go list -mod=mod ./...)\n' "$TEXT"
+want_out "a find that deletes, in quotes" 'lint:\n\t@true $(shell find m -name none "-delete")\n' "$TEXT"
+want_out "a list whose format is an option" 'lint:\n\t@true $(shell git ls-files --format=--write)\n' "$TEXT"
+check "and none of them ran" "$([ -e "$W/touched" ] || echo none)" none
+want_run "a git diff or a sort that only reads" 'lint:\n\t@true $(shell git diff --name-only HEAD -- "*.sh" | sort -u)\n'
+want_out "an empty pattern of patsubst" 'lint:\n\t@true $(patsubst ,--write,) .\n' "$TEXT"
+want_out "a name taken from a path, that is an option" 'lint:\n\t@true $(shell basename path/--write) .\n' "$TEXT"
+want_out "the same in quotes" 'lint:\n\t@true $(shell basename "path/--write") .\n' "$TEXT"
+want_run "a plain name from a path" 'lint:\n\t@true $(shell basename m/a-b.sh) .\n'
+want_out "a suffix that is the whole name" 'lint:\n\t@true $(subst .,--,$(suffix .write)) .\n' 'its recipe changes files (--write)'
+want_out "a name that starts with a dot has no base" 'lint:\n\t@true $(if $(basename .write),,--write) .\n' 'its recipe changes files (--write)'
+want_out "a dot in a folder is no suffix" 'lint:\n\t@true $(if $(suffix a.b/c),,--write) .\n' 'its recipe changes files (--write)'
+# 1.5 GB of memory where the system can limit it: these texts would take 3 GB.
+big() { if (fail=0; ulimit -v 1500000 2>/dev/null; want_out "$@"; [ "$fail" -eq 0 ]); then pass=$((pass+1)); else fail=$((fail+1)); fi; }
+LONG=$(awk 'BEGIN { for (i = 0; i < 160000; i++) printf "x" }'); MANY=$(awk 'BEGIN { for (i = 0; i < 19000; i++) printf "a " }')
+big "a loop that would fill the memory" "lint:\n\t@true \$(foreach v,$MANY,$LONG)\n" "$TEXT what it does (too many references)"
+big "a pattern that would" "lint:\n\t@true \$(patsubst a,$LONG,$MANY)\n" "$TEXT what it does (too many references)"
+big "a substitution that would" "lint:\n\t@true \$(subst a,$LONG,$MANY)\n" "$TEXT what it does (too many references)"
+big "a suffix that would" "lint:\n\t@true \$(addsuffix $LONG,$MANY)\n" "$TEXT what it does (too many references)"
+want_run "a short loop" 'lint:\n\t@true $(foreach v,a b,x$(v))\n'
 want_run "a substitution that changes nothing of note" 'S = a.c b.c\nlint:\n\t@true $(S:.c=.h) $(S:%%.c=%%.o)\n'
 want_out "a pattern rule for a target without a recipe" 'lint:\n%%:\n\t@black .\n' "$TEXT"
 want_out "a suffix rule for one" '.SUFFIXES: .in .out\nlint: a.out\n\t@true\na.out:\n.in.out:\n\t@black .\n' "$TEXT"
@@ -521,15 +545,21 @@ rm "$Q/conftest.py"; check "both put back" "$(row)" "same: "
 printf 'test:\n\t@echo x > made.py; echo x > made.txt\n' > "$R/mk"; cp "$Q/Makefile" "$R/mk.kept"
 echo y > "$Q/made.txt"; check "a file of the tools edited after them" "$(manifest_moved)" 1
 row >/dev/null; check "and taken again as theirs in the next run" "$(row) $(manifest_moved)" "same:  0"; rm -f "$Q/made.txt"
+printf 'test:\n\t@date > made.txt; echo $$$$ >> made.txt\n' > "$Q/Makefile"; save "$Q"; again; row >/dev/null; cp "$Q/made.txt" "$R/made.kept"
+check "a report written again by a second run" "$(row) $(manifest_moved) $(cmp -s "$Q/made.txt" "$R/made.kept" || echo other)" "same:  0 other"; rm -f "$Q/made.txt"
+printf 'test:\n\t@echo edited >> data.txt\n' > "$Q/Makefile"; save "$Q"
+dd if=/dev/zero of="$Q/data.txt" bs=1048576 count=6 2>/dev/null; echo d > "$Q/m.sh"; setup "$Q" ""
+check "a file that the setup left out, edited while the tools run" "$(row) $(manifest_moved)" "changed: data.txt 1"
+check "and still said after a second run" "$(row) $(manifest_moved)" "changed: data.txt 1"; rm -f "$Q/data.txt"; echo b > "$Q/m.sh"
 cp "$R/mk" "$Q/Makefile"; save "$Q"; again; check "a new source file that appears while the tools run" "$(row)" "changed: made.py"; rm -f "$Q/made.py" "$Q/made.txt"
 # made FILE...: a commit whose `make test` writes these files, then in GOT the row of the tools.
-made() { printf 'test:\n\t@mkdir -p coverage .x_cache; for f in %s; do echo x > $$f; done\n' "$*" > "$Q/Makefile"; save "$Q"; again; GOT=$(row); }
+made() { printf 'test:\n\t@mkdir -p coverage .x_cache dist sub/target obj templates config test-reports; for f in %s; do echo x > $$f; done\n' "$*" > "$Q/Makefile"; save "$Q"; again; GOT=$(row); }
 unmade() { gt "$Q" clean -qfd; }
-O="coverage.out junit.xml coverage.json test.log report.html lcov.info notes.txt odd.zzz .coverage coverage/prettify.js .x_cache/a.py"
+O="coverage.out junit.xml coverage.json test.log report.html lcov.info notes.txt odd.zzz .coverage coverage/prettify.js .x_cache/a.py coverage/index.html test-reports/a.json test-results.json dist/app.js sub/target/gen.rs obj/a.o obj/a.d"
 made $O; check "reports, logs and caches that the tests write" "$TREE $GOT" "$Q same: "
 check "do not hold the approval" "$(manifest_moved)" 0
 echo y >> "$Q/coverage.out"; check "an edit of one of them afterwards" "$(manifest_moved)" 1; unmade
-for f in conftest.py x.go pom.xml m.mk package.json ci.yml CMakeLists.txt Dockerfile.dev coverage/x.go .eslintrc; do
+for f in conftest.py x.go pom.xml m.mk package.json ci.yml CMakeLists.txt Dockerfile.dev coverage/x.go .eslintrc templates/index.html config/settings.json obj/b.d a.s; do
     made "$f"; check "a new source, build or configuration file ($f)" "$GOT" "changed: $f"; unmade
 done
 made notes.txt; check "a tree with a note alone" "$GOT $(manifest_moved)" "same:  0"; echo 'a:' > "$Q/GNUmakefile"; check "a Makefile added after the tools" "$(manifest_moved)" 1; unmade

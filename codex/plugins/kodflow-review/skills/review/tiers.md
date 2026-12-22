@@ -9,8 +9,9 @@ if ! command -v coderabbit >/dev/null 2>&1; then
   echo "T2 CodeRabbit: absent"
 elif ! coderabbit auth status >/dev/null 2>&1; then
   echo "T2 CodeRabbit: not signed in (coderabbit auth login)"
+elif [ "$(git -C "$TREE" rev-parse HEAD)" != "$HEAD" ]; then
+  echo "T2 CodeRabbit: skipped (the review holds uncommitted work, --committed would read other lines)"
 else
-  [ "$(git -C "$TREE" rev-parse HEAD)" = "$HEAD" ] || echo "T2 CodeRabbit: does not see the uncommitted changes"
   cd "$TREE" && coderabbit review --agent --committed --base-commit "$BASE" \
     > "$SCRATCH/coderabbit.ndjson" 2> "$SCRATCH/coderabbit.err"
 fi
@@ -20,7 +21,9 @@ fi
 break the stream. Give the call 600000 ms, or run it in the background.
 
 `--committed` reads the commits of `$TREE`, which holds the target even when it is not
-checked out in the repository. What the block prints goes in the report.
+checked out in the repository. When `$TREE` does not stand at `$HEAD`, the target is
+uncommitted work: T2 is skipped, never run on the last commit instead. What the block
+prints goes in the report.
 
 It reads the whole change. When the review is limited to a path (`$PATHSPEC` is not `.`),
 keep only the findings on a file of `facts.json`.

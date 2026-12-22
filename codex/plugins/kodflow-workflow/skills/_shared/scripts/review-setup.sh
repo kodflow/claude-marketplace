@@ -24,6 +24,7 @@
 #   files.tsv     path, class, hunks
 #   profile.json  languages, tools, lint_configs, from the diff only
 #   left-out      what differs from HEAD in the tree without being in the diff, with its hash
+#   made          the files that the tools wrote in the tree, with their hash (review-moved.sh)
 # and the path of run.env in <session>/current. The last line printed is that path.
 #
 # Exit: 0 ok | 2 usage or environment | 4 nothing to review | 5 target or base not found

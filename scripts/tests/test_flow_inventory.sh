@@ -13,6 +13,8 @@ set -u
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/../plugins/kodflow-workflow/skills/flow/scripts/flow-inventory.sh"
 SRC="$(cd "$(dirname "$SRC")" && pwd)/$(basename "$SRC")"
 pass=0; fail=0
+tmp="$(mktemp -d)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
 
 check() { # name expected actual
     if [ "$2" = "$3" ]; then
@@ -26,7 +28,7 @@ check() { # name expected actual
 mkskill() { mkdir -p "$1/$2" && printf -- '---\nname: %s\n---\n' "$2" > "$1/$2/SKILL.md"; }
 
 # --- Layout 1: source clone ------------------------------------------------
-t1="$(mktemp -d)"
+t1="$tmp/clone"
 repo="$t1/claude-marketplace"
 for p in workflow review; do mkdir -p "$repo/plugins/kodflow-$p/skills"; done
 mkskill "$repo/plugins/kodflow-workflow/skills" plan
@@ -41,7 +43,7 @@ check "source clone lists every skill and drops _shared" "flow plan review " "$g
 # --- Layout 2: Claude cache with a stale revision --------------------------
 # The old revision carries a skill that the new one deleted. The deleted skill
 # must not be reported as installed — this is what deduplication cannot fix.
-t2="$(mktemp -d)"
+t2="$tmp/cache"
 cache="$t2/.claude/plugins/cache/kodflow"
 mkdir -p "$cache/kodflow-workflow/aaaa-old/skills" "$cache/kodflow-workflow/bbbb-new/skills"
 mkskill "$cache/kodflow-workflow/aaaa-old/skills" plan
@@ -58,7 +60,7 @@ check "stale revision does not inflate the inventory" "flow plan " "$got"
 # --- Layout 3: flat Codex home ---------------------------------------------
 # A decoy Claude cache sits in the same HOME: picking it up would report the
 # wrong runtime's skills, which is exactly the fallback this layout must avoid.
-t3="$(mktemp -d)"
+t3="$tmp/codex"
 mkdir -p "$t3/.claude/plugins/cache/kodflow/kodflow-workflow/rev/skills"
 mkskill "$t3/.claude/plugins/cache/kodflow/kodflow-workflow/rev/skills" decoy
 mkdir -p "$t3/.codex/skills"
@@ -70,7 +72,7 @@ got="$(env -u CLAUDE_PLUGIN_ROOT HOME="$t3" CODEX_HOME="$t3/.codex" \
 check "codex home is scanned instead of the claude cache" "flow plan " "$got"
 
 # --- Layout 4: a path containing a space -----------------------------------
-t4="$(mktemp -d)/my projects"
+t4="$tmp/my projects"
 mkdir -p "$t4/plugins/kodflow-workflow/skills"
 mkskill "$t4/plugins/kodflow-workflow/skills" plan
 mkskill "$t4/plugins/kodflow-workflow/skills" flow
@@ -88,8 +90,6 @@ got="$(CLAUDE_PLUGIN_ROOT="$repo/plugins/kodflow-workflow" CODEX_HOME="$t1/none"
     bash "$repo/plugins/kodflow-workflow/skills/flow/scripts/flow-inventory.sh" | tail -1)"
 check "totals count agents and hook scripts across plugins" \
     "# totals: skills=3 agents=2 hook-scripts=1" "$got"
-
-rm -rf "$t1" "$t2" "$t3" "$(dirname "$t4")"
 
 printf 'flow-inventory: %d/%d layouts correct\n' "$pass" "$((pass + fail))"
 [ "$fail" -eq 0 ]

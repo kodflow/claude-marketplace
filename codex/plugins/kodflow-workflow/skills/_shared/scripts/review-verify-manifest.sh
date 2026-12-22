@@ -278,13 +278,25 @@ SOURCE_NAME = re.compile(
 # Folders that only reports and caches have; a report of coverage holds scripts and styles.
 WRITTEN = re.compile(r"(?:^|/)(?:(?:htmlcov|lcov-report|\.nyc_output|test-results|playwright-report|allure-(?:results|report)|"
                      r"__pycache__|\.[\w-]*cache)/|coverage/.*\.(?:js|css)$)")
+# Folders where a build puts what it makes, whatever its extension.
+BUILT = re.compile(r"(?:^|/)(?:dist|build|out|target|\.next)/")
+# Tools write pages and data too: a file of these two kinds is theirs when its name, or
+# that of a folder above it, says report.
+REPORT = re.compile(r"(?:^|[^a-z])(?:coverage|reports?|results?|junit|lcov|htmlcov)(?:[^a-z]|$)")
 
 
 def is_source(f):
-    if classify(f) in ("binary", "lockfile", "generated", "vendored") or WRITTEN.search(f.path):
+    if classify(f) in ("binary", "lockfile", "generated", "vendored") or WRITTEN.search(f.path) or BUILT.search(f.path):
         return False
     name = os.path.basename(f.path).lower()
-    return bool(SOURCE_NAME.fullmatch(name)) or "." in name and name.rsplit(".", 1)[-1] in SOURCE
+    ext = name.rsplit(".", 1)[-1] if "." in name else ""
+    if SOURCE_NAME.fullmatch(name):
+        return True
+    if ext in ("html", "json"):
+        return not REPORT.search(f.path.lower())
+    if ext == "d" and os.path.isfile(os.path.join(repo, f.path[:-2] + ".o")):
+        return False                           # the dependencies that a C compiler lists
+    return ext in SOURCE
 
 
 if wanted == "sources":

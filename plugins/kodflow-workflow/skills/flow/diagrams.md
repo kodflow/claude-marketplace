@@ -103,7 +103,7 @@ The whole thing. Default view.
 
   WHEN SOMETHING IS WRONG
   ──────────────────────────────────────────────────────────────────────────────
-  /debug <symptom>   ◀── /fix        ──▶ /plan  /adr
+  /debug <symptom>   ◀── /fix        ──▶ /fix  /plan  /adr
   ◆ no fix is permitted until cause → mechanism → symptom is cited at file:line
   ( the proof gate returns the run to isolation rather than waving it through
   /review --loop N   one pass a call: review, fix plan, /goal line; N counts them
@@ -217,7 +217,7 @@ The whole thing. Default view.
 
   WHEN SOMETHING IS WRONG
   ------------------------------------------------------------------------------
-  /debug <symptom>  <-- /fix        --> /plan  /adr
+  /debug <symptom>  <-- /fix        --> /fix  /plan  /adr
   <> no fix is permitted until cause -> mechanism -> symptom is cited file:line
   ( the proof gate returns the run to isolation rather than waving it through
   /review --loop N  one pass a call: review, fix plan, /goal line; N counts them

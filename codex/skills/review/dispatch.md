@@ -194,8 +194,9 @@ The workflow runs it. By hand, one more Agent call once every report is in: `gen
 - confirmed: the cited line says what the finding claims, and the counterexample holds when you trace it.
 - needs-verification: you could not ground it. Say what is missing. An empty search is not proof, for or against.
 - rejected: only when the cited line is absent or says the opposite, when a guard that you traced makes the trigger
-  impossible, or when the defect was there before and the change does not touch it. Give that line, or the guard's, in
-  "shown_by": file:line, then its text. Weak confidence is never a reason to reject.
+  impossible, or when the defect was there before and neither the change nor a call that it adds or alters makes its
+  trigger reachable. Give that line, or the guard's, in "shown_by": file:line, then its text. Weak confidence is
+  never a reason to reject.
 - duplicate: the same defect at the same place as another id, given in "of". Keep the better proven one.
 
 Once the duplicates are merged, a finding above LOW without a counterexample needs verification, its severity

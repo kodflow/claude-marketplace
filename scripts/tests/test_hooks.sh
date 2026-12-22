@@ -1104,6 +1104,57 @@ printf '%s' "$OUT" | jq -e --arg r "$KF_FORGE_RULE" '.hookSpecificOutput.additio
     && ok "SubagentStart carries the same forge rule" || bad "subagent forge var" "$OUT"
 printf '%s' "$OUT" | jq -e '.systemMessage' >/dev/null 2>&1 && bad "no warning on a clean setup" "$OUT" || ok "a clean setup raises no guard warning"
 
+echo "== SessionStart · the open debug log after a compaction"
+# XDG_STATE_HOME is unset here so the default path under the throwaway HOME is
+# the one read; the override has its own case.
+unset XDG_STATE_HOME
+DL=$HOME/.local/state/kodflow-debug/repo; mkdir -p "$DL"
+RID=$(git -C "$T/repo" rev-parse --path-format=absolute --git-common-dir)
+dlog() { # FILE STATUS REPOSITORY ROWS
+    printf 'status: %s\nrepository: %s\nsymptom: total is wrong / expected: 100\nreproduction: ./t.sh, 7/50\n\n| # | hypothesis | prediction | command | observed | verdict |\n|---|---|---|---|---|---|\n%s\n' "$2" "$3" "$4" > "$1"
+}
+compact() { run SessionStart "" "$1" on-session.sh; CTX=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null); }
+nolog() { [ "$RC" -eq 0 ] && [ -n "$CTX" ] && ! printf '%s' "$CTX" | grep -q 'OPEN DEBUG LOG' && ok "$1" || bad "$1" "$CTX"; }
+compact '{"source":"compact"}'; nolog "no log: nothing printed"
+dlog "$DL/total.md" open "$RID" '| 1 | cache is stale | clearing it fixes | ./t.sh \| grep x | still fails | refuted |
+| 2 | lock missing | adding it fixes | ./t.sh | still fails | `fix failed` |
+| 3 | refuted by a colleague | none | ./t.sh | unclear | supported |'
+compact '{"source":"compact"}'
+[ "$(printf '%s\n' "$OUT" | grep -c '^{')" -eq 1 ] && printf '%s' "$CTX" | grep -q 'POST-COMPACTION' && printf '%s' "$CTX" | grep -qF "OPEN DEBUG LOG — $DL/total.md" \
+    && printf '%s' "$CTX" | grep -q '^| 1 | cache is stale' && ok "an open log follows the standing rules, in one document" || bad "open log" "$CTX"
+printf '%s' "$CTX" | grep -q '^refuted hypotheses: 1, failed fixes: 1 ' && ok "the verdict column alone is counted" || bad "log counts" "$CTX"
+printf '%s' "$CTX" | grep -qF -- '/kodflow-review:debug --resume total,' && ok "the command to go on names the log" || bad "resume slug" "$CTX"
+compact '{"source":"startup"}'; nolog "a plain start does not print it"
+git -C "$T/repo" worktree add -q --detach "$T/dbgwt" 2>/dev/null
+compact "$(jq -n -c --arg c "$T/dbgwt" '{source:"compact",cwd:$c}')"
+printf '%s' "$CTX" | grep -q 'OPEN DEBUG LOG' && ok "found from another worktree of the repository" || bad "log from a worktree" "$CTX"
+git -C "$T/repo" worktree remove --force "$T/dbgwt" 2>/dev/null
+dlog "$DL/older.md" open "$RID" '| 1 | older one | p | c | o | refuted |';
+touch -t 200001010000 "$DL/older.md"
+compact '{"source":"compact"}'
+printf '%s' "$CTX" | grep -qF -e 'older.md' -e 'older one' && bad "a log older than seven days is left out" "$CTX" || ok "a log older than seven days is left out"
+rm -f "$DL/total.md"; compact '{"source":"compact"}'; nolog "only an old log: nothing printed"
+rm -f "$DL/older.md"
+dlog "$DL/done.md" closed "$RID" '| 1 | h | p | c | o | proven |'; compact '{"source":"compact"}'; nolog "a closed log: nothing printed"
+rm -f "$DL/done.md"
+dlog "$DL/other.md" open "$RID-other" '| 1 | h | p | c | o | refuted |'; compact '{"source":"compact"}'; nolog "a log of another repository: nothing printed"
+rm -f "$DL/other.md"
+rows=""; i=1; while [ $i -le 60 ]; do rows="$rows| $i | $(printf '%0120d' 0) | p | c | o | refuted |
+"; i=$((i+1)); done
+dlog "$DL/second.md" open "$RID" '| 1 | h | p | c | o | refuted |'
+sleep 1; dlog "$DL/long.md" open "$RID" "$rows"   # -nt counts in seconds under bash 3.2
+compact '{"source":"compact"}'
+LOGTXT=$(printf '%s\n' "$CTX" | sed -n '/OPEN DEBUG LOG/,$p')
+printf '%s' "$LOGTXT" | grep -q '^refuted hypotheses: 60,' && printf '%s' "$LOGTXT" | grep -q '^| 60 |' && ! printf '%s' "$LOGTXT" | grep -q '^| 1 |' \
+    && printf '%s' "$LOGTXT" | grep -q 'earlier rows are only in the file' && [ "${#LOGTXT}" -lt 6000 ] \
+    && ok "a long log keeps its last rows and its full count" || bad "long log" "${#LOGTXT} $LOGTXT"
+printf '%s' "$LOGTXT" | grep -qF "Other open logs: $DL/second.md" && ok "the other open log is named" || bad "second log" "$LOGTXT"
+mkdir -p "$T/xdg"; mv "$HOME/.local/state/kodflow-debug" "$T/xdg/"
+compact '{"source":"compact"}'; nolog "the default path is empty once the state moved"
+export XDG_STATE_HOME=$T/xdg; compact '{"source":"compact"}'; unset XDG_STATE_HOME
+printf '%s' "$CTX" | grep -qF "OPEN DEBUG LOG — $T/xdg/kodflow-debug/repo/long.md" && ok "XDG_STATE_HOME is followed" || bad "log under XDG_STATE_HOME" "$CTX"
+rm -rf "$T/xdg"
+
 echo "== SessionStart · what can switch the guards off"
 mkdir -p "$CLAUDE_CONFIG_DIR"
 printf '{"disableAllHooks":true}' > "$CLAUDE_CONFIG_DIR/settings.local.json"

@@ -223,10 +223,12 @@ LISTS = re.compile(
     r"git (?:ls-files|describe|merge-base|diff(?=.* --name-only))(?: .*)?|"
     r"git rev-parse(?: --(?:short(?:=\d+)?|show-toplevel|abbrev-ref))*(?: HEAD)?|"
     r"find(?!.* -(?:exec|ok|printf|fprint|fls|delete))(?: .*)?|ls(?: -[1d]+)?(?: [^-\s]\S*)*|"
-    r"(?:basename|dirname)(?: [^-\s]\S*)+)$")
+    r"(?:basename|dirname)(?: (?!\S*/-)[^-\s]\S*)+)$")
+# Their options that write a file, run a program, or print a word of their own.
+WRITES = re.compile(r" --?(?:outp|line-|form|toolexec|mod[= ]mod\b)| -[\w-]*[{\1]")
 QUOTED = r"(?:'[^']*'|\"[^\"]*\"|[^\s'\"-]\S*)"
 PIPED = re.compile(
-    r"(?:sort|uniq|wc)(?: -\w+)*$|(?:head|tail)(?: -n ?\d+| -\d+)?$|grep(?: -[vEFwixq]+)*(?: -e)? " + QUOTED + r"$|"
+    r"(?:sort|uniq|wc)(?: -[A-Za-np-z\d]+)*$|(?:head|tail)(?: -n ?\d+| -\d+)?$|grep(?: -[vEFwixq]+)*(?: -e)? " + QUOTED + r"$|"
     r"tr (?:-d )?[^-]+$|cut(?: -[df] ?" + QUOTED + r"){1,2}$|xargs(?: -n ?1)? (?:dirname|basename)$|"
     r"awk '\{ ?print \$\w+ ?\}'$|sed (?:-E )?(?:-e )?(['\"])s([^\w\s-])[^-]*\2[^-]*\2g?\1$")
 SAYS = re.compile(r"(echo(?: -n)?|which|command -v|type -p)((?: [^$`\\*?\[\];&|<>(){}~]*)?)$")
@@ -281,18 +283,36 @@ def expand(s, auto, depth=0):
 def outside(s):
     return any(c in s for c in (NAMES, ANY, MAYBE))
 
+def joined(words):
+    """The words in one text, counted as they come."""
+    out, size = [], 0
+    for w in words:
+        out.append(w)
+        size += len(w) + 1
+        if size > 200000:
+            raise Unknown("too many references")
+    return " ".join(out)
+
 def patsubst(a, b, s):
-    if "\\" in a + b:
+    if not a or "\\" in a + b:
         raise Unknown("a pattern")
     pre, star, post = a.partition("%")
-    out = []
-    for w in s.split():
+
+    def one(w):
         if star and len(w) >= len(pre + post) and w.startswith(pre) and w.endswith(post):
-            w = b.replace("%", w[len(pre):len(w) - len(post)], 1)
-        elif not star and w == a:
-            w = b
-        out.append(w)
-    return " ".join(out)
+            return b.replace("%", w[len(pre):len(w) - len(post)], 1)
+        return b if not star and w == a else w
+    return joined(one(w) for w in s.split())
+
+def dot(w):
+    """Where the suffix of w starts for make: its last dot, even when the name starts with it."""
+    i = w.rfind(".")
+    return i if i > w.rfind("/") else len(w)
+
+def lists(s):
+    """Whether s is a command of LISTS, with its quotes and without."""
+    bare = re.sub(r"['\"\\]", "", s)
+    return LISTS.match(s) and LISTS.match(bare) and not WRITES.search(bare)
 
 def dashed():
     """A file whose name could be read as an option."""
@@ -313,7 +333,7 @@ def shell(s):
             out.append(word if m.group(1).startswith("echo") else MAYBE + word)
         elif one in ("true", ":"):
             pass
-        elif LISTS.match(steps[0].strip()) and all(PIPED.match(p.strip()) for p in steps[1:]) and not dashed():
+        elif lists(steps[0].strip()) and all(PIPED.match(p.strip()) for p in steps[1:]) and not dashed():
             out.append(NAMES)
         else:
             return ANY
@@ -333,7 +353,7 @@ def function(name, args, auto, depth):
         var, over = expand(args[0], auto, depth).strip(), expand(args[1], auto, depth)
         if outside(var) or ANY in over or MAYBE in over:
             return ANY
-        return " ".join(expand(args[2], dict(auto, **{var: w}), depth) for w in over.split())
+        return joined(expand(args[2], dict(auto, **{var: w}), depth) for w in over.split())
     a = [expand(x, auto, depth) for x in args]
     if name == "call":
         name = a[0].strip()
@@ -369,6 +389,8 @@ def function(name, args, auto, depth):
         # The names go through, whatever is chosen or cut in them, unless a dash comes in.
         return ANY if MAYBE in "".join(a) or "-" in "".join(a[:-1]) or any(w[0] == "-" for w in data) else NAMES
     if name == "subst":
+        if a[0] and a[2].count(a[0]) * len(a[1]) > 200000:
+            raise Unknown("too many references")
         return a[2].replace(a[0], a[1]) if a[0] else a[2] + a[1]
     if name == "patsubst":
         return patsubst(a[0].strip(), a[1].strip(), a[2])
@@ -388,10 +410,10 @@ def function(name, args, auto, depth):
             "firstword": lambda: "".join(data[:1]), "lastword": lambda: "".join(data[-1:]),
             "dir": lambda: " ".join((w.rpartition("/")[0] + "/") if "/" in w else NAMES + "/" if NAMES in w else "./" for w in data),
             "notdir": lambda: " ".join(w.rpartition("/")[2] for w in data),
-            "suffix": lambda: " ".join(e for e in (os.path.splitext(w)[1] for w in data) if e),
-            "basename": lambda: " ".join(os.path.splitext(w)[0] for w in data),
-            "addsuffix": lambda: " ".join(w + a[0] for w in data),
-            "addprefix": lambda: " ".join(a[0] + w for w in data)}[name]()
+            "suffix": lambda: " ".join(w[dot(w):] for w in data if w[dot(w):]),
+            "basename": lambda: " ".join(w[:dot(w)] for w in data),
+            "addsuffix": lambda: joined(w + a[0] for w in data),
+            "addprefix": lambda: joined(a[0] + w for w in data)}[name]()
 
 def refer(ref, auto, depth):
     m = re.match(r"([a-z-]+)(?:\s+(.*))?$", ref, re.S)

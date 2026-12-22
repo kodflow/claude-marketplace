@@ -199,19 +199,20 @@ merged or closed, and merges only on your answer or `--merge`.
 
 `kodflow-review` · opus · **Prove the root cause before any fix**
 
-**Type** `/kodflow-review:debug <symptom> [--loop]`
+**Type** `/kodflow-review:debug [<symptom>|#<issue>] [--fix] [--resume <slug>]`
 
 | | |
 |---|---|
-| reads | the failing behaviour, reproduced on demand |
-| writes | a proven chain `root cause -> mechanism -> symptom` · the minimal change that breaks it · a regression test that fails without the fix |
+| reads | the failing behaviour, reproduced on demand · the issue and its `.claude/issues/<slug>.md` · the section of `techniques.md` that matches the symptom |
+| writes | a proven chain `root cause -> mechanism -> symptom` · the minimal change that breaks it · a regression test that fails without the fix · from the first refuted hypothesis, a log in `${XDG_STATE_HOME:-~/.local/state}/kodflow-debug/<repo>/` |
 | after | `/fix` |
-| then | `/plan` · `/adr` |
-| gate | **no fix without a proven cause.** The proof gate sends the run back to isolation when the chain has no cited evidence, so the fix phase is unreachable until it does. |
+| then | `/fix`, which records the chain and the ruled-out hypotheses · `/plan` · `/adr` |
+| gate | **no fix without a proven cause.** The proof shows both directions: the reproduction fails with the cause, passes without it, fails again when it is put back. A cause that cannot be switched off alone is `supported`, not `proven`. |
 | loop | phase 1 self-loops until the bug reproduces on demand |
 
-After repeated failed fixes it stops and questions the architecture rather than
-thrashing.
+Experiments run in a disposable copy, never in the user's tree. After three
+refuted hypotheses or three failed fixes in the log, it stops and questions the
+architecture. After a compaction, kodflow-hooks shows the open log again.
 
 ---
 
@@ -219,7 +220,7 @@ thrashing.
 
 `kodflow-review` · opus · **Run the project's linters and fix what they find**
 
-**Type** `/lint [path] [--fix] [--strict]`
+**Type** `/lint [path] [--check] [--changed]`
 
 | | |
 |---|---|
@@ -227,7 +228,7 @@ thrashing.
 | writes | edited source, until the linters are quiet |
 | after | — |
 | then | — |
-| gate | `make lint` short-circuits everything: if the Makefile has the target, it runs and the language-specific path is skipped entirely. |
+| gate | A `lint` target in the Makefile comes first, or the command CI lints with when it is another one, and the language dispatch is skipped. One exception: the target fixes files while `--check`, a path or `--changed` was typed. |
 
 ---
 
