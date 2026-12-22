@@ -3,7 +3,7 @@
 The locator script is the only source of truth for paths:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r90cb2e645a58"/skills/project/scripts/locate-code-home.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r98e016fca5d5"/skills/project/scripts/locate-code-home.sh
 ```
 
 It prints `KEY=VALUE` lines. Read them; do not re-derive any of them by hand.

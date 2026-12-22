@@ -41,7 +41,8 @@ The script reads, in this order: the `installPath` of every enabled plugin
 (`claude plugin list --json`, once per path even when listed for two scopes),
 then `~/.claude/{agents,skills}`, then `<project>/.claude/{agents,skills}`, the
 project being the repository of the current folder. The copy installed for Codex
-also reads `${CODEX_HOME:-$HOME/.codex}/{agents,skills}`. In each root it reads
+also reads `${CODEX_HOME:-$HOME/.codex}/{agents,skills}`, not the agents of Codex in
+TOML: say that these are not checked. In each root it reads
 `agents/**/*.md`, `skills/*/SKILL.md` with their supporting files, the hooks and
 the MCP servers, those that a plugin manifest declares included. The `roots` it prints give the count per root: show them.
 A dimension with nothing to look at is `skipped (nothing found)`, never 100, and
@@ -103,7 +104,8 @@ if command -v glab >/dev/null 2>&1; then glab auth status 2>&1 | head -3; else e
 
 A `github` or `gitlab` server absent, failing to connect, or answering 401 to one
 cheap read (the GitHub tool, the GitLab tool with `per_page: 1`)
-costs 15 points of the `mcp` score, in place of the 20. Report the steps: add the server from `mcp/mcp.example.json` of
+costs 15 points of the `mcp` score, in place of the 20; when `mcp` is `skipped`,
+report it apart, with no score. Report the steps: add the server from `mcp/mcp.example.json` of
 kodflow/claude-marketplace, set its token (`GITHUB_PERSONAL_ACCESS_TOKEN`, or
 `GITLAB_PERSONAL_ACCESS_TOKEN` and `GITLAB_API_URL` for a self-hosted instance)
 in the environment the server reads, then `/mcp`. Name what is missing; never
@@ -125,8 +127,9 @@ of the scored dimensions, computed again when the `mcp` score changed. Add `skip
 
 ```
   Act on
-    1. [security]  <repo> remote embeds a token: rotate it, then
-                   `git remote set-url origin <clean-url>` and use a credential helper
+    1. [security]  <repo> the push address of <remote> embeds a token: rotate it, then
+                   `git remote set-url --push <remote> <clean-url>` (without `--push` for
+                   the fetch address) and use a credential helper
     2. [skills]    <path>:<line> a module link does not resolve
   --fix would repair: <what the table below allows, or nothing>
 ```

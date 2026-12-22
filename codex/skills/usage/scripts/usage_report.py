@@ -182,17 +182,19 @@ def price_of(event: Event) -> Cost:
 # --- reading ----------------------------------------------------------------
 
 
-def iter_json_lines(path: Path) -> Iterator[dict]:
+def iter_json_lines(path: Path, stats: dict | None = None) -> Iterator[dict]:
     """Yield the parseable objects of a JSONL file, one line at a time.
 
     Transcripts are appended to while the session runs, so the last line is
     routinely half-written; and a 10 MB transcript has no business being held in
     memory. Both are handled by reading line by line and dropping what does not
-    parse rather than raising.
+    parse rather than raising. A file that cannot be opened is counted in `stats`.
     """
     try:
         handle = path.open("r", encoding="utf-8", errors="replace")
     except OSError:
+        if stats is not None:
+            stats["unreadable"] += 1
         return
     with handle:
         for line in handle:
@@ -302,7 +304,7 @@ def collect(projects: Path, since: datetime | None, until: datetime | None,
     runs: dict[str, dict] = {}
     dispatches: dict[str, dict] = {}
     stats = {"files": 0, "records": 0, "duplicates": 0, "undated": 0,
-             "filtered": 0, "synthetic": 0}
+             "filtered": 0, "synthetic": 0, "unreadable": 0}
 
     for path, project, session, is_sub in transcripts(projects):
         if fragment and fragment not in project:
@@ -323,7 +325,7 @@ def collect(projects: Path, since: datetime | None, until: datetime | None,
                 "workflow": run_id is not None or phase is not None,
                 "first": None, "last": None,
             }
-        for record in iter_json_lines(path):
+        for record in iter_json_lines(path, stats):
             stamp = parse_time(record.get("timestamp"))
             if is_sub and stamp is not None:
                 run = runs[run_key]
@@ -770,6 +772,9 @@ def print_text(report: dict, projects: Path, since: str | None, until: str | Non
     print(f"{stats['files']} transcripts · {stats['records']} assistant records · "
           f"{stats['duplicates']} duplicate ids dropped · {stats['filtered']} outside the range"
           f" · {stats['synthetic']} local (unbilled) records")
+
+    if stats["unreadable"]:
+        print(f"!! {stats['unreadable']} transcripts could not be read: every total below is an UNDERSTATEMENT")
 
     if report["unknown_models"]:
         print()

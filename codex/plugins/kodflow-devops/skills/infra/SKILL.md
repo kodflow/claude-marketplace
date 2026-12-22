@@ -9,7 +9,7 @@ metadata:
   argument-hint: --init | --plan | --apply | --destroy | --validate | --docs [--module <path>]
     [--all] [--environment <name>]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9c0a2cb4650b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /infra - Infrastructure Automation (Terraform, OpenTofu, Terragrunt)
@@ -40,10 +40,10 @@ Steps: peek at the state, validate, plan, apply, document. The commands use `<to
 The one way to read a plan file, from the directory the plan was made in:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9c0a2cb4650b"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
 ```
 
-One line per change (resources, imports, moves, outputs, provider actions), then totals: names and actions, never a value. Exit 0 no change, 2 changes, 3 at least one delete or replace, 1 error: the plan failed or cannot be read, never "no change".
+One line per change (resources, imports, moves, outputs, provider actions, and `drift`: what already changed outside the configuration), then totals: names and actions, never a value. Exit 0 no change, 2 changes, drift alone included, 3 at least one delete or replace, of an output too, 1 error: the plan failed or cannot be read, never "no change".
 
 ## Report
 
@@ -62,6 +62,8 @@ End with one list: tool, module, backend, counts of create, update, replace and 
 | Validation suite and safety guards | `validate.md` |
 
 ## Routing
+
+`--help`: print the table above and stop. `--dry-run`: print the commands of the chosen steps, run none that plans, applies or writes, and stop.
 
 1. Detection: `terraform.md`.
 2. Dispatch: read `agents.md`, one message, one Agent call per row that applies, read-only. The main thread runs plan and apply itself.

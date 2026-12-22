@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/usage
   argument-hint: '[--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project FRAGMENT] [--json]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9c0a2cb4650b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /usage — what the sessions cost
@@ -26,7 +26,7 @@ arithmetic over local files: no API key, no request, no upload, no account
 needed — and nothing it prints came from anywhere but this disk.
 
 ```bash
-python3 "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9c0a2cb4650b"/skills/usage/scripts/usage_report.py
+python3 "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4"/skills/usage/scripts/usage_report.py
 ```
 
 Pass `--since <Monday four weeks ago>` when the question is about recent weeks.
@@ -126,7 +126,8 @@ Give the saving as the report's own figure, never an estimate.
 
 If the report prints `UNKNOWN MODEL IDS`, say so first: those requests are
 counted in tokens and priced at zero, so every total under it is an
-understatement until that model gets a price row.
+understatement until that model gets a price row. The same holds for transcripts
+that `could not be read`.
 
 ## Keeping the prices honest
 

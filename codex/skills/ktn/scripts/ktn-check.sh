@@ -7,14 +7,15 @@
 # project without Go, so phases and mcp are read there too (`go` stays false).
 #
 # {root, go, binary{path,version,dev,legacy,hook_client,upgrade_check,outdated},
-#  license{status,reason,action}, phases{file,active,source,scope,scope_source,problems},
+#  license{exit,status,reason,action}, phases{file,active,source,scope,scope_source,problems},
 #  hooks{exit,...hook doctor --json}, daemon{exit,...daemon status --json},
 #  mcp{registered,connected,status,via_super_claude,waiting_for_licence},
 #  warnings[], actions[{id,run,command,why}]}
 #
 # `run` is "auto" (the skill runs it), "ask" (after the user's yes) or "tell"
 # (said to the user, never run). A command's text is read, not its exit code,
-# where the exit code lies: `license status` exits 0 without a licence.
+# where the exit code lies: `license status` exits 0 without a licence. A probe
+# that times out, crashes or gives no known answer is told, never repaired.
 # Bash 3.2, BSD tools, jq. KTN_CHECK_TIMEOUT bounds each probe (default 20 s).
 set -u
 
@@ -142,7 +143,8 @@ if [ -z "$BIN" ]; then
 fi
 VERSION=""; DEV=false; HOOK_CLIENT="absent"; UPGRADE_TEXT=""; OUTDATED=false
 if [ -n "$BIN" ]; then
-    VERSION=$(bounded "$TIMEOUT" "$BIN" version | head -1)
+    VERSION=$(bounded "$TIMEOUT" "$BIN" version); VRC=$?
+    if [ "$VRC" -eq 0 ]; then VERSION=$(printf '%s\n' "$VERSION" | head -1); else VERSION=""; fi
     case "$VERSION" in *dev*) DEV=true ;; esac
     p="$BIN"
     while [ -L "$p" ]; do
@@ -150,7 +152,9 @@ if [ -n "$BIN" ]; then
         case "$t" in /*) p="$t" ;; *) p="$(dirname "$p")/$t" ;; esac
     done
     if [ -x "$(dirname "$p")/ktn-hook" ]; then HOOK_CLIENT="present"; else HOOK_CLIENT="missing"; fi
-    if [ "$DEV" = false ]; then
+    if [ -z "$VERSION" ]; then
+        action binary tell "ktn-linter version" "no version (exit $VRC): a dev build cannot be told from a release, so no upgrade"
+    elif [ "$DEV" = false ]; then
         UPGRADE_TEXT=$(bounded "$TIMEOUT" "$BIN" upgrade --check); URC=$?
         UPGRADE_TEXT=$(printf '%s' "$UPGRADE_TEXT" | clip)
         if [ "$URC" -ne 0 ]; then
@@ -168,7 +172,7 @@ fi
 
 if [ -z "$BIN" ]; then
     action binary auto "read install.md" "ktn-linter is not installed (an old project-linter does not count)"
-elif [ "$DEV" = false ] && { [ "$OUTDATED" = true ] || [ "$HOOK_CLIENT" = missing ]; }; then
+elif [ -n "$VERSION" ] && [ "$DEV" = false ] && { [ "$OUTDATED" = true ] || [ "$HOOK_CLIENT" = missing ]; }; then
     if [ "$HOOK_CLIENT" = missing ]; then why="ktn-hook is missing beside ktn-linter"; else why="a newer release exists"; fi
     action binary auto "ktn-linter upgrade" "$why"
 fi
@@ -177,14 +181,20 @@ fi
 LICENSE_JSON=null
 LICENSE_VALID=false
 if [ -n "$BIN" ]; then
-    LTEXT=$(bounded "$TIMEOUT" "$BIN" license status)
+    LTEXT=$(bounded "$TIMEOUT" "$BIN" license status); LRC=$?
     LSTATUS=$(printf '%s\n' "$LTEXT" | sed -n 's/^Status:[[:space:]]*//p' | head -1)
     LREASON=$(printf '%s\n' "$LTEXT" | sed -n 's/^Reason:[[:space:]]*//p' | head -1)
     LACTION=$(printf '%s\n' "$LTEXT" | grep -E 'Run `' | head -1)
-    case "$LSTATUS" in valid*) LICENSE_VALID=true ;; esac
-    LICENSE_JSON=$(jq -nc --arg s "$LSTATUS" --arg r "$LREASON" --arg a "$LACTION" \
-        '{status:(if $s=="" then null else $s end),reason:(if $r=="" then null else $r end),action:(if $a=="" then null else $a end)}')
-    if [ "$LICENSE_VALID" = false ]; then
+    # Without a licence it prints no status, only what to run. 124 and more: a timeout or a crash.
+    LICENSE_READ=true
+    if [ "$LRC" -ge 124 ] || [ -z "$LSTATUS$LACTION" ]; then LICENSE_READ=false; fi
+    case "$LSTATUS" in valid*) if [ "$LRC" -eq 0 ]; then LICENSE_VALID=true; else LICENSE_READ=false; fi ;; esac
+    [ "$LICENSE_READ" = true ] || { LSTATUS=""; LREASON=""; LACTION=""; }
+    LICENSE_JSON=$(jq -nc --argjson rc "$LRC" --arg s "$LSTATUS" --arg r "$LREASON" --arg a "$LACTION" \
+        '{exit:$rc,status:(if $s=="" then null else $s end),reason:(if $r=="" then null else $r end),action:(if $a=="" then null else $a end)}')
+    if [ "$LICENSE_READ" = false ]; then
+        action license tell "ktn-linter license status" "the licence could not be read (exit $LRC): $(printf '%s' "$LTEXT" | clip)"
+    elif [ "$LICENSE_VALID" = false ]; then
         action license tell "${LACTION:-ktn-linter license status}" "the licence is not valid: enrolment is the user's"
     fi
 fi
@@ -247,6 +257,7 @@ EOF
     norm() {
         local t n
         NORM=""
+        set -f                  # a `*` of the file is a token, not the files of this folder
         for t in $(printf '%s' "$1" | tr ',' ' '); do
             case "$t" in
                 [1-9]) n="$t" ;;
@@ -257,6 +268,7 @@ EOF
             esac
             NORM="$NORM $n"
         done
+        set +f
     }
     norm "$ENABLED"; NE="$NORM"
     norm "$DISABLED"; ND="$NORM"
@@ -291,7 +303,7 @@ if [ -n "$BIN" ]; then
         HOOKS_JSON=$(jq -nc --argjson rc "$HRC" --arg t "$(printf '%s' "$HOUT" | clip)" '{exit:$rc,text:$t}')
     fi
     if [ "$HRC" -eq 40 ]; then
-        [ "$DEV" = false ] && action binary auto "ktn-linter upgrade" "hook doctor exits 40: this binary predates hook install"
+        [ -n "$VERSION" ] && [ "$DEV" = false ] && action binary auto "ktn-linter upgrade" "hook doctor exits 40: this binary predates hook install"
         [ "$DEV" = true ] && warn "hook doctor exits 40 on a dev build: it predates hook install"
     elif [ "$HRC" -ne 0 ]; then
         # `hook install` repairs neither a hooks path nor a file it cannot read,
@@ -309,7 +321,10 @@ if [ -n "$BIN" ]; then
     else
         DAEMON_JSON=$(jq -nc --argjson rc "$DRC" --arg t "$(printf '%s' "$DOUT" | clip)" '{exit:$rc,text:$t}')
     fi
-    if [ "$DRC" -ne 0 ]; then
+    # Only a report that names a level says how the daemon is
+    if [ "$DRC" -ge 124 ] || ! printf '%s' "$DOUT" | jq -e 'type == "object" and ('"$DRC"' == 0 or (.level | type) == "string")' >/dev/null 2>&1; then
+        action daemon tell "ktn-linter daemon status" "daemon status gave no report (exit $DRC): $(printf '%s' "$DOUT" | clip)"
+    elif [ "$DRC" -ne 0 ]; then
         DWHY=$(printf '%s' "$DAEMON_JSON" | jq -r '.detail // .text // "the daemon is not healthy"')
         action daemon auto "ktn-linter daemon ensure" "$DWHY"
     fi
@@ -325,10 +340,14 @@ if [ "$GO_SIGNALS" -eq 1 ]; then
     if command -v claude >/dev/null 2>&1; then
         MSTATUS=$(bounded "$TIMEOUT" claude mcp get ktn-linter); MRC=$?
         MSTATUS=$(printf '%s' "$MSTATUS" | clip)
-        if [ "$MRC" -eq 0 ]; then REG=true; elif [ "$MRC" -ne 124 ]; then REG=false; fi
-        if [ "$MRC" -eq 124 ]; then
-            CONNECTED=false
-            action mcp tell "claude mcp get ktn-linter" "no answer within $TIMEOUT s"
+        # Absent only when it says so: a timeout or a crash leaves the registration unknown
+        if [ "$MRC" -eq 0 ]; then REG=true
+        else
+            case "$MRC $MSTATUS" in
+                124*) action mcp tell "claude mcp get ktn-linter" "no answer within $TIMEOUT s" ;;
+                "1 "*[Nn]o\ MCP\ server*) REG=false ;;
+                *) action mcp tell "claude mcp get ktn-linter" "no usable answer (exit $MRC): $MSTATUS" ;;
+            esac
         fi
         # A server that is declared may still wait for an approval, or fail to start
         LINE=$(printf '%s\n' "$MSTATUS" | sed -n 's/^[[:space:]]*Status:[[:space:]]*//p' | head -1)

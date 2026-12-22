@@ -48,8 +48,9 @@ of its own. No agent is needed.
 - **NEVER** print the restart prompt unless `hook install` or `hook uninstall`
   wrote the user settings (`(written)`), or the MCP server was just added.
 - **NEVER** run scans here: that is `lint`. `/ktn` owns the lifecycle.
-- **`--check`** is read-only: no `Write`, no `Edit`, no `hook install`, no
-  `daemon ensure|stop`, no `claude mcp add`. It reports the drift and stops.
+- **`--check`** is read-only and wins over every other option: no `Write`, no
+  `Edit`, no `hook install|uninstall`, no `daemon ensure|stop`, no `claude mcp
+  add|remove`. It reports the drift, names the options it left out, and stops.
 
 ## Arguments
 
@@ -58,7 +59,7 @@ of its own. No agent is needed.
 | _(none)_ | Full reconcile |
 | `--check` | Read-only diagnostic; no process started or stopped |
 | `--phases <spec>` | Set the active phases in `.ktn-linter.yaml`, then reconcile |
-| `--scope <diff\|full\|show>` | Set `review_scope` in `.ktn-linter.yaml` (`show` writes nothing) |
+| `--scope <diff\|full\|show>` | Set `review_scope` in `.ktn-linter.yaml` (`show` prints it, writes and heals nothing) |
 | `--restart` | `ktn-linter daemon stop`, then `daemon ensure` |
 | `--uninstall` | Hooks, MCP entry and daemon removed; binary and phase file kept |
 | `--help` | Print this section and the two tables below, then **STOP** |
@@ -69,13 +70,13 @@ of its own. No agent is needed.
 | `all` | 1-9 (`1-8` leaves out the health advisories) |
 | `1-7`, `1,3,6`, `structural,logic` | Range, subset, aliases |
 | `+tests`, `-comment` | Add phase 8 to / remove phase 7 from the current set |
-| `show` | Print the resolved set and its source |
+| `show` | Print the resolved set and its source, then stop |
 
 | `--scope` | Meaning |
 |---|---|
 | `diff` | Only issues on code changed against the default branch (default) |
 | `full` | Every issue across the project |
-| `show` | Print the resolved scope and its source |
+| `show` | Print the resolved scope and its source, then stop |
 
 The daemon, the MCP scan and the hooks honour `review_scope`; `ktn-linter run`
 and `make lint` always run `full`. The daemon refuses a rescan beside a live
@@ -83,7 +84,7 @@ per-project daemon (exit 42): do not add `--force` to a project's `make lint`.
 
 ## Steps
 
-`--uninstall`: do step 7 only, no Go question, no healing. `--restart` alone: do
+`--check` with any other option: steps 1 to 3 only. `--uninstall`: do step 7 only, no Go question, no healing. `--restart` alone: do
 step 6 only.
 
 1. **Go gate.** `go` false in the state above: with `--check`, ask nothing,
@@ -93,15 +94,15 @@ step 6 only.
    and `warnings`. An exit code or a text the script passes through is shown
    as is; no remedy is invented for an unknown one. `root` is the project for every step.
 3. **`--check`:** print the report (below) with `actions` as the drift, and stop.
-4. **`--phases` / `--scope`:** read `phases.md`, apply, then continue.
+4. **`--phases` / `--scope`:** `show` prints the value and its source from the state, then stops: no healing. Otherwise read `phases.md`, apply, then continue.
 5. **Heal**, each `actions` entry in this order, then run `ktn-check.sh` again (with `--confirmed` after a "yes" to the Go question). `run: tell` means: give the user its `why`, run nothing.
    1. `binary`: run its command. When the binary is missing or `upgrade` fails, read `install.md`. Then run `ktn-check.sh` again and go on with its new `actions`: without a binary it could not see the licence, the hooks nor the daemon. Do this once: an install that fails, or a `binary` action that comes back, is reported and ends the healing.
-   2. `license`: print its action to the user; run nothing.
+   2. `license`: print its action to the user; run nothing. Not read is not "invalid": say which.
    3. `hooks`: `ktn-linter hook install`, then `hook doctor --json` must report `ok`. A defect `hook install` cannot fix (`hooks_path`, `unreadable_file`), a timeout or an unknown answer comes as `tell`: report it, never patch it by hand.
    4. `mcp` (`run: ask`): ask first; on yes run `claude mcp add ktn-linter --scope user -- ktn-linter serve` and say the session must restart. When `via_super_claude` is true and the session was not started with `super-claude`, say so instead. With `tell`, the server is declared but the session cannot use it: a pending approval is given in `/mcp`, a failed connection there too, with the status text. Run `ktn-linter mcp install` only when something passes its `mcp.json` with `--mcp-config`.
-   5. `daemon`: `ktn-linter daemon ensure`.
+   5. `daemon`: `ktn-linter daemon ensure`; a status that gave no report comes as `tell`.
 6. **`--restart`:** `ktn-linter daemon stop`, then `daemon ensure`.
-7. **`--uninstall`:** `ktn-linter hook uninstall`; run `claude mcp get ktn-linter` yourself (the state says nothing of it outside a Go project), and when it knows the server, `claude mcp remove ktn-linter`; run the block below, with `root` for `<root>`; `ktn-linter daemon stop`. Name each file the block could not change. When the binary is missing or `hook doctor` exits 40, still do the MCP part and say `ktn-linter hook uninstall` is left to run with a current binary.
+7. **`--uninstall`:** `ktn-linter hook uninstall`; from `root`, `claude mcp remove ktn-linter --scope user`, then the same with `--scope local` (`No MCP server named` means that this scope has none); run the block below, with `root` for `<root>`; `claude mcp get ktn-linter` must then find none, else name the scope that is left; `ktn-linter daemon stop`. Name each file the block could not change. When the binary is missing or `hook doctor` exits 40, still do the MCP part and say `ktn-linter hook uninstall` is left to run with a current binary.
 
 Delete the `ktn-linter` key, and an old `project-linter` one, from the MCP files of the project. A file that `jq` cannot read stays as it is:
 

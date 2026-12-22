@@ -36,6 +36,27 @@ feature_path() {
     return 1
 }
 
+# version_in SPEC: the version that a commit holds, or nothing
+version_in() { git show "$1" 2>/dev/null | jq -r '.version // empty' 2>/dev/null | tr -d '\r' || true; }
+
+# last_bump FILE: the commit since which HEAD's version stands. Values are
+# compared: a line moved or indented again is no bump, nor is a commit whose file
+# cannot be read. Fails when HEAD holds no version.
+last_bump() {
+    local now was commit commits
+    now=$(version_in "HEAD:./$1")
+    [ -n "$now" ] || return 1
+    commits=$(git log --format=%H -- "$1" 2>/dev/null) || return 1
+    for commit in $commits; do
+        was=$(version_in "$commit^:./$1")
+        if [ "$was" != "$now" ] && { [ -n "$was" ] || ! git cat-file -e "$commit^:./$1" 2>/dev/null; }; then
+            echo "$commit"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # Decide the bump kind based on the diff since last version change.
 # - If install.sh changed → patch
 # - If devcontainer-feature.json.options changed → minor
@@ -45,9 +66,9 @@ classify_bump() {
     local path="$1"
     local dir
     dir=$(dirname "$path")
-    # Find the commit that last touched the version field.
+    # Find the commit that last changed the version.
     local last_bump_sha
-    last_bump_sha=$(git log -1 -G'"version":[[:space:]]*"[0-9]' --format=%H -- "$path" 2>/dev/null || true)
+    last_bump_sha=$(last_bump "$path" || true)
     [ -z "$last_bump_sha" ] && { echo "patch"; return 0; }
     local changed
     changed=$(git diff --name-only "${last_bump_sha}"..HEAD -- "$dir" 2>/dev/null || true)
