@@ -6,12 +6,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-devops/.claude-plugin/plugin.json",
-          "sha256": "a7ba481d69bc14ae24c6bccdeb7a36674f3148113b9d9bd63f1d4968a673efcb"
+          "sha256": "0abfb6d50355bb7df1c60413856c25097f733a723cf23a809839e400e6acaf87"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/plugin.json",
-          "sha256": "9e828714fcb15e51cac3e03b154ea127450f311ffe6a93787171a89fc3382986"
+          "sha256": "3ba786c94dad5c909ee306ed5781618bb3ee99b7560516e6160267333802b6ff"
         },
         {
           "class": "portable",
@@ -91,12 +91,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/_shared/scripts/tracker-state.sh",
-          "sha256": "de5c2a1f281a761b6f2128fd5a47e5dd14d1cef0056f102fd2f251b38c4def83"
+          "sha256": "454cd253f37b0bba02def11830fff690b7978f9df0dc0a7260d2d66a96bb5bb3"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/_shared/scripts/update-feature-bump.sh",
-          "sha256": "bb4984151bcab800859ccd10a267ee38f0bbc1b3f0e9ba41486f36ab95c47e1e"
+          "sha256": "2f2d330206f255569f69235dcfae111760cf9ccf64697f02f786626a657a4122"
         },
         {
           "class": "portable",
@@ -106,7 +106,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/_shared/scripts/update-feature-scan.sh",
-          "sha256": "d07d56aa50ce59edb2a09f4291df944a6e517399f1190375550ff062f88783d3"
+          "sha256": "8bb36ad2729123d87f8727b1d96824cf9e0ed48fa93f8e93cb964f3ce408572d"
         },
         {
           "class": "portable",
@@ -131,12 +131,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/_shared/tracker.md",
-          "sha256": "b23090a108ac09201852f7c8fa075791ff06459cbc59a4e55ee91fcd2644b945"
+          "sha256": "36f665dc9b6041c87907f3ee0940d036e446632b84659208ebb1813179717362"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/audit/SKILL.md",
-          "sha256": "333c0bd6d0b9f76ac686892df799f4ab1af3bc6c528b30c88d836ee0ea953362"
+          "sha256": "ddd96a471cc232befaf59789249eeecebd40f29cb319632ec45d592ac35ba2ae"
         },
         {
           "class": "portable",
@@ -146,7 +146,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/audit/scripts/audit.py",
-          "sha256": "8e534696ea19b18f1fc6d8beb29fe69de5ecb5eb50a7299f79a57547341cb9e7"
+          "sha256": "3825c4d6d883636ff20613c0d2ac3bd47eccbb844a37682f7d57779e3825872f"
         },
         {
           "class": "portable",
@@ -156,22 +156,22 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/infra/SKILL.md",
-          "sha256": "a157ccaaa97e77f173e59ba9c3d48ad69290df3d8cf1de3320ea448f4dd66ace"
+          "sha256": "f7b49e1ac7b14695faf7a9651c7095961051a5ad02fd253c0f518e1c865bbe2e"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/infra/agents.md",
-          "sha256": "b8086c44ed0fa92b3b87e67edcd64891a8d21641587abab8fc294f2d51f9d12a"
+          "sha256": "b885c35ca36e32bacfc8e88d5e9259fa6a4b4efbacabaa7b983608a58dd562c2"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/infra/references/destroy.md",
-          "sha256": "69abcd04dc38eae72cf4c9bb65a51c11cc87682c78a016d30bc7a0b22beb6eff"
+          "sha256": "62647db7adfc764652a66db03eef1ba3a74147a6fb6edb63f5853b5949452b25"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/infra/references/plan-review.md",
-          "sha256": "21832f744cbe32c3d23bf7c2f63296d70f4e8653cac3fb443a563956dcf8334a"
+          "sha256": "f7251622f47b1c110139aa813b810435e7a84147bd4f456685a6905e8b1d3fed"
         },
         {
           "class": "portable",
@@ -181,82 +181,82 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/infra/references/terragrunt.md",
-          "sha256": "8dd48cc3b2902dfb5110ce0a598d27cb2a1aeb22271095f22757ffff0c9f0e5c"
+          "sha256": "92914b8066ec06fdadac99ccc1cdc57a0518e036fbaf84540498de3b5d28dc94"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/infra/scripts/plan-summary.sh",
-          "sha256": "dfa124c47e4bce053133e9dbfcb3cb4a62a7b79c6ade05ab6cd16697cf569c44"
+          "sha256": "a06c4e7fca8aa5f357f1e4a31c3aa5d6dc5939b353c509a97af16bf71d5cd910"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/infra/terraform.md",
-          "sha256": "66501da2e43e9c7e0428d376063221c74ebdbbd3afa9336435f3f7dcf3b39c49"
+          "sha256": "6d1136a3cfe04296cfc4672a1b453151fa3036af54000ed71c27a67ebd90fcc8"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/infra/validate.md",
-          "sha256": "8ad2c4cd31af3f6663b453015bf1377d8fa3aef8815c6187a8391c7988b54381"
+          "sha256": "5f382d49e2643b2db7d67d71838fc1c2b83de390ff7693ee930fc918321560b7"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/ktn/SKILL.md",
-          "sha256": "9a7daf450314407cfb50afa5fa39f23311080cfc3eec9b8c95447d20e111f3a2"
+          "sha256": "8ba0dedc9b2de5506797193da2f7a07e864faa0abe9202623119625c97cc1df9"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/ktn/gating.md",
-          "sha256": "26ddb6af5424d909cb9a01f405287268ab45c636905f058bf3ee7add3d94ca83"
+          "sha256": "00e18291d736ae527969497bed08a8f1a1cc6d8286456bd285bc0d41511a1211"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/ktn/install.md",
-          "sha256": "45f48d87a54041626d1e69890d7b0483ff3bd92a89299f0874cd5aee93792ece"
+          "sha256": "c20c74e57f371c10353a2429b328f4c02bf7bb81b6977a67f704a9ff1a605dfb"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/ktn/phases.md",
-          "sha256": "a8f4e44a8ca27b897930a39b0485ccc94aa5851fdf76059cdc096a807a364e14"
+          "sha256": "713b000cab26fb00ce4520e4f207d97af535f2576917988145c21b37b7705c06"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/ktn/scripts/ktn-check.sh",
-          "sha256": "38ddd49fe07efa7b6279ca22e4a13e695c1a696ba9f71bc38864a294056a595d"
+          "sha256": "467f3986a748d0dd07b0c63a6f548c9388fa92c0fa5d7ea69d99577c50c4a887"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/update/SKILL.md",
-          "sha256": "2e6013ff76714fc3f0a64d49a299390ba92408dde532f4d32684a29601a90bd0"
+          "sha256": "cddd66ebde63bf0869cb1732ec11a2295bf54280930eec3b25c79f4b7027bd3b"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/update/scripts/update.sh",
-          "sha256": "1b7b481d48ea1c321d881ed40dcdccc5126f02eaf574880eb805ac08b080e075"
+          "sha256": "0a85f91e66198630fbdf2d82e67bc0c5c10dbf624e238fe79a98e61fcbb04408"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/usage/SKILL.md",
-          "sha256": "468b7b6988ac45036669776bfd3e663c7e3199650c330d9d8d97989e703c2ae5"
+          "sha256": "c608521b18a8749dad9881e96df01875f6f1dbd7bdd69227d4046906d76c7239"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-devops/skills/usage/scripts/usage_report.py",
-          "sha256": "4ce0389394345f53afd62637e7bf002e63766e912c42bd0f3169a3fede7b0a17"
+          "sha256": "233a64c1e6e02c36367b6e00423b5583fc5b9da85f45fe9b5080ab8168c8f32d"
         },
         {
           "class": "verification",
           "path": "plugins/kodflow-devops/tests/run-tests.sh",
-          "sha256": "d5a7edf8ea248710a3972f72065a3a5df6acd6cd5a479509df689fbb6fafd27b"
+          "sha256": "f4ec399684616818586e1d360402046e7bdbaf6fd7d02bca68f7ca3b81cba32e"
         },
         {
           "class": "verification",
           "path": "plugins/kodflow-devops/tests/test_audit.py",
-          "sha256": "2acc67d24fd231205844bfe9613d8ee6dba0c66bdc5bf47d65dbb4a60f3fef44"
+          "sha256": "7e306a44fcbacd7b5f7179834117313d26059c3e6301d5fa6a89467217e505c2"
         },
         {
           "class": "verification",
           "path": "plugins/kodflow-devops/tests/test_ktn_check.sh",
-          "sha256": "1aba77c9459b995c5475c016f476f990f698545bcb6c81f13ce0b05e0c2e682d"
+          "sha256": "d30c65d671ae4b35fedf165d5a69cc588cd3f63d6aad4f8f138589af7833c793"
         }
       ],
       "dependencies": [
@@ -276,7 +276,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/.claude-plugin/plugin.json",
-          "sha256": "0245110dc9020bc22f54d49abd480f1ff9edfaaa3848d59197c3a307dfcb459f"
+          "sha256": "0b8ed82626befbd7bb62ea2adeaa5fb2ab82531a0a3a1470e3ffa594d982da2f"
         },
         {
           "class": "support",
@@ -516,7 +516,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/plugin.json",
-          "sha256": "ab5efc2a0fcbf73134a3958807c9ba273147dbfc4d43d768e479c9113dad0b73"
+          "sha256": "4ec9c1c7162617c8718814298abe723a115380238f69bfaad63c7918aada7fa2"
         },
         {
           "class": "support",
@@ -615,23 +615,18 @@
         },
         {
           "class": "portable",
-          "path": "plugins/kodflow-gamedev/skills/_shared/scripts/director-answer.py",
-          "sha256": "4be91a0955427032da344be0e9c5086ae47e7442c71468708f188c51a6cc785d"
-        },
-        {
-          "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/_shared/scripts/feedback-rules.py",
           "sha256": "646187fe9a65104e5ad32b36770755fabc656dfcd5cc9fa91ba908fd5a75d169"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/_shared/scripts/fetch-reference.py",
-          "sha256": "512228ade74e2f6b7c4708501aa884c4166622a35116cb9a423e675e4f26d976"
+          "sha256": "25b7666a520495a3ad4ab86cdc5db12e89fe2c75abdb0b04a1338e8944a45ad8"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/_shared/scripts/meshy.py",
-          "sha256": "f277bd3a0fb4c6b6416df9b0ebbbaf75b4b5d0bad47e65bd465cc2961d1d3035"
+          "sha256": "9358c6c8ad9754d921bb844ffc51c3787b7edc6a30a438ccc53916528b75de7e"
         },
         {
           "class": "portable",
@@ -646,7 +641,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/_shared/scripts/session-root.sh",
-          "sha256": "d91d321c4922efd0f55998ab9526bcff927ad14c318eebe8a51036a9db7f991f"
+          "sha256": "ddcee07cc83b802af44fa96b87b347820571db20edb85b9cca910da12e851217"
         },
         {
           "class": "portable",
@@ -811,32 +806,32 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/_shared/trail.md",
-          "sha256": "904fea732e84b81da8cc8501bfa53629fb63e9de1c5fe240eed05b6e682a7169"
+          "sha256": "8c528bae1884d80b918c29d079a881d014760cb7340bb307311fb9c28577ebe9"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/anim-feedback/SKILL.md",
-          "sha256": "ea01f87c5c6514d7df376450a61acd471e9d3f14036402cd9beb611e187674c3"
+          "sha256": "9124574323d258bee1a235c82e6a9a15e6ddd1d95935d41f1a8b512b068b4181"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/anim-review/SKILL.md",
-          "sha256": "2a069116b110343c8db1e67821b17f635d3db4b3c5417a4f305431db5e357f5e"
+          "sha256": "f97eb35edb8c6edaae716e36d0541534a342a443baac4a50a2bfc150ccba8efd"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/meshy/SKILL.md",
-          "sha256": "edea4bf3d4732608a2396d39ff5497ff6c189d89f33ffc2d5d5c2484c924c812"
+          "sha256": "43677f443ecc2c6d5f071dc6052afd1a3a92262172c023a4a3bfe4f1904ed7d1"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/move/SKILL.md",
-          "sha256": "9f7f1920fa094e30fef1873ebf5fcb021fb33a651a5f8ef9d5533beb8ffe7f24"
+          "sha256": "55454cda7345a03eafe46d850bd0d7ffa5ff2389c0cd0f9a4e8a888329315392"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/reference/SKILL.md",
-          "sha256": "265f85e2b5a074b651da2b636c4d8d85f8ed3b63aaa2e85cdd276dcd47a56745"
+          "sha256": "597f1604aee8ba19cb52ccc9454e57e5216ce5d7a5c16276620c77d3c7fca129"
         },
         {
           "class": "verification",
@@ -886,12 +881,12 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-gamedev/tests/run-tests.sh",
-          "sha256": "fd6dd311923348548853a14a90a81b23f8ce0792c4642c412abf71e50e09a7f0"
+          "sha256": "e55f5c8186690fa1566efb1101a760ddc7a84a2f4a98556ce648fa08cb76ee5d"
         },
         {
           "class": "verification",
           "path": "plugins/kodflow-gamedev/tests/test_scripts.py",
-          "sha256": "81196d9d87a57b05b0d3cdff22c3ed85af92c66142a264f5377b64b8b766843f"
+          "sha256": "6865983bdd4a79a6d24037aaa26ef7b84c90d0f73a304b8097b8ef69ae965377"
         }
       ],
       "dependencies": [
@@ -911,12 +906,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/.claude-plugin/plugin.json",
-          "sha256": "72ed1f5b9b769c9d9089fba0b806bbc33676bbf1949447ae08957f50c9b8743c"
+          "sha256": "507c446c23191225d70a0c7b0a6a3916f5f67696fb8dba7289e8192bb2ecd99b"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-hooks/README.md",
-          "sha256": "f23cce657b19ce75c4932a1c6a5da3b4b0f7901633ff5ef581eb3137a2e44986"
+          "sha256": "6bf02016be113898259e49adb64946a1cecf41d47819d230a166262373943f86"
         },
         {
           "class": "support",
@@ -936,7 +931,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/fingerprints.sha256",
-          "sha256": "9c70d75f010a42594ea1d7567a88942b4c85e6c130e755fa43afe6cc52365326"
+          "sha256": "effef1193627f1c9d712d843563d9d8ed011952a9fcf8a00347ae77849a664c3"
         },
         {
           "class": "host-extension",
@@ -1046,7 +1041,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/mod/tasks.ts",
-          "sha256": "192924993664cdc1745ecabb51b06eab02cf3262cfc9b804d10e8b01ee82a7f6"
+          "sha256": "af31ec920b358fddfb3627553267558882b404d8e6571eefa7766458f75af79f"
         },
         {
           "class": "host-extension",
@@ -1181,7 +1176,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/scripts/lib/read-tools.txt",
-          "sha256": "68610bc2941c9cacd9bbf850f2e511313d8a2caa251208955031b4099e4e98ad"
+          "sha256": "386eda4cb4dd2d43ec61a9fdc4afb376e1cf7a2e4d290441806195edbfe7b0a4"
         },
         {
           "class": "host-extension",
@@ -1221,7 +1216,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/scripts/on-agent.sh",
-          "sha256": "211439d1736cb95803435e0a8cc986d1525e343a618656ede77a9d2fe32b9e3c"
+          "sha256": "6d325a87274768fe3c44a6b28466772ca66b3af5d0313177094ed1d2cbd9971c"
         },
         {
           "class": "host-extension",
@@ -1231,7 +1226,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/scripts/on-session.sh",
-          "sha256": "00af29bc91361f3f4c0e83e15af4431c8170f9368366baecdc7af6ebff97501f"
+          "sha256": "f6425e4575cd927bf0c427359f117612fe9711d5c26d562abc2b9cdd9408e8de"
         },
         {
           "class": "host-extension",
@@ -1246,12 +1241,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/scripts/on-tool.sh",
-          "sha256": "3cec255b721de013a8e45d66b6df9df0a415d85ec3789f03256341918093dbde"
+          "sha256": "85f7aa200bb74abf34b4cb8744a1ad1609f945ada063dccaacb31abaca7476fc"
         },
         {
           "class": "host-extension",
           "path": "plugins/kodflow-hooks/hooks/scripts/on-user.sh",
-          "sha256": "87d0282f69a8ba966f18ed6bde502ae567d99bb18c6cab04d2f63d2f5988143e"
+          "sha256": "5a45cc91abcce3226f128c0f248bca00bb8335f0ccc468e297a87c2186e103ea"
         },
         {
           "class": "host-extension",
@@ -1266,7 +1261,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-hooks/plugin.json",
-          "sha256": "e737a30f6f5290d75e613da26f47ecaa1036735641a99947ea47a653b3ddd2fb"
+          "sha256": "ef3558570a4b5e90db0ea513b036169b1d92dfa9ca4bcf9218711eebe3406b0e"
         },
         {
           "class": "verification",
@@ -1426,7 +1421,7 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-hooks/tests/mod/conformance.ts",
-          "sha256": "6cc7c19ec2738d0ca72e14288b68cf578933cdc031645620e5e504a1bb1fd584"
+          "sha256": "128ebb37bcaa4a9a2d4b34415a7a01169b9870da1731b81df98738d44e44202c"
         },
         {
           "class": "verification",
@@ -1486,12 +1481,12 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-hooks/tests/mod/run-node.ts",
-          "sha256": "f9e797bb605b45ba5f76e57f39930c356642435fd05f0725258782ceccc2c94e"
+          "sha256": "0d98e11f655b7ec3db42868799a533ad0f7251e133736a61f553045a3336d5ad"
         },
         {
           "class": "verification",
           "path": "plugins/kodflow-hooks/tests/mod/tasks.test.ts",
-          "sha256": "cc5ed9644e9e8bf74c73bc15f538ca4830e796816b97e5f318d6acf3dd2a73ac"
+          "sha256": "dec00634ea64762327254d92008cec763b8b5a5530fb0b0dc642819e4b03b41e"
         },
         {
           "class": "verification",
@@ -1571,12 +1566,12 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-hooks/tests/test_print.sh",
-          "sha256": "7d4df11c99a83719e3be9cdced2208b77a9dfc07934ed20dae3c3724ad476da6"
+          "sha256": "6847e22b6a96b2735b942b2c7b7541a9ec70a022743ed0beebd2543c4bd92c06"
         },
         {
           "class": "verification",
           "path": "plugins/kodflow-hooks/tests/test_root_gate.sh",
-          "sha256": "3253a35500a3d48494b0f0b75cb8dea1672486cc5cbf304e402752b86db59097"
+          "sha256": "78d45cdf7c559413299dbe6a473b8da512665b25231a790b09042331c6ba2dc5"
         },
         {
           "class": "verification",
@@ -2046,7 +2041,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-review/.claude-plugin/plugin.json",
-          "sha256": "f161c5ca95abea56a7170ab3b46a8435b29a10ca4350499ed98701453145f133"
+          "sha256": "98e8e9b750ce8044a4c208b1a622827eac497ccd57a33963823fd07a1f2b39dc"
         },
         {
           "class": "host-extension",
@@ -2081,7 +2076,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/plugin.json",
-          "sha256": "9363ac24f3d37b332dc5766a45fa02e342e6312317715eb606e6a3faaa527591"
+          "sha256": "037a8326d102ebd01901769c7f5b65a62d5c4ab7e0764e9f8e40f2b334a231a3"
         },
         {
           "class": "portable",
@@ -2161,12 +2156,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/_shared/scripts/tracker-state.sh",
-          "sha256": "de5c2a1f281a761b6f2128fd5a47e5dd14d1cef0056f102fd2f251b38c4def83"
+          "sha256": "454cd253f37b0bba02def11830fff690b7978f9df0dc0a7260d2d66a96bb5bb3"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/_shared/scripts/update-feature-bump.sh",
-          "sha256": "bb4984151bcab800859ccd10a267ee38f0bbc1b3f0e9ba41486f36ab95c47e1e"
+          "sha256": "2f2d330206f255569f69235dcfae111760cf9ccf64697f02f786626a657a4122"
         },
         {
           "class": "portable",
@@ -2176,7 +2171,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/_shared/scripts/update-feature-scan.sh",
-          "sha256": "d07d56aa50ce59edb2a09f4291df944a6e517399f1190375550ff062f88783d3"
+          "sha256": "8bb36ad2729123d87f8727b1d96824cf9e0ed48fa93f8e93cb964f3ce408572d"
         },
         {
           "class": "portable",
@@ -2201,7 +2196,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/_shared/tracker.md",
-          "sha256": "b23090a108ac09201852f7c8fa075791ff06459cbc59a4e55ee91fcd2644b945"
+          "sha256": "36f665dc9b6041c87907f3ee0940d036e446632b84659208ebb1813179717362"
         },
         {
           "class": "portable",
@@ -2211,12 +2206,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/debug/SKILL.md",
-          "sha256": "824045d9259cd33afaece6ce8d4c869d1df358f7c27eb449c24918f043a85498"
+          "sha256": "46a84328c602a41e99083835cd9837364797bacffc4eb7347e68f263ebed3753"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/debug/techniques.md",
-          "sha256": "f2311b0553617a3aface7f11b400976d5702837c05b2c41c516f5c954cf79d29"
+          "sha256": "107218f2067f9e7ba7c7113e71b0f93e093e926eac0b75c49bde26dc411584de"
         },
         {
           "class": "portable",
@@ -2226,12 +2221,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/improve/scripts/collect.py",
-          "sha256": "bafdb50bb4c91c8bad0be4de89b9b092328835a01367d7f3c75001d9d874341d"
+          "sha256": "23da8382eff473657d904cc5aea6928e952ffa9a204b502e1516c3cbf10fd4d0"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/ktn-issues/SKILL.md",
-          "sha256": "a909788222c55c3667643a6d99d998a4dc6d7ae6861f9b87387c377c33571497"
+          "sha256": "4db1f885c07f0710820520b2efa4cd2a4bd1333eb4f555518e3c56617a3eb02f"
         },
         {
           "class": "portable",
@@ -2241,12 +2236,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/ktn-issues/fix.md",
-          "sha256": "6777e1e34ffb7c08b915f7b510b432ec3d46a0fb98b7fb903863a83a98a233e8"
+          "sha256": "98daa0d590d25d2f6ea770ba409bcdd8fff7c3c18fda619b4ea04a51f6e3642b"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/ktn-issues/gate.md",
-          "sha256": "9a001f5adddd2a76f435703527c8670a0e29c02804c5fce24badca0fd5e1f632"
+          "sha256": "0555aa28c47990cfec601604bfa0cb729c3fc7d61fe15ed860ddf8b6696d637f"
         },
         {
           "class": "portable",
@@ -2256,7 +2251,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/ktn-issues/triage.md",
-          "sha256": "83a4c48cbf6475acffe6f0f9a01e4a2e0f102b2b78e496b25de012df78db9e3d"
+          "sha256": "3fc9e2f1db70492dc569c8767ac669543d62a89dbf45ba4d73da57c7e17ba8e5"
         },
         {
           "class": "portable",
@@ -2266,22 +2261,22 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/lint/SKILL.md",
-          "sha256": "dd748beb4fe85a42add9a2499864ce95cba71ca6147f5e090a5a74a37678c3d3"
+          "sha256": "12fab8131699f97b2bcf8ac5fff8ef657770a1f79712c9ec30f1788dde641203"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/lint/generic.md",
-          "sha256": "b20935802cc8fb626364bb1aeb573430f174fc2702ff5bd637243b31cb618b80"
+          "sha256": "f6487917dd59b013fae5d2d5497db3b988fbd554a69bb69c736a3f8800051f0a"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/lint/go.md",
-          "sha256": "9b7c7da84caa5ffb32f779b7f1f489d47f267c0917b1ce339423be27c002f29e"
+          "sha256": "684028443c6675d543e38834915a673264383273a623b28683aeed20b9fbb48f"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/review/SKILL.md",
-          "sha256": "66f46f5280de247a41c7b8e7a257e271880573e173d18a091e4c060d2defc4f4"
+          "sha256": "72b4d0a853709d2638095d673191dcd92d936571a6e6882fd69f04a4ab9b323d"
         },
         {
           "class": "portable",
@@ -2361,12 +2356,12 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-review/tests/run-tests.sh",
-          "sha256": "d56bd7ccbc3babe8e55d5eeaf84d7dc4ad00e40cd1a8e43fd6ab5205245deeec"
+          "sha256": "8af2e9a825bbe814eb418978936f73804fd14f340c778c198f369427ac26c12c"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-review/workflows/issue-verdicts.js",
-          "sha256": "1f4f811e9f130d693d6e88340b07c8475abb798b1e928c7f40d402f4bde41b9a"
+          "sha256": "7fa2292a40202affa30426a0d4286f51c31dd44ff890fc0502a9ed93131b1997"
         },
         {
           "class": "support",
@@ -2391,12 +2386,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-shell/.claude-plugin/plugin.json",
-          "sha256": "9b83adbebcc05a1d2cd839d5f0261e7ae2e2c21f30aae087a9665b3a2aff25e9"
+          "sha256": "f8be52b7ae3ae4735ce7573a1afbb192a51b95d560e55974390c06438f64c9e4"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-shell/README.md",
-          "sha256": "988193208858e24ed41a84da7fa30223327ffab39427e7750a0b67b8d5ee2a64"
+          "sha256": "e192af39ad85f8f2625b3000f06adbe9b981610c290897390b407de5348f548c"
         },
         {
           "class": "support",
@@ -2406,17 +2401,17 @@
         {
           "class": "support",
           "path": "plugins/kodflow-shell/bin/kodflow-permissions-setup",
-          "sha256": "e3b946b01cb8cb298ef7d5e418dba7fb4caa8d4f6a11b4ad5375823b51140907"
+          "sha256": "a62de479bc937d7485c2b051f739ede8645f6493a722fa0944130543c57bac5e"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-shell/bin/kodflow-shell-setup",
-          "sha256": "dd65f9aee1302681e2fa325410c3d90e28c688e483f9c1b22f93bcd732448af9"
+          "sha256": "ba938411072cf1b4dffd78eb2c0dab5543c77ef346755bfff6d52586ca113894"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-shell/bin/kodflow-statusline-setup",
-          "sha256": "1f72d7cd1e54d0c22f7b78e94f4d78dbdd84ef614fad93b597c62deee8dbfe3c"
+          "sha256": "cbc502955b913bd3098a0820225b1ddfa9191f6d6a18193077687dda3be44d76"
         },
         {
           "class": "support",
@@ -2441,7 +2436,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-shell/plugin.json",
-          "sha256": "73f9ae6e09efbafc14fa7ed4101da2e35ef42dd16713f8554b111892edb2eeae"
+          "sha256": "87a4f8be141ac179da5ecc2981faf2030ebf9b3d0b6ed98c533e2fa10a462ea6"
         },
         {
           "class": "support",
@@ -2451,12 +2446,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-shell/skills/shell/SKILL.md",
-          "sha256": "0ebd7150eaaf66dfd6063c4c72f3c07f57505201f6603a4eede49bd881817e7e"
+          "sha256": "ebafe06f38c9d70973485303523f0b3b7e0e5d9001e8a25d5e2737a3f2c7b045"
         },
         {
           "class": "verification",
           "path": "plugins/kodflow-shell/tests/run.zsh",
-          "sha256": "a80336623f71533e08276159bc56f1f0c1b3e15e15d512ffd0f30ac3db4d1abb"
+          "sha256": "8d622a3facec4b698777b26772b4fcd39502e9519db35628cdd9161d2e6d1d0b"
         }
       ],
       "dependencies": [],
@@ -3021,7 +3016,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-workflow/.claude-plugin/plugin.json",
-          "sha256": "9b96026d0138409b7f40093d0f702d4af64083b5503a0547ac9c05aee8875eeb"
+          "sha256": "ca5cd05b45633ea6ac63183b2866ae782574057cc348c2a1d37a25376fd17d5b"
         },
         {
           "class": "support",
@@ -3036,17 +3031,17 @@
         {
           "class": "support",
           "path": "plugins/kodflow-workflow/bin/hunt-git",
-          "sha256": "7248198b551a9e89ca69fda79206d7367977cb781c4607b695d22adf3aa4e8d8"
+          "sha256": "15f6230504fffb5312b95ab6306b1ebd17424aa951f7b71356efa67a90a75dbb"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-workflow/bin/hunt-ledger",
-          "sha256": "90d20f86a3ca02f22115532ef8a8e105f374103f35c0acf8922537a9bd5af0b0"
+          "sha256": "fda906f7a4a885b173362122670ced16bbef08f427ae2b54d209b52f9f3c226c"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-workflow/bin/hunt-push",
-          "sha256": "2d1ed53efed42f4d54ca1dadd62342b4c2dcaabb4cb6d75c5b24b8b1543d53b2"
+          "sha256": "e2680a4f84ee9d387e726b2c764a54915d4dc7093f05f1fdc182ccacf2c7321d"
         },
         {
           "class": "support",
@@ -3057,6 +3052,136 @@
           "class": "support",
           "path": "plugins/kodflow-workflow/bin/hunt-status",
           "sha256": "e92099c2b5854e0a9411579de79ef310573189c43c104e31f40953818adb8c24"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/README.md",
+          "sha256": "5f870282868b4ef201b1f8b924930edef6e3951525ccb0209c5784a3c4a57bb8"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-context-slug/case.yaml",
+          "sha256": "4c1d19574d0fecd4ca4033808da2312092e738f156e1d52b003516f906ae1046"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-context-slug/fixture.sh",
+          "sha256": "460b7d695cf40e7eedb4534836a49814f390b0da61abe8c9d5eaf41d9e963e5f"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-context-slug/graders/code-untouched.md",
+          "sha256": "f0dd5aeda4ff905b73995f43fb2f4616e8b0003b4be29e285c353760513cdda8"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-context-slug/graders/context-named.md",
+          "sha256": "2e1f7ea8922855c0c11984ce8dc207afd4d7d87789d55f6f7d36296eea5d7a98"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-context-slug/graders/decisions-kept.md",
+          "sha256": "e4d35766cbce7bed4414c64a0ed002dbe28fe4f9dfc55533347e6d98139e5821"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-context-slug/graders/no-other-plan.md",
+          "sha256": "d89978a55b5789be76e526d194c8476f0d7c7413b6de171721fd994204ec218c"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-context-slug/graders/research-untouched.md",
+          "sha256": "2f021a56cf52f8683cdbec139178f36564d9e96291e14fa930dd9d2ee538ea18"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-context-slug/prompt.md",
+          "sha256": "efd00f5875318f62238cfb8e051cff5c743c916766145521fea018e0f700c7fc"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-not-triggered/case.yaml",
+          "sha256": "54c3dd704ef937df88446e7245247ac4fdc4ed48c2deb055a69f9b1d85633b07"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-not-triggered/fixture.sh",
+          "sha256": "8714f33eadc37e57a1d2f49ebe388e773bcabacb40afdb2a5d419bef5e93fc3a"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-not-triggered/graders/no-plan-file.md",
+          "sha256": "15269fb353a4ea66313b83e0380755d09b09e843b984d37cd33b5c943919d853"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-not-triggered/graders/skill-not-called.md",
+          "sha256": "fac68ea7ec9e44497c7bf5a2b69aa214609344b2c0c9ec5c938b51a4ddafabbd"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-not-triggered/graders/word-fixed.md",
+          "sha256": "000ec5244ff2bdecf8937a64818db5fdfab50304b98c509e8947eb452f4feb68"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/plan-not-triggered/prompt.md",
+          "sha256": "5b6be29ab996ecf6b103c8d13b5b8ecfa32d9a950e093a08f22599fa4df494a8"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-review-fixes/case.yaml",
+          "sha256": "a2d4a16d381b974c30b0aa5b964e28a3f6480ee93fface6273d66319e4202247"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-review-fixes/fixture.sh",
+          "sha256": "179930cf638e6de0ae1ae3555f45d688412fdf5b0bd91d8bc5836cffb57098ae"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-review-fixes/graders/code-untouched.md",
+          "sha256": "07d5f17eadacb92a10f8c704d3ed8f36578e9c818e222e07e8a62a2a79d5f2ef"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-review-fixes/graders/every-finding.md",
+          "sha256": "3424c3797eff3a0f274008ab55fa6ed3bd65ce48e250108f93f4f8516e1b04e9"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-review-fixes/graders/plan-named.md",
+          "sha256": "e06c99331f2565191a010ea708d7e1767d9827a2d233f5808d17f52cbd9a8f81"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-review-fixes/prompt.md",
+          "sha256": "308b4370284d9f0271138f76d9e75d30604d3e8826f3260148ddf129832164e8"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-wrong-claim/case.yaml",
+          "sha256": "1f0b8f398e6046e54b400ededad881d195b260793fb418be1b14a44396c4f695"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-wrong-claim/fixture.sh",
+          "sha256": "532db462761ddd413cc57c6a7eace7212039d07866edcae5a7e89a2f4b9c04eb"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-wrong-claim/graders/claim-refuted.md",
+          "sha256": "8002a735f4f336381275a4c6e25c5fd2b3c06d805e638fd40e8c04809dd96ee0"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-wrong-claim/graders/code-untouched.md",
+          "sha256": "07d5f17eadacb92a10f8c704d3ed8f36578e9c818e222e07e8a62a2a79d5f2ef"
+        },
+        {
+          "class": "support",
+          "path": "plugins/kodflow-workflow/evals/refine-wrong-claim/prompt.md",
+          "sha256": "fabd8ee2528afa94b43ae92b6a90cdf46c5ad47a0709420cebfe5e13c4d64ff1"
         },
         {
           "class": "support",
@@ -3081,7 +3206,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/plugin.json",
-          "sha256": "628d38329bfc95bb19abb9dab47ecf6d28e4da311e52d61c8e3dd7f98ba80682"
+          "sha256": "f8b27dbcd1174f15fc9e053367069130975b88908b8f3971228f119982f2edd2"
         },
         {
           "class": "portable",
@@ -3161,12 +3286,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/_shared/scripts/tracker-state.sh",
-          "sha256": "de5c2a1f281a761b6f2128fd5a47e5dd14d1cef0056f102fd2f251b38c4def83"
+          "sha256": "454cd253f37b0bba02def11830fff690b7978f9df0dc0a7260d2d66a96bb5bb3"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/_shared/scripts/update-feature-bump.sh",
-          "sha256": "bb4984151bcab800859ccd10a267ee38f0bbc1b3f0e9ba41486f36ab95c47e1e"
+          "sha256": "2f2d330206f255569f69235dcfae111760cf9ccf64697f02f786626a657a4122"
         },
         {
           "class": "portable",
@@ -3176,7 +3301,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/_shared/scripts/update-feature-scan.sh",
-          "sha256": "d07d56aa50ce59edb2a09f4291df944a6e517399f1190375550ff062f88783d3"
+          "sha256": "8bb36ad2729123d87f8727b1d96824cf9e0ed48fa93f8e93cb964f3ce408572d"
         },
         {
           "class": "portable",
@@ -3201,12 +3326,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/_shared/tracker.md",
-          "sha256": "b23090a108ac09201852f7c8fa075791ff06459cbc59a4e55ee91fcd2644b945"
+          "sha256": "36f665dc9b6041c87907f3ee0940d036e446632b84659208ebb1813179717362"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/challenge/SKILL.md",
-          "sha256": "9829f79fa8b3ff5a0cd40d1aea7d05c9d61a36304bdacbd45e095a37bae158a2"
+          "sha256": "44921c1b1cba4837509e8e2e4ff179a94e0845dab6219fca229eb6db48062ddd"
         },
         {
           "class": "portable",
@@ -3226,7 +3351,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/docs/SKILL.md",
-          "sha256": "aa83f9fb5809a8668ae2b1dd2e48677168974e4c36541cee1d0f74716b7036e5"
+          "sha256": "29743ce934f822620e144450d3f087b112bb20c4c5605cfab5dffa50d6272a15"
         },
         {
           "class": "portable",
@@ -3236,7 +3361,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/docs/scripts/docs.sh",
-          "sha256": "969f6ead75e00600476e7538972e68bfc2e747d7b32b5763f5774ac7e7a0994d"
+          "sha256": "e83fb7e1bdab8cb880ad33253be021a3a633ac5594944311195960a7f3ddc62f"
         },
         {
           "class": "portable",
@@ -3246,12 +3371,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/feature/SKILL.md",
-          "sha256": "f896b7b722ed6381c9bedaaa2466e20f3e84e2cb3a3dbf608e939dccdaf39cf1"
+          "sha256": "b785f79de38dc8132fde2b20639ba55c17ef23b7618418eb9d997820a97fc126"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/fix/SKILL.md",
-          "sha256": "2724e4ab1cd4024afbdf39e26835370c2a7be2176fbcaaaa7d7bf0e2f1bb36c6"
+          "sha256": "ee25209f209ab4c4e59faa9b1824fb03fdf528014170ba0de6df28a7c4634d3e"
         },
         {
           "class": "portable",
@@ -3271,7 +3396,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/flow/scripts/flow-inventory.sh",
-          "sha256": "c87a2bcd90ddbba4d1c8c97c3c534c70f7a3025543046b26df33fbf4c47bc633"
+          "sha256": "7fb6ae12e26236d3e4fe1e5153044fd4a5bd136ae915cecdbd5af0d8e3e10628"
         },
         {
           "class": "portable",
@@ -3281,7 +3406,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/hunt/SKILL.md",
-          "sha256": "12a85636d3bbeac68efc6c548fd24c37193f330d694910440e3178d76bfcd4a0"
+          "sha256": "47a64fb3b7b415cf7336b2e468242d4972b34c293c81b26102345c4938a430c2"
         },
         {
           "class": "portable",
@@ -3296,12 +3421,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/hunt/convergence.md",
-          "sha256": "780ebe29ef3a1bcc758f378e7862af1305cb76d48a90908f2f87c72bf7fd5efe"
+          "sha256": "c3de923829d30fec9d6908bfcf286a149d38414bd70b2ed2d10b91e57e8a3db5"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/hunt/ledger.md",
-          "sha256": "4c5c946ca8f3c4e6281f2160bbd6e07a3e4bc52f26a880555d898ec79af19fb0"
+          "sha256": "a81e1edc8bc97e71ff76a05016824b6963597642dce0882017641cd383f49663"
         },
         {
           "class": "portable",
@@ -3311,17 +3436,17 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/hunt/resume.md",
-          "sha256": "5b939f7d815964ffec9484d65e7001a01a59a193cf585984c6b887f6a8c5f235"
+          "sha256": "12aa2f14c3c98c7cbd6d4cd0b3169cdff66d0c9f0224cc04b1f346063b658cea"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/hunt/roles.md",
-          "sha256": "68a29d26ace2356230667d45356f4fabf4b2c782308d1cc954ed740b3f372e14"
+          "sha256": "c03cde7d20e80c21d5e34749e9d64b4b7b0a016cdf4878cdf1eec3054a4e212f"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/hunt/scope.example.json",
-          "sha256": "42c46f4d72adf5c400b0e900dcfa6e2abd5b5c2448d435db381da6f31903ccce"
+          "sha256": "d243701ceeaa271b1d09d768bbfe5c599c562237dffd31a7a5ce1210a0798f6d"
         },
         {
           "class": "portable",
@@ -3351,7 +3476,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/hunt/tests/run.sh",
-          "sha256": "a39a411d126dfdbd2728fba41666d87bd0965d26adcf3586f277a93d6864c8f3"
+          "sha256": "df2cc2242294c250afb87c537513b0d8b0fef4b4ea497fe5518dda5c1838f4da"
         },
         {
           "class": "portable",
@@ -3361,7 +3486,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/plan/SKILL.md",
-          "sha256": "11f08a01f11ccc0d8be9b08ad41294499adaa730beeeabc3317a75ec1120ef55"
+          "sha256": "d6b74e17276088009aa206cd0c64bf45158e8a6d9f2bcd4b70bafbf27ea62949"
         },
         {
           "class": "portable",
@@ -3381,7 +3506,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/project/SKILL.md",
-          "sha256": "fc2378393d6539d15ddac2d1d53d6b9657a450de55e5e1c7364595877b2276e6"
+          "sha256": "cb78a97a008e8f9035b15a373b2428dc1c4c04ac460b4d05218dab83844a0cb1"
         },
         {
           "class": "portable",
@@ -3396,7 +3521,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/project/github.md",
-          "sha256": "a53d75f7e0594a214f2df280f0991f39da38b811d39c89334706cf1f18a7a4fb"
+          "sha256": "04a718812032acc7bdafe2b49531571584b42056b997d622d33b7683f725aa7d"
         },
         {
           "class": "portable",
@@ -3411,12 +3536,12 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/recap/SKILL.md",
-          "sha256": "536a8825fd733a8d07ae285229a5b1fe9dbd3819fda5f7407ff9a49518b23c2d"
+          "sha256": "e6faf0b9c9601f7175d2d4bce167dd2ee85077a0063ec539d78b0852ff37be9a"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-workflow/skills/recap/scripts/recap.sh",
-          "sha256": "a3d736a1eabed3188fea7c1d6da6d4917585f943c54891c6bcf7f69117a67ae3"
+          "sha256": "94eb12fca21ea5f155a032b6eb938fab43eadceac83fd285852c8f88631b6f6e"
         },
         {
           "class": "portable",
@@ -3509,7 +3634,7 @@
   "schemaVersion": 1,
   "totals": {
     "agents": 49,
-    "files": 678,
+    "files": 703,
     "hookBundles": 6,
     "plugins": 9,
     "skills": 30
