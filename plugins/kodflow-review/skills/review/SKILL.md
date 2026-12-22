@@ -11,6 +11,7 @@ allowed-tools:
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/review-manifest.sh:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/review-verify-manifest.sh:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/route-agent.sh:*)
+- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/tracker-state.sh:*)
 - Bash(git blame:*)
 - Bash(git cat-file:*)
 - Bash(git diff:*)
@@ -164,9 +165,10 @@ The other files number their steps; the numbers are given here.
   not the checked-out one when they differ), on the forge (body and
   comments), and the PR or MR with its linked issue when there is one
   (`forge.md`); `.claude/issues/*.md` whose `branch:` is the reviewed branch is the
-  trail of a local subject. When that branch is not the checked-out one and holds the
-  file (`git ls-tree --full-tree --name-only <branch> .claude/issues/`), read it there with
-  `git show <branch>:<path>`: the checkout may hold an earlier text. Keep every acceptance
+  trail of a local subject. When that branch is not the checked-out one,
+  `bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/tracker-state.sh --branch <branch>`
+  prints it as `LEDGER <ref>:<path> | …`: read it with `git show <ref>:<path>`, the
+  checkout may hold an earlier text. Keep every acceptance
   criterion word for word; when there is none, say so and invent none.
 - Note the project's convention documents (CLAUDE.md of the root and the touched
   folders, CONTRIBUTING, REVIEW.md read at `<Base>`) and the threat model the

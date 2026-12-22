@@ -133,7 +133,16 @@ for plugin in kodflow-workflow kodflow-review kodflow-devops; do
     out="$(cd "$c" && HOME="$tmp" bash "$script")"
     check "$plugin: state: a ledger only origin's branch holds, once, from that branch" "LEDGER origin/feature/far:.claude/issues/far.md | feature/far | Far" "$(printf '%s\n' "$out" | grep '^LEDGER .*far\.md')"
     check "$plugin: state: and it can be read there" "1" "$(git -C "$c" show origin/feature/far:.claude/issues/far.md | grep -c '^### later$')"
+    # --branch: the ledger of one branch, under a ref git resolves, from any folder; what the branch inherited is not its own.
+    mkdir -p "$c/sub"
+    ask() { (cd "$c/sub" && HOME="$tmp" bash "$script" --branch "$1"; echo "rc=$?"); }
+    check "$plugin: state: --branch, on origin only" "LEDGER origin/feature/far:.claude/issues/far.md | feature/far | Far
+rc=0" "$(ask feature/far)"
+    check "$plugin: state: --branch, an inherited ledger is not its own" "rc=0" "$(ask fix/cut)"
+    check "$plugin: state: --branch, an unknown branch" "rc=0" "$(ask feature/none)"
     git -C "$c" branch -q --no-track feature/far origin/feature/far
+    check "$plugin: state: --branch, the local branch goes first" "LEDGER feature/far:.claude/issues/far.md | feature/far | Far
+rc=0" "$(ask feature/far)"
     check "$plugin: state: the local branch goes first" "1" "$(cd "$c" && HOME="$tmp" bash "$script" | grep -c '^LEDGER feature/far:.*far\.md |')"
     g branch -q -D feature/far fix/cut
     # The limits are for display: --all lists every ledger, of the checkout and of the branches.

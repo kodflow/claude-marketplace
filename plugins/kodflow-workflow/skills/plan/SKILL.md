@@ -38,6 +38,7 @@ allowed-tools:
 - Skill(*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/plan/scripts/artifacts.sh:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/detect-models.sh:*)
+- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/tracker-state.sh:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/docs/scripts/docs.sh:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/warmup/scripts/brief.sh:*)
 - Bash(jq:*)
@@ -131,9 +132,10 @@ Read before exploring:
   Only when it names neither, the number of the checked-out branch: `/feature`
   and `/fix` create a branch without switching to it. A local subject has a
   ledger instead: the one the request names (`git show` for `<ref>:<path>`), else
-  that of the branch it names, read there when that branch is not the checked-out one
-  and holds it (`git ls-tree --full-tree --name-only <branch> .claude/issues/`, then `git show
-  <branch>:<path>`: the checkout may hold an earlier text),
+  that of the branch it names: when that branch is not the checked-out one,
+  `bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/tracker-state.sh --branch <branch>`
+  prints it as `LEDGER <ref>:<path> | …`, read with `git show <ref>:<path>`
+  (the checkout may hold an earlier text),
   else ISSUE, which is that of the checked-out branch only. What follows about ISSUE
   applies to either.
 - CONTEXT, and ISSUE when it is about this subject: what they settle is not
