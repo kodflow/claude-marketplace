@@ -173,6 +173,11 @@ check "the built linter is the one named" "$out" "KTN=$built RUN=run"
 case "$built" in */ktn-??????/ktn-linter) rm -rf "${built%/*}" ;; esac
 : > "$LG/built"; resolve "$LG/out" "$LG/find.sh" >/dev/null
 check "a TMPDIR outside the project is used" "$(grep -c '/lint/out/ktn-' "$LG/built")" 1
+mkdir -p "$LG/n/svc/cmd/ktn-linter" "$LG/n/tmp"; : > "$LG/built"
+sed "s#^PROJECT=\"\"#PROJECT='$LG/n'#" "$LG/find.sh" > "$LG/nogit.sh"
+out=$(cd "$LG/n/svc" && GIT_CEILING_DIRECTORIES="$LG" PATH="$LG/bin:/usr/bin:/bin" TMPDIR="$LG/n/tmp" bash "$LG/nogit.sh"); built=$(cat "$LG/built")
+case "$built" in ''|*/lint/n/*) bad "outside git, a module's linter is built outside the project" "$built" ;; *) ok "outside git, a module's linter is built outside the project" ;; esac
+case "$built" in */ktn-??????/ktn-linter) rm -rf "${built%/*}" ;; esac
 : > "$LG/built"; out=$(resolve "$LG/out" "$LG/check.sh")
 check "--check builds nothing" "$(grep -c . "$LG/built") $out" "0 KTN= RUN=run"
 

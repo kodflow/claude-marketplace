@@ -60,8 +60,10 @@ too far from the edge. Move it closer and check again. Record both runs in
 `$STATE/scratch/<N>/controls.txt`.
 
 A **false negative** is the mirror case: the red case is code that must be flagged,
-and the control is correct code just outside the new condition, which must stay
-silent, checked in the same two directions.
+and the control is correct code just outside the new condition, silent with the fix
+as written. With the condition off, the red case goes silent again; with it widened by
+one notch, the control is flagged. A control that stays silent then is too far from the
+edge.
 
 ## 5. Heavy issues, done properly
 
