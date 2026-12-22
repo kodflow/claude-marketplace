@@ -242,6 +242,15 @@ check("noise on the main thread (under 10%) draws no warning",
       ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(95), ("claude-opus-5-5", "high"): slot(5)}, {})) == [])
 lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(60), ("claude-opus-5-5", "max"): slot(40)}, {}))
 check("a main-thread pair with 40% of the cost is named", len(lines) == 1 and "max" in lines[0], str(lines))
+# 0.10 * (0.30 + 2.70) is 0.30000000000000004, 0.01 * (0.35 + 34.65) is 0.35000000000000003
+lines = ur.drift_lines(fake_week({("claude-opus-5-6", "medium"): slot(2.70), ("claude-opus-5-6", "high"): slot(0.30)}, {}))
+check("a main-thread pair at 10% exactly is named", len(lines) == 1 and "high" in lines[0], str(lines))
+check("a pair just under 10% is not", ur.drift_lines(fake_week({("claude-opus-5-6", "medium"): slot(2.7001),
+      ("claude-opus-5-6", "high"): slot(0.2999)}, {})) == [])
+lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
+                                 {("a-worker", "claude-sonnet-5-5", "medium"): slot(34.65),
+                                  ("a-odd", "claude-sonnet-5-5", "max"): slot(0.35)}))
+check("a subagent pair at 1% exactly is named", len(lines) == 1 and "a-odd" in lines[0], str(lines))
 lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
                                  {("a-worker", "claude-sonnet-5-5", "medium"): slot(1),
                                   ("a-review", "claude-opus-5-5", "high"): slot(1),
