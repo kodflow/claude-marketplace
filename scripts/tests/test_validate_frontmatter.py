@@ -8,7 +8,7 @@ as clean. So each is planted in a fixture and must be refused, next to the
 shapes that must pass. The scratch-reproduction Write rule (#105) gets the
 same treatment: each grant shape refused without Write, each near miss passed.
 """
-import json, pathlib, subprocess, sys, tempfile
+import importlib, json, pathlib, subprocess, sys, tempfile, time
 
 GEN = pathlib.Path(__file__).resolve().parents[1] / "validate-frontmatter.py"
 GATED = "plugins/kodflow-workflow/skills/_shared/gated-models.txt"
@@ -138,6 +138,21 @@ for spec in ('printf "Use Write(foo)"', "printf 'a, Write(foo) b'", "echo a, Wri
     check(f"passes a command that only quotes a Write: {spec}", rc == 0, out)
 rc, out = run(fixture(agent_fm=agent("'Read, Bash(printf \"a, Write, b\")'"), agent_body=scope("Bash(go test:*)")))
 check("a Write named inside a command grants no Write", rc == 1 and LACK in out, out)
+
+# An entry that nothing closes ends the list: no time lost on it, whatever it holds.
+sys.path.insert(0, str(GEN.parent))
+vf = importlib.import_module("validate-frontmatter")
+for text, want in (
+    ("Read, Bash(echo it's), Write(a)", [("Read", None), ("Bash", "echo it's"), ("Write", "a")]),
+    (r'Bash(echo "a\")" (b) c) Edit', [("Bash", r'echo "a\")" (b) c'), ("Edit", None)]),
+    ("Read, Bash(ls, Grep", [("Read", None), ("Bash", None)]),
+):
+    check(f"entries of {text}", vf.tool_entries(text) == want, vf.tool_entries(text))
+for name, piece in (("quoted arguments", '"x" '), ("escaped quotes", '\\"'), ("apostrophes", "'"), ("parentheses", "("), ("names", "a(")):
+    start = time.perf_counter()
+    got = vf.tool_entries("Bash(" + piece * 40000)
+    took = time.perf_counter() - start
+    check(f"an unclosed entry of 40000 {name} is read at once", got == [("Bash", None)] and took < 2, f"{took:.1f} s, {len(got)} entries")
 
 # An agent told to write a report file needs Write as much as one told to
 # write a reproduction.

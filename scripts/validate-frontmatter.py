@@ -71,14 +71,36 @@ def command_scope(body):
 
 # One entry of a tool list: a name, then its specifier up to the parenthesis that
 # closes it. Quoted text and an inner pair of parentheses belong to the specifier.
-TOOL_ENTRY = re.compile(r"""([^\s,()]+)(?:\(((?:"(?:\\.|[^"\\])*"|'[^']*'|\([^()]*\)|[^)])*)\))?""")
+TOOL_NAME = re.compile(r"[^\s,()]+")
+ENCLOSED = {'"': re.compile(r'"(?:\\.|[^"\\])*"', re.S), "'": re.compile(r"'[^']*'"), "(": re.compile(r"\([^()]*\)")}
+
+def specifier_end(s, i):
+    """Where the specifier that starts at i is closed, or -1. Read once, left to
+    right: an opening mark that nothing closes is an ordinary character."""
+    alone = set()
+    while i < len(s) and s[i] != ")":
+        c = s[i]
+        whole = ENCLOSED[c].match(s, i) if c in ENCLOSED and c not in alone else None
+        if whole is None and c in "\"'":
+            alone.add(c)  # no later one closes either: do not look again
+        i = whole.end() if whole else i + 1
+    return i if i < len(s) else -1
 
 def tool_entries(v):
     """The top-level entries of a tool list, as (name, specifier or None): a
     string separated by commas or blanks, or a YAML list whose entries may be
-    such strings. `Bash(printf "Use Write(x)")` names Bash alone."""
-    items = v if isinstance(v, list) else [v]
-    return [(m[1], m[2]) for i in items for m in TOOL_ENTRY.finditer(str(i or ""))]
+    such strings. `Bash(printf "Use Write(x)")` names Bash alone, and an entry
+    that is never closed takes the rest of its string."""
+    found = []
+    for s in (str(i or "") for i in (v if isinstance(v, list) else [v])):
+        pos = 0
+        while m := TOOL_NAME.search(s, pos):
+            pos, spec = m.end(), None
+            if s.startswith("(", pos):
+                end = specifier_end(s, pos + 1)
+                spec, pos = (s[pos + 1:end], end + 1) if end >= 0 else (None, len(s))
+            found.append((m[0], spec))
+    return found
 
 def tool_tokens(v):
     """The tool names of a `tools`/`disallowedTools` value. The specifier is
