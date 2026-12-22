@@ -6,9 +6,11 @@
 #   --start  end of the setup: write in $SCRATCH/left-out what already differs, outside
 #            the files of the diff (a file left out of the snapshot, one that cannot be
 #            read). It is not said later
-#   --made   end of the tools: add to it the new files that git does not follow and that
-#            are no source, build or infrastructure files by their name. The build and
-#            the tests made them (a report, a log, a cache); a new source is a change
+#   --made   end of the tools: write in $SCRATCH/made the new files that git does not
+#            follow and that are no source, build or infrastructure files by their name.
+#            The build and the tests made them (a report, a log, a cache); a new source is
+#            a change. A file of left-out keeps the hash of the setup; one that the tools
+#            made and write again gets a new one
 # Each one is written with a hash of its content: an edit of it is said.
 #
 # git compares, as `git status` does, with an index of $HEAD of its own: line endings,
@@ -144,23 +146,35 @@ def compare():
 
 NOTES = re.compile(br"\.claude/(plans/|logs/|worktrees/|review-learnings\.md$)")
 known = os.path.join(scratch, "left-out")
+tools = os.path.join(scratch, "made")
+
+
+def read(path):
+    """The files that a list of ours names, each with its hash."""
+    if not os.path.exists(path):
+        return {}
+    with open(path, "rb") as fh:
+        return dict((e[1], e[0]) for e in (x.split(b" ", 1) for x in fh.read().split(b"\0")) if len(e) == 2)
+
+
+def write(path, files):
+    with open(path, "wb") as fh:
+        fh.write(b"\0".join(files[p] + b" " + p for p in sorted(files)))
+
+
 try:
     diff, moved, new, sparse = compare()
-    left = {}
-    if mode != "start" and os.path.exists(known):
-        with open(known, "rb") as fh:
-            left = dict((e[1], e[0]) for e in (x.split(b" ", 1) for x in fh.read().split(b"\0")) if len(e) == 2)
     now = dict((p, stamp(p)) for p in moved | new
                if p.decode("utf-8", "replace") not in diff and not NOTES.match(p))
     if mode == "start":
-        left = now
-    elif mode:
-        made = set(p for p in new if p in now and left.get(p) != now[p])
-        for p in made - sources(made):
-            left[p] = now[p]
-    if mode:
-        with open(known, "wb") as fh:
-            fh.write(b"\0".join(left[p] + b" " + p for p in sorted(left)))
+        write(known, now)
+        write(tools, {})
+    left, made = read(known), read(tools)
+    if mode == "made":
+        written = set(p for p in new if p in now and p not in left and made.get(p) != now[p])
+        made.update((p, now[p]) for p in written - sources(written))
+        write(tools, made)
+    left = {**made, **left}
 except (OSError, ValueError, subprocess.SubprocessError) as e:
     print("not compared: %s" % e)
     sys.exit(3)
