@@ -488,6 +488,33 @@ cp $box/off $fakehome/.zshrc
 has "install : notre ligne en commentaire compte comme présente" "$(run_setup $fakehome 2>&1)" "ok      $fakehome/.zshrc"
 cmp -s $box/off $fakehome/.zshrc && ok "install : .zshrc intact quand la ligne est en commentaire" || ko "install : .zshrc intact quand la ligne est en commentaire" "$(<$fakehome/.zshrc)"
 
+# un alias, une phrase ou une copie de travail qui nomme notre fichier : pas une installation
+f=$fakehome/.claude/kodflow-shell/shell/claude-sessions.zsh
+for line in "alias edit_sessions='vim $f'" "alias load='source $f'" "# the sessions come from $f" "# source $f by hand after an update"; do
+  print -r -- $line > $fakehome/.zshrc
+  has "install : écrite malgré « $line »" "$(run_setup $fakehome 2>&1)" "écrit   $fakehome/.zshrc"
+done
+# changée ou mise en commentaire, notre ligne reste comptée
+for line in "source $f" "  . \"$f\"  # mine" "# source \"$f\"" "#[ -r \"$f\" ] && source \"$f\" # kodflow-shell" \
+    "if [ -r '$f' ]; then source '$f'; fi" "[[ -r $f ]] && source $f || true" 'source "$HOME/My Files/kodflow-shell/shell/claude-sessions.zsh"'; do
+  print -r -- $line > $fakehome/.zshrc
+  has "install : présente avec « $line »" "$(run_setup $fakehome 2>&1)" "ok      $fakehome/.zshrc"
+  is "install : .zshrc intact avec « $line »" "$(<$fakehome/.zshrc)" "$line"
+done
+# l'ancienne ligne, chemin entre guillemets avec une espace
+for line in 'source "/Users/Jane Doe/.zsh/claude-sessions.zsh"' "source '/Users/Jane Doe/.zsh/claude-sessions.zsh'" \
+    '[ -r "/Users/Jane Doe/.zsh/claude-sessions.zsh" ] && source "/Users/Jane Doe/.zsh/claude-sessions.zsh"' 'source "$HOME"/.zsh/claude-sessions.zsh'; do
+  print -r -- $line > $fakehome/.zshrc
+  run_setup $fakehome >/dev/null 2>&1 || true
+  hasnt "migration : partie, « $line »" "$(<$fakehome/.zshrc)" ".zsh/claude-sessions.zsh"
+done
+print -r -- $mine > $fakehome/.zshrc
+print -r -- '# source "/Users/Jane Doe/.zsh/claude-sessions.zsh"
+alias ed2="vim \"/Users/Jane Doe/.zsh/claude-sessions.zsh\""' >> $fakehome/.zshrc
+cp $fakehome/.zshrc $box/before
+run_setup $fakehome >/dev/null 2>&1 || true; run_setup $fakehome --uninstall >/dev/null 2>&1 || true
+cmp -s $box/before $fakehome/.zshrc && ok "migration : un exemple et un alias avec une espace restent" || ko "migration : un exemple et un alias avec une espace restent" "$(<$fakehome/.zshrc)"
+
 # --- 13e. .zshrc : octet pour octet après un cycle, lecture seule comprise ------
 # cmp, because $(<file) would drop the trailing newlines this looks for.
 for shell in sh bash; do

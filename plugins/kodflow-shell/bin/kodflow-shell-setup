@@ -35,7 +35,10 @@ MARKER='# kodflow-shell'
 # `awk -v` reads it as an escape.
 OUR_NOTE="^$MARKER — "
 OUR_LINE="^ *[[] -r \".*/kodflow-shell/shell/claude-sessions[.]zsh\" []] && source \".*\" $MARKER *$"
-OLD_LINE='^ *([[] -[a-z] [^ ]+ []] *&& *)?(source|[.]) +[^ ;&|]*[.]zsh/claude-sessions[.]zsh["'"'"']? *(#.*)?$'
+OLD_LINE="^ *([[] -[a-z] ([^ ]+|\"[^\"]*\"|'[^']*') []] *&& *)?(source|[.]) +([^ ;&|]*|\"[^\"]*|'[^']*)[.]zsh/claude-sessions[.]zsh[\"']? *(#.*)?$"
+# A line that loads our copy, as the user may have changed it or commented it out:
+# an alias or a sentence that only names the file is not one.
+LOADS="^[[:blank:]#]*((if +)?([[]+|test) .*(&&|;) *(then +)?)?(source|[.]) +([^ ;&|]*|\"[^\"]*|'[^']*)/kodflow-shell/shell/claude-sessions[.]zsh[\"']? *([;&|#].*)?$"
 
 QUIET=0; CHECK=0; UNINSTALL=0
 for a in "$@"; do
@@ -276,7 +279,7 @@ if [ -d "$OMZ_CUSTOM" ]; then
 elif [ -f "$ZSHRC" ] || [ -n "${ZSH_VERSION:-}" ]; then
     # Changed or commented out by the user, the line is there all the same: it is
     # not written again.
-    if LC_ALL=C grep -qE "$OUR_NOTE|/kodflow-shell/shell/claude-sessions[.]zsh" "$ZSHRC" 2>/dev/null; then
+    if LC_ALL=C grep -qE "$OUR_NOTE|$LOADS" "$ZSHRC" 2>/dev/null; then
         say "ok      $ZSHRC"
     elif [ "$CHECK" -eq 1 ]; then
         say "à écrire $ZSHRC"
