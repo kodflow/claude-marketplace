@@ -1132,7 +1132,7 @@ git -C "$T/repo" worktree remove --force "$T/dbgwt" 2>/dev/null
 dlog "$DL/older.md" open "$RID" '| 1 | older one | p | c | o | refuted |';
 touch -t 200001010000 "$DL/older.md"
 compact '{"source":"compact"}'
-printf '%s' "$CTX" | grep -q 'older' && bad "a log older than seven days is left out" "$CTX" || ok "a log older than seven days is left out"
+printf '%s' "$CTX" | grep -qF -e 'older.md' -e 'older one' && bad "a log older than seven days is left out" "$CTX" || ok "a log older than seven days is left out"
 rm -f "$DL/total.md"; compact '{"source":"compact"}'; nolog "only an old log: nothing printed"
 rm -f "$DL/older.md"
 dlog "$DL/done.md" closed "$RID" '| 1 | h | p | c | o | proven |'; compact '{"source":"compact"}'; nolog "a closed log: nothing printed"
