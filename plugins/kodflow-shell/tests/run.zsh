@@ -481,6 +481,12 @@ run_setup $fakehome --uninstall >/dev/null 2>&1 || true
 cmp -s $box/before $fakehome/.zshrc && ok "install, migration, --uninstall : les lignes de l'utilisateur restent" \
   || ko "install, migration, --uninstall : les lignes de l'utilisateur restent" "$(<$fakehome/.zshrc)"
 hasnt "--uninstall --check : rien à nettoyer dans ses lignes" "$(run_setup $fakehome --uninstall --check 2>&1)" "à nettoyer"
+# notre ligne mise en commentaire : l'utilisateur n'en veut pas, elle n'est pas réécrite
+run_setup $fakehome >/dev/null 2>&1 || true
+awk '/shell\/claude-sessions[.]zsh/ { print "#" $0; next } /^# kodflow-shell — / { next } { print }' $fakehome/.zshrc > $box/off
+cp $box/off $fakehome/.zshrc
+has "install : notre ligne en commentaire compte comme présente" "$(run_setup $fakehome 2>&1)" "ok      $fakehome/.zshrc"
+cmp -s $box/off $fakehome/.zshrc && ok "install : .zshrc intact quand la ligne est en commentaire" || ko "install : .zshrc intact quand la ligne est en commentaire" "$(<$fakehome/.zshrc)"
 
 # --- 13e. .zshrc : octet pour octet après un cycle, lecture seule comprise ------
 # cmp, because $(<file) would drop the trailing newlines this looks for.

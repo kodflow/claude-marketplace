@@ -274,7 +274,9 @@ if [ -d "$OMZ_CUSTOM" ]; then
         ln -sfn "$impl" "$OMZ_CUSTOM/kodflow-shell.zsh" && say "lié     $OMZ_CUSTOM/kodflow-shell.zsh → $impl"
     fi
 elif [ -f "$ZSHRC" ] || [ -n "${ZSH_VERSION:-}" ]; then
-    if LC_ALL=C grep -qE "$OUR_LINE" "$ZSHRC" 2>/dev/null; then
+    # Changed or commented out by the user, the line is there all the same: it is
+    # not written again.
+    if LC_ALL=C grep -qE "$OUR_NOTE|/kodflow-shell/shell/claude-sessions[.]zsh" "$ZSHRC" 2>/dev/null; then
         say "ok      $ZSHRC"
     elif [ "$CHECK" -eq 1 ]; then
         say "à écrire $ZSHRC"
