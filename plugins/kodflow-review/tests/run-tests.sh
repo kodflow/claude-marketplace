@@ -596,7 +596,7 @@ check "a file that the setup left out, edited while the tools run" "$(row) $(man
 check "and still said after a second run" "$(row) $(manifest_moved)" "changed: data.txt 1"; rm -f "$Q/data.txt"; echo b > "$Q/m.sh"
 cp "$R/mk" "$Q/Makefile"; save "$Q"; again; check "a new source file that appears while the tools run" "$(row)" "changed: made.py"; rm -f "$Q/made.py" "$Q/made.txt"
 # made FILE...: a commit whose `make test` writes these files, then in GOT the row of the tools.
-made() { printf 'test:\n\t@mkdir -p coverage .x_cache dist sub/target obj templates config test-reports; for f in %s; do echo x > $$f; done\n' "$*" > "$Q/Makefile"; save "$Q"; again; GOT=$(row); }
+made() { printf 'test:\n\t@for f in %s; do mkdir -p $$(dirname $$f); echo x > $$f; done\n' "$*" > "$Q/Makefile"; save "$Q"; again; GOT=$(row); }
 unmade() { gt "$Q" clean -qfd; }
 O="coverage.out junit.xml coverage.json test.log report.html lcov.info notes.txt odd.zzz .coverage coverage/prettify.js .x_cache/a.py coverage/index.html test-reports/a.json test-results.json dist/app.js sub/target/gen.rs obj/a.o obj/a.d"
 made $O; check "reports, logs and caches that the tests write" "$TREE $GOT" "$Q same: "
@@ -607,6 +607,15 @@ for f in conftest.py x.go pom.xml m.mk package.json ci.yml CMakeLists.txt Docker
 done
 made notes.txt; check "a tree with a note alone" "$GOT $(manifest_moved)" "same:  0"; echo 'a:' > "$Q/GNUmakefile"; check "a Makefile added after the tools" "$(manifest_moved)" 1; unmade
 printf 'test:\n\t@echo "a:" > GNUmakefile\n' > "$Q/Makefile"; save "$Q"; again; check "or while they run" "$(row)" "changed: GNUmakefile"; unmade
+# A folder named build, out, target or dist may hold sources: git follows a file in it.
+KEPT=$Q; newrepo built; Q=$R/built; git -C "$Q" config user.email t@example.com
+mkdir -p "$Q/internal/build" "$Q/build" "$Q/out" "$Q/dist"; for f in internal/build/a.go build/ci.go out/b.sh dist/a.js; do echo x > "$Q/$f"; done
+echo 'module x' > "$Q/go.mod"; save "$Q"; gt "$Q" switch -q -c change
+for f in internal/build/task.go build/x.go out/c.sh dist/b.js; do made "$f"; check "a new source beside followed ones ($f)" "$GOT" "changed: $f"; unmade; done
+made internal/build/note.txt internal/build/out/x.go; check "a product inside such a folder" "$GOT" "same: "; unmade
+echo '{}' > "$Q/package.json"; made dist/b.js; check "a followed dist, beside the manifest of a tool that writes there" "$GOT" "same: "; unmade
+made internal/build/task.go; check "that manifest says nothing of a folder below" "$GOT" "changed: internal/build/task.go"; unmade
+Q=$KEPT
 cp "$R/mk.kept" "$Q/Makefile"; save "$Q"; again; row >/dev/null
 # The flags of the user's index hide nothing.
 for f in assume-unchanged skip-worktree; do
