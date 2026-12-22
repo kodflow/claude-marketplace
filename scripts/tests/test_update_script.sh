@@ -290,6 +290,27 @@ has "(a4) the folder is named" ".devcontainer/images/.claude/docs is a link to"
 has "(a4) the file too" ".devcontainer/Dockerfile is a link to"
 check "(a4) exit" "1" "$rc"
 
+# the files that the script itself generates follow no link either
+box; D="$p/.devcontainer/images/.claude/docs"; mkdir -p "$D"
+for f in index json version files; do echo "mine $f" > "$h/$f"; done
+ln -s "$h/json" "$D/INDEX.json"; ln -s "$h/version" "$p/.devcontainer/.template-version"
+before="$(state "$h")"
+run --target project
+check "(a4) the index and the version are not written behind a link" "$before" "$(state "$h")"
+has "(a4) the index is said" "index not rebuilt, a link takes INDEX.json out of the project"
+has "(a4) the version is said" ".template-version is a link out of the project"
+check "(a4) exit, version" "1" "$rc"
+rm "$D/INDEX.json" "$p/.devcontainer/.template-version" "$p/.devcontainer/.template-files" 2>/dev/null
+ln -s "$h/index" "$D/INDEX.md"; ln -s "$h/files" "$p/.devcontainer/.template-files"
+echo changed > "$D/creational/old.md"
+run --target project --replace docs
+check "(a4) nor the other index and the checksums" "$before" "$(state "$h")"
+check "(a4) exit, checksums" "1" "$rc"
+box; mkdir -p "$p/ansible"; echo mine > "$h/v"; ln -s "$h/v" "$p/.infra-template-version"
+mkdir -p "$tmp/infra2/k-1234567/ansible"; echo x > "$tmp/infra2/k-1234567/ansible/x.yml"
+run --source "$t" --infra-source "$tmp/infra2/k-1234567"
+check "(a4) nor the infrastructure version" "1 mine" "$rc $(cat "$h/v")"
+
 # --- (a5) in a repository, --replace needs what git holds ---------------------
 box; mkdir -p "$p/.devcontainer"; echo 'FROM mine' > "$p/.devcontainer/Dockerfile"
 gp() { git -C "$p" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@" >/dev/null 2>&1; }
@@ -523,6 +544,19 @@ check "(g) one component, up to date" "0" "$rc"
 out="$(cd "$p" && env -u DEVCONTAINER HOME="$h" PATH="$bin:$PATH" FAKE_LOG="$h/calls.log" "$RUN" "$SCRIPT" --check --json --component dockerfile --target project --source "$t" 2>/dev/null)"
 check "(g) --json" "dockerfile same 0" "$(printf '%s' "$out" | jq -r '.components[] | "\(.name) \(.state) \(.files)"')"
 
+cp "$dc/devcontainer.json" "$p/.devcontainer/"
+run --check --fix-features FAKE_DOCKER=0 REBUILD_REQUEST_FILE="$h/request.json" FAKE_TAGS='"1.2.0"'
+check "(g) --check with --fix-features is refused" "1" "$rc"
+has "(g) and said" "--check writes nothing, --fix-features writes"
+check "(g) before any work" "no 0" "$([ -e "$h/request.json" ] && echo yes || echo no) $(grep -c prune "$h/calls.log")"
+mkdir -p "$p/.devcontainer/features/languages/go"
+many="$tmp/many/k-abcdef1"; mkdir -p "$many/.devcontainer/features/x" "$p/.devcontainer/features/x"
+for f in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
+    echo a > "$many/.devcontainer/features/x/$f"; echo b > "$p/.devcontainer/features/x/$f"
+done
+run --check --component features --target project --source "$many"
+has "(g) every kept file is named" "features/x/25"
+
 # --- (h) the infrastructure profile -------------------------------------------
 box; mkdir -p "$p/ansible"
 run
@@ -595,6 +629,15 @@ run --check --target project FAKE_TAGS='"1.2.1"'
 has "(i) template: forgotten bump" "go changed since version 1.2.1"
 run --check --target project FAKE_TAGS='"1.2.0"'
 has "(i) template: that version is not published yet" "1 fresh, 0 unknown"
+# the version line is written again with the same value, a commit breaks the file and the next one repairs it
+sed 's/  "version"/      "version"/; s/"go",/"go", "options": {},/' "$json" > "$tmp/j" && cat "$tmp/j" > "$json"; g commit -am options
+cp "$json" "$tmp/j"; echo '{ broken' > "$json"; g commit -am broken; cat "$tmp/j" > "$json"; g commit -am repaired
+run --check --target project FAKE_TAGS='"1.2.1"'
+has "(i) template: a line moved is no bump" "go changed since version 1.2.1"
+echo '{ broken' > "$json"
+run --check --target project FAKE_TAGS='"1.2.1"'
+has "(i) template: a version that cannot be read is unknown" "0 fresh, 1 unknown"
+cat "$tmp/j" > "$json"
 # a shallow clone, then a copy without git: nothing says that it is fresh
 q="$p"; p="$tmp/shallow"
 git clone -q --depth 1 "file://$q" "$p" 2>/dev/null; g remote set-url origin https://github.com/kodflow/devcontainer-template.git

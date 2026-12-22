@@ -34,8 +34,8 @@ bash "${CLAUDE_PLUGIN_ROOT}"/skills/update/scripts/update.sh --check
 | `--component NAME[,NAME]` | These components only. The version file is then left alone |
 | `--target project\|home\|all` | The project (default), `~/.claude`, or both. On a host, `--check` alone shows both |
 | `--replace NAME[,NAME]` | Take the template's version of the files changed here, for these components. In a repository, only a file with no uncommitted change; elsewhere, after a copy in the `backups/` folder that the script prints |
-| `--diff` | Print the difference of every file changed here |
-| `--fix-features` | Repair the features (see below); updates no file from the template |
+| `--diff` | Print the difference of every file changed here. Only with `--check` does the run write nothing |
+| `--fix-features` | Repair the features (see below); updates no file from the template. Refused with `--check` |
 | `--help` | Print the options and the component names |
 
 Exit code: 0 up to date or updated, 10 something differs (`--check`), 1 error.
@@ -51,7 +51,7 @@ Exit code: 0 up to date or updated, 10 something differs (`--check`), 1 error.
    `--component` or with `--component plugins`, go on to refresh them.)
 3. Ask with AskUserQuestion, in one call, only what applies:
    - a component says `local-changes`: keep the files (recommended) or take the
-     template's, per component. Offer `--diff --component NAME` to look first;
+     template's, per component. Offer `--check --diff --component NAME` to look first;
    - rows of `~/.claude` differ and the user gave no `--target`: refresh it too?
 4. Run the script without `--check`, with the same options, `--replace` for the
    components the user gave up, `--target all` if they said yes to `~/.claude`.

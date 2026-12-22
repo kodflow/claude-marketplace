@@ -39,13 +39,15 @@ Usage: update.sh [--check] [--component NAME[,NAME]] [--target project|home|all]
                   all: both. --check shows both on a host
   --replace       take the template's version of the files changed here, for
                   these components
-  --diff          print the difference of every file changed here
+  --diff          print the difference of every file changed here (with --check,
+                  nothing is written)
   --json          print the result as JSON (the messages go to stderr)
   --source        an extracted devcontainer-template instead of a download
   --infra-source  the same for infrastructure-template
   --fix-features  in the template repository: bump and stage the features whose
                   content changed since their last version. Elsewhere: refresh
-                  the feature caches of this machine (prunes the Docker build cache)
+                  the feature caches of this machine (prunes the Docker build cache).
+                  Not with --check
 
 Components: $ALL_COMPONENTS
 
@@ -91,6 +93,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+[ "$CHECK$FIX" != 11 ] || die "--check writes nothing, --fix-features writes: give one of them"
 case "$TARGET" in ""|project|home|all) ;; *) die "unknown target: $TARGET (project, home or all)" ;; esac
 for dir in "$SOURCE" "$INFRA_SOURCE"; do
     [ -z "$dir" ] || [ -d "$dir" ] || die "not a folder: $dir"
@@ -220,9 +223,7 @@ name_all() { # KIND TEXT
     local count
     count="$(wc -l < "$WORK/names.$1" | tr -d ' ')"
     [ "$count" -gt 0 ] || return 0
-    printf '      %s: %s' "$2" "$(LC_ALL=C sort "$WORK/names.$1" | awk 'NR <= 20 { printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
-    if [ "$count" -gt 20 ]; then printf ' and %s more' "$((count - 20))"; fi
-    echo
+    printf '      %s: %s\n' "$2" "$(LC_ALL=C sort "$WORK/names.$1" | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
 }
 
 # followed PATH: the path that its links lead to
@@ -406,7 +407,14 @@ finish() {
 # close_target VERSION_FILE COMMIT: record what was written, stamp the version.
 # The stamp covers the whole template: not after a partial or a failed run.
 close_target() {
+    local file
     [ "$CHECK" = 0 ] || return 0
+    for file in "$RECORD" "$1"; do
+        leaves_project "$file" || continue
+        echo "  ✗ ${file##*/} is a link out of the project: neither ${RECORD##*/} nor ${1##*/} was written"
+        FAILED="$FAILED${FAILED:+, }${file##*/} ($LABEL)"
+        return 0
+    done
     if [ -s "$SEEN" ]; then
         cat "$RECORD" > "$WORK/old" 2>/dev/null
         if ! awk '{ path = $0; sub(/^[0-9]+ [0-9]+ /, "", path) }
@@ -451,7 +459,13 @@ verified_of() {
 # -L: a linked document is copied, never written through its link.
 # The template's script runs, never one that the user may have changed.
 rebuild_docs_index() { # DOCS ROOT_WRITTEN_IN_THE_INDEX REINDEX
-    local docs="$1" copy="$WORK/index"
+    local docs="$1" copy="$WORK/index" file
+    for file in INDEX.json INDEX.md; do
+        if leaves_project "$docs/$file"; then
+            echo "  ⚠ docs: index not rebuilt, a link takes $file out of the project"
+            return 0
+        fi
+    done
     if [ ! -f "$3" ]; then
         echo "  ⚠ docs: index not rebuilt, the template ships no reindex.py"
         return 0
@@ -552,7 +566,7 @@ sync_compose() {
     fi
     if grep -v '^[[:space:]]*#' "$ours" | grep -E '((:|-|,)[[:space:]]+|(\[|\{|,)[[:space:]]*)[&*][^[:space:]&*]' >/dev/null; then
         N_TOTAL=1
-        echo "  compose: not merged, the file holds YAML anchors. Bring the template's changes by hand (--diff shows them)"
+        echo "  compose: not merged, the file holds YAML anchors. Bring the template's changes by hand (--check --diff shows them)"
         keep_local "$rel" "$ours" "$theirs"
         return 0
     fi

@@ -94,14 +94,33 @@ published_version() {
         | jq -r '.tags[]?' 2>/dev/null | tr -d '\r' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | highest || true
 }
 
+# version_in SPEC: the version that a commit holds, or nothing
+version_in() { git -C "$TEMPLATE_ROOT" show "$1" 2>/dev/null | jq -r '.version // empty' 2>/dev/null | tr -d '\r' || true; }
+
+# last_bump FILE: the commit since which HEAD's version stands. Values are
+# compared: a line moved or indented again is no bump, nor is a commit whose file
+# cannot be read. Fails when HEAD holds no version.
+last_bump() {
+    local now was commit commits
+    now=$(version_in "HEAD:./$1")
+    [ -n "$now" ] || return 1
+    commits=$(git -C "$TEMPLATE_ROOT" log --format=%H -- "$1" 2>/dev/null) || return 1
+    for commit in $commits; do
+        was=$(version_in "$commit^:./$1")
+        if [ "$was" != "$now" ] && { [ -n "$was" ] || ! git -C "$TEMPLATE_ROOT" cat-file -e "$commit^:./$1" 2>/dev/null; }; then
+            echo "$commit"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # Did a commit after the last version bump change the feature? 0 yes, 1 no, 2 the
 # history cannot tell. In a shallow clone the oldest commit looks like a bump.
 changed_since_bump() {
     local bump names
     [ "$(git -C "$TEMPLATE_ROOT" rev-parse --is-shallow-repository 2>/dev/null)" = false ] || return 2
-    bump=$(git -C "$TEMPLATE_ROOT" log -1 --format=%H -G'"version":[[:space:]]*"[0-9]' \
-           -- "$1/devcontainer-feature.json" 2>/dev/null) || return 2
-    [ -n "$bump" ] || return 2
+    bump=$(last_bump "$1/devcontainer-feature.json") || return 2
     names=$(git -C "$TEMPLATE_ROOT" diff --name-only "$bump" HEAD -- "$1" 2>/dev/null) || return 2
     printf '%s' "$names" | grep -qv '\.md$'
 }
@@ -114,6 +133,10 @@ scan_one() { # NAME PINNED
         return 0
     fi
     version=$(jq -r '.version // empty' "$TEMPLATE_ROOT/$dir/devcontainer-feature.json" 2>/dev/null | tr -d '\r' || true)
+    if ! is_version "$version"; then
+        printf '%s|%s||%s|unknown\n' "$PREFIX/$1" "$2" "$version"
+        return 0
+    fi
     if [ "$MODE" = template ]; then changed_since_bump "$dir" || changed=$?; fi
     if [ "$changed" != 0 ]; then
         if [ "$changed" = 1 ]; then state="fresh"; fi
@@ -121,7 +144,7 @@ scan_one() { # NAME PINNED
         return 0
     fi
     published=$(published_version "$1")
-    if is_version "$version" && is_version "$published"; then
+    if is_version "$published"; then
         state="fresh"
         if [ "$MODE" = template ]; then
             if ! higher "$version" "$published"; then state="stale"; fi
