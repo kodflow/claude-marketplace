@@ -140,6 +140,9 @@ jq -n -c '{version:2, active:{main:1}, epics:[range(1; 4) | {id:., agent:"main",
 os="$(CLAUDE_CONFIG_DIR="$cfg" "$RUN" "$SRC" state long)"
 check "a session of 300 tasks stays under 25,000 bytes" "yes" "$([ "$(printf '%s' "$os" | wc -c)" -lt 25000 ] && echo yes)"
 check "an idle epic of pending tasks is a count" "0 66" "$(printf '%s' "$os" | jq -r '"\([.tasks[] | select(.epic == 2)] | length) \(.epics[] | select(.id == 2) | .pending)"')"
+check "with no word of blocked when none waits" "null" "$(printf '%s' "$os" | jq -r '.epics[] | select(.id == 2) | .blocked')"
+jq -c '(.tasks[] | select(.id == "202" or .id == "205") | .blockedBy) = ["199"]' "$cfg/kodflow/sessions/long/tasks.json" > "$cfg/t" && mv "$cfg/t" "$cfg/kodflow/sessions/long/tasks.json"
+check "and how many of them wait on another task" "66 2" "$(CLAUDE_CONFIG_DIR="$cfg" "$RUN" "$SRC" state long | jq -r '.epics[] | select(.id == 2) | "\(.pending) \(.blocked)"')"
 check "the active epic keeps its tasks"    "67 null" "$(printf '%s' "$os" | jq -r '"\([.tasks[] | select(.epic == 1)] | length) \(.epics[] | select(.id == 1) | .pending)"')"
 check "so does an epic with a task of the user" "user" "$(printf '%s' "$os" | jq -r '.tasks[] | select(.id == "200") | .who')"
 
@@ -205,13 +208,28 @@ sed 's/"in_progress"/"waiting"/' "$g/tasks.json" > "$g/t" && mv "$g/t" "$g/tasks
 check "watch: a changed task, on one line" "yes"  "$(seenline '^RECAP #1 in_progress -> waiting | user | Lab 0/1 | mr$')"
 check "watch: then the counts"             "yes"  "$(seenline '^RECAP counts: user 1, blocked 0, running 0$')"
 echo '{"number":57,"state":"OPEN","isDraft":false,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"FAILURE"}]}' > "$bin/gh.json"
-check "watch: a GitHub CI that turns red"  "yes"  "$(seenline '^RECAP request acme/widgets number 57: #57 en cours -> #57 rouge$')"
+check "watch: a GitHub CI that turns red"  "yes"  "$(seenline '^RECAP request github.com/acme/widgets number 57: #57 en cours -> #57 rouge$')"
 : > "$bin/down"; sleep 3; rm -f "$bin/down"
 echo '{"iid":12,"state":"opened","draft":false,"head_pipeline":{"status":"success"}}' > "$bin/glab.json"
-check "watch: a GitLab CI that turns green" "yes" "$(seenline '^RECAP request acme/core/api branch feat/y: #12 brouillon en cours -> #12 vert$')"
+check "watch: a GitLab CI that turns green" "yes" "$(seenline '^RECAP request gitlab.example.com/acme/core/api branch feat/y: #12 brouillon en cours -> #12 vert$')"
 check "watch: an outage is not a change"   "0"    "$(grep -c '?' "$wout")"
 check "watch: glab gets the full address"  "yes"  "$(grep -q -- '-R https://gitlab.example.com/acme/core/api' "$bin/glab.args" && echo yes)"
 kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+# A forge silent at the first reading: its first answer is said, once.
+rm -f "$g/recap-requests"; : > "$bin/down"; start_watch
+seenline 'CI not followed' >/dev/null; sleep 1.5; rm -f "$bin/down"
+check "watch: a forge that comes back is said" "yes" "$(seenline '^RECAP request github.com/acme/widgets number 57: ? -> #57 rouge$')"
+sleep 2.5
+check "watch: and only once" "1" "$(grep -c 'widgets number 57' "$wout")"
+kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+# The same project and number on two hosts are two requests.
+cp "$g/tasks.json" "$g/tasks.keep"; rm -f "$g/recap-requests"
+jq -c '.tasks[0].description = "https://a.example.com/x/y/-/merge_requests/12 https://b.example.com/x/y/-/merge_requests/12"' "$g/tasks.keep" > "$g/tasks.json"
+start_watch
+i=0; while [ "$i" -lt 75 ] && [ ! -s "$g/recap-requests" ]; do i=$((i + 1)); sleep 0.2; done
+check "watch: one key a host" "a.example.com/x/y b.example.com/x/y" "$(cut -d' ' -f1 "$g/recap-requests" | grep x/y | paste -sd' ' -)"
+kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+mv "$g/tasks.keep" "$g/tasks.json"
 # What moves between two watches is said by the next one.
 sed 's/"waiting"/"completed"/' "$g/tasks.json" > "$g/t" && mv "$g/t" "$g/tasks.json"
 start_watch
