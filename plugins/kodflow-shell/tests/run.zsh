@@ -407,6 +407,25 @@ rm -f $otherhome/.local/bin/super-claude
 print -r -- "#!/bin/sh
 # kodflow-shell launcher → $fakehome/.claude/kodflow-shell/bin/super-claude" > $otherhome/.local/bin/super-claude
 mixed $otherhome statusline >/dev/null; is "statusline --uninstall : dossier hors de HOME, lanceur, code 0" "$?" "0"
+# un lien relatif part du dossier qui le contient, pas du dossier courant
+blocks=$(for s in shell statusline permissions; do sed -n '/^leads_into() (/,/^)/p' $ROOT/bin/kodflow-$s-setup | cksum; done | sort -u)
+[[ $blocks != *$'\n'* && $blocks != "4294967295 0" ]] && ok "leads_into : le même bloc dans les trois scripts" || ko "leads_into : le même bloc dans les trois scripts" "$blocks"
+rel=../../../home/.claude/kodflow-shell/bin/super-claude
+for s in statusline permissions; do
+  ln -sfn $rel $otherhome/.local/bin/super-claude
+  mixed $otherhome $s >/dev/null; is "$s --uninstall : lien relatif vers la copie, code 0" "$?" "0"
+  ln -sfn ../../elsewhere/kodflow-shell/bin/super-claude $otherhome/.local/bin/super-claude
+  mixed $otherhome $s >/dev/null; is "$s --uninstall : lien relatif vers ailleurs, code 3" "$?" "3"
+  ln -sfn $fakehome/.claude/kodflow-shell/../super-claude $otherhome/.local/bin/super-claude
+  mixed $otherhome $s >/dev/null; is "$s --uninstall : lien qui ressort de la copie, code 3" "$?" "3"
+done
+relhome=$box/rel; mkdir -p $relhome/home/.local/bin $relhome/config/kodflow-shell/bin
+print '#!/bin/sh' > $relhome/config/kodflow-shell/bin/super-claude
+ln -s ../../../config/kodflow-shell/bin/super-claude $relhome/home/.local/bin/super-claude
+out=$(cd / && HOME=$relhome/home CLAUDE_CONFIG_DIR=$relhome/config ZSH_CUSTOM=$relhome/omz ZDOTDIR=$relhome/home \
+  $ROOT/bin/kodflow-shell-setup --uninstall 2>&1); rc=$?
+is "shell --uninstall : lien relatif vers la copie, code 0" "$rc" "0"
+[[ ! -L $relhome/home/.local/bin/super-claude && ! -d $relhome/config/kodflow-shell ]] && ok "shell --uninstall : lien relatif retiré avec la copie" || ko "shell --uninstall : lien relatif retiré avec la copie" "$out"
 rm -f $fakehome/.claude/settings.json*
 # deuxième dossier de configuration sous le même HOME, sans lien : on continue
 mkdir -p $fakehome/B/kodflow-shell/bin; : > $fakehome/B/kodflow-shell/.stamp
@@ -448,6 +467,20 @@ print -r -- '[ -r ~/.zsh/claude-sessions.zsh ] && source ~/.zsh/claude-sessions.
 run_setup $fakehome --quiet >/dev/null 2>&1 || true
 [[ -L $fakehome/.zshrc ]] && ok "migration : .zshrc reste un lien" || ko "migration : .zshrc reste un lien" "fichier ordinaire"
 hasnt "migration : ancienne ligne retirée à travers le lien" "$(<$fakehome/dot/zshrc)" ".zsh/claude-sessions.zsh"
+
+# --- 13d bis. .zshrc : ce qui ne fait que nommer nos lignes est à l'utilisateur --
+box=$(new_sandbox zshmine)
+fakehome=$box/home; mkdir -p $fakehome
+mine=$'# kodflow-shell aliases of mine\n\nalias sc=super-claude # kodflow-shell\n# source ~/.zsh/claude-sessions.zsh\nalias ed="vim ~/.zsh/claude-sessions.zsh"\n# my prompt'
+print -r -- $mine > $fakehome/.zshrc; cp $fakehome/.zshrc $box/before
+print -r -- $'# Claude sessions\n[ -r ~/.zsh/claude-sessions.zsh ] && source ~/.zsh/claude-sessions.zsh' >> $fakehome/.zshrc
+out=$(run_setup $fakehome 2>&1)
+has "install : une ligne à soi marquée kodflow-shell n'empêche pas la nôtre" "$out" "écrit   $fakehome/.zshrc"
+has "migration : l'ancienne ligne part" "$out" "retiré  ancienne ligne"
+run_setup $fakehome --uninstall >/dev/null 2>&1 || true
+cmp -s $box/before $fakehome/.zshrc && ok "install, migration, --uninstall : les lignes de l'utilisateur restent" \
+  || ko "install, migration, --uninstall : les lignes de l'utilisateur restent" "$(<$fakehome/.zshrc)"
+hasnt "--uninstall --check : rien à nettoyer dans ses lignes" "$(run_setup $fakehome --uninstall --check 2>&1)" "à nettoyer"
 
 # --- 13e. .zshrc : octet pour octet après un cycle, lecture seule comprise ------
 # cmp, because $(<file) would drop the trailing newlines this looks for.

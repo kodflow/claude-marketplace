@@ -30,6 +30,12 @@ while [ -L "$ZSHRC_FILE" ] && [ "$n" -lt 10 ]; do
     n=$((n + 1))
 done
 MARKER='# kodflow-shell'
+# What the install writes there, and the line an earlier hand-rolled one did: a
+# line of the user's that only names one of them is not ours. No backslash:
+# `awk -v` reads it as an escape.
+OUR_NOTE="^$MARKER — "
+OUR_LINE="^ *[[] -r \".*/kodflow-shell/shell/claude-sessions[.]zsh\" []] && source \".*\" $MARKER *$"
+OLD_LINE='^ *([[] -[a-z] [^ ]+ []] *&& *)?(source|[.]) +[^ ;&|]*[.]zsh/claude-sessions[.]zsh["'"'"']? *(#.*)?$'
 
 QUIET=0; CHECK=0; UNINSTALL=0
 for a in "$@"; do
@@ -82,47 +88,40 @@ write_launcher() {
         && chmod +x "$tmp" && mv -f "$tmp" "$1" || { rm -f "$tmp"; return 1; }
 }
 
+# leads_into <path> <dir>: 0 when the link at <path>, or the launcher naming its
+# target on line 2, leads inside <dir>. A relative target starts at the folder
+# that holds the link; what climbs out of <dir> with `..` is not inside. The
+# same block in the three setup scripts.
+leads_into() (
+    t=$(readlink "$1" 2>/dev/null) \
+        || t=$(sed -n '2s/^# kodflow-shell launcher → //p' "$1" 2>/dev/null)
+    [ -n "$t" ] || return 1
+    case "$t" in */../*|*/..) ;; "$2"/*) return 0 ;; esac
+    case "$t" in /*) ;; *) t=$(dirname -- "$1")/$t ;; esac
+    d=$(CDPATH='' cd -P -- "$(dirname -- "$t")" 2>/dev/null && pwd -P) && t=$d/${t##*/}
+    r=$(CDPATH='' cd -P -- "$2" 2>/dev/null && pwd -P) || r=$2
+    case "$t" in */../*|*/..) return 1 ;; "$r"/*) return 0 ;; esac
+    return 1
+)
+
 # Only ever unlink what points into our own mirror: someone may have put
 # another tool's integration at one of these conventional paths, and removing
 # ours is no reason to remove theirs. With a second argument, a link that is
 # not ours is passed over in silence instead of reported.
 unlink_ours() {
     lnk=$1
-    if is_launcher "$lnk"; then
-        target=$(sed -n 2p "$lnk" 2>/dev/null)
-        target=${target#"$LAUNCHER_TAG "}
-    elif [ -L "$lnk" ]; then
-        target=$(readlink "$lnk" 2>/dev/null || echo "")
+    [ -L "$lnk" ] || is_launcher "$lnk" || return 0
+    if leads_into "$lnk" "$DEST"; then
+        if [ "$CHECK" -eq 1 ]; then say "à délier $lnk"
+        else rm -f "$lnk" && say "délié   $lnk"; fi
     else
-        return 0
+        [ $# -gt 1 ] || say "ignoré  $lnk (ne pointe pas vers $DEST)"
     fi
-    # A target with a `..` segment can climb out of the mirror while still
-    # starting with "$DEST/": it is not ours.
-    case "$target" in
-        */../*|*/..) target="" ;;
-    esac
-    case "$target" in
-        "$DEST"/*)
-            if [ "$CHECK" -eq 1 ]; then say "à délier $lnk"
-            else rm -f "$lnk" && say "délié   $lnk"; fi ;;
-        *)  [ $# -gt 1 ] || say "ignoré  $lnk (ne pointe pas vers $DEST)" ;;
-    esac
 }
 
 # Where the mirror lives, said first: a HOME and a CLAUDE_CONFIG_DIR that do not
 # go together act on another configuration than the one the user has in mind.
 { [ "$CHECK" -eq 1 ] || [ "$UNINSTALL" -eq 1 ]; } && say "destination : $DEST"
-
-# points_into_dest <path>: 0 when the link or launcher at <path> targets our mirror.
-points_into_dest() {
-    if is_launcher "$1"; then
-        t=$(sed -n 2p "$1" 2>/dev/null); t=${t#"$LAUNCHER_TAG "}
-    else
-        t=$(readlink "$1" 2>/dev/null || echo "")
-    fi
-    case "$t" in "$DEST"/*) return 0 ;; esac
-    return 1
-}
 
 # rewrite_zshrc <awk program>: filter .zshrc in place and keep its mode, even
 # read-only. Non-zero: the file is as it was.
@@ -132,7 +131,7 @@ rewrite_zshrc() {
     ro=0
     if [ -e "$tmp" ] && [ ! -w "$tmp" ]; then ro=1; chmod u+w "$tmp" 2>/dev/null; fi
     # The C locale: a byte that is no valid UTF-8 stops the awk of macOS.
-    if LC_ALL=C awk -v marker="$MARKER" "$1" "$ZSHRC_FILE" 2>/dev/null > "$tmp" \
+    if LC_ALL=C awk -v note="$OUR_NOTE" -v line="$OUR_LINE" -v old="$OLD_LINE" "$1" "$ZSHRC_FILE" 2>/dev/null > "$tmp" \
        && { [ "$ro" -eq 0 ] || chmod u-w "$tmp"; } && mv -f "$tmp" "$ZSHRC_FILE"; then
         return 0
     fi
@@ -145,8 +144,8 @@ if [ "$UNINSTALL" -eq 1 ]; then
     # throwaway HOME with the real CLAUDE_CONFIG_DIR). Refuse only when the
     # folder lies outside HOME; a second configuration folder under the same
     # HOME legitimately has no link.
-    if [ -d "$DEST" ] && ! points_into_dest "$BINDIR/super-claude" \
-       && ! points_into_dest "$BINDIR/claude-sessions"; then
+    if [ -d "$DEST" ] && ! leads_into "$BINDIR/super-claude" "$DEST" \
+       && ! leads_into "$BINDIR/claude-sessions" "$DEST"; then
         warn "aucun lien de $BINDIR ne pointe vers $DEST : HOME et CLAUDE_CONFIG_DIR vont-ils ensemble ?"
         case "$CLAUDE_CONFIG_DIR" in
             "$HOME"|"$HOME"/*) ;;
@@ -157,18 +156,19 @@ if [ "$UNINSTALL" -eq 1 ]; then
     # removal may still carry it: uninstall takes it along when it is ours.
     for f in super-claude claude-sessions superclaude; do unlink_ours "$BINDIR/$f"; done
     unlink_ours "$OMZ_CUSTOM/kodflow-shell.zsh"
-    if [ -f "$ZSHRC" ] && grep -q "$MARKER" "$ZSHRC" 2>/dev/null; then
+    if [ -f "$ZSHRC" ] && LC_ALL=C grep -qE "$OUR_NOTE|$OUR_LINE" "$ZSHRC" 2>/dev/null; then
         if [ "$CHECK" -eq 1 ]; then
             say "à nettoyer $ZSHRC"
         else
             # The install wrote one empty line above our comment: it goes too.
             # shellcheck disable=SC2016  # an awk program
             if rewrite_zshrc '
-                index($0, marker) { if (index($0, marker) == 1) held = 0; next }
-                held              { print ""; held = 0 }
-                $0 == ""          { held = 1; next }
-                                  { print }
-                END               { if (held) print "" }
+                $0 ~ note { held = 0; next }
+                $0 ~ line { next }
+                held      { print ""; held = 0 }
+                $0 == ""  { held = 1; next }
+                          { print }
+                END       { if (held) print "" }
             '; then
                 say "nettoyé $ZSHRC"
             else
@@ -274,7 +274,7 @@ if [ -d "$OMZ_CUSTOM" ]; then
         ln -sfn "$impl" "$OMZ_CUSTOM/kodflow-shell.zsh" && say "lié     $OMZ_CUSTOM/kodflow-shell.zsh → $impl"
     fi
 elif [ -f "$ZSHRC" ] || [ -n "${ZSH_VERSION:-}" ]; then
-    if grep -q "$MARKER" "$ZSHRC" 2>/dev/null; then
+    if LC_ALL=C grep -qE "$OUR_LINE" "$ZSHRC" 2>/dev/null; then
         say "ok      $ZSHRC"
     elif [ "$CHECK" -eq 1 ]; then
         say "à écrire $ZSHRC"
@@ -310,18 +310,19 @@ if [ -f "$legacy" ] && grep -q '^super-claude()' "$legacy" 2>/dev/null; then
     fi
 fi
 # An earlier hand-rolled install sourced ~/.zsh/claude-sessions.zsh from .zshrc.
-if [ -f "$ZSHRC" ] && grep -q '\.zsh/claude-sessions\.zsh' "$ZSHRC" 2>/dev/null; then
+if [ -f "$ZSHRC" ] && LC_ALL=C grep -qE "$OLD_LINE" "$ZSHRC" 2>/dev/null; then
     if [ "$CHECK" -eq 1 ]; then
         say "à retirer $ZSHRC (ancienne ligne ~/.zsh/claude-sessions.zsh)"
     else
-        # The comment block directly above the line belongs to it: drop both,
-        # or every reinstall leaves another orphan paragraph behind.
+        # The comments directly above the line go with it as long as they speak
+        # of Claude; any other comment is the user's.
         # shellcheck disable=SC2016  # an awk program
         if rewrite_zshrc '
-            /\.zsh\/claude-sessions\.zsh/ { buf=""; next }
-            /^[[:space:]]*#/               { buf = buf $0 "\n"; next }
-            { printf "%s", buf; buf=""; print }
-            END { printf "%s", buf }
+            $0 ~ old { while (n && c[n] ~ /[Cc]laude/) n--; flush(); next }
+            /^[ \t]*#/ { c[++n] = $0; next }
+            { flush(); print }
+            END { flush() }
+            function flush(  i) { for (i = 1; i <= n; i++) print c[i]; n = 0 }
         '; then
             say "retiré  ancienne ligne dans $ZSHRC"
         else
