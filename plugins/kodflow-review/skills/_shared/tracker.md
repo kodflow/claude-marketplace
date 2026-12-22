@@ -106,8 +106,9 @@ opened: 2026-09-08
 ```
 
 **The ledger of a branch** is the file whose `branch:` is that branch: the one the
-request, the task or the plan names, else the checked-out one. When the checkout
-lacks it, read it where it is committed, without switching:
+request, the task or the plan names, else the checked-out one. A named branch that is
+not checked out and holds the file is read there, without switching, even when the
+checkout has the file too, maybe in an earlier text:
 `git ls-tree --name-only <branch> .claude/issues/`, then `git show <branch>:<path>`.
 
 **Append-only.** A re-run adds a dated section; it never rewrites an earlier one.

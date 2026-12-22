@@ -134,8 +134,9 @@ Read before exploring:
   Only when it names neither, the number of the checked-out branch: `/feature`
   and `/fix` create a branch without switching to it. A local subject has a
   ledger instead: the one the request names (`git show` for `<ref>:<path>`), else
-  that of the branch it names, committed there when the checkout lacks it (`git
-  ls-tree --name-only <branch> .claude/issues/`, then `git show <branch>:<path>`),
+  that of the branch it names, read there when that branch is not the checked-out one
+  and holds it (`git ls-tree --name-only <branch> .claude/issues/`, then `git show
+  <branch>:<path>`: the checkout may hold an earlier text),
   else ISSUE, which is that of the checked-out branch only. What follows about ISSUE
   applies to either.
 - CONTEXT, and ISSUE when it is about this subject: what they settle is not
