@@ -13,8 +13,9 @@ allowed-tools:
 - Write(docs/anim/**)
 - Edit(docs/anim/**)
 - Write(docs/adr/feedback/**)
-- Write(//tmp/kodflow-move.*/**)
-- Write(//**/var/folders/**/kodflow-move.*/**)
+- Edit(//tmp/kodflow-move.*/**)
+- Edit(//private/tmp/kodflow-move.*/**)
+- Edit(//**/var/folders/**/kodflow-move.*/**)
 - AskUserQuestion
 - Skill(kodflow-gamedev:reference)
 - Skill(kodflow-gamedev:reference *)
@@ -22,6 +23,7 @@ allowed-tools:
 - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py:*)
 - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/cache-source.py:*)
 - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py:*)
+- Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/director-answer.py:*)
 - Bash(git rev-parse:*)
 - Bash(git -C:*)
 - Bash(shasum:*)
@@ -49,6 +51,7 @@ measures the clip and asks the owner.
 `ROOT` is the project, `SCRATCH` a new, empty directory for this run only.
 Without these two lines above, run
 `bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh move` once.
+On Windows no path rule covers `SCRATCH`: writing a file there asks, and `-p` refuses it.
 Shell variables do not survive to the next command: below, `<root>` and
 `<scratch>` stand for these two values. Write them out in every command, file
 path and brief.
@@ -60,10 +63,11 @@ not, is not a member's answer to this brief.
 ## 0. Arguments
 
 - `<move-slug>`: kebab-case (`run-guard`, `diagonal-cut`, `sword-grip`).
-- `--tradition` and `--weapon` are required. Missing, ask with
-  `AskUserQuestion`: one question whose options are the three most likely
-  areas, the game's usual one first and recommended, and "Another area"; the
-  question text names the remaining areas, so the owner can type one. In a
+- `--tradition` and `--weapon` are required. Ask for each one that is missing
+  with `AskUserQuestion`, one question each, in one call. Area: the options are
+  the three most likely areas, the game's usual one first and recommended, and
+  "Another area"; the question text names the remaining areas, so the owner can
+  type one. Weapon: the likely weapons for the move, `none` among them. In a
   non-interactive run (`-p`), stop with the usage line instead of guessing.
 - `--engine`: default from the project — `package.json` naming `three` →
   `threejs`; `project.godot` → `godot`; both → `both`.
@@ -179,9 +183,15 @@ it cannot open them. It returns `director/v1`, within the same 15 minutes.
 ## 5. Acceptance, then write
 
 Save the director's `constraints` as `<scratch>/<slug>.constraints.json`. When
-its answer was spilled to a file (a `tool-results` path), extract them and
-`spec_markdown` from that file with a command, never by retyping: a threshold
-must not change on the way. The spec is accepted only if they pass the
+its answer was spilled to a file (a `tool-results` path), never retype it: a
+threshold must not change on the way. This writes `constraints` and
+`spec_markdown` as they stand in the file:
+
+```bash
+python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/director-answer.py --answer "<tool-results file>" --constraints "<scratch>/<slug>.constraints.json" --spec "<scratch>/<slug>.md"
+```
+
+The spec is accepted only if the constraints pass the
 **coverage rule** — held in one place, `check-constraints.py --coverage`
 (reading `../_shared/reference-defects.json`):
 
@@ -195,7 +205,7 @@ owner as a `rig_map_gaps` entry: no member can mend it. Once accepted:
 
 - `docs/anim/<slug>.constraints.json` ← that same file, unchanged. Then its hash:
   `shasum -a 256 docs/anim/<slug>.constraints.json`.
-- `docs/anim/<slug>.md` ← `spec_markdown`, with the hash written into its
+- `docs/anim/<slug>.md` ← `spec_markdown` (the `--spec` file, when spilled), with the hash written into its
   header. The constraints file is never edited after this point: a change
   is a new `/kodflow-gamedev:move` run, which writes a new hash.
 - `rig_map_gaps`: list them to the owner; the engine specialist's answer
