@@ -102,7 +102,7 @@ target: leave them there.
 | `shared-utils` | `.devcontainer/hooks/shared/utils.sh` | |
 | `p10k` | `.devcontainer/images/.p10k.zsh` | |
 | `settings` | `.devcontainer/images/.claude/settings.json` | `~/.claude/settings.json` is never written |
-| `compose` | `.devcontainer/docker-compose.yml` | The `devcontainer` service comes from the template; everything else of the project (services, volumes, networks, secrets, configs, `name`, `x-*`) is merged over it (needs `yq`) |
+| `compose` | `.devcontainer/docker-compose.yml` | The `devcontainer` service comes from the template; everything else of the project (services, volumes, networks, secrets, configs, `name`, `x-*`) is merged over it (needs `yq`). A volume or network that both define keeps the project's value and is named; a file with YAML anchors is kept whole |
 | `mcp-template`, `mcp-fragments` | `.devcontainer/images/` | |
 | `features` | `.devcontainer/features/` | |
 | `docs` | `.devcontainer/images/.claude/docs/`, `~/.claude/docs/` | Same rule as every file: refreshed when nobody changed it here. Never replaced when its `verified` date is later here; `learned/` never touched. The index is rebuilt with the template's `reindex.py` |

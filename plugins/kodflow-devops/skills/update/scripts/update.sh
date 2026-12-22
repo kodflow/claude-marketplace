@@ -539,13 +539,21 @@ sync_devcontainer_json() {
 
 # The devcontainer service comes from the template; everything else of the
 # project (services, volumes, networks, secrets, configs, name, x-*) is merged
-# over it.
+# over it. A volume or a network that both define keeps the project's value, and
+# is named: nothing tells an old value of the template from a choice made here.
+# The merge would put an alias before its anchor: a file with one is kept.
 sync_compose() {
     local theirs="$1/.devcontainer/docker-compose.yml" ours="$ROOT/.devcontainer/docker-compose.yml"
-    local merged="$WORK/compose.yaml" over="$WORK/over.yaml"
+    local merged="$WORK/compose.yaml" over="$WORK/over.yaml" clash rel="${ours#"$BASE"/}"
     [ -f "$theirs" ] || return 0
     if [ ! -f "$ours" ] || cmp -s "$theirs" "$ours"; then
         sync_file "$theirs" "$ours"
+        return 0
+    fi
+    if grep -v '^[[:space:]]*#' "$ours" | grep -E '((:|-|,)[[:space:]]+|(\[|\{|,)[[:space:]]*)[&*][^[:space:]&*]' >/dev/null; then
+        N_TOTAL=1
+        echo "  compose: not merged, the file holds YAML anchors. Bring the template's changes by hand (--diff shows them)"
+        keep_local "$rel" "$ours" "$theirs"
         return 0
     fi
     if ! command -v yq >/dev/null 2>&1; then
@@ -561,7 +569,19 @@ sync_compose() {
         PROBLEM="docker-compose.yml cannot be merged, file kept"
         return 0
     fi
+    if ! yq -o=json '.' "$theirs" > "$WORK/theirs.json" || ! yq -o=json '.' "$merged" > "$WORK/merged.json" \
+        || ! clash="$(jq -rn --slurpfile t "$WORK/theirs.json" --slurpfile m "$WORK/merged.json" '
+            [("volumes", "networks") as $k | ($t[0][$k] // {}) | to_entries[]
+             | select($m[0][$k][.key] != .value) | "\($k).\(.key)"] | join(", ")' 2>/dev/null)"; then
+        PROBLEM="docker-compose.yml cannot be compared after its merge, file kept"
+        return 0
+    fi
+    clash="${clash%$'\r'}"
     sync_file "$merged" "$ours"
+    if [ -n "$clash" ]; then
+        echo "  compose: not the template's value, kept: $clash. To take the template's, delete them here, then --replace compose"
+        [ "$N_LOCAL" -gt 0 ] || keep local "$rel ($clash)"
+    fi
 }
 
 # The template only adds the keys the project does not set.
@@ -735,7 +755,7 @@ refresh_plugins() {
 }
 
 # --- the published features -------------------------------------------------
-# scan_features TEMPLATE_DIR -> $WORK/scan, one line per feature
+# scan_features TEMPLATE_DIR -> $WORK/scan, one line per feature (a pinned digest starts with @)
 scan_features() {
     local rc
     bash "$SHARED/update-feature-scan.sh" --mode "$REPO_MODE" --template-root "$1" > "$WORK/scan"
@@ -752,7 +772,7 @@ report_features() {
         case "$state" in
             fresh) fresh=$((fresh + 1)) ;;
             unknown) unknown=$((unknown + 1)) ;;
-            missing) echo "  ⚠ $ref:$pinned is not in the template" ;;
+            missing) case "$pinned" in @*) ;; *) pinned=":$pinned" ;; esac; echo "  ⚠ $ref$pinned is not in the template" ;;
             stale)
                 if [ "$REPO_MODE" = template ]; then
                     echo "  ⚠ $ref changed since version $template: bump it (--fix-features)"
@@ -761,19 +781,21 @@ report_features() {
                 fi ;;
         esac
     done < "$WORK/scan"
-    echo "  $fresh fresh, $unknown unknown (registry not reached, or no version)"
+    echo "  $fresh fresh, $unknown unknown (registry not reached, history not readable, or no version)"
 }
 
 fix_features() {
     if [ "$REPO_MODE" = template ]; then
         scan_features "$ROOT" || return 1
         awk -F '|' '$5 == "stale" { n = $1; sub(/.*\//, "", n); print n }' "$WORK/scan" | sort -u > "$WORK/names"
+        awk -F '|' '$5 == "unknown" { n = $1; sub(/.*\//, "", n); printf "%s%s", (c++ ? ", " : "  ⚠ not judged (shallow clone, no history, or registry not reached): "), n }
+            END { if (c) print "" }' "$WORK/scan"
         if [ ! -s "$WORK/names" ]; then echo "  no feature to bump"; return 0; fi
         echo "  bumped and staged (feature|old|new|kind):"
         bash "$SHARED/update-feature-bump.sh" < "$WORK/names"
     else
         scan_features "$1" || return 1
-        awk -F '|' '$2 != "" { print $1 ":" $2 }' "$WORK/scan" | sort -u > "$WORK/names"
+        awk -F '|' '$2 != "" { print $1 ($2 ~ /^@/ ? "" : ":") $2 }' "$WORK/scan" | sort -u > "$WORK/names"
         if [ ! -s "$WORK/names" ]; then echo "  no kodflow feature in this project"; return 0; fi
         bash "$SHARED/update-feature-refresh.sh" < "$WORK/names"
     fi

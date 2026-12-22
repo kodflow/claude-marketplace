@@ -15,6 +15,7 @@ set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPT="${UPDATE_SCRIPT:-$ROOT/plugins/kodflow-devops/skills/update/scripts/update.sh}"
 RUN="${UPDATE_BASH:-bash}"
+SHARED="$(cd "$(dirname "$SCRIPT")/../../_shared/scripts" && pwd)"
 pass=0; fail=0
 
 check() { # name expected actual
@@ -104,11 +105,13 @@ tar czf "$tmp/infra-empty.tar.gz" -C "$tmp/infra" "${infra##*/}"
 bin="$tmp/bin"; mkdir -p "$bin"
 cat > "$bin/curl" <<'SH'
 #!/bin/bash
-dest=""
+dest="" timed="$*"
 while [ $# -gt 0 ]; do
     case "$1" in -o) dest="$2"; shift ;; https://*) url="$1" ;; esac
     shift
 done
+# a registry call without a time limit would hang: no answer here
+case "$url $timed" in *ghcr.io*--max-time*) ;; *ghcr.io*) exit 28 ;; esac
 case "$url" in
     *ghcr.io/token*) [ -n "${FAKE_TAGS:-}" ] && printf '{"token":"t"}'; exit 0 ;;
     *ghcr.io/v2*) printf '{"tags":[%s]}' "$FAKE_TAGS"; exit 0 ;;
@@ -134,6 +137,7 @@ if [ "$1" = "-i" ]; then
     file="${2#*load(\"}"; file="${file%\")}"
     jq --slurpfile o "$file" '. * $o[0]' "$3" > "$3.new" && mv "$3.new" "$3"
 else
+    [ "$1" != -o=json ] || shift
     jq "$1" "$2"
 fi
 SH
@@ -443,6 +447,34 @@ run FAKE_YQ=broken --replace compose
 check "(e) failed compose merge: exit" "1" "$rc"
 has "(e) failed compose merge: said" "docker-compose.yml cannot be merged, file kept"
 check "(e) failed compose merge: file kept" '{"services":{"mine":{}}}' "$(cat "$P/docker-compose.yml")"
+# a volume or a network that both define: the project's value stays, and is said
+cp "$dc/docker-compose.yml" "$tmp/compose.json"
+echo '{"services":{"devcontainer":{"image":"template"}},"volumes":{"cache":{"name":"a"}},"networks":{"n":{"driver":"x"}}}' > "$dc/docker-compose.yml"
+echo '{"services":{"devcontainer":{"image":"old"},"mine":{"image":"db"}},"volumes":{"own":{"name":"o"}}}' > "$P/docker-compose.yml"
+run --component compose --source "$t" --replace compose
+hasnt "(e) compose: nothing differs from the template" "not the template's value"
+run --check --component compose --source "$t"
+check "(e) compose: up to date" "0" "$rc"
+echo '{"services":{"devcontainer":{"image":"new"}},"volumes":{"cache":{"name":"b"}},"networks":{"n":{"driver":"x"}}}' > "$dc/docker-compose.yml"
+run --component compose --source "$t"
+has "(e) compose: a volume the template changed is named" "kept: volumes.cache. To take"
+check "(e) compose: its value stays, the service is refreshed" '["a","o","new","db"]' \
+    "$(jq -c '[.volumes.cache.name, .volumes.own.name, .services.devcontainer.image, .services.mine.image]' "$P/docker-compose.yml")"
+run --check --component compose --source "$t"
+check "(e) compose: said again by --check" "10" "$rc"
+jq 'del(.volumes.cache)' "$P/docker-compose.yml" > "$tmp/j" && cat "$tmp/j" > "$P/docker-compose.yml"
+run --component compose --source "$t" --replace compose
+check "(e) compose: deleted here, the template's value comes" '["b","o"]' "$(jq -c '[.volumes.cache.name, .volumes.own.name]' "$P/docker-compose.yml")"
+for text in 'x-c: &c\n  a: 1\nservices:\n  mine:\n    <<: *c' 'services:\n  mine: {<<: [*c]}' 'x-l:\n  - &c a'; do
+    printf "$text\n" > "$P/docker-compose.yml"; s_dc="$(sum "$P/docker-compose.yml")"
+    run --component compose --source "$t" --replace compose
+    check "(e) compose: a file with anchors is kept" "0 $s_dc" "$rc $(sum "$P/docker-compose.yml")"
+    has "(e) compose: and said" "the file holds YAML anchors"
+done
+printf '# not one: &a\nservices:\n  mine:\n    command: "a && b *.txt"\n' > "$P/docker-compose.yml"
+run --component compose --source "$t" --replace compose
+hasnt "(e) compose: no anchor in a command or a comment" "YAML anchors"
+cat "$tmp/compose.json" > "$dc/docker-compose.yml"; rm "$P/docker-compose.yml"
 # a file with comments cannot be merged by jq: kept
 printf '{\n  // mine\n  "a": 2\n}\n' > "$p/.vscode/settings.json"; s_vs="$(sum "$p/.vscode/settings.json")"
 run --component vscode
@@ -529,6 +561,13 @@ echo '{ "features": ' > "$p/.devcontainer/devcontainer.json"
 run --check --target project
 has "(i) an unreadable file is said" "devcontainer.json cannot be read"
 cp "$dc/devcontainer.json" "$p/.devcontainer/"
+sed 's/go:1"/go@sha256:abc"/' "$dc/devcontainer.json" > "$p/.devcontainer/devcontainer.json"
+run --check --target project FAKE_TAGS='"1.2.0"'
+has "(i) a digest is no part of the name" "1 fresh, 0 unknown"
+sed 's/go:1"/gone@sha256:abc"/' "$dc/devcontainer.json" > "$p/.devcontainer/devcontainer.json"
+run --check --target project FAKE_TAGS='"1.2.0"'
+has "(i) and is shown as it is written" "features/gone@sha256:abc is not in the template"
+cp "$dc/devcontainer.json" "$p/.devcontainer/"
 run --fix-features FAKE_TAGS='"1.2.0"'
 check "(i) caches: no docker daemon is an error" "1" "$rc"
 check "(i) caches: nothing pruned" "0" "$(grep -c prune "$h/calls.log")"
@@ -556,6 +595,31 @@ run --check --target project FAKE_TAGS='"1.2.1"'
 has "(i) template: forgotten bump" "go changed since version 1.2.1"
 run --check --target project FAKE_TAGS='"1.2.0"'
 has "(i) template: that version is not published yet" "1 fresh, 0 unknown"
+# a shallow clone, then a copy without git: nothing says that it is fresh
+q="$p"; p="$tmp/shallow"
+git clone -q --depth 1 "file://$q" "$p" 2>/dev/null; g remote set-url origin https://github.com/kodflow/devcontainer-template.git
+run --check --target project FAKE_TAGS='"1.2.1"'
+has "(i) template: a shallow clone is unknown" "0 fresh, 1 unknown"
+run --fix-features FAKE_TAGS='"1.2.1"'
+has "(i) template: and said by --fix-features" "or registry not reached): go"
+p="$q"
+rm -rf "$tmp/plain"; mkdir "$tmp/plain"; cp -R "$p/.devcontainer" "$tmp/plain/"
+out="$(cd "$tmp/plain" && PATH="$bin:$PATH" bash "$SHARED/update-feature-scan.sh" --mode template --template-root "$tmp/plain")"
+has "(i) template: no history is unknown" "|1.2.1|unknown"
+# a bump that cannot be staged, or written, leaves the file as it was
+s_dc="$(sum "$json")"; : > "$p/.git/index.lock"
+run --fix-features FAKE_TAGS='"1.2.1"'
+check "(i) template: not staged, exit" "1" "$rc"
+has "(i) template: not staged, said" "go|1.2.1|?|not-written"
+check "(i) template: not staged, the file is as it was" "$s_dc" "$(sum "$json")"
+rm "$p/.git/index.lock"
+if [ "$(id -u)" != 0 ]; then
+    chmod a-w "$(dirname "$json")"
+    run --fix-features FAKE_TAGS='"1.2.1"'
+    chmod u+w "$(dirname "$json")"
+    check "(i) template: not written, the file is as it was" "1 $s_dc" "$rc $(sum "$json")"
+fi
+check "(i) template: no file is left over" "2" "$(find "$(dirname "$json")" -type f | wc -l | tr -d ' ')"
 run --fix-features FAKE_TAGS='"1.2.1"'
 check "(i) template: bump, exit" "0" "$rc"
 has "(i) template: bump, said" "go|1.2.1|1.2.2|patch"
