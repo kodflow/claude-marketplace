@@ -17,6 +17,7 @@ bounded polling, the refusal of an undetermined licence, the key absent from
 output, manifest and record, sha256 names, and inspect on a synthetic GLB.
 """
 import contextlib
+import email
 import importlib.util
 import hashlib
 import io
@@ -30,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True     # the scripts are imported from the plugin: leave no __pycache__ there
 HERE = pathlib.Path(__file__).resolve().parent
@@ -578,7 +580,7 @@ class References(unittest.TestCase):
                                licence_id="CC0-1.0", author="M"), getter=get, meta_getter=None)
         self.assertFalse(rec["licence_verified"])
         page = lambda url, limit=0: (b"<p>Rights:  <b>Public domain</b>, open access</p>", url)
-        conf = lambda **kw: type("A", (), dict({"root": str(root), "confirm": rec["sha256"], "excerpt": "public domain, open access"}, **kw))
+        conf = lambda **kw: type("A", (), dict({"root": str(root), "private": False, "confirm": rec["sha256"], "excerpt": "public domain, open access"}, **kw))
         with self.assertRaises(fx.Refused):
             fx.confirm(conf(excerpt="released under CC0 by the owner"), getter=page)
         with self.assertRaises(fx.Refused):
@@ -603,7 +605,7 @@ class References(unittest.TestCase):
             root = pathlib.Path(tempfile.mkdtemp())
             rec = fx.run(self.args(root, url="https://museum.example/i.png", page="https://museum.example/obj/1",
                                    licence_id="CC0-1.0", author="M"), getter=lambda url: (self.PNG, url), meta_getter=None)
-            a = type("A", (), {"root": str(root), "confirm": rec["sha256"], "excerpt": sentence})
+            a = type("A", (), {"root": str(root), "private": False, "confirm": rec["sha256"], "excerpt": sentence})
             self.assertTrue(fx.confirm(a, getter=lambda url, limit=0: (pages[ent], url))["licence_verified"], sentence)
             shutil.rmtree(root)
 
@@ -616,7 +618,7 @@ class References(unittest.TestCase):
                        "licence_id": "CC0-1.0", "author": "M"}, **kw)
             return fx.run(self.args(root, move=move, **kw), getter=lambda url: (self.PNG, url), meta_getter=None)
         sha = fetch("diagonal-cut")["sha256"]
-        fx.confirm(type("A", (), {"root": str(root), "confirm": sha, "excerpt": "public domain, open access"}),
+        fx.confirm(type("A", (), {"root": str(root), "private": False, "confirm": sha, "excerpt": "public domain, open access"}),
                    getter=lambda url, limit=0: (b"<p>Public domain, open access</p>", url))
         fetch("run-guard")
         self.assertEqual((entry()["moves"], entry()["licence_verified"], entry()["licence_excerpt"]),
@@ -639,6 +641,44 @@ class References(unittest.TestCase):
         (path.parent / old["file"]).unlink()
         self.assertEqual(cli("--keep", sha, "--move", "x")[0], 1)
         shutil.rmtree(root)
+
+    def test_private_selects_the_study_copy(self):
+        root = pathlib.Path(tempfile.mkdtemp())
+        for private in (False, True):
+            rec = fx.run(self.args(root, url="https://museum.example/i.png", page="https://museum.example/obj/1",
+                                   licence_id="CC0-1.0", author="M", private=private),
+                         getter=lambda url: (self.PNG, url), meta_getter=None)
+        entry = lambda d: json.loads((root / d / "manifest.json").read_text())["images"][0]
+        conf = type("A", (), {"root": str(root), "confirm": rec["sha256"], "private": True,
+                              "excerpt": "public domain, open access"})
+        fx.confirm(conf, getter=lambda url, limit=0: (b"<p>Public domain, open access</p>", url))
+        self.assertEqual((entry(".cache/anim-ref")["licence_verified"], entry("art/reference")["licence_verified"]),
+                         (True, False))
+        self.assertEqual(run_cli(fx, ["--root", str(root), "--keep", rec["sha256"], "--move", "x", "--private"])[0], 0)
+        self.assertEqual((entry(".cache/anim-ref")["moves"], entry("art/reference")["moves"]), (["cut", "x"], ["cut"]))
+        shutil.rmtree(root)
+
+    def test_confirm_decodes_the_charset_of_the_page(self):
+        text = "Image du mus\u00e9e, domaine public"
+        cases = [(("<p>%s</p>" % text).encode("latin-1"), "ISO-8859-1"),
+                 (('<meta charset="iso-8859-1"><p>%s</p>' % text).encode("latin-1"), None),
+                 (('<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>%s</p>' % text).encode("cp1252"), None),
+                 (("<p>%s</p>" % text).encode("utf-8"), None),
+                 (("<p>%s</p>" % text).encode("utf-8"), "no-such-charset")]
+        for data, charset in cases:
+            body = fx.Body(data)
+            body.charset = charset
+            self.assertIn(text, fx.page_text(body), (data, charset))
+
+    def test_get_keeps_the_charset_of_the_response(self):
+        class Resp(io.BytesIO):
+            status = 200
+            headers = email.message_from_string("Content-Type: text/html; charset=ISO-8859-1\n\n")
+            geturl = lambda self: "https://museum.example/obj/1"
+        opener = type("O", (), {"open": lambda self, req, timeout: Resp(b"<p>mus\xe9e</p>")})()
+        with mock.patch.object(fx.urllib.request, "build_opener", lambda *h: opener):
+            body, _ = fx.get("https://museum.example/obj/1")
+        self.assertEqual(fx.page_text(body), "<p>mus\u00e9e</p>")
 
     def test_placement(self):
         root = pathlib.Path(tempfile.mkdtemp())
@@ -668,6 +708,38 @@ class References(unittest.TestCase):
         with self.assertRaises(fx.Refused):
             fx.get("http://example.com/x.png")
         shutil.rmtree(root)
+
+
+class DirectorAnswer(OnDisk):
+    CONSTRAINTS = '{"schema_version": "move-constraints/v1",\n  "constraints": [{"test": {"max": 40.50, "min": 1e1}}]}'
+    SPEC = "# cut\n\nGuard \u00e9 \"high\".\n"
+
+    def answer(self):
+        return ('{"schema": "director/v1", "status": "ok", "spec_markdown": %s, "constraints": %s}'
+                % (json.dumps(self.SPEC), self.CONSTRAINTS))
+
+    def test_both_outputs_are_written_unchanged(self):
+        da = load("director-answer")
+        plain = self.answer()
+        fenced = "Here {is} it:\n```json\n" + plain + "\n```\nagentId: x"
+        blocks = json.dumps([{"type": "text", "text": fenced}])
+        for name, text in (("plain", plain), ("fenced", fenced), ("blocks", blocks)):
+            d = pathlib.Path(tempfile.mkdtemp())
+            (d / "a.txt").write_text(text, encoding="utf-8")
+            argv = ["--answer", str(d / "a.txt"), "--constraints", str(d / "c.json"), "--spec", str(d / "s.md")]
+            self.assertEqual(run_cli(da, argv)[0], 0, name)
+            self.assertEqual((d / "c.json").read_bytes().decode(), self.CONSTRAINTS + "\n", name)
+            self.assertEqual((d / "s.md").read_bytes().decode("utf-8"), self.SPEC, name)
+            shutil.rmtree(d)
+
+    def test_an_answer_without_them_writes_nothing(self):
+        da = load("director-answer")
+        d = pathlib.Path(tempfile.mkdtemp())
+        (d / "a.txt").write_text('{"schema": "director/v1", "status": "refused"}', encoding="utf-8")
+        argv = ["--answer", str(d / "a.txt"), "--constraints", str(d / "c.json"), "--spec", str(d / "s.md")]
+        self.assertEqual(run_cli(da, argv)[0], 1)
+        self.assertEqual([p.name for p in d.iterdir()], ["a.txt"])
+        shutil.rmtree(d)
 
 
 class Coverage(unittest.TestCase):
@@ -1031,6 +1103,17 @@ class Meshy(unittest.TestCase):
         self.assertEqual([lab for lab, _ in mz.outputs({"output": dict(FakeMeshy().output, low_poly=low)})],
                          ["model_urls.fbx", "model_urls.glb", "low_poly.glb", "texture_urls.0.base_color"])
         self.assertEqual(mz.outputs({"output": {"low_poly": dict(low, status="FAILED", model_urls=None)}}), [])
+
+    def test_a_request_with_no_known_price_is_refused_before_any_call(self):
+        self.params.write_text(json.dumps({"prompt": "x", "ai_model": "meshy-99", "texture_model": "meshy-7"}))
+        for argv in (["create"], ["run", "--plan", "pro", "--asset", "kopis"]):
+            fake = FakeMeshy()
+            argv = argv + ["--endpoint", "text-to-3d", "--params", str(self.params), "--root", str(self.root)]
+            rc, _, err = self.cli(argv, fake)
+            self.assertEqual((rc, fake.seen), (1, []), err)
+            self.assertIn("no known price", err)
+            rc, out, err = self.cli(argv + ["--dry-run"], fake)
+            self.assertEqual((rc, json.loads(out)["credits"], fake.seen), (0, None, []), err)
 
     def test_a_create_with_no_answer_points_to_list(self):
         def down(req, timeout):

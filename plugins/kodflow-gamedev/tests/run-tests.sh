@@ -112,6 +112,12 @@ $calls
 EOF
     [ -n "$calls" ] && [ -z "$missing" ] && ok "/$s allows every script it calls" || bad "$s script not allowed" "$missing"
 done
+# Only Edit(path) rules are matched against a file written by a tool.
+v=$(grep -nE '^- Write\(//' "$PLUG"/skills/*/SKILL.md)
+[ -z "$v" ] && ok "no scratch rule is a Write(path) rule" || bad "scratch Write rule" "$v"
+# A path with a space stays one argument.
+v=$(grep -nE -- '(--root|--params|git -C) <' "$PLUG"/skills/*/SKILL.md "$SH"/trail.md)
+[ -z "$v" ] && ok "every project path of a command is quoted" || bad "path not quoted" "$v"
 # A narrowed rule does not match a command continued on a second line.
 v=$(grep -nE '^ *python3 .*\\$' "$PLUG"/skills/*/SKILL.md)
 [ -z "$v" ] && ok "every Python call of a skill is written on one line" || bad "Python call continued" "$v"
@@ -156,6 +162,12 @@ o=$(cd "$T/plain" && GIT_CEILING_DIRECTORIES=$T TMPDIR=$T bash "$SR" '../x;y'); 
     && ok "outside a work tree the project is the current folder; an odd name is replaced" || bad "no git" "$o"
 o=$(cd "$G" && TMPDIR=$T/absent bash "$SR" move 2>&1); rc=$?
 [ "$rc" -eq 1 ] && printf '%s' "$o" | grep -q "^SCRATCH=none (cannot create" && ok "no directory: said on the line, exit 1" || bad "no scratch" "rc=$rc $o"
+mkdir -p "$G/.tmp"; ln -s "$G/.tmp" "$T/link-in"
+for in_dir in "$G/.tmp" "$G" "$T/link-in"; do
+    o=$(cd "$G" && TMPDIR=$in_dir bash "$SR" move); s=$(line "$o" SCRATCH)
+    case "$s" in /tmp/kodflow-move.*) ok "a TMPDIR inside the project gives way to /tmp: ${in_dir#"$T"/}"; rmdir "$s" ;; *) bad "scratch in the project" "$o" ;; esac
+done
+rmdir "$G/.tmp"
 [ -z "$(git -C "$G" status --porcelain)" ] && ok "nothing is written in the project" || bad "project written"
 
 echo "== Python scripts ($($PY --version 2>&1))"
