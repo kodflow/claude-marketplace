@@ -53,7 +53,7 @@ Steps: peek at the state, validate, plan, apply, document. The commands use `<to
 | `--plan` | Generate and review the execution plan |
 | `--apply` | Apply the saved plan (never without one) |
 | `--destroy` | Destroy infrastructure, always with confirmation |
-| `--validate` | Format, validate, tflint, security scan |
+| `--validate` | Format check, validate, tflint, security scan; corrects nothing |
 | `--docs` | Generate documentation with terraform-docs |
 | `--help` | Print this table |
 | `--module <path>` | Target one module |
@@ -64,13 +64,13 @@ Steps: peek at the state, validate, plan, apply, document. The commands use `<to
 
 ## Plan summary
 
-The one way to read a plan file, from the directory the plan was made in:
+The one way to read a plan file, from the directory the plan was made in. The `plan` command prints values too: its output goes to a private file (`terraform.md`, Plan, step 3), never to the conversation.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
 ```
 
-One line per change (resources, imports, moves, outputs, provider actions, and `drift`: what already changed outside the configuration), then totals: names and actions, never a value. Exit 0 no change, 2 changes, drift alone included, 3 at least one delete or replace, of an output too, 1 error: the plan failed or cannot be read, never "no change".
+One line per change (resources, imports, moves, outputs, provider actions, and `drift`: what already changed outside the configuration), then totals: names and actions, never a value. Exit 0 no change, 2 changes, drift alone included, 3 at least one planned delete or replace, of an output too (a deletion seen as drift exits 2), 1 error: the plan failed or cannot be read, never "no change".
 
 ## Report
 
