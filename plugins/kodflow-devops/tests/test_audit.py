@@ -99,6 +99,44 @@ def main():
         box.run(claude=False)
         check("installed_plugins.json gives the root", [r["name"] for r in box.data["roots"] if r["kind"] == "plugin"] == ["kodflow-demo"], box.out)
 
+        settings = lambda path, state: write(path, json.dumps({"enabledPlugins": {"kodflow-demo@m": state}}))
+        plugins = lambda: [r["name"] for r in box.data["roots"] if r["kind"] == "plugin"]
+        check("no setting says that it is enabled: said", any("kodflow-demo@m: no setting" in n for n in box.data["notes"]), box.out)
+        settings(box.conf / "settings.json", False)
+        box.run(claude=False)
+        check("without the claude command, a plugin that the settings disable is no root", plugins() == [], box.out)
+        settings(box.proj / ".claude/settings.json", True)
+        box.run(claude=False)
+        check("the settings of the project win", plugins() == ["kodflow-demo"]
+              and not any("no setting" in n for n in box.data["notes"]), box.out)
+
+        # -- an agent that the manifest names twice, by its folder and by its path
+        box = Box(tmp + "/twice")
+        base = box.plugin("kodflow-demo")
+        write(base / ".claude-plugin/plugin.json", json.dumps({"name": "kodflow-demo", "agents": ["./agents", "./agents/a.md"]}))
+        write(base / "agents/a.md", "no frontmatter\n")
+        box.run()
+        check("an agent named twice counts once", (box.dim("agents")["checked"], box.dim("agents")["score"]) == (1, 0), box.out)
+
+        # -- a dispatch names an agent, a skill of that name does not do
+        box = Box(tmp + "/kind")
+        base = box.plugin("kodflow-demo")
+        write(base / "agents/a.md", "---\nname: a\ndescription: d\n---\nBody\n")
+        write(base / "skills/run/SKILL.md", "---\nname: run\ndescription: d\n---\n`subagent_type: kodflow-demo:run`\n"
+              "`subagent_type: \"kodflow-demo:a\"`, then the skill `kodflow-demo:run`\nThe agent opens `kodflow-demo:run`\n")
+        box.run()
+        check("a skill does not resolve an agent",
+              [(f["line"], f["code"]) for f in box.dim("skills")["faults"]] == [(5, "dangling-agent")], box.out)
+
+        # -- an empty list is no map of servers, an empty map is one
+        box = Box(tmp + "/servers")
+        write(box.proj / ".mcp.json", '{"mcpServers": []}')
+        box.run()
+        check("an empty list of servers is a fault", box.codes("mcp") == ["unreadable"], box.out)
+        write(box.proj / ".mcp.json", '{"mcpServers": {}}')
+        box.run()
+        check("an empty map is none", box.dim("mcp")["status"] == "skipped", box.out)
+
         box = Box(tmp + "/alloff")
         off = box.plugin("kodflow-off", enabled=False)
         write(box.conf / "plugins/installed_plugins.json",
@@ -325,6 +363,14 @@ def main():
         box.run()
         check("the remotes with a credential are found, a push address included, the others not",
               [os.path.basename(f["path"]) for f in box.dim("security")["faults"]] == ["leaky", "push", "tokenish"], box.out)
+        check("the fault names the remote and which address",
+              [f["message"].split(":")[0] for f in box.dim("security")["faults"]] ==
+              ["a credential is embedded in the %s address of origin" % k for k in ("fetch", "push", "fetch")], box.out)
+        (box.code / "clean/.git/config").write_text("[broken\n")
+        checked = box.dim("security")["checked"]
+        box.run()
+        check("a repository whose remotes cannot be read is said, not counted", box.dim("security")["checked"] == checked - 1
+              and any("clean cannot be read" in n for n in box.data["notes"]), box.out)
         check("no part of a credential or of a URL is printed",
               not any(s in box.out for s in ("s3cretpass", "alice", "ghp_", "example.com")), box.out)
         check("the directory scanned is printed", str(box.code) in box.out)

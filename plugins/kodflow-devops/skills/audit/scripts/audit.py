@@ -136,7 +136,19 @@ def run(cmd, timeout=30):
     return done
 
 
-def plugin_entries(config_dir, notes):
+def enabled_plugins(config_dir, project):
+    """id -> enabled or not, as the settings say it: those of the project win over the user's."""
+    state = {}
+    for path in (os.path.join(config_dir, "settings.json"), os.path.join(project, ".claude", "settings.json"),
+                 os.path.join(project, ".claude", "settings.local.json")):
+        try:
+            state.update(read_json(path)["enabledPlugins"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return state
+
+
+def plugin_entries(config_dir, project, notes):
     """(installPath, id) of every enabled plugin, an installPath once."""
     entries = None                                          # an empty list is an answer: nothing is enabled
     done = run(["claude", "plugin", "list", "--json"]) if shutil.which("claude") else None
@@ -150,10 +162,14 @@ def plugin_entries(config_dir, notes):
         entries = []
         path = os.path.join(config_dir, "plugins", "installed_plugins.json")
         if os.path.isfile(path):
-            notes.append("claude plugin list unavailable: every plugin of installed_plugins.json is counted")
+            notes.append("claude plugin list unavailable: installed_plugins.json is read, without the plugins the settings disable")
+            state = enabled_plugins(config_dir, project)
             try:
                 for pid, installs in (read_json(path).get("plugins") or {}).items():
-                    entries += [(i.get("installPath"), pid) for i in installs or []]
+                    if state.get(pid, True) is not False:
+                        entries += [(i.get("installPath"), pid) for i in installs or []]
+                    if pid not in state:
+                        notes.append("%s: no setting says whether it is enabled, it is counted" % pid)
             except (OSError, ValueError, AttributeError):
                 notes.append("installed_plugins.json is unreadable")
     seen, out = set(), []
@@ -199,7 +215,7 @@ def md_files(base, rels, pattern):
         elif os.path.isdir(path):
             for dirpath, _dirs, files in os.walk(path):
                 found += [os.path.join(dirpath, f) for f in files if pattern(f)]
-    return sorted(found)
+    return sorted(set(found))
 
 
 def skill_files(base, rels):
@@ -245,7 +261,7 @@ def codex_home():
 
 def find_roots(config_dir, project, notes):
     roots = []
-    for base, pid in plugin_entries(config_dir, notes):
+    for base, pid in plugin_entries(config_dir, project, notes):
         manifest = {}
         mpath = manifest_file(base)
         try:
@@ -294,6 +310,7 @@ def namespace(roots):
 # -- references --------------------------------------------------------------
 
 REF = re.compile(r"(?<![\w:.-])(kodflow-[a-z0-9-]+):([a-z0-9][a-z0-9-]*)")
+AGENT_FIELD = re.compile(r"subagent_type[\"'`]*\s*[:=]\s*[\"'`]*$")     # what follows can only be an agent
 
 
 def dangling_refs(text, line0, known, absent):
@@ -303,7 +320,7 @@ def dangling_refs(text, line0, known, absent):
     for n, line in enumerate(text.split("\n")):
         for m in REF.finditer(line):
             ident = m.group(1) + ":" + m.group(2)
-            if any(ident in known[k] for k in SOURCE_KINDS):
+            if any(ident in known[k] for k in (["agent"] if AGENT_FIELD.search(line[:m.start()]) else SOURCE_KINDS)):
                 continue
             if m.group(1) not in known["plugins"]:
                 absent[m.group(1)] = absent.get(m.group(1), 0) + 1
@@ -568,7 +585,7 @@ def expanded(value, plugin, project):
 def servers_in(data):
     """The servers of an MCP file or of an inline map. Raises ValueError on another shape."""
     if isinstance(data, dict):
-        data = data.get("mcpServers") or data.get("servers") or {}
+        data = data["mcpServers"] if "mcpServers" in data else data.get("servers", {})
     if not isinstance(data, dict):
         raise ValueError("its servers are not an object")
     return data
@@ -639,6 +656,13 @@ def leaks(url):
     return bool(TOKENISH.match(userinfo))
 
 
+def remote_address(key):
+    """`remote.origin.pushurl` as `the push address of origin`. A name that may itself hold an address is not printed."""
+    name, _, kind = key[len("remote."):].rpartition(".")
+    return "the %s address of %s" % ("push" if kind == "pushurl" else "fetch",
+                                     name if re.fullmatch(r"[\w./-]{1,40}", name) and not TOKENISH.match(name) else "a remote")
+
+
 def code_home(explicit, project, notes):
     if explicit:
         return explicit
@@ -675,16 +699,19 @@ def check_security(ctx):
             p2 = os.path.join(p1, second)
             if os.path.isdir(p2) and os.path.exists(os.path.join(p2, ".git")):
                 repos.append(p2)
-    faults = []
+    faults, read = [], 0
     for repo in repos:
-        done = run(["git", "-C", repo, "config", "--get-regexp", r"^remote\..*\.(push)?url$"], 10)
-        if done is None or done.returncode != 0:
+        done = run(["git", "-C", repo, "config", "-z", "--get-regexp", r"^remote\..*\.(push)?url$"], 10)
+        if done is None or done.returncode not in (0, 1):   # 1: no remote
+            ctx["notes"].append("security: the remotes of %s cannot be read, not checked" % repo)
             continue
-        if any(leaks(line.split(None, 1)[1]) for line in done.stdout.splitlines() if " " in line):
-            faults.append(fault(repo, 0, "token-in-remote",
-                                "a remote embeds a credential: rotate it, then use a credential helper"))
-    ctx["notes"].append("security: scanned %s, %d repositories" % (home, len(repos)))
-    return faults, len(repos)
+        read += 1
+        found = [key for key, _, url in (item.partition("\n") for item in done.stdout.split("\0")) if leaks(url)]
+        if found:
+            faults.append(fault(repo, 0, "token-in-remote", "a credential is embedded in %s: rotate it, then use a "
+                                "credential helper" % ", ".join(map(remote_address, found))))
+    ctx["notes"].append("security: scanned %s, %d repositories" % (home, read))
+    return faults, read
 
 
 def status_of(doc):
