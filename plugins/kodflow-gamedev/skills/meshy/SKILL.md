@@ -10,7 +10,7 @@ allowed-tools:
 - Read
 - Glob
 - Grep
-- Write(docs/anim/**)
+- Edit(docs/anim/**)
 - AskUserQuestion
 - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py":*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)

@@ -16,7 +16,6 @@ allowed-tools:
 - Grep(**/*)
 - Bash(*)
 - Edit(**/*)
-- Write(~/.local/state/kodflow-debug/**)
 - Edit(~/.local/state/kodflow-debug/**)
 - mcp__github__issue_read
 - mcp__gitlab__get_issue

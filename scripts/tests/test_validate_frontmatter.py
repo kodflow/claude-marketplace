@@ -104,7 +104,6 @@ for name, fm, body in (
     ("Bash(go test:*) under scratch with tools inherited", agent(None), scope("Bash(go test:*)")),
     ("Bash(go vet:*) under scratch without Write", agent("Read, Bash"), scope("Bash(go vet:*)")),
     ("Bash(go testjson:*) is not go test", agent("Read, Bash"), scope("Bash(go testjson:*)")),
-    ("a Write(spec) grant still grants Write", agent("Read, Write(/tmp/**), Bash"), scope("Bash(go test:*)")),
     ("broad Bash(cargo:*) with no scratch wording", agent("Read, Bash"), scope("Bash(cargo:*)", scratch=False)),
     ("Bash(node:*) under scratch with Write", agent("Read, Write, Bash"), scope("Bash(node:*)")),
     ("cargo test outside Command scope", agent("Read, Bash"),
@@ -112,6 +111,25 @@ for name, fm, body in (
 ):
     rc, out = run(fixture(agent_fm=fm, agent_body=body))
     check(f"passes {name}", rc == 0, out)
+
+# Only Edit(<path>) is matched against a written file: Write(<path>) is refused
+# in every list, whatever its shape; the bare Write and Edit(<path>) pass.
+SKILL = "plugins/kodflow-demo/skills/demo/SKILL.md"
+NOPE = "which has no effect"
+for name, kw, where in (
+    ("Write(<path>) in a skill's list", dict(skill_fm="allowed-tools:\n- Read\n- Write(docs/**)\n"), SKILL),
+    ("a quoted Write(<path>) beside its Edit", dict(skill_fm='allowed-tools:\n  - "Edit(a.md)"\n  - "Write(a.md)"\n'), SKILL),
+    ("Write(<path>) in a skill's one-line list", dict(skill_fm="allowed-tools: Read, Write(~/x/**), Bash(ls:*)\n"), SKILL),
+    ("Write(<path>) in a skill's disallowed-tools", dict(skill_fm="disallowed-tools: Write(docs/**)\n"), SKILL),
+    ("Write(<path>) in an agent's tools", dict(agent_fm=agent("Read, Write(/tmp/**), Bash")), AGENT),
+    ("Write(<path>) in an agent's disallowedTools", dict(agent_fm=agent(None, "[Write(/repo/**)]")), AGENT),
+):
+    rc, out = run(fixture(**kw))
+    check(f"refuses {name}", rc == 1 and where in out and NOPE in out, out)
+rc, out = run(fixture(agent_fm=agent("Read, Write(/tmp/**), Bash"), agent_body=scope("Bash(go test:*)")))
+check("a Write(<path>) grant still counts as Write", rc == 1 and LACK not in out, out)
+rc, out = run(fixture(skill_fm="allowed-tools:\n- Write\n- Edit(docs/**)\n- Bash(ls:*)\n", agent_fm=agent("Read, Write, Bash")))
+check("passes the bare Write and Edit(<path>)", rc == 0, out)
 
 # An agent told to write a report file needs Write as much as one told to
 # write a reproduction.

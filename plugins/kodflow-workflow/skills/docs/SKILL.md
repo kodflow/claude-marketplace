@@ -18,7 +18,6 @@ allowed-tools:
 - Read(**/*)
 - Glob(**/*)
 - Grep(**/*)
-- Write(**/*.md)
 - Edit(**/*.md)
 - Agent(*)
 - AskUserQuestion

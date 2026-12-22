@@ -113,8 +113,8 @@ EOF
     [ -n "$calls" ] && [ -z "$missing" ] && ok "/$s allows every script it calls" || bad "$s script not allowed" "$missing"
 done
 # Only Edit(path) rules are matched against a file written by a tool.
-v=$(grep -nE '^- Write\(//' "$PLUG"/skills/*/SKILL.md)
-[ -z "$v" ] && ok "no scratch rule is a Write(path) rule" || bad "scratch Write rule" "$v"
+v=$(grep -nE '^- Write\(' "$PLUG"/skills/*/SKILL.md)
+[ -z "$v" ] && ok "no path rule is a Write(path) rule" || bad "Write(path) rule" "$v"
 # A path with a space stays one argument.
 v=$(grep -nE -- '(--root|--params|git -C) <' "$PLUG"/skills/*/SKILL.md "$SH"/trail.md)
 [ -z "$v" ] && ok "every project path of a command is quoted" || bad "path not quoted" "$v"

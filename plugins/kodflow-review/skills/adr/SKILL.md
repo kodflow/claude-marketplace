@@ -14,7 +14,6 @@ allowed-tools:
 - Glob(**/*)
 - Grep(**/*)
 - Edit(docs/adr/**)
-- Write(docs/adr/**)
 - Bash(*)
 - mcp__kodflow-hooks__docs_search
 ---

@@ -13,7 +13,7 @@ allowed-tools:
 - Skill(kodflow-gamedev:anim-feedback)
 - Skill(kodflow-gamedev:anim-feedback *)
 - AskUserQuestion
-- Write(docs/anim/**)
+- Edit(docs/anim/**)
 - Edit(//tmp/kodflow-anim-review.*/**)
 - Edit(//private/tmp/kodflow-anim-review.*/**)
 - Edit(//**/var/folders/**/kodflow-anim-review.*/**)

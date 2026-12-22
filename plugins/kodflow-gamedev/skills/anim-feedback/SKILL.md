@@ -11,7 +11,7 @@ allowed-tools:
 - Grep
 - Agent
 - AskUserQuestion
-- Write(docs/adr/feedback/**)
+- Edit(docs/adr/feedback/**)
 - Edit(//tmp/kodflow-anim-feedback.*/**)
 - Edit(//private/tmp/kodflow-anim-feedback.*/**)
 - Edit(//**/var/folders/**/kodflow-anim-feedback.*/**)

@@ -10,9 +10,8 @@ allowed-tools:
 - Read
 - Glob
 - Grep
-- Write(docs/anim/**)
 - Edit(docs/anim/**)
-- Write(docs/adr/feedback/**)
+- Edit(docs/adr/feedback/**)
 - Edit(//tmp/kodflow-move.*/**)
 - Edit(//private/tmp/kodflow-move.*/**)
 - Edit(//**/var/folders/**/kodflow-move.*/**)

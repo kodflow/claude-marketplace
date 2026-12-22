@@ -13,7 +13,6 @@ allowed-tools:
 - Read(**/*)
 - Glob(**/*)
 - Grep(**/*)
-- Write(.ktn-linter.yaml)
 - Edit(.ktn-linter.yaml)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/ktn/scripts/ktn-check.sh:*)
 - Bash(ktn-linter:*)

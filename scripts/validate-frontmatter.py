@@ -21,6 +21,10 @@ unverified. The same holds for an agent with a `## Report file` section: it
 is told to write its findings to a file, so it needs `Write` too. An absent
 `tools` key inherits every tool; `disallowedTools` removes `Write` whatever
 `tools` says.
+
+And no tool list, of a skill or an agent, names `Write(<path>)`: Claude Code
+matches the files that Write and Edit change against `Edit(<path>)` only, so
+the line grants or refuses nothing for that path.
 """
 import json, pathlib, re, sys, yaml
 
@@ -83,6 +87,15 @@ def write_fault(rel, fm, why):
         return f"{rel}: {why} but tools lack Write"
     return None
 
+def write_path_fault(rel, fm):
+    """`Write(<path>)` in any tool list; the bare `Write` is right."""
+    for key in ("tools", "disallowedTools", "allowed-tools", "disallowed-tools"):
+        v = fm.get(key)
+        for item in v if isinstance(v, list) else [v]:
+            if m := re.search(r"(?:^|[\s,])(Write\([^)]*\))", str(item or "")):
+                return f"{rel}: {key} names {m[1]}, which has no effect: write Edit(<path>), it covers both tools"
+    return None
+
 def scratch_write_fault(rel, fm, body):
     scope = command_scope(body)
     runs = "scratch directory" in scope and SCRATCH_RUNNER.search(scope)
@@ -131,6 +144,7 @@ def main(root):
         if bad := effort_fault(rel, fm.get("effort")): faults.append(bad)
         if m is not None and any(t in str(m).lower() for t in gated):
             faults.append(f"{rel}: pins the gated model {m!r} — no agent may (model-policy.md §6)")
+        if bad := write_path_fault(rel, fm): faults.append(bad)
         if bad := scratch_write_fault(rel, fm, body):
             faults.append(bad)
 
@@ -142,6 +156,7 @@ def main(root):
         if bad := sorted(set(fm) - SKILL_KEYS): faults.append(f"{rel}: invalid skill keys {bad}")
         if bad := model_fault(rel, fm.get("model")): faults.append(bad)
         if bad := effort_fault(rel, fm.get("effort")): faults.append(bad)
+        if bad := write_path_fault(rel, fm): faults.append(bad)
         tot = len(" ".join(str(fm.get("description","")).split())) + \
               len(" ".join(str(fm.get("when_to_use","")).split()))
         if tot > 1536: faults.append(f"{rel}: description+when_to_use {tot} > 1536")

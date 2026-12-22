@@ -13,7 +13,6 @@ allowed-tools:
 - Read(**/*)
 - Glob(**/*)
 - Grep(**/*)
-- Write(**/*)
 - Edit(**/*)
 - Bash(*)
 - Agent(*)

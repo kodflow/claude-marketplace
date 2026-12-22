@@ -14,7 +14,6 @@ allowed-tools:
 - Glob(**/*)
 - mcp__context7__*
 - Grep(**/*)
-- Write(**/*)
 - Edit(**/*)
 - Bash(*)
 - Task(*)
