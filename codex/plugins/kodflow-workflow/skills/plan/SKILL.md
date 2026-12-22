@@ -9,7 +9,7 @@ metadata:
   generated-from: plugins/*/skills/plan
   argument-hint: <description> [--context[=<slug>]] [--goal [--fast]] [--auto]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6d0e9590f8d0`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r4ed66f66cf48`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /plan — design the work before any code
@@ -51,11 +51,11 @@ request names by its path is read there, wherever it is.
 State, commands, unfinished plans and constraints of the project, collected just
 before you read this:
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6d0e9590f8d0"/skills/warmup/scripts/brief.sh 2>&1 || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r4ed66f66cf48"/skills/warmup/scripts/brief.sh 2>&1 || true`
 
 Project documents that exist (none when nothing is listed):
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6d0e9590f8d0"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r4ed66f66cf48"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
 
 If a command is shown above instead of its output, run it once, exactly as
 written. When the brief says `BRIEF=none`, or what is shown is an error and not the
@@ -80,7 +80,7 @@ description: lowercase, hyphens, 40 characters at most. Then find what the subje
 has, with this command alone in its call:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6d0e9590f8d0"/skills/plan/scripts/artifacts.sh "<slug>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r4ed66f66cf48"/skills/plan/scripts/artifacts.sh "<slug>"
 ```
 
 It prints ROOT, PLAN, CONTEXT, GOAL and ISSUE, one `KEY: value` per line, absolute
@@ -156,9 +156,9 @@ matching folder of `~/.claude/docs/`, when it exists, holds patterns to compare.
 
 ## Step 4 — Write
 
-Read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6d0e9590f8d0/skills/plan/plan-template.md` now, and again after a compaction.
+Read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r4ed66f66cf48/skills/plan/plan-template.md` now, and again after a compaction.
 The plan is written in that format or it is not finished. If a step changes HTML,
-CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6d0e9590f8d0/skills/plan/frontend.md` before writing the
+CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r4ed66f66cf48/skills/plan/frontend.md` before writing the
 steps.
 
 The file is `<ROOT>/.claude/plans/<slug>.md`, with `status: draft` and
@@ -179,7 +179,7 @@ The `Models:` line of the constraints says who does the work. Read
 the line with the resolved name:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r6d0e9590f8d0"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r4ed66f66cf48"/skills/_shared/scripts/detect-models.sh
 ```
 
 ```

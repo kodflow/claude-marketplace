@@ -313,7 +313,8 @@ def dangling_refs(text, line0, known, absent):
 
 
 MD_REF = re.compile(r"`([A-Za-z0-9_./${}-]+\.md)`")
-LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/", "${CLAUDE_PLUGIN_ROOT}/")
+PLUGIN_VARS = ("${CLAUDE_PLUGIN_ROOT}/", "${CODEX_HOME:-$HOME/.codex}/skills/audit/")
+LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/") + PLUGIN_VARS
 
 
 MD_LINK = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'(][^)]*)?\)")
@@ -329,11 +330,13 @@ def link_targets(line):
 
 
 def module_links(path, text, root):
-    """(line, ref) of every backticked *.md that points into the plugin, and of every
-    relative Markdown link outside a fenced block, that does not exist."""
+    """(dead, bare), each a list of (line, ref) that does not exist. `dead`: a relative
+    Markdown link outside a fenced block, or a backticked path with a folder that points
+    into the plugin. `bare`: a backticked name without a folder, which may as well be a
+    file that the skill writes, or an example."""
     skill_dir = os.path.dirname(path)
     skills_dir = os.path.dirname(skill_dir)
-    out, fence = [], None
+    dead, bare, fence = [], [], None
     for n, line in enumerate(text.split("\n")):
         mark = FENCE.match(line)
         if fence is None and mark:
@@ -341,19 +344,21 @@ def module_links(path, text, root):
         elif fence is not None and mark and mark.group(1).startswith(fence):
             fence = None
         elif fence is None:
-            out += [(n + 1, target) for target in link_targets(line)
+            dead += [(n + 1, target) for target in link_targets(line)
                     if not any(os.path.exists(os.path.join(b, target)) for b in (skill_dir, root["path"]))]
         for m in MD_REF.finditer(line):
             ref = m.group(1)
-            if ref in KNOWN_MD or "*" in ref or "<" in ref or "$" in ref.replace("${CLAUDE_PLUGIN_ROOT}/", ""):
+            rel = ref
+            for var in PLUGIN_VARS:
+                rel = rel.replace(var, "")
+            if ref in KNOWN_MD or "*" in ref or "<" in ref or "$" in rel:
                 continue
             if "/" in ref and not ref.startswith(LOCAL_PREFIX):
                 continue
-            rel = ref.replace("${CLAUDE_PLUGIN_ROOT}/", "")
             bases = [skill_dir, skills_dir, root["path"]]
             if not any(os.path.isfile(os.path.normpath(os.path.join(b, rel))) for b in bases):
-                out.append((n + 1, ref))
-    return out
+                (dead if "/" in ref else bare).append((n + 1, ref))
+    return dead, bare
 
 
 # -- dimensions ----------------------------------------------------------------
@@ -451,8 +456,10 @@ def check_skill(ctx, root, path, faults):
         first = body_line if md == path else 1
         for line, ident, code in dangling_refs(text, first, ctx["known"], ctx["absent"]):
             faults.append(fault(md, line, code, "`%s` resolves to nothing" % ident))
-        for line, ref in module_links(md, text, root):
+        dead, bare = module_links(md, text, root)
+        for line, ref in dead:
             faults.append(fault(md, first + line - 1, "module-link", "`%s` does not exist" % ref))
+        ctx["bare"] += ["%s:%d `%s`" % (md, first + line - 1, ref) for line, ref in bare]
 
 
 def validate(roots, notes):
@@ -745,7 +752,7 @@ def main(argv):
     project = os.path.abspath(args.project)
     roots = find_roots(config_dir, project, notes)
     ctx = {"roots": roots, "known": namespace(roots), "config_dir": config_dir, "project": project,
-           "notes": notes, "at_fault": {}, "absent": {}, "code_home": code_home(args.code_home, project, notes)}
+           "notes": notes, "at_fault": {}, "absent": {}, "bare": [], "code_home": code_home(args.code_home, project, notes)}
     wanted = args.dimension or DIMENSIONS
     ctx["validated"] = validate(roots, notes) if args.validate and {"agents", "skills", "hooks"} & set(wanted) \
         else {"agents": [], "skills": [], "hooks": []}
@@ -773,6 +780,9 @@ def main(argv):
     scored = [d["score"] for d in dimensions if d["status"] == "scored"]
     if ctx.get("hooks_not_checked"):
         notes.append("hooks: %d command(s) are not followed by this reader: read them by hand" % ctx["hooks_not_checked"])
+    if ctx["bare"]:
+        notes.append("skills: bare file names that resolve to nothing, no point lost (a file the skill writes, "
+                     "an example, or a dead name): " + ", ".join(ctx["bare"]))
     for name, count in sorted(ctx["absent"].items()):
         notes.append("%s is not enabled here: %d reference(s) to it are not checked" % (name, count))
     out = {

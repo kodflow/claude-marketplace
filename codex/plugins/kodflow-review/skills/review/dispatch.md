@@ -36,7 +36,7 @@ Two to four reviewers in a targeted review; in a full one, every row whose condi
 |---|---|---|
 | `developer-executor-correctness` | always | correctness, concurrency, error handling |
 | `developer-executor-security` | full; targeted when the diff touches untrusted input, authentication, cryptography, secrets, SQL, a shell command or a dependency | security, privacy, licensing, supply chain |
-| the language specialists | each one the router lists | idioms, portability, and accessibility or translation for a user interface |
+| the language specialists | full: each one the router lists; targeted: those with the most changed lines first, within the four (`SKILL.md`, step 4) | idioms, portability, and accessibility or translation for a user interface |
 | `developer-executor-design` | full; targeted when a module, an interface, a public contract or a package boundary changes | architecture, performance, API compatibility |
 | `developer-executor-quality` | full; targeted when criteria are stated or tests change | tests, maintainability, documentation |
 | `developer-executor-shell` | a shell script, a Dockerfile, a Makefile or a CI file changes | shell and CI safety, observability |
@@ -89,6 +89,11 @@ It starts at most six reviewers at a time.
 | `producers` | `[{name, agentType, dimensions, files}]`. `name`: the bare agent name, one per reviewer. `agentType`: the name the Agent tool lists. `files`: paths relative to the repository. When there is something to say: `callers` (from `graph.md`), `clauses`, and `replaces` (see `missing`) |
 | `context` | the five keys above |
 
+At the full level, first write the same `producers` array, `[]` when nobody is sent, to `$SCRATCH/dispatched.json` with the Write tool; for a
+later call, or a dispatch by hand, a file of its own beside it (`dispatched-2.json`), never the first one again.
+`review-manifest.sh` reads them: a reviewer named there without a complete report blocks the approval, whatever the
+others read, and so does a report whose name is not there. What you review yourself goes in `reports/main.json`.
+
 The result comes in a notification: do not poll for it. When it is cut short, read the output file it names.
 
 | Field | Content |
@@ -96,7 +101,7 @@ The result comes in a notification: do not poll for it. When it is cut short, re
 | `findings` | merged by file, line and title with the highest severity, judged once: `status` is `confirmed` or `needs-verification`, `reason` says why, `by` names the reviewers |
 | `dropped` | rejected with the line that shows it, or a repeat of another finding. Goes in the appendix |
 | `reviewed` | what each reviewer says it read: file, symbol, line, what it checked |
-| `missing` | reviewers without a complete report. An incomplete pass: call again with that reviewer alone, fewer files, a new name (`<name>-2`) and `replaces: "<name>"`, or cover its files yourself in a report with the same key. What the first report read then counts, its status no longer does. Never read it as clean |
+| `missing` | reviewers without a complete report. An incomplete pass: call again with that reviewer alone, a new name (`<name>-2`), `replaces: "<name>"` and all the files that it left out, split between several new names when they are many, or cover them yourself in a report with the same key. What the first report read then counts; its status stops counting once all that it left out is read. Never read it as clean |
 | `unwritten` | full level: reviewers whose `reports/<name>.json` is not on disk. Write that file from the result |
 | `conformance` | the matrix of the domain specialists, when there are any |
 
@@ -111,7 +116,7 @@ each agent pins its model and effort.
   report file.
 - Some agents have no Write tool. Ask those for the whole JSON as their answer, and write the file yourself.
 - A report that is missing, or whose `status` is not `complete`, is an incomplete pass, as `missing` above: brief it again under a new
-  name, and have it add `"replaces": "<name>"` to its JSON.
+  name, on all that it left out, and have it add `"replaces": "<name>"` to its JSON.
 - Then merge: same file, line and title are one finding, with the highest severity. Then the judge.
 - When this skill runs inside a subagent, do not end the turn while a reviewer runs: its result would reach nobody.
 
@@ -130,8 +135,8 @@ Mask every secret you quote.
 
 Your files:
 <files>
-<SCRATCH>/facts.json lists each changed file with its class, its hunks and its changed symbols. The entries of your
-files are your work list: read it first.
+<SCRATCH>/facts.json lists each changed file with its class, its changed symbols and what is "to_read". The entries
+of your files are your work list: read it first.
 
 Intent of the change:
 <intent>
@@ -169,11 +174,11 @@ Findings:
 Fields of a finding: severity (CRITICAL, HIGH, MEDIUM, LOW), category, file, line, title, evidence, counterexample,
 recommendation, confidence, sites, references.
 
-"reviewed": <full: one entry for every changed symbol of your files, and for every hunk of a file without symbols |
-targeted: one entry for each changed symbol, or hunk of a file without symbols, that you read closely>.
+"reviewed": <full: one entry for every item of "to_read" of your files |
+targeted: one entry for each item of "to_read" that you read closely>.
 Fields: file, symbol, line, checked.
-"symbol" as facts.json spells it, empty for a hunk; "line" inside the change or its function; "checked" one sentence on
-what you verified there, never the same sentence twice. List only what you read.
+"symbol" is the item: name@first-last, or @first-last for a hunk; "line" one of these lines; "checked" one
+sentence on what you verified there, never the same sentence twice. List only what you read.
 
 Every path is relative to the root of the repository. "status" is "incomplete" when a file of yours was not read.
 
@@ -188,9 +193,11 @@ The workflow runs it. By hand, one more Agent call once every report is in: `gen
 
 - confirmed: the cited line says what the finding claims, and the counterexample holds when you trace it.
 - needs-verification: you could not ground it. Say what is missing. An empty search is not proof, for or against.
-- rejected: only when the cited line is absent or says the opposite, or when the defect was there before and the change
-  does not touch it. Give that line in "shown_by": file:line, then its text. Weak confidence is never a reason to reject.
+- rejected: only when the cited line is absent or says the opposite, when a guard that you traced makes the trigger
+  impossible, or when the defect was there before and neither the change nor a call that it adds or alters makes its
+  trigger reachable. Give that line, or the guard's, in "shown_by": file:line, then its text. Weak confidence is
+  never a reason to reject.
 - duplicate: the same defect at the same place as another id, given in "of". Keep the better proven one.
 
-A finding above LOW without a counterexample, and every finding the judge did not answer on, needs
-verification with its severity kept.
+Once the duplicates are merged, a finding above LOW without a counterexample needs verification, its severity
+kept; so does every finding the judge did not answer on.
