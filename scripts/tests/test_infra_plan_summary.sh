@@ -98,6 +98,33 @@ move a.new | moved from: a.old
 update a.both | also imported
 total: 3 (create 0, update 1, replace 0, delete 0, import 1, move 1, output 0, action 0, other 0)" "$out"
 
+printf '%s' '{"resource_changes":[],"output_changes":{"old":{"actions":["delete"],"before":"hunter2"}}}' > "$BOX/plan.json"
+run "$BOX/tfplan"
+check "an output is deleted: exit 3" "3" "$rc"
+check "an output is deleted: no resource is counted" "output old | delete
+total: 1 (create 0, update 0, replace 0, delete 0, import 0, move 0, output 1, action 0, other 0)" "$out"
+
+# What already changed outside the configuration, as a refresh-only plan gives it
+printf '%s' '{"resource_drift":[
+ {"address":"a.edited","change":{"actions":["update"],"before":{"size":"hunter2","n":1},"after":{"size":"hunter3","n":1}}},
+ {"address":"a.gone","change":{"actions":["delete"],"before":{"size":"hunter2"},"after":null}},
+ {"address":"a.moved","previous_address":"a.old","change":{"actions":["no-op"]}}]}' > "$BOX/plan.json"
+run "$BOX/tfplan"
+check "drift alone: exit 2" "2" "$rc"
+check "drift alone: named, apart from the changes" "drift a.edited | update | changes: size
+drift a.gone | delete
+drift a.moved | move | moved from: a.old
+total: 0 (create 0, update 0, replace 0, delete 0, $Z)
+drift: 3 (changed outside the configuration, not in the total)" "$out"
+
+# An attribute that is known in part: its known part is compared
+printf '%s' '{"resource_changes":[{"address":"a.b","change":{"actions":["update"],
+ "before":{"both":{"cidr":"hunter2","id":"x"},"part":{"cidr":"same","id":"x"},"list":[{"id":"x","p":1}],"was_text":"hunter2","all":"x"},
+ "after":{"both":{"cidr":"hunter3"},"part":{"cidr":"same"},"list":[{"p":1}],"was_text":{"k":"hunter3"}},
+ "after_unknown":{"both":{"id":true},"part":{"id":true},"list":[{"id":true}],"was_text":{"id":true},"all":true}}}]}' > "$BOX/plan.json"
+run "$BOX/tfplan"
+check "partly unknown attributes: only those whose known part changes" "update a.b | changes: both,was_text | unknown: all,both,list,part,was_text" "$(printf '%s\n' "$out" | head -1)"
+
 for doc in '{"errored":true,"resource_changes":[]}' '{"format_version":"1.0"}' '' '[]' '{} {}' 'hunter2'; do
     printf '%s' "$doc" > "$BOX/plan.json"
     run "$BOX/tfplan"
@@ -133,6 +160,42 @@ run "$BOX/missing"
 check "a missing plan file is an error" "1" "$rc"
 run
 check "no argument is an error" "1" "$rc"
+
+# The block that reads an apply log: addresses, places and the exit code, no error text
+sed -n '/^a=/,/^grep /p' "$ROOT/plugins/kodflow-devops/skills/infra/terraform.md" | sed "s#<scratch>#$BOX#" > "$BOX/read.sh"
+cat > "$BOX/apply.log" <<'EOS'
+module.m.aws_x.y["a b"]: Creating...
+aws_key.k: Creation complete after 1s [id=hunter2]
+aws_db.d: Destroying... [id=hunter2]
+Error: login with key hunter2 failed
+
+  with aws_db.d,
+  on main.tf line 12, in resource "aws_db" "d":
+  12: resource "aws_db" "d" { key = "hunter2" }
+
+│ Error: hunter2 refused
+│ 
+│   with module.m.aws_x.y["a b"],
+│   on net/main.tf line 3, in module "m":
+│ the body says hunter2
+10:11:12.123 STDERR [live/unit] terraform: │ Error: hunter2
+10:11:12.123 STDERR [live/unit] terraform: │   with provider["registry.terraform.io/hashicorp/aws"],
+exit=1
+EOS
+got="$(bash "$BOX/read.sh")"
+check "the apply log: what failed and where, never an error's text" 'module.m.aws_x.y["a b"]: Creating
+aws_key.k: Creation complete
+aws_db.d: Destroying
+Error:
+  with aws_db.d
+  on main.tf line 12
+│ Error:
+│   with module.m.aws_x.y["a b"]
+│   on net/main.tf line 3
+10:11:12.123 STDERR [live/unit] terraform: │ Error:
+10:11:12.123 STDERR [live/unit] terraform: │   with provider["registry.terraform.io/hashicorp/aws"]
+exit=1' "$got"
+check "the apply log: the same in the C locale" "$got" "$(LC_ALL=C bash "$BOX/read.sh")"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -1,6 +1,6 @@
 # Specialist dispatch
 
-After detection, read the providers: `grep -rhoE --include='*.tf' --include='*.tofu' '^[[:space:]]*(provider|resource|data|ephemeral|action)[[:space:]]+"[a-z0-9-]+|source[[:space:]]*=[[:space:]]*"[^"]+' . | sort -u`. A module may use a provider without a `provider` block: the type of a resource starts with its name, and `required_providers` gives its source. Dispatch in one message, one Agent call per row that applies, read-only. The main thread runs plan and apply itself.
+After detection, read the providers: `grep -rhoE --include='*.tf' --include='*.tofu' '^[[:space:]]*(provider|resource|data|ephemeral|action|provisioner)[[:space:]]+"[a-z0-9-]+|user_data[a-z0-9_]*[[:space:]]*=|source[[:space:]]*=[[:space:]]*"[^"]+' . | sort -u`. A module may use a provider without a `provider` block: the type of a resource starts with its name, and `required_providers` gives its source. Dispatch in one message, one Agent call per row that applies, read-only. The main thread runs plan and apply itself.
 
 | Role | When | Agent |
 |---|---|---|

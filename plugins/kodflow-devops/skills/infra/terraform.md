@@ -18,9 +18,9 @@ Contents: Detection · Init · Plan · Apply · Documentation. Terragrunt: `refe
 
 ## Plan (--plan)
 
-1. When `.terraform` does not exist, or a backend is configured and `.terraform/terraform.tfstate` does not (`--validate` initialises without the backend): `<tool> init -input=false -lockfile=readonly`. It fails when the lock file lacks an entry: show the message and ask before running `<tool> init -input=false`.
+1. `<tool> init -input=false -lockfile=readonly`, every time: a new module or provider needs it. It fails when the lock file lacks an entry or the backend changed: show the message and ask before any other `init`.
 2. Before the plan, run the secret check of `references/secrets.md`.
-3. `<tool> plan -input=false -out=tfplan`. In a Terragrunt unit `tfplan` is the absolute path of Detection, here and in every step below: the tool runs in another folder.
+3. Remove a former `tfplan` first (`rm -f`), so that none is read as the new one, then `<tool> plan -input=false -out=tfplan`. The command failed: stop, there is no plan. In a Terragrunt unit `tfplan` is the absolute path of Detection, here and in every step below: the tool runs in another folder.
 4. Run the plan summary of `SKILL.md` on `tfplan`. On exit 1, stop: there is no plan to apply.
 5. Read the lines against `references/plan-review.md`. Flag the sensitive ones: `aws_iam_*`, `vault_*_secret*`, `*_password*`, `*_token*`.
 6. Give the plan file's path and the next command, `/infra --apply`.
@@ -31,21 +31,25 @@ The plan file holds sensitive values in clear text: never print it, never paste 
 
 `apply` is outside `allowed-tools`: it goes through the user's permission mode.
 
-1. A `tfplan` must exist and be current. Without one: plan first. Apply without a plan is blocked.
-2. Ask with AskUserQuestion: "Apply these changes?" with the summary. `--auto-approve` skips this question, except for an environment whose `require_approval` is true. A saved plan is applied without a prompt, so this question is the only confirmation, and `-auto-approve` has no effect on it.
+1. A `tfplan` must exist and be current. Without one: plan first. Apply without a plan is blocked. Whoever made it, run the plan summary on it now and read it against `references/plan-review.md`, `--auto-approve` included. Exit 1: stop. Exit 0: nothing to apply, stop.
+2. Ask with AskUserQuestion: "Apply these changes?" with the summary. `--auto-approve` skips this question, except for an environment whose `require_approval` is true, and for a plan that only deletes: that is a destroy. A saved plan is applied without a prompt, so this question is the only confirmation, and `-auto-approve` has no effect on it.
 3. Run in the background (`run_in_background: true`), with `<scratch>` a new directory from `mktemp -d`:
 
 ```bash
 <tool> apply -input=false -no-color tfplan > "<scratch>/apply.log" 2>&1; rc=$?; echo "exit=$rc" >> "<scratch>/apply.log"; exit $rc
 ```
 
-4. When `Monitor` is available, follow the log:
-   `tail -f "<scratch>/apply.log" | grep --line-buffered -E '(: (Creating|Modifying|Destroying|Creation complete|Modifications complete|Destruction complete)|^Error|^Apply complete|^exit=)'`.
-   Otherwise run the command of step 5 when the task ends.
-5. Never read or show the raw log: the text of a provider error can hold a credential. On `exit=` other than 0, show only what failed and where, with
-   `grep -E '(^|(terraform|tofu): )(Error: |  (with|on) )|^(Apply complete|exit=)' "<scratch>/apply.log"`,
-   and give the path of the log to the user, who reads it and deletes it. Never retry the apply; make a new plan.
-6. On success, report the totals and delete `<scratch>`. Delete `tfplan` on every way out.
+4. Never read or show the raw log: the text of an error, its title included, can hold a credential. This prints the addresses, the places and the exit code only:
+
+```bash
+a='[a-z][A-Za-z0-9_-]*(\[[^]]*\])?(\.[A-Za-z_][A-Za-z0-9_-]*(\[[^]]*\])?)+'
+p="^([0-9:.]+ [A-Z]+ +(\[[^]]*\] +)?(terraform|tofu): )?(│ )?(Error:|  with (${a}|provider\[[^]]*\])|  on [^ ]+ line [0-9]+|${a}: (Creat|Modif|Destr)[a-z]+( complete)?|Apply complete)|^exit=[0-9]+"
+grep -oE "$p" "<scratch>/apply.log"
+```
+
+   With `Monitor`, follow the log with the same two lines, then `tail -f "<scratch>/apply.log" | grep --line-buffered -oE "$p"`. Otherwise run the block when the task ends.
+5. On `exit=` other than 0, show what the block prints and give the path of the log to the user, who reads the errors in it and deletes it. Never retry the apply; make a new plan.
+6. On success, report the totals of the plan summary and delete `<scratch>`. Delete `tfplan` on every way out.
 
 ## Documentation (--docs)
 
