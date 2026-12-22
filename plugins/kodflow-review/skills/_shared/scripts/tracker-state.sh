@@ -10,9 +10,15 @@
 # others. The copy of the subject's own branch is the one listed, when it exists.
 # Injected into the skill when it loads.
 #
-# It takes no argument, reads only, and always exits 0 so that the skill loads
-# even outside a repository.
+# With --all, every ledger file and every such branch: the two limits are for
+# display, never for the search that comes before a new subject is created.
+#
+# It reads only, and always exits 0 so that the skill loads even outside a
+# repository.
 set -uo pipefail
+
+cap=20 refs=50
+[ "${1:-}" != --all ] || { cap=1000000; refs=1000000; }
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 out=$(bash "$here/detect-tracker.sh" 2>&1) || true
@@ -35,7 +41,7 @@ entry() { # path: the line of the ledger on stdin
 }
 
 # shellcheck disable=SC2012 # by date, which find cannot do on every system
-ls -t "$dir"/*.md 2>/dev/null | sed -n '1,20p' | while IFS= read -r f; do
+ls -t "$dir"/*.md 2>/dev/null | sed -n "1,${cap}p" | while IFS= read -r f; do
   # shellcheck disable=SC2094 # the name is printed, the file only read
   [ -f "$f" ] && entry "$f" < "$f"
 done
@@ -49,7 +55,7 @@ for f in "$dir"/*.md; do
   seen="$seen$(git -C "$root" hash-object -- "$f" 2>/dev/null) ${f##*/}"$'\n'
 done
 n=0
-git -C "$root" for-each-ref --count=50 --sort=-committerdate --format='%(refname)' \
+git -C "$root" for-each-ref --count="$refs" --sort=-committerdate --format='%(refname)' \
     refs/heads/feature refs/heads/fix 2>/dev/null | while IFS= read -r ref; do
   while IFS=$'\t' read -r blob file; do
     case "$file" in *.md) ;; *) continue ;; esac
@@ -67,7 +73,7 @@ git -C "$root" for-each-ref --count=50 --sort=-committerdate --format='%(refname
     fi
     git -C "$root" show "$from:$file" 2>/dev/null | entry "${from#refs/heads/}:$file"
     n=$((n + 1))
-    [ "$n" -lt 20 ] || break 2
+    [ "$n" -lt "$cap" ] || break 2
   done <<EOF
 $(git -C "$root" -c core.quotePath=false ls-tree "$ref" .claude/issues/ 2>/dev/null)
 EOF

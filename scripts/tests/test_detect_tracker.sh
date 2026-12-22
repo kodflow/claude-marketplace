@@ -124,6 +124,18 @@ for plugin in kodflow-workflow kodflow-review kodflow-devops; do
     g checkout -q main && g branch -q -D feature/csv-export
     out="$(cd "$b" && HOME="$tmp" bash "$script")"
     check "$plugin: state: an inheriting branch is only where it was read" "LEDGER fix/on-top:.claude/issues/csv-export.md | feature/csv-export | CSV export" "$(printf '%s\n' "$out" | grep '^LEDGER ')"
+    # The limits are for display: --all lists every ledger, of the checkout and of the branches.
+    check "$plugin: state: --all, every ledger of the checkout" "27" "$(cd "$r" && HOME="$tmp" bash "$script" --all | grep -c '^LEDGER ')"
+    for n in $(seq 1 55); do
+        blob="$(printf -- '---\ntitle: Subject %s\nbranch: fix/s%s\n---\n' "$n" "$n" | g hash-object -w --stdin)"
+        tree="$(printf '100644 blob %s\ts%s.md\n' "$blob" "$n" | g mktree)"
+        tree="$(printf '040000 tree %s\tissues\n' "$tree" | g mktree)"
+        tree="$(printf '040000 tree %s\t.claude\n' "$tree" | g mktree)"
+        g update-ref "refs/heads/fix/s$n" "$(g commit-tree -m "s$n" "$tree")"
+    done
+    check "$plugin: state: twenty ledgers of branches at most" "20" "$(cd "$b" && HOME="$tmp" bash "$script" | grep -c '^LEDGER ')"
+    out="$(cd "$b" && HOME="$tmp" bash "$script" --all; echo "rc=$?")"
+    check "$plugin: state: --all, every branch" "56 rc=0" "$(printf '%s\n' "$out" | grep -c '^LEDGER ') $(printf '%s\n' "$out" | tail -1)"
     out="$(cd "$tmp" && HOME="$tmp" bash "$script"; echo "rc=$?")"
     check "$plugin: state: outside a repository" "rc=0" "$(printf '%s\n' "$out" | tail -1)"
 done
