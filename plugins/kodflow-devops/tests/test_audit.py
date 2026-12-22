@@ -111,7 +111,7 @@ def main():
         # -- module links
         box = Box(tmp + "/links")
         base = box.plugin("kodflow-demo")
-        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\nRead `present.md` and `missing.md`.\n")
+        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\nRead `./present.md` and `./missing.md`.\n")
         write(base / "skills/s/present.md", "x\n")
         box.run()
         faults = box.dim("skills")["faults"]
@@ -121,9 +121,25 @@ def main():
         check("a fault gives exit 1", box.rc == 1)
         check("the only skill is at fault: 0", box.dim("skills")["score"] == 0)
         write(base / "skills/t/SKILL.md", "---\nname: t\ndescription: d\n---\nBody\n")
-        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\n`missing.md` `gone.md` `lost.md`\n")
+        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\n`./missing.md` `references/gone.md` `${CLAUDE_PLUGIN_ROOT}/lost.md`\n")
         box.run()
         check("one skill of two at fault, whatever its number of faults: 50", box.dim("skills")["score"] == 50, box.out)
+
+        # -- a bare name is a note; a link, a path with a folder and a variable path are faults
+        box = Box(tmp + "/bare")
+        base = box.plugin("kodflow-demo")
+        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\nWrite `plan.md` and `sources.md`.\n")
+        box.run()
+        notes = [n for n in box.data["notes"] if "bare file names" in n]
+        check("a bare name that resolves to nothing is a note, listed apart, and takes no point",
+              box.rc == 0 and box.dim("skills")["score"] == 100 and box.dim("skills")["faults"] == []
+              and len(notes) == 1 and "SKILL.md:5 `plan.md`" in notes[0] and "`sources.md`" in notes[0], box.out)
+        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\n[plan](plan.md)\n`references/plan.md`\n"
+              "`${CLAUDE_SKILL_DIR}/plan.md`\n")
+        box.run()
+        check("a Markdown link, a path with a folder and a ${CLAUDE_...} path are faults",
+              sorted(f["line"] for f in box.dim("skills")["faults"]) == [5, 6, 7]
+              and not any("bare file names" in n for n in box.data["notes"]), box.out)
 
         # -- a workflow of a plugin has a name too, and some names are files of the user's project
         box = Box(tmp + "/workflow")

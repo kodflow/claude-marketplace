@@ -80,7 +80,7 @@ The script covers, per dimension:
 | Dimension | Checks |
 |---|---|
 | agents | frontmatter on line 1, `name` and `description`, keys the loader ignores (`teamRole`, `teamSafe`, `context`, `allowed-tools` are not agent fields; `hooks`, `mcpServers`, `permissionMode` are ignored on a plugin agent), `model`, kodflow agent names that resolve |
-| skills | frontmatter, 1,536 characters of description, 500 lines and 20,000 characters, backticked `*.md` names and relative Markdown links that resolve, kodflow skill names that resolve, supporting files included, `claude plugin validate` for each plugin with a manifest (a broken agent or hooks file counts in its own dimension) |
+| skills | frontmatter, 1,536 characters of description, 500 lines and 20,000 characters, backticked `*.md` paths and relative Markdown links that resolve (a bare name that resolves to nothing is a note, no point lost), kodflow skill names that resolve, supporting files included, `claude plugin validate` for each plugin with a manifest (a broken agent or hooks file counts in its own dimension) |
 | hooks | each hook command of the plugins, of `settings.json` and `settings.local.json`, yours and the project's, resolves to an executable; a command it cannot follow is a note to read by hand, never a fault |
 | mcp | commands of `~/.claude/mcp.json`, `.mcp.json`, plugin `.mcp.json` files and manifests resolve; one with an unknown variable is a note |
 | settings | `settings.json` and `settings.local.json` parse; `env` values are strings |
