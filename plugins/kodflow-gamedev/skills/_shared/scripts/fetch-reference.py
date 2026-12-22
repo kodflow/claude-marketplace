@@ -35,6 +35,7 @@ the licence are the same.
 Standard library only, Python 3.9 or later.
 """
 import argparse
+import codecs
 import hashlib
 import html
 import json
@@ -72,6 +73,26 @@ class Refused(Exception):
     pass
 
 
+class Body(bytes):
+    """The bytes of a response, with the charset its Content-Type declares."""
+    charset = None
+
+
+def page_text(body):
+    """A page decoded with the response's charset, else its own <meta>, else UTF-8."""
+    meta = re.search(rb"(?i)<meta[^>]+?charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)", body[:4096])
+    for label in (getattr(body, "charset", None), meta and meta.group(1).decode("ascii")):
+        if not label:
+            continue
+        try:
+            name = codecs.lookup(label).name
+            # browsers read these two labels as windows-1252
+            return body.decode("cp1252" if name in ("iso8859-1", "ascii") else name, "replace")
+        except (LookupError, ValueError):
+            pass
+    return body.decode("utf-8", "replace")
+
+
 class HttpsOnly(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not newurl.lower().startswith("https://"):
@@ -97,7 +118,8 @@ def get(url, limit=LIMIT):
         with opener.open(req, timeout=TIMEOUT) as r:
             if r.status != 200:
                 raise Refused(f"status {r.status}")
-            body = r.read(limit + 1)
+            body = Body(r.read(limit + 1))
+            body.charset = r.headers.get_content_charset()
             final = r.geturl()
     except urllib.error.HTTPError as e:
         raise Refused(f"status {e.code}")
@@ -202,14 +224,15 @@ def with_move(rec, move, old=None):
     return dict({k: v for k, v in rec.items() if k != "move"}, moves=sorted(moves))
 
 
-def find_entry(root, sha):
-    """(manifest path, entry) of a fetched image, committable ones first, or Refused."""
-    for d in (COMMIT_DIR, PRIVATE_DIR):
+def find_entry(root, sha, private=False):
+    """(manifest path, entry) of a fetched image, committable ones first, the
+    study copy alone with `private`, or Refused."""
+    for d in ((PRIVATE_DIR,) if private else (COMMIT_DIR, PRIVATE_DIR)):
         path = root / d / "manifest.json"
         for rec in read_manifest(path).get("images", []):
             if rec.get("sha256") == sha:
                 return path, rec
-    raise Refused(f"no manifest entry has sha256 {sha}")
+    raise Refused(f"no {'study copy' if private else 'manifest entry'} has sha256 {sha}")
 
 
 def add_to_manifest(path, rec):
@@ -267,7 +290,7 @@ def keep(a):
     """Give an image already on disk to one more move, without a download."""
     if not a.move:
         raise Refused("--keep needs --move, the move the image also serves")
-    path, rec = find_entry(pathlib.Path(a.root).resolve(), a.keep)
+    path, rec = find_entry(pathlib.Path(a.root).resolve(), a.keep, a.private)
     if not (path.parent / rec["file"]).is_file():
         raise Refused(f"{rec['file']} is listed but not on disk: fetch it again with --url")
     rec = with_move(rec, a.move)
@@ -281,13 +304,13 @@ def confirm(a, getter=get):
     excerpt = re.sub(r"\s+", " ", html.unescape(a.excerpt or "")).strip()
     if len(excerpt) < 12:
         raise Refused("--excerpt must quote the licence sentence of the page (12 characters at least)")
-    path, rec = find_entry(root, a.confirm)
+    path, rec = find_entry(root, a.confirm, a.private)
     if rec.get("licence_verified"):
         return rec
     if not rec.get("page"):
         raise Refused("this entry has no description page to check the sentence on")
     body, _ = getter(rec["page"], limit=2 * 1024 * 1024)
-    text = strip_tags(body.decode("utf-8", "replace"))
+    text = strip_tags(page_text(body))
     squeeze = lambda t: re.sub(r"\s+", "", t).casefold()      # a tag may split a sentence
     if squeeze(excerpt) not in squeeze(text):
         raise Refused(f"the sentence is not on {rec['page']}")
@@ -307,7 +330,7 @@ def main(argv=None):
     ap.add_argument("--licence-id", help=f"one of {', '.join(sorted(ALLOWED))}, for a non-Commons host")
     ap.add_argument("--author")
     ap.add_argument("--move")
-    ap.add_argument("--private", action="store_true", help="study copy under .cache/anim-ref/, never committed")
+    ap.add_argument("--private", action="store_true", help="study copy under .cache/anim-ref/, never committed; with --keep or --confirm, that copy")
     a = ap.parse_args(argv)
     try:
         if a.confirm:

@@ -75,14 +75,14 @@ licence is offered as **study only**.
 Run the command once per kept image, with that image's own URL and page.
 
 ```bash
-python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root <root> --url <image url> --page <description page> --move <slug> [--licence-id <id> --author "<author>"] [--private]
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root "<root>" --url <image url> --page <description page> --move <slug> [--licence-id <id> --author "<author>"] [--private]
 ```
 
 - An image already in the project's manifest serves another move without a
   download:
 
   ```bash
-  python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root <root> --keep <sha256 of the entry> --move <slug>
+  python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root "<root>" --keep <sha256 of the entry> --move <slug>
   ```
 
 - Wikimedia Commons: licence and author are read from the API; a file
@@ -93,8 +93,11 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --r
   owner the licence sentence of the page and ask them to confirm it; on yes:
 
   ```bash
-  python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root <root> --confirm <sha256 of the entry> --excerpt "<the sentence, as on the page>"
+  python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root "<root>" --confirm <sha256 of the entry> --excerpt "<the sentence, as on the page>"
   ```
+
+  The same image may be listed as committable and as a study copy: `--keep` and
+  `--confirm` take the committable entry, the study one with `--private`.
 
   The script checks that the sentence is on the page, then sets
   `licence_verified: true` and keeps the sentence in the entry. Without the
