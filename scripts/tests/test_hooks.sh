@@ -1216,7 +1216,10 @@ if stale_said && printf '%s' "$OUT" | jq -e --arg d "${OLD%T*}" '.systemMessage 
 else bad "stale plugins" "$OUT"; fi
 { ! stale_said && ! stale_said resume && [ "$RC" -eq 0 ]; } && ok "said once a day" || bad "stale plugins twice" "$OUT"
 printf '2020-01-01\n' > "$SAID"; stale_said && ok "said again another day" || bad "stale plugins next day" "$OUT"
-rm -f "$SAID"; known "$(days_ago 13)"
+# The mark is a folder here: it can be neither read nor written, for root either
+rm -f "$SAID"; mkdir "$SAID"
+{ ! stale_said && [ "$RC" -eq 0 ]; } && ok "the day cannot be marked: silent, not said at every start" || bad "stale plugins without a mark" "rc=$RC out=$OUT"
+rmdir "$SAID"; known "$(days_ago 13)"
 { ! stale_said && [ "$RC" -eq 0 ] && [ ! -f "$SAID" ]; } && ok "13 days: silent" || bad "recent plugins" "$OUT"
 for doc in '{"kodflow":{"lastUpdated":"not a date"}}' '{"kodflow":{"lastUpdated":7}}' '{"other":{}}' '[]' '{'; do
     printf '%s' "$doc" > "$KM"

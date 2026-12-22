@@ -88,7 +88,7 @@ EOF
     [ -n "$today" ] || return 0
     [ -f "$said" ] && read -r last < "$said"
     [ "$last" = "$today" ] && return 0
-    { mkdir -p "$1/kodflow" && printf '%s\n' "$today" > "$said"; } 2>/dev/null
+    { mkdir -p "$1/kodflow" && printf '%s\n' "$today" > "$said"; } 2>/dev/null || return 0   # no mark, no notice: it would come back at every start
     printf '%s' "kodflow plugins last refreshed $refreshed: run claude plugin marketplace update kodflow, then claude plugin update <plugin>@kodflow for each kodflow plugin installed. A session already open keeps the old copy until /reload-plugins or a restart."
 }
 
