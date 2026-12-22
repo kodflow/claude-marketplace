@@ -95,8 +95,16 @@ def main():
         check("a clean tree scores 100 and exits 0", box.dim("agents")["score"] == 100 and box.rc == 0, box.out)
         write(box.conf / "plugins/installed_plugins.json",
               json.dumps({"plugins": {"kodflow-demo@m": [{"installPath": str(on)}]}}))
+        (box.bin / "claude").unlink()
         box.run(claude=False)
         check("installed_plugins.json gives the root", [r["name"] for r in box.data["roots"] if r["kind"] == "plugin"] == ["kodflow-demo"], box.out)
+
+        box = Box(tmp + "/alloff")
+        off = box.plugin("kodflow-off", enabled=False)
+        write(box.conf / "plugins/installed_plugins.json",
+              json.dumps({"plugins": {"kodflow-off@m": [{"installPath": str(off)}]}}))
+        box.run()
+        check("every plugin disabled: none is a root", not [r for r in box.data["roots"] if r["kind"] == "plugin"], box.out)
 
         # -- two versions of one plugin in the cache: only the installed one is read
         box = Box(tmp + "/versions")
@@ -140,6 +148,18 @@ def main():
         check("a Markdown link, a path with a folder and a ${CLAUDE_...} path are faults",
               sorted(f["line"] for f in box.dim("skills")["faults"]) == [5, 6, 7]
               and not any("bare file names" in n for n in box.data["notes"]), box.out)
+
+        # -- a path that names its root is looked for there, nowhere else
+        box = Box(tmp + "/rooted")
+        base = box.plugin("kodflow-demo")
+        write(base / "skills/s/references/guide.md", "`${CLAUDE_SKILL_DIR}/references/guide.md` `${CLAUDE_SKILL_DIR}/guide.md`\n")
+        write(base / "skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\n`${CLAUDE_PLUGIN_ROOT}/references/guide.md`\n"
+              "[g](${CLAUDE_PLUGIN_ROOT}/references/guide.md)\n`references/guide.md` [g](references/guide.md)\n"
+              "`${CLAUDE_PLUGIN_ROOT}/skills/s/references/guide.md` `${CODEX_HOME:-$HOME/.codex}/skills/none.md`\n")
+        box.run()
+        check("the plugin root and the folder of the skill are not searched for each other's files",
+              sorted((os.path.basename(f["path"]), f["line"]) for f in box.dim("skills")["faults"]) ==
+              [("SKILL.md", 5), ("SKILL.md", 6), ("guide.md", 1)], box.out)
 
         # -- a workflow of a plugin has a name too, and some names are files of the user's project
         box = Box(tmp + "/workflow")
@@ -187,6 +207,10 @@ def main():
               [(f["path"], f["code"]) for f in box.dim("agents")["faults"]] == [(str(base / "agents/a.md"), "plugin-validate")]
               and box.dim("agents")["score"] == 0 and box.dim("skills")["score"] == 100, box.out)
         check("a plugin without a manifest is not validated", str(bare) not in box.out.split('"dimensions"')[1], box.out)
+        write(box.tmp / "validate.json", json.dumps({"success": False, "manifest": {}, "contents": [
+            {"file": str(base / "skills/s/SKILL.md"), "type": "skill", "errors": [{"message": "x"}]}]}))
+        box.run("--validate")
+        check("a skill that the scan counted is not counted again", (box.dim("skills")["checked"], box.dim("skills")["score"]) == (1, 0), box.out)
         write(box.tmp / "validate.json", "oops")
         box.run("--validate")
         check("an answer that is no JSON is a note", any("validate gave no result" in n for n in box.data["notes"]), box.out)
@@ -214,6 +238,11 @@ def main():
         box.run()
         check("a variable is replaced, its default too", box.codes("mcp") == ["mcp-command-missing"] * 2 and box.dim("mcp")["checked"] == 2, box.out)
         check("one without a value is a note", any("server c " in n and "not followed" in n for n in box.data["notes"]), box.out)
+
+        write(box.proj / "bin/server", "#!/bin/sh\n", 0o755)
+        write(box.proj / ".mcp.json", json.dumps({"mcpServers": {"p": {"command": "${CLAUDE_PROJECT_DIR}/bin/server"}}}))
+        box.run("--dimension", "mcp")
+        check("the project folder is known without the hooks check", box.dim("mcp")["checked"] == 1 and box.rc == 0, box.out)
 
         # -- shapes that are not the expected ones
         box = Box(tmp + "/shapes")
@@ -352,6 +381,15 @@ def main():
         box.run(script=home / "skills/audit/scripts/audit.py")
         check("the copy of Codex names a bad agent of ~/.codex/agents",
               [f["path"] for f in box.dim("agents")["faults"]] == [str(home / "agents/mine.md")], box.out)
+        write(home / "skills/mine/SKILL.md", "---\nname: mine\ndescription: d\n---\n"
+              "`${CODEX_HOME:-$HOME/.codex}/skills/mine/SKILL.md`\n`${CODEX_HOME:-$HOME/.codex}/skills/mine/gone.md`\n")
+        for copy in (home / "skills/audit", *(p for p in (SCRIPT.parents[5] / "codex/skills/audit",) if p.is_dir())):
+            if copy != home / "skills/audit":
+                shutil.rmtree(home / "skills/audit")
+                shutil.copytree(copy, home / "skills/audit")
+            box.run(script=home / "skills/audit/scripts/audit.py")
+            check("a path under the folder of Codex is followed",
+                  [f["line"] for f in box.dim("skills")["faults"] if "skills/mine" in f["path"]] == [6], box.out)
         shutil.copytree(home, box.tmp / "other")
         box.run(script=box.tmp / "other/skills/audit/scripts/audit.py", env={"CODEX_HOME": str(box.tmp / "other")})
         check("CODEX_HOME moves that folder",
