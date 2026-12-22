@@ -31,7 +31,8 @@ missing-but-applicable tool caps the achievable confidence for that dimension.
   clearly-labeled tier. **Any CRITICAL/HIGH in this tier caps the merge score at <=3 and
   blocks `--loop` exit.** This is a gate, not a soft-drop. (Subtle races / logic bugs with
   no clean repro live here and still block.)
-- `Rejected (hallucination)` — the cited line is absent or says the opposite; logged in the appendix.
+- `Rejected (hallucination)` — the cited line is absent or says the opposite, or a guard that you
+  traced, cited by its `file:line`, makes the trigger impossible; logged in the appendix.
 
 **Mandatory evidence per finding:** `file:line(s)` + tool/command trail +
 category-appropriate counterexample (repro / source->sink / interleaving / benchmark).

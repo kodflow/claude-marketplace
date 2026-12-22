@@ -30,12 +30,16 @@ key read through a variable.
 
 ```bash
 . <run.env>
-rg -n --no-heading --hidden -w -F -e "<symbol>" "$TREE" -g '!**/{vendor,node_modules,third_party,.venv,.git,.claude/worktrees}/**'
+git -C "$TREE" -c core.quotePath=false grep -n -w -F -e "<symbol>" "$HEAD" -- \
+  ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/third_party/**' ':(exclude,glob)**/.venv/**'
 ```
 
+It reads the reviewed commit, uncommitted and new files included. Do not replace it with
+`rg` or the Grep tool: they skip a committed file that an ignore rule matches.
+
 With `ast-grep` installed, `ast-grep run -p '<symbol>($$$)' --lang <language> "$TREE"`
-gives the calls alone. Type `ast-grep` in full: on Linux `sg` is another program, which
-waits for a password. Without ripgrep, use the Grep tool.
+gives the calls alone, without the ignored files. Type `ast-grep` in full: on Linux `sg`
+is another program, which waits for a password.
 
 A text search does not tell two symbols of the same name apart, and it matches comments
 and strings. Say so, keep the severity and lower the confidence: such a caller goes to
