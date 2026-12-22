@@ -26,7 +26,8 @@ trap 'rm -rf "$tmp"' EXIT
 key() { printf '%s\n' "$2" | sed -n "s/^$1=//p"; }
 
 run() { # script url
-    local r="$tmp/r.$$.$RANDOM"
+    local r
+    r="$(mktemp -d "$tmp/r.XXXXXX")" || return 1
     git init -q "$r" && git -C "$r" remote add origin "$2"
     (cd "$r" && HOME="$tmp" bash "$1")
 }
