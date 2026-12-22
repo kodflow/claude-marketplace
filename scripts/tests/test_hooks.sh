@@ -1129,6 +1129,17 @@ git -C "$T/repo" worktree add -q --detach "$T/dbgwt" 2>/dev/null
 compact "$(jq -n -c --arg c "$T/dbgwt" '{source:"compact",cwd:$c}')"
 printf '%s' "$CTX" | grep -q 'OPEN DEBUG LOG' && ok "found from another worktree of the repository" || bad "log from a worktree" "$CTX"
 git -C "$T/repo" worktree remove --force "$T/dbgwt" 2>/dev/null
+# The current folder decides: a newer log of the project's repository is not its own
+git init -q "$T/dbgother"; mkdir -p "$T/dbgplain"
+OID=$(git -C "$T/dbgother" rev-parse --path-format=absolute --git-common-dir)
+compact "$(jq -n -c --arg c "$T/dbgother" '{source:"compact",cwd:$c}')"; nolog "another repository: the log of the project's is not printed"
+dlog "$DL/mine.md" open "$OID" '| 1 | mine | p | c | o | refuted |'; touch -t "$(date +%Y%m%d)0000" "$DL/mine.md"
+compact "$(jq -n -c --arg c "$T/dbgother" '{source:"compact",cwd:$c}')"
+printf '%s' "$CTX" | grep -qF "OPEN DEBUG LOG — $DL/mine.md" && ! printf '%s' "$CTX" | grep -qF "$DL/total.md" \
+    && ok "its own older log is printed, the project's is not named" || bad "log of the current folder" "$CTX"
+compact "$(jq -n -c --arg c "$T/dbgplain" '{source:"compact",cwd:$c}')"
+printf '%s' "$CTX" | grep -qF "OPEN DEBUG LOG — $DL/total.md" && ok "outside any repository, the project's log counts" || bad "log of the project" "$CTX"
+rm -rf "$DL/mine.md" "$T/dbgother" "$T/dbgplain"
 dlog "$DL/older.md" open "$RID" '| 1 | older one | p | c | o | refuted |';
 touch -t 200001010000 "$DL/older.md"
 compact '{"source":"compact"}'
@@ -1139,6 +1150,18 @@ dlog "$DL/done.md" closed "$RID" '| 1 | h | p | c | o | proven |'; compact '{"so
 rm -f "$DL/done.md"
 dlog "$DL/other.md" open "$RID-other" '| 1 | h | p | c | o | refuted |'; compact '{"source":"compact"}'; nolog "a log of another repository: nothing printed"
 rm -f "$DL/other.md"
+# A row over 400 characters: each long cell is clipped, the short ones and the verdict stay
+LONGCMD=$(printf '%0600d' 0)
+dlog "$DL/wide.md" open "$RID" "| 1 | cache is stale | it fixes | ./t.sh \\| grep $LONGCMD | still fails | refuted |
+| 2 | h | p | $(printf '%0300d' 0) | o | supported |"
+compact '{"source":"compact"}'
+ROW=$(printf '%s\n' "$CTX" | grep '^| 1 | cache')
+case "$ROW" in
+    '| 1 | cache is stale | it fixes | ./t.sh \| grep 000'*'0... | still fails | refuted |') [ "${#ROW}" -le 420 ] && ok "a long row keeps its short cells and its verdict" || bad "long row size" "$ROW" ;;
+    *) bad "long row" "$ROW" ;;
+esac
+printf '%s\n' "$CTX" | grep -qxF "| 2 | h | p | $(printf '%0300d' 0) | o | supported |" && ok "a row under 400 characters is not changed" || bad "short row" "$CTX"
+rm -f "$DL/wide.md"
 rows=""; i=1; while [ $i -le 60 ]; do rows="$rows| $i | $(printf '%0120d' 0) | p | c | o | refuted |
 "; i=$((i+1)); done
 dlog "$DL/second.md" open "$RID" '| 1 | h | p | c | o | refuted |'

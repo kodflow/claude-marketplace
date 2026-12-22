@@ -112,21 +112,22 @@ _foreign_modules() {
 }
 
 # The identity of a repository, the same from all its worktrees: its common
-# Git directory. Outside Git, the directory itself.
+# Git directory. Outside Git, the directory itself, and 1.
 _repo_id() {
-    local d
-    d=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || d=$(cd "$1" 2>/dev/null && pwd -P)
-    printf '%s' "$d"
+    git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null && return 0
+    (cd "$1" 2>/dev/null && pwd -P)
+    return 1
 }
 
 # The log that /kodflow-review:debug keeps on disk, when one is open for the
-# repository of $1 or $2 and was written in the last seven days: the header, the
-# counts its checkpoint needs, and the table. The latest one is printed, any
-# other is named. A long table keeps its last rows, the whole stays in the file.
+# repository of $1 (of $2 when $1 is in none) and was written in the last seven
+# days: the header, the counts its checkpoint needs, and the table. The latest
+# one is printed, any other is named. A long table keeps its last rows, a long
+# row its verdict, the whole stays in the file.
 _debug_log() {
     local base=${XDG_STATE_HOME:-$HOME/.local/state}/kodflow-debug id id2 f best="" others=""
     [ -d "$base" ] || return 0
-    id=$(_repo_id "$1"); id2=$(_repo_id "$2")
+    if id=$(_repo_id "$1"); then id2=$id; else id2=$(_repo_id "$2"); fi
     [ -n "$id$id2" ] || return 0
     while IFS= read -r f; do
         [ -n "$f" ] || continue
@@ -144,12 +145,30 @@ EOF
     [ -n "$others" ] && printf 'Other open logs:%s\n' "$others"
     awk '
         function cut(s) { return length(s) > 400 ? substr(s, 1, 400) "..." : s }
+        function clip(s, m) { return length(s) > m ? substr(s, 1, m) "... " : s }
+        # A long row: its longest cells are clipped, and the last one, the verdict, stays.
+        function cutrow(s,   c, n, m, i, size, out, end) {
+            if (length(s) <= 400) return s
+            gsub(/\\\|/, "\001", s)   # a \| belongs to its cell
+            n = split(s, c, "|"); if (c[n] ~ /^[ \t]*$/) n--
+            end = "|" clip(c[n], 100) "|"
+            for (m = 400; m > 10; m -= 10) {
+                size = length(end)
+                for (i = 2; i < n; i++) size += 1 + length(clip(c[i], m))
+                if (size <= 400) break
+            }
+            for (i = 2; i < n; i++) out = out "|" clip(c[i], m)
+            if (length(out) + length(end) > 400) out = substr(out, 1, 396 - length(end)) "... "
+            n = split(out end, c, "\001"); s = c[1]
+            for (i = 2; i <= n; i++) s = s "\\|" c[i]
+            return s
+        }
         /^\|/ {
             n = split($0, c, "|"); v = c[n]; if (v ~ /^[ \t]*$/) v = c[n-1]
             gsub(/[ \t`*]/, "", v); v = tolower(v)
             if (v == "refuted") refuted++
             if (v == "fixfailed") failed++
-            if (++t <= 2) head = head $0 "\n"; else row[++r] = cut($0)
+            if (++t <= 2) head = head $0 "\n"; else row[++r] = cutrow($0)
             next
         }
         t { if ($0 != "" && a < 600) { after = after cut($0) "\n"; a += length($0) } next }
