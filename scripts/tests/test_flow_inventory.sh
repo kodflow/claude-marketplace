@@ -109,6 +109,12 @@ install -D "$SRC" "$t6/run/flow-inventory.sh"
 got="$(CLAUDE_PLUGIN_ROOT="$c6/bbbb" HOME="$t6" CODEX_HOME="$t6/none" \
     bash "$t6/run/flow-inventory.sh" --names-only | tr '\n' ' ')"
 check "a retired revision is never picked, even the newer one" "flow " "$got"
+: > "$c6/bbbb/.orphaned_at"
+got="$(CLAUDE_PLUGIN_ROOT="$c6/bbbb" HOME="$t6" CODEX_HOME="$t6/none" \
+    bash "$t6/run/flow-inventory.sh"; echo "rc=$?")"
+check "nothing but retired revisions: no skill, exit 0" "# skill<TAB>plugin
+# totals: skills=0 agents=0 hook-scripts=0
+rc=0" "$got"
 
 # --- Totals line -----------------------------------------------------------
 mkdir -p "$repo/plugins/kodflow-specialists/agents" "$repo/plugins/kodflow-hooks/hooks/scripts"
