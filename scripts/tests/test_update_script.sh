@@ -668,5 +668,48 @@ check "(i) template: bump, exit" "0" "$rc"
 has "(i) template: bump, said" "go|1.2.1|1.2.2|patch"
 check "(i) template: bump staged" "${json#"$p"/}" "$(git -C "$p" diff --cached --name-only)"
 
+# The commit a version stands since: it holds that version, and no parent did.
+last_bumps() { # -> what the two scripts say of the feature of $p
+    out="$(cd "$p" && PATH="$bin:$PATH" HOME="$h" FAKE_LOG="$h/calls.log" FAKE_TAGS="$1" \
+        "$RUN" "$SHARED/update-feature-scan.sh" --mode template --template-root "$p"
+        cd "$p" && printf 'go\n' | HOME="$h" "$RUN" "$SHARED/update-feature-bump.sh" 2>&1)"
+}
+feature() { # VERSION [LINE]: far enough apart for the two to merge
+    printf '{\n  "id": "go",\n  "version": "%s",\n  "name": "Go",\n  "description": "Go",\n  "documentationURL": "x",\n%s  "keywords": []\n}\n' "$1" "${2:+  $2
+}" > "$json"
+}
+at() { GIT_AUTHOR_DATE="2026-01-0$1T00:00:00Z" GIT_COMMITTER_DATE="2026-01-0$1T00:00:00Z" g "${@:2}"; }
+history() { # NAME: a repository whose first commit holds version 1.0.0
+    p="$tmp/$1"; json="$p/.devcontainer/features/languages/go/devcontainer-feature.json"
+    mkdir -p "$(dirname "$json")"; cp "$dc/devcontainer.json" "$p/.devcontainer/"
+    echo : > "$(dirname "$json")/install.sh"; feature 1.0.0
+    g init; g checkout -b trunk; g add -A; at 1 commit -m one
+}
+options='"options": {},'
+# a branch cut before the bump adds an option, whichever side is merged into the other
+for into in trunk side; do
+    history "into-$into"; g checkout -b side; g checkout trunk
+    feature 2.0.0; at 2 commit -am bump
+    g checkout side; feature 1.0.0 "$options"; at 3 commit -am options
+    g checkout "$into"; at 4 merge --no-edit "$([ "$into" = trunk ] && echo side || echo trunk)"
+    check "(i) bump: merged into $into" "2.0.0 {}" "$(jq -r '"\(.version) \(.options)"' "$json")"
+    last_bumps '"2.0.0"'
+    has "(i) scan: an option merged into $into after the bump" "|2.0.0|2.0.0|stale"
+    has "(i) bump: and it is a minor one" "go|2.0.0|2.1.0|minor"
+done
+# the version changes in the commit that repairs a file nobody could read
+history repaired; echo '{ broken' > "$json"; at 2 commit -am broken
+feature 1.1.0 "$options"; at 3 commit -am repaired
+last_bumps '"1.1.0"'
+has "(i) scan: a bump that repairs the file is fresh" "|1.1.0|fresh"
+has "(i) bump: what came with it is not counted again" "go|1.1.0|1.1.1|patch"
+# the same version again: the repair is no bump, and what changed before it counts
+history same; feature 1.0.0 "$options"; at 2 commit -am options; cp "$json" "$tmp/j"
+echo '{ broken' > "$json"; at 3 commit -am broken; echo '{ still' > "$json"; at 4 commit -am still
+cat "$tmp/j" > "$json"; at 5 commit -am repaired
+last_bumps '"1.0.0"'
+has "(i) scan: a repair is no bump" "|1.0.0|1.0.0|stale"
+has "(i) bump: a repair is no bump" "go|1.0.0|1.1.0|minor"
+
 printf '%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

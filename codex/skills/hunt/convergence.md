@@ -11,15 +11,29 @@ Root freezes when **all** hold, read from `status.json` and the ledger:
 
 - every fixer idle (no open `claim`, no `fix-ready` waiting);
 - counter at 0 (`fixed-local`, `needs-decision`, `off-topic` do not count);
-- no `tip-before` without its `tip-after`;
+- no `tip-before` without a later `tip-after` of its repository;
 - no Codex review `pending` (a `skipped` one is retried once now; past the
   scope's `thresholds.codex_defer_s` it becomes `abandoned`).
 
 Then: `state` → `frozen` (`hunt-ledger owner <slug> --set-state frozen`), the
-integrator fetches the base of each repository, rebases `hunt/<slug>` on it
-through `hunt-git … integrate` when the base moved (a moved base is a new
-integration, verified as one). The frozen SHA of each repository is its tip
-after that (`hunt-git <slug> <repo> tip`).
+integrator, per `owned` repository:
+
+1. appends `tip-before` with `issues` empty;
+2. runs `hunt-git <slug> <repo> sync-base` — it fetches the base and, when it
+   moved, bundles the tip and rebases `hunt/<slug>` on it. Never `integrate` the
+   base: that would replay other people's commits into the merge request;
+3. exit 1: `hunt/<slug>` did not move; append `pause` (`reason: "user"`, the
+   message as `detail`) and stop;
+4. appends `tip-after` with `files` empty (what the base brought is not the
+   hunt's change, and root must not match it against the globs), then runs
+   `hunt-git … bundle` and appends `bundle`: the tip has moved whatever comes next;
+5. when the printed SHA differs, verifies it as an integration (`roles.md`,
+   Integrator, step 3). A witness that fails there is a `finding` on the new
+   tip and sends the hunt back to hunting; never `reset-tip`, which refuses the
+   old tip.
+
+The frozen SHA of each repository is its tip after that
+(`hunt-git <slug> <repo> tip`).
 
 ## 2. Final pass
 
@@ -33,11 +47,13 @@ polarity:
 |---------|----------|
 | a cell with no issue | green |
 | a fixed issue's witness | green at `N_fix` |
-| a `needs-decision` issue's witness | excluded by the `huntopen` tag (adapter); the cell is judged on what remains |
+| a `needs-decision` issue's witness | excluded by the `huntopen` tag (adapter); the cell is judged on what remains, and is `waived` with that `issue` when nothing remains |
 
-Every cell must end with a `verdict` `clean` in this pass: `hunt-push` takes the
-latest verdict of each cell after the last `pass-start`, and anything but
-`clean` refuses the push.
+Every cell must end with a `verdict` `clean` or `waived` in this pass:
+`hunt-push` takes the latest verdict of each cell after the last `pass-start`,
+and anything else refuses the push. It accepts `waived` only while the ledger
+says that the issue waits for a decision or is off-topic; a `closed` issue is
+neither.
 
 - A new finding sends the hunt back to hunting (`state` → `hunting`); the pass
   counter moves on.
@@ -51,13 +67,16 @@ latest verdict of each cell after the last `pass-start`, and anything but
 hunt-push <slug>
 ```
 
+Root first checks that `topic` holds no private detail (`roles.md`, Root): the
+script copies it into each merge request.
+
 The script recomputes convergence from the ledger itself and refuses
 otherwise (exit 1, the reasons on stderr, nothing pushed):
 
 - the frozen SHA is the `sha` of the last `pass-start` (a map REPO → SHA when
   several repositories are `owned`);
 - every `scope.matrix` cell has, after that `pass-start`, a latest `verdict`
-  `clean`;
+  `clean`, or `waived` on an issue that waits for a decision or is off-topic;
 - each frozen SHA is the current tip of `hunt/<slug>` (or was already pushed
   from it: a re-run is idempotent);
 - `counter.open` is 0 in a status rebuilt from the ledger;
@@ -75,13 +94,16 @@ dependencies (`depends_on`) first:
    the MR target, `main` or `master`; `push` event (`state` →
    `awaiting-merge`);
 4. open the MR/PR to `mr_target` (else `base`) through `hunt-forge`, with one
-   `Closes #N` per issue whose last `label` is `fixed-local` — once per
-   repository and frozen SHA; `mr-opened` event;
+   `Closes #N` per issue whose last `label`, `decision` or `closed` event is the label
+   `fixed-local`, and the waived
+   issues listed under "Not fixed" — once per repository and frozen SHA;
+   `mr-opened` event;
 5. move those labels to `hunt:fixed` with a comment carrying the pushed SHA;
    a `label` event `fixed` each.
 
 Ledger order: `converged`, then per repository `push`, `mr-opened`, `label`.
-**Never merge.** The MRs wait for the user.
+**Never merge.** The MRs wait for the user. Show `hunt-status <slug>` with them:
+its `Permissions` line says the hunt's rules are still in place while it waits.
 
 ### Multi-repository order and re-pin
 

@@ -11,7 +11,7 @@ keeps the ledger: the trail outlives the hunt.
 
 | Condition | Action |
 |-----------|--------|
-| `state` is `awaiting-merge` | refuse — the after-merge step still needs the branches and the state; `--force` overrides, and the report says what was left unverified |
+| `state` is `awaiting-merge` | refuse — the after-merge step still needs the branches and the state; `--force` overrides, and the report says what was left unverified. Either way, show the `Permissions` line of `hunt-status`: the hunt's rules stay until `rules --off` |
 | the owner process is alive in another session | refuse |
 | `hunt/<slug>` neither pushed nor bundled | refuse — it would be the only copy |
 
@@ -32,12 +32,11 @@ keeps the ledger: the trail outlives the hunt.
 6. Queue records of this slug in `~/.cache/hunt/queue/`.
 7. Labels `hunt:*` removed from the issues that stayed open
    (`hunt-forge … issue-label`); closed issues keep theirs as history.
-8. Remove the deny rules the hunt added (`Bash(git push:*)`, `Bash(git -C:*)`,
-   `Bash(git -c:*)`) from the project's `.claude/settings.local.json` — those
-   only, every other key kept.
-9. Restart what preflight stopped (clusters, containers), as recorded.
-10. Append `teardown` with what was removed (`state` → `done`), then
-    `hunt-ledger owner <slug> --release` — the hunt leaves `active.json`.
+8. Restart what preflight stopped (clusters, containers), as recorded.
+9. Append `teardown` with what was removed (`state` → `done`), then
+   `hunt-ledger owner <slug> --release` — the hunt leaves `active.json`.
+10. Last, `hunt-ledger rules <slug> --off` removes from the project's
+    `.claude/settings.local.json` the rules the hunt added, and only those.
 
-`ledger.jsonl`, `scope.json`, `status.json` and `tip.bundle` stay in
+`ledger.jsonl`, `scope.json`, `status.json`, `tip.bundle`, `witness/` and `logs/` stay in
 `~/.local/state/hunt/<slug>/`; deleting them is the user's call.

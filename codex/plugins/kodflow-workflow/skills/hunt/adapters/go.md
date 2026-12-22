@@ -4,8 +4,7 @@ How a Go repository of the scope builds, runs and counts a witness, finds the
 packages a fix can break, and works across several modules. The core of the
 skill knows none of this; it asks the adapter.
 
-Every command below runs through `hunt-queue` with `HUNT_SLUG` and
-`HUNT_REPO` set, so the job exports the scope's `repos.<repo>.env` —
+Every command below runs through `hunt-queue` with `--slug` and `--repo`, so the job exports the scope's `repos.<repo>.env` —
 `GOTOOLCHAIN=local` always, plus `GOEXPERIMENT`, `GOPRIVATE`/`GONOSUMDB` when
 the scope sets them — **for every `go` invocation, including `vet`, `list` and
 `test -c`**, not only for the test run. `-mod=mod` is never used.
@@ -21,8 +20,9 @@ The scope sets `queue.tmp_env` to `["GOTMPDIR"]`: each job gets its own
 # one job: build once per (package, tag set, -race), then run N times,
 # each in its own process, in the package directory. The binary lives in the
 # job's GOTMPDIR, which disappears with the job: build and runs stay together.
-HUNT_SLUG=<slug> HUNT_REPO=<repo> \
-hunt-queue --label "witness <cell> x<N>" --wait <role wait> --deadline <N × duration + margin> -- \
+hunt-queue --slug <slug> --repo <repo> --tokens <n> --label "witness <cell> x<N>" \
+  --wait <role wait> --deadline <N × duration + margin> \
+  --log ~/.local/state/hunt/<slug>/logs/<cell>-<seq>.log -- \
   bash -c '
     set -o pipefail
     cd <worktree> && go test -c -o "$GOTMPDIR/w.test" [-race] [-tags "<tags>"] ./<pkg> || exit 3
@@ -31,11 +31,12 @@ hunt-queue --label "witness <cell> x<N>" --wait <role wait> --deadline <N × dur
       timeout <per-run timeout> "$GOTMPDIR/w.test" -test.run "^<TestName>$" \
         -test.count=1 -test.v=test2json [-test.timeout <t>] 2>&1 \
       | go tool test2json -p <import path> -t
-    done' > <witness log>
+    done'
 ```
 
-The `test2json` stream goes to a log outside the job directory (the worktree's
-ignored files or the state directory): it is what gets counted.
+`--log` keeps the `test2json` stream outside the job directory, which is removed
+with the job: it is what gets counted. No shell redirect: it would fall outside
+the allow rule.
 
 - **Run in the package directory** — tests read `testdata/` relative to it.
 - **Separate processes**: one run per process, so a leaked goroutine or a

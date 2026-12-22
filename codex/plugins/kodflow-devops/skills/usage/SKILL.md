@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/usage
   argument-hint: '[--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project FRAGMENT] [--json]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9a0359eddcc6`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /usage — what the sessions cost
@@ -26,7 +26,7 @@ arithmetic over local files: no API key, no request, no upload, no account
 needed — and nothing it prints came from anywhere but this disk.
 
 ```bash
-python3 "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4"/skills/usage/scripts/usage_report.py
+python3 "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9a0359eddcc6"/skills/usage/scripts/usage_report.py
 ```
 
 Pass `--since <Monday four weeks ago>` when the question is about recent weeks.
@@ -110,7 +110,7 @@ the exit code stays 0.
 
 Lead with the week total and the split. Name the one thing that would change
 it — usually drift, re-primes, or a subagent type nobody expected to be
-expensive — and say what it would save. Do not narrate every line; the table is
+expensive — and say what it would save when the report gives that figure. Do not narrate every line; the table is
 already on their screen.
 
 ## From figure to action
@@ -122,7 +122,7 @@ already on their screen.
 - Unresolved model on dispatches: pass model and effort on the call.
 - Large skill or instruction cost: `/skill-doctor`.
 
-Give the saving as the report's own figure, never an estimate.
+Give the saving as the report's own figure, never an estimate. When the report gives none, say that the saving is not known.
 
 If the report prints `UNKNOWN MODEL IDS`, say so first: those requests are
 counted in tokens and priced at zero, so every total under it is an

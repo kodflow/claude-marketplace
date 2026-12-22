@@ -3,7 +3,10 @@
 # hunt-ledger — the only writer of a /hunt journal, and of the two state files
 # derived from it (status.json, active.json).
 #
-#   hunt-ledger init SLUG                     register SLUG in active.json
+#   hunt-ledger init SLUG                     register SLUG in active.json, or take it
+#                                             over; a new one is refused when
+#                                             another hunt there is SLUG-… or a prefix
+#                                             of SLUG: their worktrees would be mixed up
 #   hunt-ledger append SLUG KIND [JSON]       append one event, fold it into status.json
 #   hunt-ledger read SLUG [--since SEQ]       complete events, one JSON object per line
 #   hunt-ledger rebuild SLUG                  status.json from the whole ledger (printed)
@@ -16,6 +19,18 @@
 #                                             or `scope-update` event (every other
 #                                             hunt script runs it before reading
 #                                             the scope); also 1 before any approval
+#   hunt-ledger witness SLUG JSON             store one witness record (an object) as
+#                                             witness/<sha256>.json, print the hash;
+#                                             the same record twice is one file
+#   hunt-ledger rules SLUG --on --project DIR add the hunt's permission rules to
+#                                             DIR/.claude/settings.local.json (deny
+#                                             a bare push, allow the hunt-* scripts)
+#                                             when missing; every other key is kept
+#   hunt-ledger rules SLUG --off              remove exactly the rules --on added
+#
+# rules.json records what `rules --on` added; it needs an approved scope. While
+# another hunt uses the same project, --off leaves the rules and hands it the
+# record. An unreadable settings file is refused.
 #
 # State lives in $HOME/.local/state/hunt/<SLUG>/ (never XDG_STATE_HOME):
 # scope.json (written before init), ledger.jsonl, ledger.lock, status.json.
@@ -40,6 +55,11 @@ readonly MAX_LINE=4096
 readonly NON_PROGRESS='["stall"]'
 # Kinds that call for the user now: one desktop notification each.
 readonly ACT_NOW='["pause","decision","converged","mr-opened","stall"]'
+# The permission rules a hunt needs in its project (`rules`).
+readonly RULES='{
+  "deny": ["Bash(git push:*)","Bash(git -C:*)","Bash(git -c:*)"],
+  "allow": ["Bash(hunt-ledger:*)","Bash(hunt-status:*)","Bash(hunt-queue:*)",
+            "Bash(hunt-forge:*)","Bash(hunt-git:*)","Bash(hunt-push:*)"]}'
 
 die() { local c=$1; shift; printf '%s: %s\n' "$ME" "$*" >&2; exit "$c"; }
 usage() { awk 'NR > 2 && /^#/ { sub(/^# ?/, ""); print; next } NR > 2 { exit }' "$0"; exit "${1:-0}"; }
@@ -365,12 +385,20 @@ cmd_init() {
       die 1 "la chasse '$slug' a un propriétaire vivant (pid $(jq -r .pid <<<"$owner"))"
     fi
   fi
+  # A hunt already registered is resumed under its slug, whatever stands beside it.
+  local near=""
+  [[ -n $cur && -s $d/ledger.jsonl ]] || near=$(active_read | jq -r --arg s "$slug" '[.hunts[].slug | strings | . as $o
+    | select(($o | startswith($s + "-")) or ($s | startswith($o + "-")))] | .[0] // empty')
+  if [[ -n $near ]]; then
+    active_unlock
+    die 1 "le slug '$slug' et celui de la chasse '$near' commencent pareil: leurs worktrees se confondraient, choisir un autre slug"
+  fi
   # A slug reused after its ledger was emptied is a new hunt: new `created`.
   created=$now
   if [[ -n $cur && -s $d/ledger.jsonl ]]; then created=$(jq -r ".created // $now" <<<"$cur"); fi
   local out
   out=$(active_read | jq -c --arg s "$slug" --argjson c "$created" --argjson now "$now" \
-      --arg sess "${CLAUDE_SESSION_ID:-}" --argjson proc "$me" '
+      --arg sess "${CLAUDE_CODE_SESSION_ID:-${CLAUDE_SESSION_ID:-}}" --argjson proc "$me" '
     (.hunts | map(select(.slug==$s)) | .[0]) as $old
     | .v = 1
     | .hunts = ([.hunts[] | select(.slug != $s)]
@@ -541,6 +569,110 @@ cmd_scope_check() {
     || die 1 "scope.json modifié après approbation ($have, approuvé $want): faire approuver la modification (scope-update) ou la défaire"
 }
 
+# One witness record, named by the hash of the file it is stored in.
+cmd_witness() {
+  [[ $# -eq 2 ]] || usage 2
+  local slug=$1 d tmp h
+  check_slug "$slug"
+  d=$(hunt_dir "$slug")
+  [[ -r $d/scope.json ]] || die 1 "chasse inconnue: $slug (pas de scope.json)"
+  jq -es 'length == 1 and (.[0] | type) == "object"' >/dev/null 2>&1 <<<"$2" || die 2 "JSON attendu: un objet"
+  mkdir -p "$d/witness"
+  tmp=$(mktemp "$d/witness/.rec.XXXXXX")
+  jq -cS . <<<"$2" >"$tmp"
+  h=$(sha256sum "$tmp" | cut -d' ' -f1)
+  if [[ -e $d/witness/$h.json ]]; then rm -f "$tmp"; else mv -f "$tmp" "$d/witness/$h.json"; fi
+  printf '%s\n' "$h"
+}
+
+settings_read() { # FILE -> its JSON, or exit 1
+  jq -es 'length == 1 and (.[0] | type == "object" and ((.permissions // {}) | type == "object"
+          and all(.allow, .deny; . == null or type == "array")))' "$1" >/dev/null 2>&1 \
+    || die 1 "$1 illisible: rien n'est modifié"
+  jq . "$1"
+}
+settings_write() { # FILE CONTENT — keeps the file's mode
+  local mode=600
+  [[ -e $1 ]] && mode=$(stat -c %a "$1")
+  write_atomic "$1" "$2"
+  chmod "$mode" "$1"
+}
+
+cmd_rules() {
+  [[ $# -ge 2 ]] || usage 2
+  local slug=$1 mode="" project="" d f rec cur new other
+  shift
+  check_slug "$slug"
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --on|--off) [[ -z $mode ]] || usage 2; mode=${1#--}; shift ;;
+      --project) [[ -d ${2:-} ]] || die 2 "--project DIR"; project=$(cd "$2" && pwd -P); shift 2 ;;
+      *) usage 2 ;;
+    esac
+  done
+  [[ -n $mode ]] || usage 2
+  d=$(hunt_dir "$slug")
+  [[ -d $d ]] || die 1 "chasse inconnue: $slug"
+  if [[ $mode == on ]]; then
+    [[ -n $project ]] || die 2 "--on demande --project DIR"
+    cmd_scope_check "$slug"
+  fi
+  active_lock    # one hunt at a time edits a project's settings
+  rec=""
+  if [[ -e $d/rules.json ]]; then
+    rec=$(jq -ce 'select(type == "object" and (.project | type) == "string")' "$d/rules.json" 2>/dev/null) \
+      || die 1 "$d/rules.json illisible: rien n'est modifié"
+    [[ -z $project || $project == "$(jq -r .project <<<"$rec")" ]] \
+      || die 1 "les règles de '$slug' sont posées dans $(jq -r .project <<<"$rec"), pas dans $project"
+    project=$(jq -r .project <<<"$rec")
+  fi
+
+  if [[ $mode == on ]]; then
+    f=$(readlink -m "$project/.claude/settings.local.json")
+    [[ -n $rec ]] || rec=$(jq -cn --arg p "$project" '{project:$p, created:false, deny:[], allow:[]}')
+    if [[ -e $f ]]; then cur=$(settings_read "$f") || exit 1
+    else cur='{}'; rec=$(jq -c '.created = true' <<<"$rec"); fi
+    # The record first: a crash in between leaves a record of rules to remove,
+    # never rules nobody removes.
+    rec=$(jq -c --argjson r "$RULES" --argjson c "$cur" '
+      .deny  = (.deny  + ($r.deny  - ($c.permissions.deny  // [])) | unique)
+      | .allow = (.allow + ($r.allow - ($c.permissions.allow // [])) | unique)' <<<"$rec")
+    write_atomic "$d/rules.json" "$rec"
+    new=$(jq --argjson r "$RULES" '
+      .permissions.deny  = ((.permissions.deny  // []) as $x | $x + ($r.deny  - $x))
+      | .permissions.allow = ((.permissions.allow // []) as $x | $x + ($r.allow - $x))' <<<"$cur")
+    if [[ $new != "$cur" ]]; then mkdir -p "$(dirname "$f")"; settings_write "$f" "$new"; fi
+    active_unlock
+    printf '%s\n' "$f"
+    return
+  fi
+
+  if [[ -z $rec ]]; then active_unlock; return; fi
+  for other in "$ROOT"/*/rules.json; do
+    [[ $other != "$d/rules.json" ]] || continue
+    new=$(jq -ce --argjson m "$rec" 'select(.project == $m.project)
+      | .created = (.created or $m.created)
+      | .deny = (.deny + $m.deny | unique) | .allow = (.allow + $m.allow | unique)' "$other" 2>/dev/null) || continue
+    write_atomic "$other" "$new"
+    rm -f "$d/rules.json"
+    active_unlock
+    printf '%s: règles laissées à la chasse %s\n' "$ME" "$(basename "$(dirname "$other")")" >&2
+    return
+  done
+  f=$(readlink -m "$project/.claude/settings.local.json")
+  if [[ -e $f ]]; then
+    cur=$(settings_read "$f") || exit 1
+    new=$(jq --argjson m "$rec" '
+      def drop($k): if .permissions[$k] == null then .
+        else .permissions[$k] -= $m[$k] | (if .permissions[$k] == [] then del(.permissions[$k]) else . end) end;
+      drop("deny") | drop("allow") | (if .permissions == {} then del(.permissions) else . end)' <<<"$cur")
+    if [[ $new == '{}' && $(jq .created <<<"$rec") == true ]]; then rm -f "$f"
+    elif [[ $new != "$cur" ]]; then settings_write "$f" "$new"; fi
+  fi
+  rm -f "$d/rules.json"
+  active_unlock
+}
+
 command -v jq >/dev/null 2>&1 || die 1 "jq absent"
 command -v flock >/dev/null 2>&1 || die 1 "flock absent"
 case ${1:-} in
@@ -551,6 +683,8 @@ case ${1:-} in
   owner)   shift; cmd_owner "$@" ;;
   notify)  shift; cmd_notify "$@" ;;
   scope-check) shift; cmd_scope_check "$@" ;;
+  witness) shift; cmd_witness "$@" ;;
+  rules)   shift; cmd_rules "$@" ;;
   -h|--help) usage 0 ;;
   *) usage 2 ;;
 esac

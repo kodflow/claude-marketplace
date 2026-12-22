@@ -695,6 +695,8 @@ def tokens(value: int) -> str:
 
 DRIFT_SHARE = 0.10
 SUBAGENT_DRIFT_SHARE = 0.01
+# A cost at the exact share counts: the product can round a hair above it.
+ROUNDING = 1 - 1e-9
 TIER_TABLE = Path(__file__).resolve().parents[2] / "_shared" / "tier-table.tsv"
 TIER_FAMILIES = ("fable", "opus", "sonnet", "haiku")
 
@@ -728,7 +730,7 @@ def drift_lines(week: dict, table: Path = TIER_TABLE) -> list[str]:
     if main_cost > 0:
         ranked = sorted(week["main_pairs"].items(), key=lambda kv: kv[1]["cost"].total,
                         reverse=True)
-        heavy = [(k, s) for k, s in ranked if s["cost"].total >= DRIFT_SHARE * main_cost]
+        heavy = [(k, s) for k, s in ranked if s["cost"].total >= DRIFT_SHARE * main_cost * ROUNDING]
         if len(heavy) > 1:
             named = ", ".join(f"{m} / {e} {money(s['cost'].total)}" for (m, e), s in heavy)
             lines.append(f"main thread splits its cost over {len(heavy)} (model, effort) "
@@ -737,7 +739,7 @@ def drift_lines(week: dict, table: Path = TIER_TABLE) -> list[str]:
         roles, exempt = tier_pairs(table)
     except OSError:
         return lines
-    floor = SUBAGENT_DRIFT_SHARE * sum(s["cost"].total for s in week["agent_models"].values())
+    floor = SUBAGENT_DRIFT_SHARE * sum(s["cost"].total for s in week["agent_models"].values()) * ROUNDING
     drifted = [(key, slot["cost"].total) for key, slot in week["agent_models"].items()
                if (family_of(key[1]), key[2]) not in roles and key[2] != "n/a"
                and key[0].rsplit(":", 1)[-1].lower() not in exempt]

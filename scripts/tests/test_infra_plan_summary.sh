@@ -162,9 +162,10 @@ run
 check "no argument is an error" "1" "$rc"
 
 # The block that reads an apply log: addresses, places and the exit code, no error text
-sed -n '/^a=/,/^grep /p' "$ROOT/plugins/kodflow-devops/skills/infra/terraform.md" | sed "s#<scratch>#$BOX#" > "$BOX/read.sh"
+doc="$ROOT/plugins/kodflow-devops/skills/infra"
+sed -n '/^a=/,/^grep /p' "$doc/terraform.md" | sed "s#<scratch>#$BOX#" > "$BOX/read.sh"
 cat > "$BOX/apply.log" <<'EOS'
-module.m.aws_x.y["a b"]: Creating...
+module.m["hunter2"].aws_x.y["a b"]: Creating...
 aws_key.k: Creation complete after 1s [id=hunter2]
 aws_db.d: Destroying... [id=hunter2]
 Error: login with key hunter2 failed
@@ -175,7 +176,7 @@ Error: login with key hunter2 failed
 
 │ Error: hunter2 refused
 │ 
-│   with module.m.aws_x.y["a b"],
+│   with module.m.aws_x.y["hunter]2"],
 │   on net/main.tf line 3, in module "m":
 │ the body says hunter2
 10:11:12.123 STDERR [live/unit] terraform: │ Error: hunter2
@@ -183,19 +184,45 @@ Error: login with key hunter2 failed
 exit=1
 EOS
 got="$(bash "$BOX/read.sh")"
-check "the apply log: what failed and where, never an error's text" 'module.m.aws_x.y["a b"]: Creating
+check "the apply log: what failed and where, never an error's text" 'module.m[...].aws_x.y[...]: Creating
 aws_key.k: Creation complete
 aws_db.d: Destroying
 Error:
   with aws_db.d
   on main.tf line 12
 │ Error:
-│   with module.m.aws_x.y["a b"]
+│   with module.m.aws_x.y[...]
 │   on net/main.tf line 3
 10:11:12.123 STDERR [live/unit] terraform: │ Error:
 10:11:12.123 STDERR [live/unit] terraform: │   with provider["registry.terraform.io/hashicorp/aws"]
 exit=1' "$got"
 check "the apply log: the same in the C locale" "$got" "$(LC_ALL=C bash "$BOX/read.sh")"
+
+# The plan commands, as the documents give them, with a tool that prints a value:
+# nothing reaches the screen, the exit code is kept, a failure is read by the block above
+cat > "$BOX/bin/noisy" <<'EOS'
+#!/bin/sh
+echo '+ user_data = "hunter2"'
+[ -z "${FAKE_FAIL:-}" ] || { printf 'Error: hunter2\n\n  with aws_db.d["hunter2"],\n'; echo '* /live/vpc/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl but detected no outputs. hunter2' >&2
+echo 'WARN Config /live/db/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl that has no outputs, but mock outputs provided and returning hunter2'
+echo '10:11:12.123 WARN   [live/my app] Config /live/my db/terragrunt.hcl is a dependency of /live/my app/terragrunt.hcl that has no outputs, but mock outputs provided and returning hunter2'; exit 1; }
+EOS
+chmod +x "$BOX/bin/noisy"; cp "$BOX/bin/noisy" "$BOX/bin/terragrunt"
+for f in terraform.md references/terragrunt.md; do
+    grep -E '^(<tool>|terragrunt) (.* )?plan -.* > ' "$doc/$f" | sed "s#<scratch>#$BOX#g; s#<dir>#$BOX/out#; s#<tool>#noisy#" > "$BOX/plan.sh"
+    check "$f: one plan command with its output in a file" "1" "$(grep -c . "$BOX/plan.sh")"
+    out="$(PATH="$BOX/bin:$PATH" bash "$BOX/plan.sh" 2>&1)"; rc=$?
+    check "$f: the plan prints nothing here" "0 " "$rc $out"
+    out="$(FAKE_FAIL=1 PATH="$BOX/bin:$PATH" bash "$BOX/plan.sh" 2>&1)"; rc=$?
+    check "$f: nor when it fails, and the exit code is kept" "1 " "$rc $out"
+    check "$f: what a failed plan lets through" "Error:
+  with aws_db.d[...]
+exit=1" "$(sed 's#apply.log#plan.log#' "$BOX/read.sh" | bash)"
+done
+check "the dependencies without outputs are named, and nothing else" "/live/db/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl that has no outputs, but mock outputs provided
+/live/my db/terragrunt.hcl is a dependency of /live/my app/terragrunt.hcl that has no outputs, but mock outputs provided
+/live/vpc/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl but detected no outputs" \
+    "$(sed -n '/^grep .*detected no outputs/p' "$doc/references/terragrunt.md" | sed "s#<scratch>#$BOX#" | bash)"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

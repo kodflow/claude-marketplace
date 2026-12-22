@@ -39,20 +39,33 @@ feature_path() {
 # version_in SPEC: the version that a commit holds, or nothing
 version_in() { git show "$1" 2>/dev/null | jq -r '.version // empty' 2>/dev/null | tr -d '\r' || true; }
 
-# last_bump FILE: the commit since which HEAD's version stands. Values are
-# compared: a line moved or indented again is no bump, nor is a commit whose file
-# cannot be read. Fails when HEAD holds no version.
+# held_by FILE COMMIT: the version that FILE has at COMMIT. Where it cannot be
+# read, the last one that could be before; nothing when there is no file.
+held_by() {
+    local at="$2" version
+    while [ -n "$at" ] && git cat-file -e "$at:./$1" 2>/dev/null; do
+        version=$(version_in "$at:./$1")
+        if [ -n "$version" ]; then echo "$version"; return 0; fi
+        at=$(git log -1 --format=%H "$at^" -- "$1" 2>/dev/null || true)
+    done
+}
+
+# last_bump FILE: the commit since which HEAD's version stands: it holds that
+# version itself, and none of its parents did. Values are compared: a line moved
+# or indented again is no bump, nor is the repair of a file that could not be
+# read. Fails when HEAD holds no version.
 last_bump() {
-    local now was commit commits
+    local now commit commits parent
     now=$(version_in "HEAD:./$1")
     [ -n "$now" ] || return 1
     commits=$(git log --format=%H -- "$1" 2>/dev/null) || return 1
     for commit in $commits; do
-        was=$(version_in "$commit^:./$1")
-        if [ "$was" != "$now" ] && { [ -n "$was" ] || ! git cat-file -e "$commit^:./$1" 2>/dev/null; }; then
-            echo "$commit"
-            return 0
-        fi
+        [ "$(version_in "$commit:./$1")" = "$now" ] || continue
+        for parent in $(git log -1 --format=%P "$commit" 2>/dev/null); do
+            [ "$(held_by "$1" "$parent")" != "$now" ] || continue 2
+        done
+        echo "$commit"
+        return 0
     done
     return 1
 }

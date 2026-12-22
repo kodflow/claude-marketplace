@@ -6,17 +6,22 @@ sessions, no fork). Root dispatches each one with `Agent`, **never with
 records the returned agent id in the ledger (`agent` event) so it can be
 addressed again with SendMessage after a `/clear` or a resume.
 
+Hunter, verifier, fixer and integrator are dispatched with `subagent_type`
+`general-purpose` and the marker `[general-purpose-ok]` in the prompt, with the
+model and effort of this table on the call: no specialist's Command scope covers
+`hunt-*`.
+
 | Role | Count | Model · effort | Lives | Works in | Writes |
 |------|-------|----------------|-------|----------|--------|
-| root | 1 | session (orchestrator) | the whole hunt | nowhere | ledger, `scope.json`, the push deny rule |
-| hunter | budget (1–2) | Opus · `xhigh` (autonomous, counterexample search, an executor role) | one pass | detached `sha-<k>` worktrees | witness commits on `hunt-w/<slug>/<N>`, `finding` events |
+| root | 1 | session (orchestrator) | the whole hunt | nowhere | ledger, `scope.json` |
+| hunter | 1 per pass | Opus · `xhigh` (autonomous, counterexample search, an executor role) | one pass | detached `sha-<k>` worktrees | witness commits on `hunt-w/<slug>/<N>`, `finding` events |
 | verifier | ≤1 alive | Opus · `high` (review / verify) | one finding | its own detached worktree | `confirmed`/`rejected`, the issue |
 | fixer | budget (≥1) | Sonnet · `medium` (defect in existing code); Opus · `medium` when the fix spans packages, goroutines or a protocol | one issue at a time | `fix-<N>` worktree | `hunt-fix/<slug>/<N>` |
 | integrator | = fixer 1 | Opus · `medium` (an invariant held across issues) | the whole hunt | the integration worktree | `hunt/<slug>`, `tip.bundle` |
 | Codex | 1 call per issue | outside the Claude family | one review | read-only sandbox | nothing; its answer is relayed |
 
 A role is relaunched **only when idle**: no open `claim`, no `tip-before`
-without its `tip-after`. At every pass boundary root relaunches each role with a
+without a later `tip-after` of its repository. At every pass boundary root relaunches each role with a
 fresh context rebuilt from the ledger — the same path as `--resume`
 (`resume.md`), so the two never drift apart.
 
@@ -25,7 +30,7 @@ fresh context rebuilt from the ledger — the same path as `--resume`
 ## Root
 
 - Preflight, scope, budget, approval (`SKILL.md`).
-- Launches the hunter(s) and the fixers; launches **every verifier itself**
+- Launches the hunter and the fixers; launches **every verifier itself**
   (depth 1 — a hunter never spawns one, so a finding outlives the hunter that
   made it).
 - Watches Monitor lines; reacts to `finding` (launch a verifier), `fix-ready`
@@ -42,6 +47,12 @@ fresh context rebuilt from the ledger — the same path as `--resume`
 - A `hunt:needs-decision` issue becomes a task assigned to the user
   (`mcp__kodflow-hooks__task_assign_human`) in the hunt's epic; the hunt does
   not wait for the answer.
+- **Before `hunt-push`**, reads `topic` and `slug` in `scope.json`: the script
+  copies them into the title and the body of each merge request. If they hold
+  secrets, personal data, internal host names, addresses or customer names,
+  replace them in `topic` by a neutral placeholder, get the user's yes, and append
+  `scope-update` before the call; for the slug, which names the branch, ask the
+  user first.
 
 ## Hunter
 
@@ -49,7 +60,8 @@ Plays matrix cells against a **frozen SHA**, never against a moving tip.
 
 1. For pass `<k>`: `pass-start` with `n` and the frozen SHA (`sha`, a map
    `{repo: sha}` when several repositories are `owned` — `hunt-push` reads the
-   frozen SHA from the last `pass-start`), then
+   frozen SHA from the last `pass-start`; it resets the pass, so a hunter that
+   takes over a pass already started appends none), then
    `hunt-git <slug> <repo> worktree-add sha-<k> <frozen-sha>` — a detached
    worktree under `$HUNT_WORKTREES` (default `~/Projects/.worktrees/`).
 2. For each cell: build the witness from the cell's template and the adapter,
@@ -61,12 +73,18 @@ Plays matrix cells against a **frozen SHA**, never against a moving tip.
 3. On a failing witness: commit it in the pass worktree with
    `hunt-git <slug> <repo> commit sha-<k> "test: witness for <cell>"` (it is
    expected to be **red** on the frozen SHA; the command prints the commit),
-   store the complete witness command (see `ledger.md`, witness records) and
-   append a `finding` event carrying that `commit`. **Then carry on** — the
+   store the complete witness command with `hunt-ledger witness <slug> '<json>'`
+   (`ledger.md`, witness records; it prints the hash) and append a `finding`
+   event carrying that hash and that `commit`. **Then carry on** — the
    hunter never waits for confirmation.
 4. Before filing a finding, read the imported issues and the open
-   `hunt:<slug>` issues: a cell already covered by an issue is a `verdict`
-   pointing at it, not a new finding.
+   `hunt:<slug>` issues: a red witness already covered by an open issue is no new
+   finding; the cell's verdict is `finding` with that `issue`. When the ledger says
+   that this issue waits for a decision or is off-topic (its last `decision`,
+   `label` or `closed` event), judge the cell on what remains without its witness:
+   `finding` while something else fails, `clean` when the rest passes, `waived`
+   with that `issue` only when nothing remains to judge. `hunt-push` reads the
+   ledger, never the forge: a label seen only there waives nothing.
 5. At the end of the pass: `hunt-git … worktree-remove sha-<k>`, `pass-end`
    event, and only then return — after every background job it started has
    finished. A hunter that returns with jobs in the queue leaves orphans.
@@ -127,11 +145,16 @@ branch and a directory).
 2. `hunt-git <slug> <repo> worktree-add fix-<N> hunt/<slug>` — cut from the
    current tip of the integration branch.
 3. `hunt-git <slug> <repo> cherry-pick fix-<N> hunt-w/<slug>/<N>` (a conflict
-   is aborted and exits 1), confirm the witness is red, write the fix, confirm
-   the witness is green at a small N through `hunt-queue`.
+   is aborted and exits 1) and confirm the witness is red. State the cause as
+   cause → mechanism → symptom, with `file:line`. When it is not evident from the
+   witness, invoke `debug` with the Skill tool and follow its
+   phases 2 and 3. Then write the fix and confirm the witness is green at a small
+   N through `hunt-queue`. After three failed fixes, append `decision`, then
+   `release`, instead of trying again.
 4. `hunt-git <slug> <repo> commit fix-<N> "fix(<area>): <what> (#N)"` — one
    fix commit per issue on top of the witness commit; one commit may close
-   several issues when they share the cause — say so in the body.
+   several issues when they share the cause — say so in the body. Put the cause
+   in the body under `Cause:`.
 5. `fix-ready` event (with the `commit` printed by step 4) and stop. The fixer
    does not integrate.
 6. On `integrate-fail`, the fixer gets the failing witness and the reason and
@@ -147,7 +170,8 @@ leaving the machine is this one — no bare git in a role — not the deny list.
 A fixer that finds the issue cannot be fixed without a decision (behaviour
 change, API break, a defect too rare to verify in the budget) labels it
 (`issue-label <N> --add hunt:needs-decision`) and appends `decision`
-(`repo`, `issue`, `title`, `question`): the issue leaves the counter, the
+(`repo`, `issue`, `title`, `question`), then `release`, since an open `claim` forbids
+the freeze: the issue leaves the counter, the
 witness is excluded by the `huntopen` tag (adapter), and root assigns the
 question to the user.
 
@@ -159,7 +183,7 @@ main checkout. Integrates in series, **all or nothing**:
 1. `tip-before` event (current tip SHA, issue(s)).
 2. `hunt-git <slug> <repo> integrate hunt-fix/<slug>/<N>` — rebases a
    detached copy of the branch on the tip and fast-forwards `hunt/<slug>` in
-   the integration worktree (`hunt-git … integ-init <base>` creates it once);
+   the integration worktree (`hunt-git … integ-init <base>` creates it once, from the remote base);
    prints the new tip. A conflict leaves the tip exactly where it was (exit 1).
    A diff that overlaps the previous integration is rebased and re-tested,
    never merged by hand.
@@ -175,8 +199,8 @@ main checkout. Integrates in series, **all or nothing**:
    ("rare defect, not verifiable within the budget").
 4. Failure → `hunt-git … reset-tip <tip-before>`, `integrate-fail` with the
    failing witness; back to the fixer.
-5. Success → `tip-after` (new SHA, `files` = `git diff --name-only` between
-   the two tips), `hunt-forge … issue-label <N> --add hunt:fixed-local` and
+5. Success → `tip-after` (new SHA, `files` = the lines of
+   `hunt-git … files <tip-before> <tip-after>`), `hunt-forge … issue-label <N> --add hunt:fixed-local` and
    the `label` event `fixed-local` (the issue leaves the counter; `hunt-push`
    closes exactly the issues whose last `label` is `fixed-local`),
    `issue-comment <N> --body …` (local SHA, k/N before and after; in its text,

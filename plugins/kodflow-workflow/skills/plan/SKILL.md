@@ -129,6 +129,13 @@ even when ROOT is another folder.
 
 Read before exploring:
 
+- The issue, on the forge, body and comments: the one the request names, else the
+  one whose number is in the branch the request names (`<kind>/<iid>-<slug>`).
+  Only when it names neither, the number of the checked-out branch: `/feature`
+  and `/fix` create a branch without switching to it. A local subject has a
+  ledger instead: the one the request names (`git show` for `<ref>:<path>`), else
+  ISSUE, which is that of the checked-out branch only. What follows about ISSUE
+  applies to either.
 - CONTEXT, and ISSUE when it is about this subject: what they settle is not
   asked again. The Acceptance lines of the issue become the criteria of the plan
   word for word, and its Out of scope lines go under Scope, Out. A `--context=`

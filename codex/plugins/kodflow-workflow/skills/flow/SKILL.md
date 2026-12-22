@@ -13,7 +13,7 @@ metadata:
   generated-from: plugins/*/skills/flow
   argument-hint: '[<skill>] [--path|--artifacts|--hooks|--agents|--all] [--ascii] [--check]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r98e016fca5d5`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /flow — The Workflow, Drawn
@@ -23,9 +23,9 @@ the arguments
 ## Overview
 
 A reference view of the kodflow marketplace. The diagrams are **pre-rendered** in
-`diagrams.md` and the per-skill cards in `reference.md`; this file only routes to
-the one that was asked for. Print it verbatim — do not redraw it, do not
-summarise it, do not add arrows that are not in the module.
+`diagrams.md` and the per-skill cards in `reference.md`; a script prints the one
+that was asked for. Print its output verbatim — do not redraw it, do not
+summarise it, do not add arrows that are not there.
 
 **Principle**: the map is the menu. Every box names the command that opens it and
 the artifact it writes, so reading the diagram answers "what do I type now?".
@@ -34,73 +34,47 @@ the artifact it writes, so reading the diagram answers "what do I type now?".
 
 ## Arguments
 
-| Pattern | View | Module |
+| Pattern | View | `flow-view.sh` argument |
 |---------|------|--------|
-| (no args) | The whole map — lanes, skills, and the artifacts between them | `diagrams.md` § MAP |
-| `--path` | The nominal path only: idea to merged, one line of boxes | `diagrams.md` § PATH |
-| `--artifacts` | Who writes each file and who reads it back | `diagrams.md` § ARTIFACTS |
-| `--hooks` | The hook lifecycle band: gate, block, transform, observe | `diagrams.md` § HOOKS |
-| `--agents` | Orchestrator to executor to specialist dispatch tree | `diagrams.md` § AGENTS |
-| `--all` | Every view above, in order | all of `diagrams.md` |
-| `<skill>` | One skill in detail — inputs, outputs, what precedes and follows | `reference.md` |
-| `--ascii` | Modifier: render 7-bit, 80 columns, for a README or a CI log | see Rendering |
-| `--check` | Compare the diagram against the installed plugins, report drift | see --check |
-| `--help` | This argument table |
+| (no args) | The whole map — lanes, skills, and the artifacts between them | `map` |
+| `--path` | The nominal path only: idea to merged, one line of boxes | `path` |
+| `--artifacts` | Who writes each file and who reads it back | `artifacts` |
+| `--hooks` | What the hooks refuse and what they add | `hooks` |
+| `--agents` | Orchestrator to executor to specialist dispatch tree | `agents` |
+| `<skill>` | One skill: phases, artifacts, what it hands to next | `card <skill>` |
+| several words | The table "I want to… so I type", by intent | `choose` |
+| `--all` | Every view, in the order above, the last one included | `all` |
+| `--check` | Compare the cards against the plugins actually installed | see below |
+| `--help` | This argument table | — |
 
-`--ascii` combines with any view. `--check` runs alone.
-
----
-
-## Rendering
-
-Two renderings of the same content live side by side in `diagrams.md`.
-
-| Mode | Block to print | When | Width |
-|------|----------------|------|-------|
-| **Unicode** (default) | the `### <VIEW> [unicode]` block | reading in the terminal | 88 cols |
-| **7-bit** (`--ascii`) | the `### <VIEW> [7bit]` block | a README, a CI log, a commit body | 80 cols |
-
-Each view is stored twice, once per mode. Pick the block whose heading matches
-the mode; never translate one into the other by hand.
-
-Rules that hold in both:
-
-- Emit the block **exactly** as stored. Re-wrapping breaks the alignment, and a
-  misaligned box tree is harder to read than no diagram.
-- In `--ascii`, wrap the output in a fenced code block so Markdown preserves it.
-- Never colourise. The diagram is copied more often than it is admired.
-- Print nothing after the diagram except the legend: the two lines of the mode you used, then the `names` lines.
+`--ascii` combines with any view: 7-bit characters, for a README, a CI log or a
+commit body. `--check` runs alone.
 
 ---
 
 ## Routing
 
-```yaml
-route:
-  1_parse:
-    no_args:        "MAP"
-    flag_path:      "PATH"
-    flag_artifacts: "ARTIFACTS"
-    flag_hooks:     "HOOKS"
-    flag_agents:    "AGENTS"
-    flag_all:       "every section, in module order"
-    bare_word:      "treat as a skill name -> reference.md card"
-    flag_check:     "drift check, see below"
-
-  2_read:
-    action: "Read ONLY the module the view needs"
-    why:    "loading every diagram to print one wastes the context the caller still needs"
-
-  3_emit:
-    action:  "reproduce the stored block byte for byte"
-    then:    "the legend (the two lines of the mode, then the names lines), then stop"
-    forbid:  "commentary, restatement, a summary of what the diagram shows"
+```bash
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/flow/scripts/flow-view.sh <argument> [--ascii]
 ```
+
+Print what it printed, byte for byte, in a fenced code block (a card needs no
+fence), and stop. No commentary, no restatement, no summary of what the diagram
+shows. The legend is already under it. For several words, add one line under the
+table: the row that matches the request.
+
+- Never re-wrap: it breaks the alignment, and a misaligned box tree is harder to
+  read than no diagram. Both modes need 88 columns.
+- Never colourise. The diagram is copied more often than it is admired.
+
+When the user types the command, kodflow-hooks may print the view itself: you
+then never see that turn. If a later question refers to a diagram you have not
+seen, run the script.
 
 ### An unknown bare word
 
-If `<skill>` is not a card in `reference.md`, do not guess and do not draw a box
-for it. Run the inventory script, then:
+When the script answers `no card for <skill>`, do not guess and do not draw a
+box for it. Run the inventory script, then:
 
 - **present in the inventory, absent from `reference.md`** — say the skill is
   installed but not yet on the map, and name the file that needs the card.
@@ -115,10 +89,11 @@ Hand-laid-out means they can fall behind the plugins. This is the other half of
 that bargain.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r98e016fca5d5"/skills/flow/scripts/flow-inventory.sh --names-only
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/flow/scripts/flow-inventory.sh --names-only
 ```
 
-Compare that list against the skill names appearing in `reference.md`:
+Compare that list against the `## /<name>` headings of `reference.md` (`goal` is
+not a skill; the `kodflow-gamedev` skills share one line and have no card):
 
 | Condition | Report |
 |-----------|--------|
@@ -172,7 +147,7 @@ diagram marks it so — that is information, not an omission.
 | Redraw, reflow or re-wrap a stored block | FORBIDDEN |
 | Invent a skill, flag or artifact path | FORBIDDEN |
 | Edit `diagrams.md` or `reference.md` from `--check` | FORBIDDEN |
-| Read every module to answer one view | FORBIDDEN |
+| Read `diagrams.md` or `reference.md` to print a view | FORBIDDEN |
 | Summarise the diagram in prose after printing it | FORBIDDEN |
 | Report `in sync` without running the inventory script | FORBIDDEN |
 

@@ -24,15 +24,28 @@ this module works, a `/clear` in the middle of a hunt costs a few minutes.
 
 ## 2. Repositories back to a known state
 
-Per `owned` repository, in the integration worktree and every hunt worktree:
+First: if the ledger has no `pass-start` and one `owned` repository has no
+`tip-after`, the start was never finished, whatever stopped it. Run
+`hunt-git <slug> <repo> abort integ` for each integration worktree that exists,
+then Phase 2 of `SKILL.md` again from step 2 (every step may be repeated; the
+`label` events of step 1 too, when they are missing), and leave the rest of this
+module.
+
+Otherwise, per `owned` repository, in the integration worktree and every hunt
+worktree:
 
 1. abort any rebase, cherry-pick or merge in progress —
-   `hunt-git <slug> <repo> abort integ` for the integration worktree,
+   `hunt-git <slug> <repo> abort integ` for the integration worktree, which also
+   puts it back on `hunt/<slug>`,
    `abort <name>` for the others;
 2. reset `hunt/<slug>` to the SHA of the last `tip-after`
    (`hunt-git <slug> <repo> reset-tip <sha>`, refused unless that SHA is an
    ancestor of the tip); a `tip-before` with no `tip-after` is an integration
-   that never happened;
+   that never happened. Exception: a `tip-before` written for `sync-base` (`issues`
+   empty) with no `tip-after` — do not reset. Run `sync-base` again (it changes nothing when the
+   base is already in). Exit 0: go on from step 4 of `convergence.md` §1. Any other
+   exit: append `pause` as its step 3 says, no `tip-after`, and stop here. The old tip is no longer an ancestor, so `reset-tip` and
+   `bundle-restore` both refuse it;
 3. if the branch is missing, `hunt-git <slug> <repo> bundle-restore`
    recreates it at the head of the verified bundle (`tip.bundle`, or
    `tip-<repo>.bundle` when the scope has several repositories), then
@@ -70,7 +83,10 @@ Discard with `hunt-git <slug> <repo> worktree-remove <name>`.
 
 ## 5. Follow
 
-Re-arm Monitor on `hunt-status <slug> --watch` and re-install the watchdog
+Run `hunt-ledger rules <slug> --on --project <project directory>` again: it adds
+only what is missing. Re-arm Monitor on `hunt-status <slug> --watch --since <seq>`
+(`timeout_ms` 1800000), `<seq>` being that of the last line received, or the seq the
+previous watch started from, or after a `/clear` the seq the rebuild started from, and re-install the watchdog
 with `hunt-status --install-watchdog` — always on resume: the unit names the
 script by its absolute path, which changes with every plugin update.
 
@@ -96,7 +112,7 @@ A role is relaunched only when idle in the ledger's eyes (no open claim, no
 | State at resume | Continue with |
 |-----------------|---------------|
 | `hunting` | dispatch per `roles.md` |
-| `paused` | show the reason; resume only once it is resolved (`permission`: an allow rule added; `disk`: space freed; `cap`: counter ≤ threshold) |
+| `paused` | show the reason; resume only once it is resolved (`permission`: an allow rule added; `disk`: space freed; `cap`: counter ≤ threshold; `user`: the named cause is solved, `auth` or `sync-base` exits 0) |
 | `frozen`, `final-pass` | `convergence.md` §1–2 — the frozen SHA must still be the tip, else back to hunting |
 | `pushing` | `hunt-push <slug>` again — it is idempotent on what it already pushed and the MRs it already opened |
 | `awaiting-merge` | check the MRs (`convergence.md` §4) |

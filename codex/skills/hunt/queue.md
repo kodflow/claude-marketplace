@@ -5,15 +5,23 @@ role runs goes through `hunt-queue`. Nothing heavy runs directly: two OOMs from
 parallel builds are exactly what this file prevents.
 
 ```bash
-HUNT_SLUG=<slug> HUNT_REPO=<repo> \
-hunt-queue [--exclusive] [--label TEXT] [--wait SECONDS] [--deadline SECONDS] [--lock PATH] -- CMD...
+hunt-queue --slug <slug> --repo <repo> --tokens <n> [--exclusive] [--label TEXT] \
+  [--wait SECONDS] [--deadline SECONDS] [--lock PATH] [--log FILE] -- CMD...
 ```
 
-`HUNT_SLUG` and `HUNT_REPO` (a key of `scope.json .repos`) are set on every
-call a role makes: they give the job its scope (env, project lock, temporary
-directories) and its ledger events. With `HUNT_SLUG` set, a missing or
-unapproved `scope.json` refuses the job (exit 1). Without it the job still
-queues, as a job outside any hunt.
+`--slug` and `--repo` (a key of `scope.json .repos`) are on every call a role
+makes: they give the job its scope (env, project lock, temporary directories)
+and its ledger events. With a slug, a missing or unapproved `scope.json` refuses
+the job (exit 1). Without it the job still queues, as a job outside any hunt.
+
+`--log FILE` sends the output of `CMD` to `FILE`, under
+`~/.local/state/hunt/<slug>/logs/` (or in a worktree of the hunt, where
+`hunt-git commit` would add it); anywhere else is refused (exit 2).
+
+Write the command starting with `hunt-queue` and with no shell redirect: a
+variable assignment in front of it, or a `>` behind it, falls outside the allow
+rule and stops an unattended hunt. The variables `HUNT_SLUG`, `HUNT_REPO` and
+`HUNT_TOKENS` still work; the options win over them.
 
 | Exit | Meaning | What the role does |
 |------|---------|--------------------|
@@ -34,9 +42,9 @@ overflowing it.
 | normal | the gate briefly, then 1 token | one package's witness, one static check, one build |
 | exclusive (`--exclusive`) | the gate, **all** tokens, the project lock | container builds, harnesses that start containers, repository-wide lint |
 
-- Token count: `HUNT_TOKENS`, else `~/.cache/lourd/tokens.conf`, default 2. Root
-  sets `HUNT_TOKENS` from the budget in every brief.
-- The project lock is `--lock PATH`, else the scope's `.repos[$HUNT_REPO].lock`;
+- Token count: `--tokens`, else `HUNT_TOKENS`, else `~/.cache/lourd/tokens.conf`,
+  default 2. Root gives the budget's count in every brief.
+- The project lock is `--lock PATH`, else the scope's `.repos[<repo>].lock`;
   it must live under `~/.cache/`.
 - Locks are taken with `flock -o`: CMD and anything it starts hold none, so a
   daemon a job leaves behind does not keep the token.
@@ -68,7 +76,7 @@ silent hunt can be judged stalled.
 
 ## What a job gets
 
-- The scope's `.repos[$HUNT_REPO].env`, exported — except names that would run
+- The scope's `.repos[<repo>].env`, exported — except names that would run
   code before CMD or unhook the job (`LD_*`, `DYLD_*`, `BASH_ENV`, `ENV`,
   `BASH_FUNC_*`, `PATH`, `IFS`, `PS4`, `PROMPT_COMMAND`, `SHELLOPTS`,
   `BASHOPTS`, `HOME`, `HUNT_*`), which are dropped with a warning. A scope
@@ -84,7 +92,7 @@ silent hunt can be judged stalled.
   `waiting|running|timeout`, `deadline`), removed on exit — except a `timeout`
   record, kept for the HUD until purged; records of dead pids are purged at
   start. `status.json.queue` shows them.
-- With `HUNT_SLUG` set, a `job` event when CMD ends (label, exit code, wait and
+- With a slug, a `job` event when CMD ends (label, exit code, wait and
   run time, concurrency).
 - Containers: `--memory` limits whose sum fits the budget; images tagged with
   the scope's template (`<image>:hunt-<slug>-<sha12>`) so teardown finds them.

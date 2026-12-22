@@ -9,7 +9,7 @@ metadata:
   argument-hint: --init | --plan | --apply | --destroy | --validate | --docs [--module <path>]
     [--all] [--environment <name>]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9a0359eddcc6`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /infra - Infrastructure Automation (Terraform, OpenTofu, Terragrunt)
@@ -26,7 +26,7 @@ Steps: peek at the state, validate, plan, apply, document. The commands use `<to
 | `--plan` | Generate and review the execution plan |
 | `--apply` | Apply the saved plan (never without one) |
 | `--destroy` | Destroy infrastructure, always with confirmation |
-| `--validate` | Format, validate, tflint, security scan |
+| `--validate` | Format check, validate, tflint, security scan; corrects nothing |
 | `--docs` | Generate documentation with terraform-docs |
 | `--help` | Print this table |
 | `--module <path>` | Target one module |
@@ -37,13 +37,13 @@ Steps: peek at the state, validate, plan, apply, document. The commands use `<to
 
 ## Plan summary
 
-The one way to read a plan file, from the directory the plan was made in:
+The one way to read a plan file, from the directory the plan was made in. The `plan` command prints values too: its output goes to a private file (`terraform.md`, Plan, step 3), never to the conversation.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r2163d8d9ebf4"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9a0359eddcc6"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
 ```
 
-One line per change (resources, imports, moves, outputs, provider actions, and `drift`: what already changed outside the configuration), then totals: names and actions, never a value. Exit 0 no change, 2 changes, drift alone included, 3 at least one delete or replace, of an output too, 1 error: the plan failed or cannot be read, never "no change".
+One line per change (resources, imports, moves, outputs, provider actions, and `drift`: what already changed outside the configuration), then totals: names and actions, never a value. Exit 0 no change, 2 changes, drift alone included, 3 at least one planned delete or replace, of an output too (a deletion seen as drift exits 2), 1 error: the plan failed or cannot be read, never "no change".
 
 ## Report
 

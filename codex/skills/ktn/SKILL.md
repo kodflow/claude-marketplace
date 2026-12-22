@@ -48,7 +48,9 @@ of its own. No agent is needed.
 - **NEVER** print the restart prompt unless `hook install` or `hook uninstall`
   wrote the user settings (`(written)`), or the MCP server was just added.
 - **NEVER** run scans here: that is `lint`. `/ktn` owns the lifecycle.
-- **`--check`** is read-only and wins over every other option: no `Write`, no
+- **`--phases show`** and **`--scope show`** only print: they win over every other option,
+  `--check`, `--uninstall` and `--restart` included. Name the options left out, and stop.
+- **`--check`** is read-only and wins over every option but `show`: no `Write`, no
   `Edit`, no `hook install|uninstall`, no `daemon ensure|stop`, no `claude mcp
   add|remove`. It reports the drift, names the options it left out, and stops.
 
@@ -59,7 +61,7 @@ of its own. No agent is needed.
 | _(none)_ | Full reconcile |
 | `--check` | Read-only diagnostic; no process started or stopped |
 | `--phases <spec>` | Set the active phases in `.ktn-linter.yaml`, then reconcile |
-| `--scope <diff\|full\|show>` | Set `review_scope` in `.ktn-linter.yaml` (`show` prints it, writes and heals nothing) |
+| `--scope <diff\|full\|show>` | Set `review_scope` in `.ktn-linter.yaml` (`show` prints it, writes and heals nothing, whatever the other options) |
 | `--restart` | `ktn-linter daemon stop`, then `daemon ensure` |
 | `--uninstall` | Hooks, MCP entry and daemon removed; binary and phase file kept |
 | `--help` | Print this section and the two tables below, then **STOP** |
@@ -84,7 +86,7 @@ per-project daemon (exit 42): do not add `--force` to a project's `make lint`.
 
 ## Steps
 
-`--check` with any other option: steps 1 to 3 only. `--uninstall`: do step 7 only, no Go question, no healing. `--restart` alone: do
+`--phases show` or `--scope show`, whatever the other options: steps 1, 2 and the `show` of step 4 only. Otherwise `--check`, with any other option: steps 1 to 3 only. `--uninstall`: do step 7 only, no Go question, no healing. `--restart` alone: do
 step 6 only.
 
 1. **Go gate.** `go` false in the state above: with `--check`, ask nothing,
@@ -93,7 +95,7 @@ step 6 only.
 2. **Read** the state: `binary`, `license`, `phases`, `hooks`, `daemon`, `mcp`
    and `warnings`. An exit code or a text the script passes through is shown
    as is; no remedy is invented for an unknown one. `root` is the project for every step.
-3. **`--check`:** print the report (below) with `actions` as the drift, and stop.
+3. **`--check`** (without `show`): print the report (below) with `actions` as the drift, and stop.
 4. **`--phases` / `--scope`:** `show` prints the value and its source from the state, then stops: no healing. Otherwise read `phases.md`, apply, then continue.
 5. **Heal**, each `actions` entry in this order, then run `ktn-check.sh` again (with `--confirmed` after a "yes" to the Go question). `run: tell` means: give the user its `why`, run nothing.
    1. `binary`: run its command. When the binary is missing or `upgrade` fails, read `install.md`. Then run `ktn-check.sh` again and go on with its new `actions`: without a binary it could not see the licence, the hooks nor the daemon. Do this once: an install that fails, or a `binary` action that comes back, is reported and ends the healing.

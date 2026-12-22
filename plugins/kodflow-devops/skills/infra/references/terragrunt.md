@@ -8,15 +8,33 @@ Every `--filter` given to the plan is given unchanged to the apply. `<dir>` is a
 
 `--out-dir` writes one plan per unit, `<dir>/<unit>/tfplan.tfplan`, where `<unit>` is the path of the unit from the directory of the run. List them with `find "<dir>" -name tfplan.tfplan`, then for each one run the plan summary of `SKILL.md` on `<dir>/<unit>/tfplan.tfplan` with `--tool terragrunt --dir <unit>`. Exit 1 on one of them stops the apply.
 
+## Output of a plan
+
+A plan prints its values as well as saving them. Send the output of every `run --all … -- plan` below to a private file, `<scratch>` being another new directory from `mktemp -d`, outside `<dir>`:
+
+```bash
+terragrunt run --all --out-dir "<dir>" -- plan -no-color > "<scratch>/plan.log" 2>&1; rc=$?; echo "exit=$rc" >> "<scratch>/plan.log"; exit $rc
+```
+
+Never read or show this log. After every plan, this names the units whose dependency has no outputs yet, and those planned with `mock_outputs`:
+
+```bash
+grep -oE '.* is a dependency of .* (but detected no outputs|that has no outputs, but mock outputs provided|that has no outputs, resolving its outputs to an empty object)' "<scratch>/plan.log" | sed -E 's#^([^/[]*\[[^]]*\])?[^/]*/#/#' | sort -u
+```
+
+Mocks merged with an existing state give no message: `grep -rnE --include='*.hcl' 'mock_outputs_merge_(strategy_with_state|with_state)' .` from the root of the configuration. Any value but `no_merge` or `false`: before any apply, tell the user which units can hold a mocked input that the log does not show.
+
+On a failure, also run the block of `terraform.md`, Apply, step 4, on `plan.log`. A failure that a missing output does not explain: give the path of the log to the user, who reads it and deletes it. Otherwise delete `<scratch>`.
+
 ## Plan only (--plan --all)
 
-`terragrunt run --all --out-dir <dir> -- plan`, then the summary of each unit (above): create, update, replace, destroy, and its changes to outputs.
+`terragrunt run --all --out-dir <dir> -- plan`, its output in a file (above), then the summary of each unit (above): create, update, replace, destroy, and its changes to outputs.
 
 ## Apply (--apply --all)
 
 Terragrunt adds `-auto-approve` to every `run --all apply`: the saved plans are the only review. It also asks its own yes or no question before the run, which gets no answer here: `--non-interactive` answers it, so pass it only after the AskUserQuestion of the step before.
 
-1. Plan: `terragrunt run --all --out-dir <dir> -- plan`.
+1. Plan: `terragrunt run --all --out-dir <dir> -- plan`, its output in a file (above).
 2. Review: the summary of each unit. Name the units whose plan has outdated inputs.
 3. Outdated inputs, or a unit whose plan failed because a dependency has no outputs yet: ask nothing for the whole set and apply no plan of `<dir>`. Remove `<dir>`, run steps 1 to 6 on the dependencies alone (`--filter`, a new `<dir>`), then on the units that read them, until every unit is applied. Any other plan failure stops; a unit skipped because such a unit failed is not one.
 4. Ask with AskUserQuestion: "Apply these plans to <N> units?" naming the number of units.
@@ -32,7 +50,7 @@ Rules:
 
 Terragrunt adds `-auto-approve` here too, and asks the same question: the saved destroy plans are the only review.
 
-1. `terragrunt run --all --out-dir <dir> -- plan -destroy`.
+1. `terragrunt run --all --out-dir <dir> -- plan -destroy`, its output in a file (above).
 2. Show what each unit would destroy (the summary of each unit, above), and the stateful resources among them.
 3. AskUserQuestion, always, `--auto-approve` included: the number of units and resources.
 4. After a yes only: `terragrunt run --all --non-interactive --out-dir <dir> -- apply`, in the background as above.

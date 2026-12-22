@@ -112,8 +112,11 @@ The other files number their steps; the numbers are given here.
 - "Review not opened": give the reason and stop. Nothing to review is not a clean
   review; a base that was not found is INCONCLUSIVE, with the fetch that would
   make it reachable. Repeat the notes of the setup in the report.
-- Read `.claude/issues/*.md` whose `branch:` is the current branch, and the PR or
-  MR with its linked issue when there is one (`forge.md`). Keep every acceptance
+- Read the issue whose number the reviewed branch carries (the head of the PR or MR,
+  not the checked-out one when they differ), on the forge (body and
+  comments), and the PR or MR with its linked issue when there is one
+  (`forge.md`); `.claude/issues/*.md` whose `branch:` is the reviewed branch is the
+  trail of a local subject. Keep every acceptance
   criterion word for word; when there is none, say so and invent none.
 - Note the project's convention documents (CLAUDE.md of the root and the touched
   folders, CONTRIBUTING, REVIEW.md read at `<Base>`) and the threat model the

@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/challenge
   argument-hint: <plan slug|file|description> [--rounds N] [--no-codex] [--dry-run]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r98e016fca5d5`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /challenge — debate the plan, lock the directive
@@ -133,7 +133,7 @@ Resolve the argument to a plan: pass a slug or a path, quoted, or `-` when there
 is none, to the finder, with this command alone in its call.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r98e016fca5d5"/skills/plan/scripts/artifacts.sh "<slug or path>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/plan/scripts/artifacts.sh "<slug or path>"
 ```
 
 It prints ROOT, SLUG, PLAN, CONTEXT, GOAL, ISSUE and GOAL_NEWER, one `KEY: value`
@@ -151,7 +151,7 @@ Read the project's constraint ledger too
 (`CLAUDE.md` and `.claude/constraints.md`) — a plan that violates a recorded
 `MUST` is wrong before any reviewer opens it, and that check costs nothing.
 Same for the project's documents (the `ok` entries of
-`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r98e016fca5d5"/skills/docs/scripts/docs.sh compute`)
+`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/docs/scripts/docs.sh compute`)
 and the ADRs that concern the plan, each checked for a later ADR that amends or
 supersedes it. A superseded ADR is replaced by the one in force; a partly
 amended one is handed with its amendment, naming what of the earlier text still
@@ -172,7 +172,8 @@ line, answer it directly with at most two reviewers holding opposite positions,
 and give a recommendation. No contract is written.
 
 Read `../_shared/tracker.md` §1 only if the plan came from a `/feature` or `/fix`
-subject — the debate outcome is worth a comment on that issue.
+subject — the debate outcome is worth a comment on that issue: the one the plan
+or the request names, never the one of the checked-out branch by default.
 
 ## Phase 2 — each round is one Workflow call
 
@@ -193,7 +194,7 @@ Finish the Debate record and set `review:` in the plan first (`debate.md`,
 The `Models:` line is copied from the plan; without one, resolve it:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r98e016fca5d5"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/_shared/scripts/detect-models.sh
 ```
 
 An existing contract is kept, then the new one is checked:
@@ -201,7 +202,7 @@ An existing contract is kept, then the new one is checked:
 ```bash
 mkdir -p "<ROOT>/.claude/goals/.history"
 cp -n "<GOAL>" "<ROOT>/.claude/goals/.history/<slug>-<date -u +%Y%m%dT%H%M%SZ>.md"
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r98e016fca5d5"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/challenge/scripts/validate-goal-prompt.sh "<ROOT>/.claude/goals/<slug>.md"
 ```
 
 ## Phase 5 — hand over

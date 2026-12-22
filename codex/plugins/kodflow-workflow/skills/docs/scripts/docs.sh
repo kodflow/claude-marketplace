@@ -8,8 +8,13 @@
 #        docs.sh ignore   <id> [<reason>] mark a document ignored
 #        docs.sh unignore <id>            drop the mark
 #        docs.sh path     <id> <path>     the document lives elsewhere
+#        docs.sh template <id>[,<id>…]    the common header once, then each template
+#        docs.sh open                     request on stdin: a line per document, then the templates named
+#        docs.sh verify   <id>            check the Sources links and the À confirmer count
+#        docs.sh drift    [<id>…]         written documents whose subject has new commits
 # Exit 0 = answered · 2 = usage · 3 = jq missing · 4 = not in a git work tree
 #      5 = unknown document id · 6 = manifest unreadable (nothing is changed)
+#      7 = verify found a broken link, a wrong count or no source · 8 = the document is not written
 # ============================================================================
 # The catalogue (../catalogue.json) is a byte copy of kodflow-hooks'
 # hooks/docs-catalog.json, diffed in CI: a plugin is installed alone and cannot read a sibling's
@@ -33,13 +38,20 @@
 
 set -u
 
-command -v jq >/dev/null 2>&1 || { echo '{"error":"jq not found"}'; exit 3; }
+# `open` is injected into the skill: it answers on every failure, with exit 0.
+if ! command -v jq >/dev/null 2>&1; then
+    if [ "${1:-}" = open ]; then echo "ERROR jq not found"; exit 0; fi
+    echo '{"error":"jq not found"}'; exit 3
+fi
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 catalogue="$here/../catalogue.json"
 cmd="${1:-}"
 
-root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo '{"error":"not in a git work tree"}'; exit 4; }
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+    if [ "$cmd" = open ]; then echo "ERROR not in a git work tree"; exit 0; fi
+    echo '{"error":"not in a git work tree"}'; exit 4
+}
 manifest="$root/docs/manifest.json"
 
 bad_message="docs/manifest.json does not parse or has an unexpected shape"
@@ -134,6 +146,153 @@ write_manifest() { # jq filter [jq args...]: applied to the manifest, then norma
     printf '%s\n' "$new" > "$manifest"
 }
 
+template_text() { # id[,id...] -> the common header once, then each section
+    awk '/^Every document opens/ { p = 1 } p { print } p && /^~~~$/ { exit }' "$here/../templates.md"
+    for id in $(printf '%s' "$1" | tr ',' ' '); do
+        echo
+        awk -v id="$id" '
+            index($0, "## " id " — ") == 1 { p = 1 }
+            p && /^---$/ { exit }
+            p { if ($0 == "") { blank++; next } while (blank > 0) { print ""; blank-- } print }
+        ' "$here/../templates.md"
+    done
+}
+
+template() {
+    [ -n "${1:-}" ] || { echo "usage: docs.sh template <id>[,<id>…]" >&2; exit 2; }
+    for id in $(printf '%s' "$1" | tr ',' ' '); do
+        known_id "$id" || { echo "unknown document: $id" >&2; exit 5; }
+    done
+    template_text "$1"
+}
+
+open_request() { # the request on stdin: the states, then the templates of the ids named first
+    req="$(cat)"
+    first="$(printf '%s\n' "$req" | tr -s ' \t' '\n' | grep -v '^$' | head -1)"
+    manifest_bad && echo "ERROR $bad_message"
+    compute | jq -r '.docs[] | "\(.id) \(.state) \(.path)" + (if .state == "ignored" and .reason != "" then " (\(.reason))" else "" end)'
+    named=""
+    for id in $(printf '%s' "$first" | tr ',' ' '); do
+        known_id "$id" 2>/dev/null && named="$named,$id"
+    done
+    named="${named#,}"
+    count="$(printf '%s' "$named" | tr ',' '\n' | grep -c .)"
+    if [ -n "$named" ] && [ "$count" -le 4 ]; then
+        echo
+        template_text "$named"
+    fi
+}
+
+url_path() { # the path of a link, its %XX decoded
+    printf '%b' "$(printf '%s' "$1" | sed -E -e 's/\\/\\\\/g' -e 's/%([0-9A-Fa-f]{2})/\\x\1/g')"
+}
+
+verify() { # id -> JSON on the Sources links and the À confirmer count of the document
+    p="$(compute | jq -r --arg id "$1" '.docs[] | select(.id == $id) | .path')"
+    present "$p" || { printf '{"id":"%s","error":"document not written"}\n' "$1"; exit 8; }
+    case "$p" in
+        */) files="$(cd "$root" && find "${p%/}" -type f -name '*.md' | sort)" ;;
+        *)  files="$p" ;;
+    esac
+    links=0; confirm=0; header=0; has_header=0; deduced=0
+    broken=""; mismatch=""; unsourced=""
+    while IFS= read -r f; do
+        [ -s "$root/$f" ] || continue
+        dir="$(dirname "$root/$f")"
+        n="$(grep -cE '^([-*] +)?À confirmer' "$root/$f")"
+        confirm=$((confirm + n))
+        d="$(grep -c '(déduit)' "$root/$f")"
+        deduced=$((deduced + d))
+        h="$(grep -m1 -E '^> .*À confirmer : [0-9]+' "$root/$f" | sed -E 's/.*À confirmer : ([0-9]+).*/\1/')"
+        if [ -n "$h" ] && [ "$1" != adr ]; then
+            has_header=1; header=$((header + h))
+            [ "$h" = "$n" ] || mismatch="$mismatch$f
+"
+        fi
+        targets="$(awk '/^## Sources[[:space:]]*$/ { s = 1; next } /^## / { s = 0 } s' "$root/$f" \
+            | grep -oE '\]\((<[^>]+>|[^)]+)\)' | sed -E 's/^\]\((.*)\)$/\1/')"
+        here_links=0
+        while IFS= read -r t; do
+            [ -n "$t" ] || continue
+            case "$t" in '<'*'>') t="${t#?}"; t="${t%?}" ;; esac
+            case "$t" in *://*|mailto:*|\#*) continue ;; esac
+            here_links=$((here_links + 1))
+            file="$(url_path "${t%%#*}")"   # split first: an encoded # is part of the name
+            frag=""; case "$t" in *'#'*) frag="${t#*#}" ;; esac
+            # Tracked or new: a document may cite one written in the same run.
+            if [ ! -e "$dir/$file" ] || [ -z "$(cd "$dir" && git --literal-pathspecs ls-files \
+                    --cached --others --exclude-standard -- "$file" 2>/dev/null | head -1)" ]; then
+                broken="$broken$f: $t (no file, or a file git ignores, read from the document's folder)
+"
+                continue
+            fi
+            case "$frag" in
+                L[0-9]*)
+                    nn="${frag##*[!0-9]}"
+                    lines="$(awk 'END { print NR }' "$dir/$file")"
+                    if [ "${nn:-0}" -gt "$lines" ] || [ "${nn:-0}" -lt 1 ]; then
+                        broken="$broken$f: $t (the file has $lines lines)
+"
+                    fi ;;
+            esac
+        done <<KF_LINKS_END
+$targets
+KF_LINKS_END
+        links=$((links + here_links))
+        # One sourced file says nothing for the others. ADRs are the exception:
+        # the folder also holds decisions this skill did not write.
+        [ "$1" = adr ] || [ $((here_links + n + d)) -gt 0 ] || unsourced="$unsourced$f
+"
+    done <<KF_FILES_END
+$files
+KF_FILES_END
+    reason=""
+    [ $((links + deduced + confirm)) -gt 0 ] && [ -z "$unsourced" ] || reason="no source"
+    jq -n --arg id "$1" --argjson links "$links" --argjson confirm "$confirm" \
+        --arg header "$header" --argjson has "$has_header" --arg broken "$broken" --arg mismatch "$mismatch" \
+        --arg reason "$reason" --arg unsourced "$unsourced" '
+        {id: $id, links: $links,
+         broken: ($broken | split("\n") | map(select(. != ""))),
+         confirm: $confirm,
+         header_confirm: (if $has == 1 then ($header | tonumber) else null end),
+         count_mismatch: ($mismatch | split("\n") | map(select(. != ""))),
+         reason: (if $reason == "" then null else $reason end),
+         no_source: ($unsourced | split("\n") | map(select(. != "")))}'
+    [ -z "$broken" ] && [ -z "$mismatch" ] && [ -z "$reason" ]
+}
+
+drift() { # [id...] -> JSON array of the written documents whose subject has commits since
+    ids="$*"
+    [ -n "$ids" ] || ids="data threat rgpd ops"
+    for id in $ids; do known_id "$id" || { echo "unknown document: $id" >&2; exit 5; }; done
+    states="$(compute)"
+    out=""
+    for id in $ids; do
+        [ "$(printf '%s' "$states" | jq -r --arg id "$id" '.docs[] | select(.id == $id) | .state')" = ok ] || continue
+        p="$(printf '%s' "$states" | jq -r --arg id "$id" '.docs[] | select(.id == $id) | .path')"
+        set --
+        while IFS= read -r t; do
+            if [ -n "$t" ]; then set -- "$@" "$t"; fi
+        done <<KF_TOUCH_END
+$(jq -r --arg id "$id" '.documents[] | select(.id == $id) | .touches[]' "$catalogue")
+KF_TOUCH_END
+        [ "$#" -gt 0 ] || continue
+        base="$(git -C "$root" log -1 --format=%H -- "$p" 2>/dev/null)"
+        [ -n "$base" ] || continue
+        n="$(git -C "$root" log --format=%h "$base"..HEAD -- "$@" ":(exclude)$p" | grep -c .)"
+        [ "$n" -gt 0 ] || continue
+        since="$(git -C "$root" log -1 --format=%cd --date=short "$base")"
+        # Every file, on stdin: the refresh edits for listed files only, and one
+        # argument holds 128 KiB at most.
+        out="$out$(git -C "$root" -c core.quotePath=false diff --name-only "$base" HEAD -- "$@" ":(exclude)$p" \
+            | jq -R -s -c --arg id "$id" --arg path "$p" --arg since "$since" --argjson n "$n" \
+                '{id: $id, path: $path, since: $since, commits: $n, files: (split("\n") | map(select(. != "")))}')
+"
+    done
+    printf '%s' "$out" | jq -s .
+    [ -z "$out" ] || echo "A commit count is a reason to re-read the document, not proof that it is wrong." >&2
+}
+
 case "$cmd" in
     state)
         sid="${2:-}"
@@ -180,8 +339,24 @@ case "$cmd" in
         write_manifest '.documents[$id] = ((.documents[$id] // {}) + {path: $val})' --arg id "$2" --arg val "$3"
         echo "path $2 $3"
         ;;
+    template)
+        template "${2:-}"
+        ;;
+    open)
+        open_request
+        exit 0
+        ;;
+    verify)
+        [ -n "${2:-}" ] || { echo "usage: docs.sh verify <id>" >&2; exit 2; }
+        known_id "$2" || { echo "unknown document: $2" >&2; exit 5; }
+        verify "$2" || exit 7
+        ;;
+    drift)
+        shift
+        drift "$@"
+        ;;
     *)
-        sed -n '4,9p' "$0" | sed 's/^# \{0,1\}//' >&2
+        sed -n '4,13p' "$0" | sed 's/^# \{0,1\}//' >&2
         exit 2
         ;;
 esac

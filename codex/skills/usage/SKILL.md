@@ -108,7 +108,7 @@ the exit code stays 0.
 
 Lead with the week total and the split. Name the one thing that would change
 it — usually drift, re-primes, or a subagent type nobody expected to be
-expensive — and say what it would save. Do not narrate every line; the table is
+expensive — and say what it would save when the report gives that figure. Do not narrate every line; the table is
 already on their screen.
 
 ## From figure to action
@@ -120,7 +120,7 @@ already on their screen.
 - Unresolved model on dispatches: pass model and effort on the call.
 - Large skill or instruction cost: `/skill-doctor`.
 
-Give the saving as the report's own figure, never an estimate.
+Give the saving as the report's own figure, never an estimate. When the report gives none, say that the saving is not known.
 
 If the report prints `UNKNOWN MODEL IDS`, say so first: those requests are
 counted in tokens and priced at zero, so every total under it is an

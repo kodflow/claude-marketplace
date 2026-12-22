@@ -19,8 +19,9 @@ the arguments
 Same machinery as `/feature`, one hard difference: **steps are never
 invented.** A report without them is filed as "not yet reproduced".
 
-Read `../_shared/tracker.md` before acting — destination, ledger, comments and
-branches are defined there and shared with `/feature`.
+Read `../_shared/tracker.md` before creating, commenting or branching —
+destination, comments, branches and the issue template are defined there and
+shared with `/feature`. `--status` and `--help` do not need it.
 
 ---
 
@@ -65,12 +66,16 @@ Chain:  /fix → /debug → the fix, or /plan
 
 ### 0 — Locate
 
-```bash
-bash "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/detect-tracker.sh
-```
+Collected just before you read this; do not run it again. If a command is shown
+instead of its output, run it once.
 
-Destination per `../_shared/tracker.md` §1; existing-subject check per §3.
-**Search the forge for an open issue with a similar symptom before creating** —
+!`bash "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/tracker-state.sh || true`
+
+Destination per `../_shared/tracker.md` §1; existing-subject check per §3. The
+state was taken when the skill loaded: after a branch change, run
+`detect-tracker.sh` again.
+**Search the forge for an open issue with a similar symptom, and the note store when
+there is one, before creating** (no forge under `--local`) —
 duplicate bug reports are worse than duplicate features, because two people then
 investigate the same thing without knowing.
 
@@ -89,9 +94,20 @@ Required before anything is published:
 | **Expected** | what should happen instead, and what says so (spec, test, docs, prior behaviour) |
 | **Steps** | the shortest sequence that shows it |
 | **Scope** | version/commit, environment, how often it reproduces |
+| **Regression** | last version or commit known good and first known bad, or never worked, or unknown; read `git log` and the changelog before asking |
+| **Impact** | who is affected, data loss or not, workaround if any |
+| **Evidence** | the shortest log excerpt, the failing test's name, the CI run's link |
 
 Fill what you can from the repository yourself — `git log`, the failing test, the
 error string — rather than asking for what you can read.
+
+Only Steps is a blocker; the other fields may be `unknown`. A flaky test needs
+`k failures over n runs, the command, the seed when there is one`.
+
+When the working tree holds uncommitted changes, add to Scope `seen with
+uncommitted changes in: <files>` and ask whether the defect also shows on a
+clean checkout: those changes may be its cause. Ask before printing file names
+on a public tracker.
 
 **Steps are the blocker.** If you cannot state how to see the failure, ask once
 with a multiple-choice question to the user, then:
@@ -110,10 +126,9 @@ vulnerability report or a draft security advisory. GitLab: `glab issue create
 `--data-urlencode "confidential=true"`; the MCP `create_issue` tool has no such
 field, so never use it here. Read the issue back and check that `confidential`
 is true. Neither route available: `--local`, and tell the user. The branch name
-and the commit message must not describe the flaw. The ledger must not describe
-it either: use a neutral slug and title, keep only the link to the private
-report, and do not commit it before the fix is published. With `--local`, write
-the draft outside the repository, or check that git ignores it.
+and the commit message must not describe the flaw. No ledger is written in the
+repository: the private report is the trail. With `--local`, write the draft
+outside the repository, or check that git ignores it.
 
 **Do not diagnose here.** The cause belongs to `debug`, which will not accept a
 fix without proving one. A guess written into the issue body reads as fact to
@@ -127,7 +142,9 @@ what the code did before. With the source unavailable the report is BLOCKED and
 put to the user, not filed on memory.
 
 **Mandatory whenever the defect touches a technology with an installed
-specialist.** Route with `../_shared/specialists.md`; dispatch every match in one
+specialist.** Read only the start of `../_shared/specialists.md`, from "## The table" to
+"## Who delivers a change" (about 80 lines). Read "Briefing well" only when the
+brief asks for a commit or hands over a standard. Dispatch every match in one
 message.
 
 This is the highest-value check this skill makes. A large share of bug reports
@@ -168,27 +185,15 @@ the body before `debug` proved one reads as fact to everyone after.
 
 ### 2 — Show it before publishing
 
-```
-⏸  Open a defect on <destination>
-   Title  : <title>
-   Labels : <labels or "none">
-   Visible: <public | private | internal>
-   Redacted: <replacements, or "none">
-   Reproduced: yes | no — <what is missing>
-   Body   : <N> lines
-
-   <the body>
-
-   [1] open it   [2] show me the exact payload   [3] cancel
-```
-
-Nothing is created before an explicit yes.
+The preview and the body of `../_shared/tracker.md` §8 (the project's issue
+template when it has one), plus one line `Reproduced: yes | no — <what is
+missing>` after `Redacted`. Nothing is created before an explicit yes.
 
 ### 3 — Create
 
-Per `../_shared/tracker.md` §1, then the ledger at `.claude/issues/<slug>.md`
-with `kind: fix` and a first `### <date> — reported` section. For an exploitable
-defect, the ledger follows phase 1: neutral, link only, not committed.
+Per `../_shared/tracker.md` §1. Only the local destination also gets a ledger
+(§2), with `kind: fix` and a first `### <date> — reported` section. An
+exploitable defect gets none.
 
 ### 4 — Extend (re-run)
 
@@ -201,12 +206,13 @@ The defect is already tracked. Append what this run learned:
 - a related failure that turns out to be the same defect
 
 Show the comment and the issue it goes to, and wait for a yes, as in phase 2.
-Then post it, and add a dated ledger section. Nothing new → say so and stop.
+Then post it, and add a dated section to the note, or to the ledger for the local
+destination. Nothing
+new → say so and stop.
 
 **Exploitable defect:** the reproduction, the root cause and every other detail
-go to the private report of phase 1, never to a public issue. The ledger section
-holds the date and the link to that report, nothing else, and is not committed
-before the fix is published.
+go to the private report of phase 1, never to a public issue and never to a
+file in the repository.
 
 When a root cause is confirmed, say plainly in the comment what was believed
 before and what replaced it. A trail that quietly drops a wrong hypothesis
@@ -214,16 +220,17 @@ teaches nobody.
 
 ### 5 — Branch
 
-Per `../_shared/tracker.md` §4: `fix/<iid>-<slug>`. A report filed as "not yet
-reproduced" gets no branch until a later run adds the steps. Refuse over a dirty tree (the notes under `.claude/contexts`, `.claude/plans` and
-`.claude/goals` do not make it dirty) —
-especially here, where the uncommitted work may be the very thing that broke it.
+Per `../_shared/tracker.md` §4: `fix/<iid>-<slug>`, without switching to it,
+even over uncommitted work. A report filed as "not yet reproduced" gets no
+branch until a later run adds the steps.
 
 ### 6 — Hand off
 
-Print: `/debug "<observed>, ledger .claude/issues/<slug>.md"`, with
-`, issue #<iid>` and `, branch <branch>` added only when they exist, and `, not yet
-reproduced: find the steps first` for a report without steps. On the user's go,
+Print the hand-off lines of `../_shared/tracker.md` §8 (issue, branch, `Closes`
+or `Refs`), then: `/debug "<observed>"`, with `, issue #<iid>`,
+`, branch <branch>` and `, ledger <path>` added only when they
+exist, and `, not yet reproduced: find the steps first` for a report without
+steps. On the user's go,
 invoke it with the Skill tool under that full name and the same text
 (`the /debug skill with the arguments "…"`). If
 `kodflow-review` is not installed, say so and describe the first step: reproduce,
@@ -232,7 +239,7 @@ then isolate. Once the cause is proven, run this skill again to record it.
 | State | Next |
 |-------|------|
 | cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
-| cause proven, fix arguable | `/plan`, then `/challenge` or `/refine` |
+| cause proven, fix arguable | `/plan "<title> (issue #<iid>, branch <branch>)"`, then `/challenge` or `/refine` |
 
 `debug` enforces no-fix-without-root-cause. Send it there rather
 than patching the symptom from here.
@@ -241,7 +248,7 @@ than patching the symptom from here.
 
 ## Guardrails
 
-Everything in `../_shared/tracker.md` §5, plus:
+Everything in `../_shared/tracker.md` §5 and §8, plus:
 
 | Action | Status |
 |--------|--------|
@@ -251,7 +258,6 @@ Everything in `../_shared/tracker.md` §5, plus:
 | Drop a ruled-out hypothesis from the trail | **FORBIDDEN** — it has value |
 | Open a duplicate without searching | **FORBIDDEN** |
 | Publish an exploitable defect in a public issue | **FORBIDDEN** |
-| Publish without consulting the specialists the technology matched | **FORBIDDEN** |
 | Open a defect against behaviour a specialist showed is documented | **FORBIDDEN** — offer /feature |
 | Accept a technology claim with an empty `consulted` list | **FORBIDDEN** |
-| Branch over a dirty tree (the notes under `.claude/contexts`, `.claude/plans`, `.claude/goals` excepted) | **FORBIDDEN** |
+| Switch the user's checkout to the new branch | **FORBIDDEN** |

@@ -2,7 +2,7 @@
 
 An architecture chosen in conversation and never written down gets re-litigated
 every session, and drifts. Phase 5 pins the chosen patterns into the same ledger
-as everything else, so `/plan` designs against them and `/review` can cite them.
+as everything else, so `kodflow-workflow:plan` designs against them and `kodflow-review:review` can cite them.
 
 A pattern becomes a constraint **only when the project has actually committed to
 it**. Proposing patterns the user never asked for turns the ledger into noise.
@@ -107,10 +107,10 @@ verifier that always passes is worse than an honest manual note.
 
 Once pinned:
 
-- `/warmup` loads the ledger with the rest of `CLAUDE.md`.
+- `kodflow-workflow:warmup` loads the ledger with the rest of `CLAUDE.md`.
 - `/plan` must produce a design that satisfies every `MUST`, and say which ones
   it touches.
-- `/review` cites the constraint ID when a diff violates one.
+- `kodflow-review:review` cites the constraint ID when a diff violates one.
 - A change to a pinned pattern is an architectural decision — supersede the
   constraint **and** write an ADR (`the /adr skill`).
 

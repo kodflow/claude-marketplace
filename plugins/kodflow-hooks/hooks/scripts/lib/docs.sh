@@ -37,13 +37,30 @@ kf_docs_top() {
     return 1
 }
 
+# $1 root → 0 when docs/manifest.json exists, is not empty and is not a
+# manifest: not JSON, not an object, or `documents` present and not an object
+# of objects. Such a manifest reads as absent, and the start-up message says so.
+_kf_docs_manifest_bad() {
+    [ -s "$1/docs/manifest.json" ] || return 1
+    ! jq -e 'type == "object" and ((has("documents") | not)
+        or (.documents | type == "object" and all(.[]; type == "object")))' "$1/docs/manifest.json" >/dev/null 2>&1
+}
+
+# $1 root → the manifest's `documents` object, {} when absent or bad.
+_kf_docs_manifest() {
+    local m='{}'
+    [ -f "$1/docs/manifest.json" ] && ! _kf_docs_manifest_bad "$1" \
+        && m=$(jq -c '.documents // {}' "$1/docs/manifest.json" 2>/dev/null)
+    [[ $m == \{* ]] || m='{}'
+    printf '%s' "$m"
+}
+
 # $1 root → one line per catalogue entry: id, effective path, ignored (0/1),
 # separated by \x1f (a tab would collapse an empty field). A manifest that
 # does not parse is read as absent.
 _kf_docs_paths() {
-    local m='{}'
-    [ -f "$1/docs/manifest.json" ] && m=$(jq -c '.documents // {} | if type == "object" then . else {} end' "$1/docs/manifest.json" 2>/dev/null)
-    [[ $m == \{* ]] || m='{}'
+    local m
+    m=$(_kf_docs_manifest "$1")
     jq -r --argjson m "$m" '
         .documents[] | ($m[.id] // {}) as $e
         | [ .id,
@@ -77,14 +94,14 @@ EOF
 # $1 root, $2 session directory. The state file other plugins read (the HUD
 # panel): written to a temporary file in the same directory, then renamed.
 kf_docs_write() {
-    local root=$1 sd=$2 m='{}' tmp
+    local root=$1 sd=$2 m tmp err=""
     [ -n "$root" ] && [ -n "$sd" ] && [ -f "$KF_DOCS_CATALOG" ] || return 0
     command -v jq >/dev/null 2>&1 || return 0
     mkdir -p "$sd" 2>/dev/null || return 0
-    [ -f "$root/docs/manifest.json" ] && m=$(jq -c '.documents // {} | if type == "object" then . else {} end' "$root/docs/manifest.json" 2>/dev/null)
-    [[ $m == \{* ]] || m='{}'
+    m=$(_kf_docs_manifest "$root")
+    _kf_docs_manifest_bad "$root" && err="docs/manifest.json does not parse or has an unexpected shape"
     tmp=$sd/.docs.$$.$RANDOM.tmp
-    jq --argjson m "$m" --arg root "$root" --arg ok " $(_kf_docs_ok "$root") " \
+    jq --argjson m "$m" --arg root "$root" --arg ok " $(_kf_docs_ok "$root") " --arg err "$err" \
        --arg now "$(date -u +%FT%TZ)" '
         {version: 1, root: $root, manifest: "docs/manifest.json", updated: $now,
          docs: [ .documents[] | .id as $id | ($m[$id] // {}) as $e
@@ -94,7 +111,8 @@ kf_docs_write() {
                     then {state: "ignored", reason: (if ($e.ignored | type) == "string" then $e.ignored else "" end)}
                     elif ($ok | contains(" " + $id + " ")) then {state: "ok"}
                     else {state: "missing"} end)
-                 + {source, why} ]}' "$KF_DOCS_CATALOG" > "$tmp" 2>/dev/null \
+                 + {source, why} ]}
+        | if $err != "" then . + {manifest_error: $err} else . end' "$KF_DOCS_CATALOG" > "$tmp" 2>/dev/null \
         && mv -f "$tmp" "$sd/docs.json" 2>/dev/null
     rm -f "$tmp" 2>/dev/null
     return 0
@@ -106,6 +124,7 @@ kf_docs_index() {
     [ -s "$1/docs.json" ] || return 0
     jq -r '
         "## Project documents (kodflow-hooks, docs/manifest.json)",
+        (if .manifest_error then "\(.manifest_error): read as absent, every document at its default path. Repair the file." else empty end),
         (.docs[] | select(.state == "ok") | "- \(.id) \(.name): \(.path), \(.state)"),
         ([.docs[] | select(.state == "missing") | .id] as $miss
          | if ($miss | length) > 0
