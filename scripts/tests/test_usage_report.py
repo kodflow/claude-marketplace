@@ -254,11 +254,21 @@ lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
                                   ("web-fetch", "claude-haiku-5-5", "medium"): slot(4)}))
 check("web-fetch, a fork and plan mode are never outside the table", lines == [], str(lines))
 lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
-                                 {("a-small", "claude-sonnet-5-5", "max"): slot(0.5),
+                                 {("a-small", "claude-haiku-5-5", "max"): slot(0.5),
                                   ("a-mid", "claude-sonnet-5-5", "max"): slot(20),
                                   ("a-big", "claude-opus-5-5", "max"): slot(80)}))
 check("the pairs worth 1% are on one line, most expensive first", len(lines) == 1 and "a-small" not in lines[0]
       and 0 < lines[0].find("a-big") < lines[0].find("a-mid"), str(lines))
+lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
+                                 {("a-one", "claude-sonnet-5-5", "max"): slot(0.6),
+                                  ("a-two", "claude-sonnet-5-5", "max"): slot(0.6),
+                                  ("a-worker", "claude-sonnet-5-5", "medium"): slot(98.8)}))
+check("a pair worth 1% over several agents is named, with each of them",
+      len(lines) == 1 and "a-one" in lines[0] and "a-two" in lines[0], str(lines))
+lines = ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
+                                 {("claude-code-guide", "claude-opus-5-5", "max"): slot(5),
+                                  ("a-worker", "claude-opus-5-5", "max"): slot(0.01)}))
+check("an exempt agent is no drift on another model, and does not weigh in the pair of the others", lines == [], str(lines))
 check("an absent tier table draws no subagent warning",
       ur.drift_lines(fake_week({("claude-opus-5-5", "medium"): slot(10)},
                                {("a-odd", "claude-sonnet-5-5", "max"): slot(3)}),
