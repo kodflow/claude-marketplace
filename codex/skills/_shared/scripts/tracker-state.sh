@@ -13,20 +13,15 @@
 # With --all, every ledger file and every such branch: the two limits are for
 # display, never for the search that comes before a new subject is created.
 #
+# With --branch <name>, only the ledgers whose `branch:` is that branch, read on it:
+# the local branch, else origin's as last fetched. Nothing when it holds none.
+#
 # It reads only, and always exits 0 so that the skill loads even outside a
 # repository.
 set -uo pipefail
 
 cap=20 refs=50
 [ "${1:-}" != --all ] || { cap=1000000; refs=1000000; }
-
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-out=$(bash "$here/detect-tracker.sh" 2>&1) || true
-printf '%s\n' "$out"
-
-dir=$(printf '%s\n' "$out" | sed -n 's/^LEDGER_DIR=//p')
-root=$(printf '%s\n' "$out" | sed -n 's/^REPO_ROOT=//p')
-[ -n "$dir" ] && [ -n "$root" ] || exit 0
 
 entry() { # path: the line of the ledger on stdin
   awk -v path="$1" '
@@ -39,6 +34,30 @@ entry() { # path: the line of the ledger on stdin
     /^title:/ { title = value() }
     END { printf "LEDGER %s | %s | %s\n", path, branch, substr(title, 1, 120) }'
 }
+
+if [ "${1:-}" = --branch ]; then
+  want=${2:-}; want=${want#origin/}
+  root=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$want" ] || exit 0
+  for ref in "$want" "origin/$want"; do
+    full=refs/heads/$ref; [ "$ref" = "$want" ] || full=refs/remotes/$ref
+    git -C "$root" rev-parse -q --verify "$full" >/dev/null 2>&1 || continue
+    git -C "$root" -c core.quotePath=false ls-tree --name-only "$full" .claude/issues/ 2>/dev/null | while IFS= read -r file; do
+      case "$file" in *.md) ;; *) continue ;; esac
+      line=$(git -C "$root" show "$full:$file" 2>/dev/null | entry "$ref:$file")
+      case "$line" in "LEDGER $ref:$file | $want | "*) printf '%s\n' "$line" ;; esac
+    done
+    break
+  done
+  exit 0
+fi
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+out=$(bash "$here/detect-tracker.sh" 2>&1) || true
+printf '%s\n' "$out"
+
+dir=$(printf '%s\n' "$out" | sed -n 's/^LEDGER_DIR=//p')
+root=$(printf '%s\n' "$out" | sed -n 's/^REPO_ROOT=//p')
+[ -n "$dir" ] && [ -n "$root" ] || exit 0
 
 # shellcheck disable=SC2012 # by date, which find cannot do on every system
 ls -t "$dir"/*.md 2>/dev/null | sed -n "1,${cap}p" | while IFS= read -r f; do

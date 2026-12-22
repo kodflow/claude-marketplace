@@ -98,7 +98,7 @@
       "kind": "skills",
       "name": "debug",
       "part": "body",
-      "reason": "the ledger of a branch is looked up from the root of the repository, wherever the session started; two sentences shorter"
+      "reason": "a script finds the ledger of a branch, one that only origin has too; two sentences shorter"
     },
     {
       "plugin": "kodflow-review",
@@ -133,7 +133,14 @@
       "kind": "skills",
       "name": "review",
       "part": "body",
-      "reason": "the ledger of a branch is looked up from the root of the repository, wherever the session started"
+      "reason": "a script finds the ledger of a branch, one that only origin has too"
+    },
+    {
+      "plugin": "kodflow-review",
+      "kind": "skills",
+      "name": "review",
+      "part": "frontmatter",
+      "reason": "the script that finds a ledger is allowed"
     },
     {
       "plugin": "kodflow-shell",
@@ -182,14 +189,14 @@
       "kind": "skills",
       "name": "plan",
       "part": "body",
-      "reason": "the ledger of a branch is looked up from the root of the repository, wherever the session started"
+      "reason": "a script finds the ledger of a branch, one that only origin has too"
     },
     {
       "plugin": "kodflow-workflow",
       "kind": "skills",
       "name": "plan",
       "part": "frontmatter",
-      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+      "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools; the script that finds a ledger is allowed"
     },
     {
       "plugin": "kodflow-workflow",

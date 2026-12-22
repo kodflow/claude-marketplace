@@ -14,7 +14,7 @@ show its output when they load; run it yourself only when no output was shown
 or after the branch changed:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rfc4c62196700"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2ce6510456b5"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Then resolve the destination in this order. **Stop at the first that answers.**
@@ -109,8 +109,8 @@ opened: 2026-09-08
 request, the task or the plan names, else the checked-out one. A named branch that is
 not checked out and holds the file is read there, without switching, even when the
 checkout has the file too, maybe in an earlier text:
-`git ls-tree --full-tree --name-only <branch> .claude/issues/`, then
-`git show <branch>:<path>`, with `origin/<branch>` when no local branch has that name.
+`tracker-state.sh --branch <branch>` prints it as `LEDGER <ref>:<path> | …`, `<ref>` being
+`origin/<branch>` when no local branch has that name, then `git show <ref>:<path>`.
 
 **Append-only.** A re-run adds a dated section; it never rewrites an earlier one.
 The value is the trail, and a trail you edit is not a trail.

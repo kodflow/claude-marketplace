@@ -13,7 +13,7 @@ metadata:
   argument-hint: '[name] | --constraint "<rule>" | --sync | --status | --owner <org> | --forge
     github|gitlab'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rfc4c62196700`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2ce6510456b5`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /project — workspace resolution + constraint ledger
@@ -137,7 +137,7 @@ and is the only source of truth for paths. `locate.md` holds the decision table;
 the decision rule below holds even when that file is not opened.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rfc4c62196700"/skills/project/scripts/locate-code-home.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2ce6510456b5"/skills/project/scripts/locate-code-home.sh
 ```
 
 - `IN_REPO=1` and `REPO_CWD_IS_ROOT=1` → the workspace is `REPO_ROOT`. Go to
@@ -201,8 +201,8 @@ Then, on every case including ADOPT, the documents manifest (`docs/manifest.json
 the list of the project's documents, which ones live elsewhere or are ignored):
 
 ```bash
-(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rfc4c62196700"/skills/docs/scripts/docs.sh init)
-(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rfc4c62196700"/skills/docs/scripts/docs.sh compute)
+(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2ce6510456b5"/skills/docs/scripts/docs.sh init)
+(cd "<absolute workspace>" && bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r2ce6510456b5"/skills/docs/scripts/docs.sh compute)
 ```
 
 Who runs this and writes each file: § Who writes. On ADOPT and CLONE it is the
