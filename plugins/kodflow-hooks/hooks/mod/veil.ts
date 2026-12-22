@@ -54,24 +54,31 @@ type Shape = {
   kind: string;
   re: RegExp;
   group?: number;
-  /** True when the match at `at` in `text` is no secret and stays. */
-  keep?: (text: string, at: number) => boolean;
+  /** Not read in what `aroundGoPass` leaves alone. */
+  aroundGoPass?: true;
 };
 
-const GO_PASS = /PASS: \S+ \(\d+\.\d+s\)/y;
-
 /**
- * Whether the PASS at `at` opens what `go test` prints for a test that passes:
- * the start of a line, blanks for a subtest, "--- PASS: ", the name, then the
- * duration in brackets. Anywhere else a `pass:` holds a value to mask.
+ * What opens the line that `go test` prints for a test that passes: the start
+ * of a line, blanks for a subtest, "--- PASS: ", then the first segment of the
+ * name, with the slash after it. The rest of the name and the duration in
+ * brackets must follow. Only a Go identifier that starts as `go test` asks is
+ * such a segment; a subtest's name is free text, and may hold a secret. That
+ * rest is measured alone, as the same text would be anywhere else: a value too
+ * short or too regular for the entropy pass stays, whatever test it follows.
  */
-function goPass(text: string, at: number): boolean {
-  if (!text.startsWith("--- ", at - 4)) return false;
-  let i = at - 5;
-  while (i >= 0 && (text[i] === " " || text[i] === "\t")) i--;
-  if (i >= 0 && text[i] !== "\n") return false;
-  GO_PASS.lastIndex = at;
-  return GO_PASS.test(text);
+const GO_PASS =
+  /(?<![^\n])[ \t]*--- PASS: (?:Test|Example|Fuzz|Benchmark)[\p{L}\p{Nd}_]*(?:\/(?=\S* \(\d+\.\d+s\))|(?= \(\d+\.\d+s\)))/gu;
+
+/** `text` with `mask` applied to all but what GO_PASS matches, in one pass. */
+function aroundGoPass(text: string, mask: (part: string) => string): string {
+  let out = "";
+  let from = 0;
+  for (const m of text.matchAll(GO_PASS)) {
+    out += mask(text.slice(from, m.index)) + m[0];
+    from = m.index + m[0].length;
+  }
+  return out + mask(text.slice(from));
 }
 
 // Assembled so this file does not read as a credential to a line scanner.
@@ -113,7 +120,7 @@ export const SHAPES: readonly Shape[] = [
     kind: "assignment",
     re: /\b(pass(?:word|wd)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)(["']?\s*[:=]\s*["']?)([^\s"'`,;]{8,})/gi,
     group: 3,
-    keep: goPass,
+    aroundGoPass: true,
   },
 ];
 
@@ -208,27 +215,29 @@ function maskText(
   for (const s of SHAPES) {
     if (ctx.now() > deadline) throw new Budget();
     s.re.lastIndex = 0;
-    out = out.replace(s.re, (...m: any[]) => {
-      if (s.group === undefined) return tag(s.kind);
-      const whole: string = m[0];
-      if (s.keep?.(m[m.length - 1], m[m.length - 2])) return whole;
-      const part: string | undefined = m[s.group];
-      if (!part || part.startsWith("[masked:")) return whole;
-      return (
-        whole.slice(0, whole.lastIndexOf(part)) +
-        tag(s.kind) +
-        whole.slice(whole.lastIndexOf(part) + part.length)
-      );
-    });
+    const mask = (t: string) =>
+      t.replace(s.re, (...m: any[]) => {
+        if (s.group === undefined) return tag(s.kind);
+        const whole: string = m[0];
+        const part: string | undefined = m[s.group];
+        if (!part || part.startsWith("[masked:")) return whole;
+        return (
+          whole.slice(0, whole.lastIndexOf(part)) +
+          tag(s.kind) +
+          whole.slice(whole.lastIndexOf(part) + part.length)
+        );
+      });
+    out = s.aroundGoPass ? aroundGoPass(out, mask) : mask(out);
   }
   if (ctx.now() > deadline) throw new Budget();
-  out = out.replace(TOKEN, (tok) => {
+  const byEntropy = (tok: string) => {
     const core = tok.replace(/^[.=_-]+|[.=_-]+$/g, "");
     if (core.length < TOKEN_MIN || core.startsWith("masked:")) return tok;
     if (exempt(core) !== undefined) return tok;
     if (entropy(core) <= ENTROPY_MIN) return tok;
     return tok.replace(core, tag("entropy"));
-  });
+  };
+  out = aroundGoPass(out, (t) => t.replace(TOKEN, byEntropy));
   return { text: out, masked };
 }
 

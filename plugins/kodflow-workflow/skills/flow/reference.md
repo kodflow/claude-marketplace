@@ -177,21 +177,21 @@ and `/refine` aims for the shortest contract that survives, never pads to fill i
 
 `kodflow-review` · opus lead, per-role producers · **Evidence-bound review**
 
-**Type** `/kodflow-review:review [<PR#>|<branch>|<path>] [--loop] [--plan <slug>] [--comment] [--full [--merge]]`
+**Type** `/kodflow-review:review [<PR#>|!<MR>|<branch>|<path>|--staged] [--deep] [--loop [N]] [--plan <slug>] [--comment] [--full [--merge]]`
 
 | | |
 |---|---|
-| reads | every changed file and every changed hunk · the constraint ledger · the real output of linters, SAST, SCA, secret, IaC and build/test runs |
-| writes | `.claude/plans/review-fixes-<ts>.md` · `$SCRATCH/review-manifest-<ts>.json` · edits a plan in place with a backup under `.claude/plans/.history/` |
+| reads | the diff, fixed by a script before Claude answers · the issue and its acceptance criteria · the real output of linters, scanners, build and tests |
+| writes | nothing in the repository at the targeted level. Full: `.claude/plans/review-fixes-<ts>.md`, and a manifest in the scratch folder. `--plan` edits a plan in place, with a backup under `.claude/plans/.history/` |
 | after | `/plan` |
 | then | `/refine`, then the `/goal` line it prints — that is the cycle. `--plan <slug>` is a plan gate that stops there. |
-| gate | an **external, non-LLM verifier** recomputes hunks and symbols from git and invalidates the run on a mismatch. That is what makes a fake pass mechanically detectable. |
+| gate | two levels. **Targeted**, the default: the installed scanners, two to four reviewers, every finding read again, never an approval. **Full**, with `--deep`, `--loop`, `--full` or a sensitive change: every file, then a manifest that a script compares with git. No approval unless it passes. |
 | gate | no finding ships without `file:line` of real cited code plus a counterexample. Severity and confidence are decoupled: a high-severity low-confidence finding is routed to "Needs Verification", never dropped. |
 
-`--loop` converges on correctness, not on tone. Tool-absent is a distinct
-outcome from not-applicable. `--full` commits, opens the PR/MR, reviews, has
-the fixes delivered, watches CI, conflicts and comments until merged or closed,
-and merges only on your answer or `--merge`.
+The first line of the report gives the level and what did not run. `--loop N`
+runs one pass per call; at the Nth it prints what is open and asks. `--full` commits, opens the
+PR/MR, reviews, has the fixes delivered, watches CI, conflicts and comments until
+merged or closed, and merges only on your answer or `--merge`.
 
 ---
 

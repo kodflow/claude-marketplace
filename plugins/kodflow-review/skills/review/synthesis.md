@@ -6,7 +6,7 @@
 
 ```yaml
 challenge_feedback:
-  timing: "AFTER phases 3-4 (we have full context)"
+  timing: "Once the callers and the tool results are read"
 
   for_each_suggestion:
     evaluate:
@@ -66,9 +66,9 @@ output_generation:
   mode: "LOCAL ONLY - report and plan; PR/MR posting only under --comment or --full (see no_github_gitlab)"
 
   inputs:
-    - findings_normalized: "Phase 4.7 output"
-    - validated_suggestions: "Phase 5 KEEP items"
-    - repo_profile: "Phase 0.5 output"
+    - findings_normalized: "triage.md output"
+    - validated_suggestions: "KEEP items above"
+    - repo_profile: "profile.json of the setup"
 
   tone_directive:
     rule: "Prefer question-based framing for HIGH/MEDIUM findings"
@@ -98,6 +98,9 @@ output_generation:
           # Review Fixes Plan
           Generated: {timestamp}
           Branch: {branch}
+          Loop: {timestamp of its first pass}, {open|closed}   # --loop only (cyclic.md)
+          Pass: {n}/{N}            # --loop only; 1 on the first pass
+          Reviewed head: {Head}
           Files: {files_count}
           Findings: CRIT={n}, HIGH={n}, MED={n}
 
@@ -107,9 +110,9 @@ output_generation:
             items: |
               ### {title}
               - **File:** {file}:{line}
-              - **Impact:** {impact}
+              - **Category:** {category}
               - **Evidence:** {evidence}
-              - **Fix:** {fix_patch}
+              - **Fix:** {recommendation}, with its patch and patch-ID when there is one
               - **Language:** {language}
               - **Specialist:** developer-specialist-{lang}
 
@@ -147,8 +150,8 @@ output_generation:
               description: "Focus on HIGH+ severity findings"
               action: "Filter findings to HIGH+, generate plan"
             - label: "Investigate unclear findings"
-              description: "Deep-dive into findings with < 85% confidence"
-              action: "Re-analyze low-confidence findings with extended context"
+              description: "Deep-dive into the Needs Verification findings"
+              action: "Re-analyze these findings with extended context"
             - label: "Done"
               description: "End review without action"
               action: "Exit review"
@@ -159,11 +162,15 @@ output_generation:
 ## Output Format
 
 ```markdown
+Level: full, run {TS}; not run: {list, or none}
+
+Verdict: {APPROVE | CHANGES NEEDED | INCONCLUSIVE} ({0-5})
+
 # Code Review: PR #{number}
 
 ## Summary
 {1-2 sentences assessment}
-Mode: {NORMAL|TRIAGE}
+Not read: {files or functions, when the budget of output.md cut the reading; else omit}
 CI: {status}
 
 ## Acceptance criteria
@@ -191,10 +198,14 @@ Source: {name} @ {version} — {ok | unavailable}
 **Problem:** {description}
 **Evidence:** {code snippet, REDACTED if secret}
 **Fix:** {actionable recommendation}
-**Confidence:** HIGH
+**Failing case:** {counterexample}
+**Confidence:** {0-100}
 
 ## High Priority
 > From our analysis + validated bot suggestions
+
+## Needs Verification
+> Same format, severity kept, with what is missing to confirm. A CRITICAL or HIGH here caps the score at 3.
 
 ## Medium
 > Quality improvements (max 5)
@@ -234,14 +245,25 @@ Source: {name} @ {version} — {ok | unavailable}
 ## Metrics
 | Metric | Value |
 |--------|-------|
-| Mode | NORMAL |
 | Files reviewed | 18 |
 | Lines | +375/-12 |
 | Critical | 0 |
 | High | 3 |
 | Medium | 2 |
 | Suggestions kept | 3/8 |
+
+## Tools
+{the table printed by review-tiers.sh, with its warnings}
+
+## Verifier
+{COVERAGE LISTED, or the failed checks, with the exit code}
+
+## Removed findings
+| Finding | Line that shows it | Reason |
+|---------|--------------------|--------|
 ```
+
+The `Level:` and `Verdict:` lines stand alone, exactly in this form: the Stop hook reads them.
 
 ---
 
@@ -266,7 +288,7 @@ pattern_triggers:
   skip_if:
     - "only docs/config changes"
     - "test files only"
-    - "mode == TRIAGE"
+    - "a diff over the budget of output.md"
 
   workflow:
     1_identify: "Read ~/.claude/docs/README.md to identify category"

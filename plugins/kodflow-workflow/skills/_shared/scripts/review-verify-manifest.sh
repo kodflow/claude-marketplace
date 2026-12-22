@@ -1,1253 +1,933 @@
 #!/usr/bin/env bash
-# ============================================================================
-# review-verify-manifest.sh - NON-LLM external verifier for /review (Phase 8)
-# ----------------------------------------------------------------------------
-# The keystone anti-theater gate. A model cannot APPROVE its own review: this
-# script recomputes the coverage facts from git + the captured deterministic
-# tier outputs, and INVALIDATES the run (nonzero exit) on any mismatch. The
-# model defines neither the denominator of its coverage nor its own tier numbers.
+# review-verify-manifest.sh - recompute what a review covered, and refuse an
+# approval when the manifest does not match git and the captured tool output.
 #
-# CONTRACT (from /review spec, Phase 8 + Anti-Theater Guardrails):
-#   review-verify-manifest.sh --repo <dir> --base <sha> --head <sha> \
-#                             --manifest <file.json> --det <det_dir>
+# Usage:
+#   review-verify-manifest.sh --repo DIR --base SHA --head SHA --manifest FILE --det DIR
+#   review-verify-manifest.sh --repo DIR --base SHA --head SHA --print-facts
+#   review-verify-manifest.sh --repo DIR --base SHA --head SHA --print-claude-md
 #
-# Tools used (only these are assumed present): git jq python3 sha256sum awk
-# grep sed wc (coreutils). NO ast-grep, NO semgrep.
+# --pathspec PATH limits the diff to one path. Without it, a run.env beside the
+# manifest gives the path the review was opened with.
 #
-# CHECKS (each prints expected-vs-actual on mismatch):
-#   1. diff-integrity   recompute diff_hash + hunks_total from the PINNED diff
-#                       (C5: git -c core.autocrlf=false -c diff.renames=true
-#                       -c diff.noprefix=false diff <range>); both MUST equal
-#                       the manifest values.
-#   2. coverage         a single python recomputation that enforces, PER FILE:
-#                       - file-class (C2): re-derived from path/ext + git
-#                         --numstat/--name-status; a manifest file_class that
-#                         disagrees with the recomputed class FAILS. (config<->iac
-#                         are interchangeable; .proto/.asn1/.asn => iac per C10.)
-#                       - symbol-coverage (C1/C3): each code file's
-#                         symbols_inspected MUST be a superset of THAT file's
-#                         required symbols. Extraction strips comments, string
-#                         literals and fenced ```code``` blocks, runs DEF_PATTERNS,
-#                         and binds in-body edits to their ENCLOSING symbol
-#                         (nearest preceding def / hunk-header context).
-#                       - anti-paste (C1): reject any symbols_inspected token that
-#                         contains a newline, exceeds 120 chars, looks like a diff
-#                         ('@@'), or carries >12 identifiers (a pasted line/diff).
-#                       - hunk-accounting (C4): each file's hunks MUST equal the
-#                         git per-file @@ count AND sum(files[].hunks)==hunks_total.
-#                       - untracked-coverage (WORKTREE only): a brand-new
-#                         uncommitted file is invisible to 'git diff BASE --',
-#                         so it would go unreviewed while uninspected stays [].
-#                         When HEAD==WORKTREE every 'git ls-files --others
-#                         --exclude-standard' path MUST appear in manifest.files[]
-#                         or coverage FAILS.
-#   3. tier-authenticity each manifest.tiers[] entry with status ran|failed MUST
-#                       map to a real captured .out file in DET, and its recorded
-#                       exit/findings MUST match what is parsed from that .out
-#                       (cross-checked against DET/_table.tsv). Fabricated tier
-#                       numbers FAIL.
-#   4. pass-completeness no file with file_class in {code,config,iac} may have
-#                       macro_pass=false, or a missing/false micro_pass.
-#   5. doc-sync         (STRUCTURAL, exit 1 like 1-4) recompute, from the pinned
-#                       diff's changed file paths, the set of TOUCHED directories +
-#                       ALL ancestor directories up to the repo root; derive
-#                       <dir>/CLAUDE.md for each ("CLAUDE.md" for the repo root) and
-#                       keep only the files that EXIST at the reviewed revision (git
-#                       tree of HEAD, or the working tree when HEAD is WORKTREE,
-#                       ignored files excluded). None left: PASS, not applicable.
-#                       Otherwise manifest.doc_sync.claude_md[] must list each
-#                       kept path with status `current` (and the `line` that was
-#                       checked, one whole line of the file), `needs-update` (and a `finding` id) or `updated`.
-#                       An entry marked `updated` whose path is absent from the
-#                       diff FAILS, and so does an entry for a file that does not
-#                       exist. A folder without a CLAUDE.md is never a failure.
-#                       SCOPE NOTE: doc-sync is a CLAUDE.md-ONLY structural gate.
-#                       manifest.doc_sync.docs[] (README/OpenAPI/changelog) is
-#                       ADVISORY only and intentionally NOT gated here: the set of
-#                       human docs a code change "should" update has no ground
-#                       truth the verifier can recompute, so gating it would be
-#                       unsound. Human-doc staleness stays a reviewer-judgment
-#                       dimension, not a mechanical gate.
-#   6. approve-eligible manifest.uninspected MUST be [] AND manifest.canary_artifact
-#                       MUST point at a REAL canary JSON artifact (C6) whose
-#                       {seeded:true, detected:true}. The verifier READS the
-#                       artifact (not a bare "passed" string). When only this
-#                       check fails (structure 1-5 sound) the script prints a
-#                       distinct 'NOT APPROVE-ELIGIBLE' note but STILL exits
-#                       nonzero so the model cannot emit APPROVE.
+# --print-facts prints the work list of the reviewers and exits 0:
+#   {diff_hash, hunks_total, base, head,
+#    files: [{path, class, hunks, symbols: [], to_read: []}]}
+# `symbols` are the names of what changed. An item of `to_read` is one thing to
+# read, with its lines at HEAD:
+#   name@first-last  a changed function, or a changed type beside one; two of the
+#                    same name are two items
+#   @first-last      a hunk: of a config or iac file, of a code file when no
+#                    function is found in it, or when it also changes code that
+#                    stands in no definition (comments, imports and lone brackets
+#                    are not asked for)
 #
-# EXIT CODES:
-#   0  VERIFIER: PASS  (all checks pass; run is valid AND approve-eligible)
-#   1  VERIFIER: FAIL  (a structural check [1-5, incl. doc-sync] failed -> run is INVALID)
-#   2  VERIFIER: FAIL (approve-eligibility) (structural checks sound but canary not
-#                      detected or uninspected non-empty -> valid run, NOT
-#                      approve-eligible)
-#   3  usage / argument / environment error
+# --print-claude-md prints the CLAUDE.md files that doc-sync asks for, one a
+# line, and exits 0. A name that holds a line break is printed as a JSON string.
 #
-# Final machine line is always one of:
-#   VERIFIER: PASS
-#   VERIFIER: FAIL (<check>)
-# ============================================================================
-
-set -euo pipefail
+# --print-sources FILE prints, of the new files in FILE, those that are source, build or
+# infrastructure files by their name or extension. The others (a report, a log, a cache,
+# an unknown extension) are what tools write. A zero byte ends each path, there and here.
+#
+# manifest.json, written by review-manifest.sh:
+#   facts      the output of --print-facts
+#   tiers      [{tool, status, exit, findings}], one per row of _table.tsv
+#   reviewed   [{file, symbol, line, checked}]
+#   claude_md  [{path, status, line | finding}]
+#   uninspected  what nobody finished reading
+#
+# Checks:
+#   facts      diff_hash, hunks_total and each file (class, hunks, symbols,
+#              to_read) equal what git gives now.
+#   coverage   each item of `to_read` has a `reviewed` entry of its own; a code,
+#              config or iac file without a hunk has at least one. An entry
+#              counts when it gives the name of the item, or none for a hunk, a
+#              line that stands in it, and a `checked` sentence that does not
+#              stand on more than three items.
+#   tiers      _table.tsv is there when the diff has a code, config or iac
+#              file; each of its rows is in the manifest with the same status,
+#              exit and count, each tool that ran left its .out file, and
+#              one declared absent left none. The row `tree` says `changed` when
+#              a file moved after the setup, in the diff or not: the tools read
+#              something else, and nothing of it counts.
+#   doc-sync   each CLAUDE.md that exists at HEAD on the touched directories
+#              and their parents is listed: `current` with a whole line of the
+#              file, `needs-update` with a finding, or `updated` when the diff
+#              changes it, and only then. <dir>/.claude/CLAUDE.md counts for <dir>. One in a
+#              third-party folder is not asked for, nor one without a word. An
+#              entry for a file that does not exist fails, and so does a file
+#              that git cannot give. That a file was named with a real line does
+#              not prove that it is up to date.
+#   tree       no file moved since the setup (review-moved.sh, with the run.env beside
+#              the manifest).
+#   approval   `uninspected` is empty.
+#
+# Exit: 0 COVERAGE LISTED | 1 a check failed | 2 valid, `uninspected` not empty
+#       3 usage or environment
+# A 0 says that everything was listed and matches git. It says nothing of the
+# quality of the reading.
+set -uo pipefail
 
 PROG="$(basename "$0")"
+die() { printf '%s: error: %s\n' "$PROG" "$*" >&2; exit 3; }
+usage() { sed -n '2,/^set -uo/p' "$0" | sed -e '/^set -uo/d' -e 's/^# \{0,1\}//'; }
 
-# ---------------------------------------------------------------------------
-# Output helpers
-# ---------------------------------------------------------------------------
-pass()  { printf '[PASS] %s\n' "$*"; }
-fail()  { printf '[FAIL] %s\n' "$*"; }
-info()  { printf '[ ..]  %s\n' "$*"; }
-die()   { printf '%s: error: %s\n' "$PROG" "$*" >&2; exit 3; }
-
-usage() {
-  cat <<EOF
-$PROG - non-LLM coverage-manifest verifier for /review (anti-theater gate)
-
-USAGE:
-  $PROG --repo <dir> --base <sha> --head <sha> --manifest <file.json> --det <det_dir>
-  $PROG --repo <dir> --base <sha> --head <sha> --print-facts
-
-ARGUMENTS:
-  --repo <dir>          git repository the review ran against
-  --base <sha>          base ref/sha of the reviewed range
-  --head <sha>          head ref/sha of the reviewed range, OR the sentinel
-                        WORKTREE to review the uncommitted working tree vs BASE
-  --manifest <file>     coverage manifest JSON emitted by the review run
-  --det <det_dir>       directory of captured deterministic tier .out files
-                        (and the DET/_table.tsv produced by the tier runner)
-  --print-facts         print canonical {diff_hash, hunks_total} as JSON and
-                        exit 0 (manifest/det not required); the model copies
-                        these verbatim instead of recomputing (avoids RTK drift)
-  -h, --help            show this help and exit
-
-EXIT: 0 PASS | 1 INVALID run | 2 not approve-eligible | 3 usage/env error
-EOF
-}
-
-# ---------------------------------------------------------------------------
-# Argument parsing
-# ---------------------------------------------------------------------------
-REPO="" BASE="" HEAD="" MANIFEST="" DET="" PRINT_FACTS=0
-
+REPO="" BASE="" HEAD="" MANIFEST="" DET="" PATHSPEC="" PRINT="" MOVED=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --repo)        REPO="${2:-}";     shift 2 || die "--repo needs a value" ;;
-    --base)        BASE="${2:-}";     shift 2 || die "--base needs a value" ;;
-    --head)        HEAD="${2:-}";     shift 2 || die "--head needs a value" ;;
-    --manifest)    MANIFEST="${2:-}"; shift 2 || die "--manifest needs a value" ;;
-    --det)         DET="${2:-}";      shift 2 || die "--det needs a value" ;;
-    # --print-facts: compute the canonical diff_hash + hunks_total from git and
-    # print them as JSON, then exit. The model copies these into the manifest
-    # INSTEAD of computing them itself — closing the RTK-rewrite divergence
-    # (the model's `git diff` is rewritten by the RTK PreToolUse hook, this
-    # script's internal `git diff` is not). Only --repo/--base/--head needed.
-    --print-facts) PRINT_FACTS=1;     shift ;;
-    -h|--help)     usage; exit 0 ;;
-    *)             usage >&2; die "unknown argument: $1" ;;
+    --repo|--base|--head|--manifest|--det|--pathspec|--print-sources)
+      [ $# -ge 2 ] || die "$1 needs a value"
+      case "$1" in
+        --repo) REPO=$2 ;; --base) BASE=$2 ;; --head) HEAD=$2 ;;
+        --manifest) MANIFEST=$2 ;; --det) DET=$2 ;; --pathspec) PATHSPEC=$2 ;;
+        --print-sources) PRINT=sources; MANIFEST=$2 ;;
+      esac
+      shift 2 ;;
+    --print-facts|--print-claude-md) PRINT=${1#--print-}; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
-
-[ -n "$REPO" ]     || { usage >&2; die "--repo is required"; }
-[ -n "$BASE" ]     || { usage >&2; die "--base is required"; }
-[ -n "$HEAD" ]     || { usage >&2; die "--head is required"; }
-if [ "$PRINT_FACTS" -eq 0 ]; then
-  [ -n "$MANIFEST" ] || { usage >&2; die "--manifest is required"; }
-  [ -n "$DET" ]      || { usage >&2; die "--det is required"; }
-fi
-
-# ---------------------------------------------------------------------------
-# Environment validation
-# ---------------------------------------------------------------------------
-for t in git jq python3 sha256sum awk grep sed wc; do
+[ -n "$REPO" ] || die "--repo is required"
+[ -n "$BASE" ] || die "--base is required"
+[ -n "$HEAD" ] || die "--head is required"
+for t in git python3; do
   command -v "$t" >/dev/null 2>&1 || die "required tool not found: $t"
 done
-
-[ -d "$REPO" ]      || die "repo dir does not exist: $REPO"
-git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || die "not a git repo: $REPO"
-if [ "$PRINT_FACTS" -eq 0 ]; then
-  [ -f "$MANIFEST" ]  || die "manifest file not found: $MANIFEST"
-  jq -e . "$MANIFEST" >/dev/null 2>&1 || die "manifest is not valid JSON: $MANIFEST"
-  [ -d "$DET" ]       || die "det dir does not exist: $DET"
-fi
-
-if ! git -C "$REPO" rev-parse --verify --quiet "${BASE}^{commit}" >/dev/null; then
-  # C13: an unresolvable BASE (shallow clone / pruned ref) is an environment
-  # condition, not a model fault. Exit 3 so the caller (review.md Phase 8, C8)
-  # routes it to INCONCLUSIVE — never APPROVE, never a hard INVALID verdict.
-  die "base ref not resolvable in repo (shallow clone?): $BASE"
-fi
-# HEAD may be the sentinel WORKTREE / WORKING-TREE — meaning "review the
-# uncommitted working tree against BASE" (the common local `/review` on a dirty
-# tree). In that mode there is no HEAD commit to resolve.
-case "$HEAD" in
-  WORKTREE|WORKING-TREE) HEAD_IS_WORKTREE=1 ;;
-  *)
-    HEAD_IS_WORKTREE=0
-    if ! git -C "$REPO" rev-parse --verify --quiet "${HEAD}^{commit}" >/dev/null; then
-      die "head ref not resolvable in repo: $HEAD"
-    fi ;;
-esac
-
-# ---------------------------------------------------------------------------
-# C5 - the ONE pinned diff command, used EVERYWHERE identically (diff_hash,
-# hunk count, symbol/class/hunk recomputation, --print-facts). Pinned flags
-# (no autocrlf rewrite, rename detection on, default a/ b/ prefixes) remove
-# git-config / platform drift so the byte stream — and its sha256 — is stable.
-# WORKTREE mode diffs BASE against the working tree (tracked changes only).
-# Untracked, non-ignored files are INVISIBLE to this diff, so a brand-new
-# uncommitted file would never enter `order` and could go unreviewed while
-# coverage looks complete. Check 2 closes that blind spot by separately
-# enumerating `git ls-files --others --exclude-standard` and requiring each
-# such file to appear in manifest.files[] (see check_coverage).
-# ---------------------------------------------------------------------------
-pinned_diff() {
-  # $@ = extra diff args (e.g. --numstat, --name-status); none = full patch.
-  if [ "$HEAD_IS_WORKTREE" -eq 1 ]; then
-    git -C "$REPO" -c core.autocrlf=false -c diff.renames=true -c diff.noprefix=false \
-        diff "$@" "${BASE}" --
-  else
-    git -C "$REPO" -c core.autocrlf=false -c diff.renames=true -c diff.noprefix=false \
-        diff "$@" "${BASE}...${HEAD}"
+git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository: $REPO"
+REPO="$(git -C "$REPO" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$REPO")"
+for r in "$BASE" "$HEAD"; do
+  git -C "$REPO" rev-parse --verify --quiet "$r^{commit}" >/dev/null ||
+    die "not a commit of this repository (shallow clone?): $r"
+done
+if [ -z "$PRINT" ]; then
+  [ -n "$MANIFEST" ] || die "--manifest is required"
+  [ -n "$DET" ] || die "--det is required"
+  [ -f "$MANIFEST" ] || die "manifest not found: $MANIFEST"
+  [ -d "$DET" ] || die "directory of the tool output not found: $DET"
+  RUN="$(dirname "$MANIFEST")/run.env"
+  if [ -f "$RUN" ]; then
+    # shellcheck disable=SC1090,SC1091
+    [ -n "$PATHSPEC" ] || PATHSPEC="$(. "$RUN" && printf '%s' "${PATHSPEC:-}")"
+    # A tree made for the review is removed once it is over: nothing is left to compare.
+    # shellcheck disable=SC1090,SC1091
+    if (TREE="" CLEANUP=""; . "$RUN"; [ -z "$CLEANUP" ] || [ -d "$TREE" ]); then
+      MOVED="$(bash "$(dirname "$0")/review-moved.sh" --env "$RUN" | tr -d '\r')" || MOVED="${MOVED:-not compared}"
+    fi
   fi
-}
-
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/review-verify.XXXXXX")"
-cleanup() { rm -rf "$WORK"; }
-trap cleanup EXIT
-
-DIFF_FILE="$WORK/diff.patch"
-NUMSTAT_FILE="$WORK/numstat.tsv"
-NAMESTATUS_FILE="$WORK/namestatus.tsv"
-# UNTRACKED_FILE: WORKTREE-only list of untracked, non-ignored files (invisible
-# to the diff). CLASS_TSV: per-path file_class RE-DERIVED by the coverage python,
-# consumed by check_pass_completeness so check 4 never trusts the manifest's own
-# file_class (anti-theater: a code file mislabeled docs/generated can't dodge the
-# macro/micro gate).
-UNTRACKED_FILE="$WORK/untracked.txt"
-CLASS_TSV="$WORK/recomputed_class.tsv"
-: > "$UNTRACKED_FILE"
-: > "$CLASS_TSV"
-pinned_diff               > "$DIFF_FILE"
-pinned_diff --numstat     > "$NUMSTAT_FILE"
-pinned_diff --name-status > "$NAMESTATUS_FILE"
-
-# --print-facts: emit the authoritative diff_hash + hunks_total and exit 0.
-# The model MUST copy these verbatim into the manifest rather than recompute
-# them (its own `git diff` runs through the RTK rewrite and would diverge).
-if [ "$PRINT_FACTS" -eq 1 ]; then
-  pf_hash="$(sha256sum < "$DIFF_FILE" | awk '{print tolower($1)}')"
-  pf_hunks="$(awk '/^@@/ {n++} END {print n+0}' "$DIFF_FILE")"
-  jq -n --arg h "$pf_hash" --argjson n "$pf_hunks" --arg head "$HEAD" \
-        '{diff_hash:$h, hunks_total:$n, head:$head}'
-  exit 0
 fi
 
-# WORKTREE blind-spot: untracked, non-ignored files never enter `git diff BASE`,
-# so they must be enumerated separately and fed through the SAME class+symbol
-# coverage recomputation as diff-backed files (not just checked for manifest
-# presence). See check_coverage's python untracked sub-check.
-if [ "$HEAD_IS_WORKTREE" -eq 1 ]; then
-  git -C "$REPO" ls-files --others --exclude-standard > "$UNTRACKED_FILE" 2>/dev/null \
-    || : > "$UNTRACKED_FILE"
-fi
+# -I: the current directory may be the reviewed tree, whose json.py must not load.
+exec python3 -I - "$REPO" "$BASE" "$HEAD" "${PATHSPEC:-.}" "$PRINT" "$MANIFEST" "$DET" "$MOVED" <<'PY'
+import hashlib, json, os, posixpath, re, subprocess, sys
 
-printf '== review-verify-manifest ==\n'
-printf 'repo=%s base=%s head=%s\n' "$REPO" "$BASE" "$HEAD"
-printf 'manifest=%s det=%s\n\n' "$MANIFEST" "$DET"
+repo, base, head, pathspec, wanted, manifest_path, det, moved = sys.argv[1:9]
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace", newline="\n")
 
-# Accumulators. set -e safe: we never `exit` from a check, only flag.
-STRUCT_FAILS=()           # names of failed structural checks (1-4)
-ELIG_OK=1                 # 1 = approve-eligible, 0 = not
-ELIG_REASON=""
 
-# ===========================================================================
-# CHECK 1 - diff-integrity (recompute diff_hash + hunks_total from pinned diff)
-# ===========================================================================
-check_diff_integrity() {
-  local ok=1
+def git(*args, data=None):
+    r = subprocess.run(["git", "-C", repo] + list(args), input=data,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode != 0:
+        sys.stderr.write("review-verify-manifest: git %s: %s\n"
+                         % (args[0], r.stderr.decode("utf-8", "replace").strip()))
+        sys.exit(3)
+    return r.stdout
 
-  # --- diff_hash ---
-  local actual_hash mani_hash
-  actual_hash="$(sha256sum < "$DIFF_FILE" | awk '{print tolower($1)}')"
-  mani_hash="$(jq -r '.diff_hash // ""' "$MANIFEST" \
-    | awk '{ if (match($0,/[0-9a-fA-F]{64}/)) print tolower(substr($0,RSTART,64)) }')"
 
-  if [ -z "$mani_hash" ]; then
-    fail "diff-integrity: manifest.diff_hash missing or not a sha256"
-    ok=0
-  elif [ "$mani_hash" != "$actual_hash" ]; then
-    fail "diff-integrity: diff_hash mismatch"
-    printf '       expected (git): %s\n' "$actual_hash"
-    printf '       actual (manifest): %s\n' "$mani_hash"
-    ok=0
-  else
-    pass "diff-integrity: diff_hash matches ($actual_hash)"
-  fi
+def text(b):
+    return b.decode("utf-8", "replace")
 
-  # --- hunks_total (count of hunk headers '^@@') ---
-  local actual_hunks mani_hunks
-  actual_hunks="$(awk '/^@@/ {n++} END {print n+0}' "$DIFF_FILE")"
-  mani_hunks="$(jq -r 'if has("hunks_total") then (.hunks_total|tostring) else "" end' "$MANIFEST")"
 
-  if [ -z "$mani_hunks" ] || [ "$mani_hunks" = "null" ]; then
-    fail "diff-integrity: manifest.hunks_total missing"
-    ok=0
-  elif ! printf '%s' "$mani_hunks" | awk '/^[0-9]+$/{exit 0} {exit 1}'; then
-    fail "diff-integrity: manifest.hunks_total is not an integer ($mani_hunks)"
-    ok=0
-  elif [ "$mani_hunks" != "$actual_hunks" ]; then
-    fail "diff-integrity: hunks_total mismatch"
-    printf '       expected (git): %s\n' "$actual_hunks"
-    printf '       actual (manifest): %s\n' "$mani_hunks"
-    ok=0
-  else
-    pass "diff-integrity: hunks_total matches ($actual_hunks)"
-  fi
+def diff(*args):
+    # Every setting of the user that changes the bytes of a patch is pinned here.
+    # The path is a real one, brackets included, never a pattern.
+    return git("--literal-pathspecs", "-c", "core.quotepath=false", "-c", "core.autocrlf=false",
+               "-c", "diff.renames=true", "-c", "diff.noprefix=false",
+               "-c", "diff.mnemonicPrefix=false", "-c", "diff.suppressBlankEmpty=false",
+               "-c", "diff.interHunkContext=0", "-c", "diff.algorithm=default",
+               "-c", "diff.relative=false", "diff", "-O/dev/null", "--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short",
+               "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/", "-U3", *args,
+               "%s...%s" % (base, head), "--", pathspec)
 
-  [ "$ok" -eq 1 ] || STRUCT_FAILS+=("diff-integrity")
-}
 
-# ===========================================================================
-# CHECK 2 - coverage (single python recomputation, PER FILE):
-#   file-class (C2) + symbol-coverage (C1/C3) + anti-paste (C1) + hunks (C4)
-#   + untracked-coverage (WORKTREE-only, bash) for files invisible to the diff.
-# Language-agnostic, best-effort, tolerant. All set logic in python3.
-# Python prints its own [PASS]/[FAIL] lines and a final machine line
-#   __FAILS__ name1,name2,...
-# listing the failed sub-checks (empty = all passed). It always exits 0 on a
-# clean run; a nonzero/absent machine line is treated as an internal error.
-# ===========================================================================
-check_coverage() {
-  local out="$WORK/cov.out" pyrc=0
-  set +e
-  python3 - "$DIFF_FILE" "$NUMSTAT_FILE" "$NAMESTATUS_FILE" "$MANIFEST" "$REPO" \
-            "$UNTRACKED_FILE" "$CLASS_TSV" \
-      > "$out" 2>&1 <<'PY'
-import sys, json, re, os
+# ---- the changed files ------------------------------------------------------
+class File:
+    def __init__(self, status, sim, old, path, mode, blob):
+        self.status, self.sim, self.old, self.path = status, sim, old, path
+        self.mode, self.blob = mode, blob
+        self.hunks, self.binary, self.source = [], False, None
 
-diff_path, numstat_path, namestatus_path, manifest_path, repo = sys.argv[1:6]
-untracked_path = sys.argv[6] if len(sys.argv) > 6 else ""
-class_tsv_path = sys.argv[7] if len(sys.argv) > 7 else ""
 
-# Multi-language keyword / primitive stoplist: NOT symbols, must never enter the
-# REQUIRED set (else generic "name before (" or control-statement contexts would
-# force false failures).
-KEYWORDS = {
-    "if","for","while","switch","return","else","elif","do","case","default",
-    "func","def","function","fn","sub","class","struct","interface","trait",
-    "enum","impl","type","typedef","namespace","module","package","protocol",
-    "record","object","public","private","protected","static","final","async",
-    "await","virtual","override","abstract","sealed","partial","readonly",
-    "internal","friend","inline","extern","register","volatile","constexpr",
-    "noexcept","template","typename","decltype","auto","using","import","from",
-    "export","where","with","try","catch","except","finally","throw","throws",
-    "raise","match","when","select","go","defer","chan","range","in","is","as",
-    "and","or","not","lambda","pub","mut","ref","new","delete","goto","break",
-    "continue","yield","assert","sizeof","typeof","operator","unsafe","extends",
-    "implements","void","const","let","var","val","true","false","nil","null",
-    "none","self","this","super","base","int","uint","float","double","char",
-    "bool","byte","rune","short","long","signed","unsigned","string","str",
-    "error","any","dynamic","print","println","echo",
-}
+files = []
+raw = diff("--raw", "--no-abbrev", "-z").split(b"\0")
+i = 0
+while i < len(raw) and raw[i]:
+    omode, nmode, oblob, nblob, st = text(raw[i]).lstrip(":").split(" ")
+    old = path = text(raw[i + 1])
+    i += 2
+    if st[0] in "RC":
+        path = text(raw[i])
+        i += 1
+    gone = st[0] == "D"
+    files.append(File(st[0], int(st[1:] or 0), old, path,
+                      omode if gone else nmode, oblob if gone else nblob))
 
-DEF_PATTERNS = [
-    r'\bfunc\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)',                          # Go
-    r'\bdef\s+([A-Za-z_]\w*)',                                            # Python/Ruby
-    r'\bfunction\s+\*?\s*([A-Za-z_]\w*)',                                 # JS/PHP
-    r'\bfn\s+([A-Za-z_]\w*)',                                             # Rust
-    r'\bsub\s+([A-Za-z_]\w*)',                                            # Perl
-    r'\b(?:class|struct|interface|trait|impl|enum|type|namespace|'
-    r'module|protocol|record|object)\s+([A-Za-z_]\w*)',                   # many
-]
-ident_re = re.compile(r'[A-Za-z_]\w*')
-
-def strip_noise(text):
-    """C3: strip block comments, string literals, and trailing line comments
-    BEFORE applying DEF_PATTERNS so a `def foo` inside a string/comment never
-    becomes a required symbol (and so docs/comment edits do not false-FAIL)."""
-    text = re.sub(r'/\*.*?\*/', ' ', text)            # /* ... */ (single-line)
-    text = re.sub(r'"(?:\\.|[^"\\])*"', ' ', text)    # "double" strings
-    text = re.sub(r"'(?:\\.|[^'\\])*'", ' ', text)    # 'single' strings
-    text = re.sub(r'`(?:\\.|[^`\\])*`', ' ', text)    # `backtick` strings
-    for mark in ('//', '#'):                          # line comments
-        i = text.find(mark)
-        if i != -1:
-            text = text[:i]
-    return text
-
-def names_from_text(text, signatures_only=False):
-    text = strip_noise(text)
-    found = set(); matched = False
-    for p in DEF_PATTERNS:
-        for m in re.finditer(p, text):
-            found.add(m.group(1)); matched = True
-    if signatures_only:
-        if not matched:
-            return set()
-    elif not matched:
-        # hunk-context fallback: identifier immediately before '(' — the
-        # enclosing function git emits for C/C++/Java/C#/... section headers.
-        m = re.search(r'([A-Za-z_]\w*)\s*\(', text)
-        if m:
-            found.add(m.group(1))
-    return {n for n in found if len(n) > 1 and n.lower() not in KEYWORDS}
-
-def norm(p):
-    p = p.strip()
-    if p.startswith('a/') or p.startswith('b/'):
-        return p[2:]
-    return p
-
-# --- parse the pinned diff into per-file hunks ---
-files = {}     # newpath(normalized) -> {'hunks':[{'ctx','lines'}], 'count'}
-order = []
-cur = None
-def newfile(p):
-    global cur
-    if p not in files:
-        files[p] = {'hunks': [], 'count': 0}
-        order.append(p)
-    cur = p
-def rename_cur(np):
-    global cur
-    if cur is not None and np != cur:
-        files[np] = files.pop(cur)
-        order[order.index(cur)] = np
-        cur = np
-
-try:
-    with open(diff_path, encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
-            line = raw.rstrip('\n')
-            if line.startswith('diff --git '):
-                m = re.match(r'^diff --git (.+) (.+)$', line)
-                if m:
-                    a, b = norm(m.group(1)), norm(m.group(2))
-                    newfile(b if b not in ('dev/null', '/dev/null') else a)
-                else:
-                    newfile(line)
-            elif line.startswith('+++ '):
-                p = line[4:].strip()
-                if p not in ('/dev/null', 'dev/null'):
-                    rename_cur(norm(p))
-            elif line.startswith('@@'):
-                if cur is None:
-                    continue
-                m = re.match(r'^@@[^@]*@@(.*)$', line)
-                files[cur]['hunks'].append({'ctx': m.group(1) if m else '', 'lines': []})
-                files[cur]['count'] += 1
-            elif line.startswith('+') and not line.startswith('+++'):
-                if cur and files[cur]['hunks']:
-                    files[cur]['hunks'][-1]['lines'].append(('+', line[1:]))
-            elif line.startswith('-') and not line.startswith('---'):
-                if cur and files[cur]['hunks']:
-                    files[cur]['hunks'][-1]['lines'].append(('-', line[1:]))
-            elif line.startswith(' '):
-                # context line — kept so an in-body edit can be bound to its
-                # nearest preceding def even when that def line is unchanged.
-                if cur and files[cur]['hunks']:
-                    files[cur]['hunks'][-1]['lines'].append((' ', line[1:]))
-            # '\ No newline at end of file' and headers are ignored.
-except OSError as e:
-    print("coverage: cannot read diff: %s" % e)
-    print("__FAILS__ coverage-internal")
-    sys.exit(0)
-
-# --- numstat -> binary set (added '-' deleted '-') ---
-def clean_numstat_path(p):
-    if '=>' in p:
-        p = re.sub(r'\{[^{}]*=> ?([^{}]*)\}', r'\1', p)
-        if '=>' in p:
-            p = p.split('=>')[-1].strip()
-        p = p.replace('//', '/')
-    return p.strip()
-
+num = diff("--numstat", "-z").split(b"\0")
+i = 0
 binary = set()
-try:
-    with open(numstat_path, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            parts = line.rstrip('\n').split('\t')
-            if len(parts) >= 3 and parts[0] == '-' and parts[1] == '-':
-                binary.add(norm(clean_numstat_path(parts[2])))
-except OSError:
-    pass
+while i < len(num) and num[i]:
+    a, d, p = text(num[i]).split("\t", 2)
+    i += 1
+    if not p:                                  # a rename: old and new path follow
+        p = text(num[i + 1])
+        i += 2
+    if a == "-" and d == "-":
+        binary.add(p)
+for f in files:
+    f.binary = f.path in binary
 
-# --- name-status -> per-path (status-code, similarity) ---
-status = {}
-try:
-    with open(namestatus_path, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            parts = line.rstrip('\n').split('\t')
-            if not parts or not parts[0]:
-                continue
-            code = parts[0]
-            if code[:1] in ('R', 'C') and len(parts) >= 3:
-                sim = int(re.sub(r'\D', '', code) or '0')
-                status[norm(parts[2])] = (code[:1], sim)
-            elif len(parts) >= 2:
-                status[norm(parts[1])] = (code[:1], 0)
-except OSError:
-    pass
+patch = diff()
+diff_hash = hashlib.sha256(patch).hexdigest()
 
-LOCK = {'package-lock.json','yarn.lock','pnpm-lock.yaml','cargo.lock','go.sum',
-        'poetry.lock','gemfile.lock','composer.lock'}
+# The patch gives the files in the order of --raw; a type change makes two sections.
+order = []
+for f in files:
+    order += [f, f] if f.status == "T" else [f]
+cur, section, left = None, -1, [0, 0]
+for line in patch.split(b"\n"):
+    if left[0] > 0 or left[1] > 0:             # inside a hunk: count its lines down
+        kind = line[:1]
+        if kind == b"\\":
+            continue
+        if kind in (b" ", b"-"):
+            left[0] -= 1
+        if kind in (b" ", b"+"):
+            left[1] -= 1
+        cur.hunks[-1]["lines"].append((text(kind), text(line[1:])))
+    elif line.startswith(b"diff --git "):
+        section += 1
+        cur = order[section] if section < len(order) else None
+    elif line.startswith(b"@@") and cur is not None:
+        m = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$", text(line))
+        o, on, n, nn = (int(x) if x is not None else 1 for x in m.groups()[:4])
+        left = [on, nn]
+        cur.hunks.append({"old": (o, on), "new": (n, nn), "ctx": m.group(5), "lines": []})
 
-def generated_marker(path):
-    fp = os.path.join(repo, path)
-    try:
-        with open(fp, encoding="utf-8", errors="replace") as f:
-            head = "".join(f.readline() for _ in range(5)).lower()
-    except OSError:
+# ---- the content of the changed files, in one call --------------------------
+want = [f for f in files if not f.binary and f.mode != "160000"]
+if want:
+    out = git("cat-file", "--batch", data="".join(f.blob + "\n" for f in want).encode())
+    at = 0
+    for f in want:
+        end = out.index(b"\n", at)
+        header = out[at:end].split()
+        at = end + 1
+        if len(header) == 3:
+            f.source = text(out[at:at + int(header[2])])
+            at += int(header[2]) + 1
+
+# ---- class ------------------------------------------------------------------
+GATED = ("code", "config", "iac")
+LOCK = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "cargo.lock", "go.sum",
+        "poetry.lock", "gemfile.lock", "composer.lock"}
+MARKS = ("do not edit", "autogenerated", "@generated", "code generated by")
+
+
+def classify(f):
+    name, low = os.path.basename(f.path).lower(), f.path.lower()
+    ext = name.rsplit(".", 1)[-1] if "." in name else ""
+    if f.binary:
+        return "binary"
+    if f.status == "R" and f.sim == 100:
+        return "rename"
+    if name in LOCK or f.mode == "160000":     # a submodule is a pinned dependency
+        return "lockfile"
+    if (re.search(r"(_generated\.|\.pb\.|_pb2\.py$|\.gen\.)", low)
+            or re.search(r"(^|/)openapi", low)
+            or any(k in "\n".join((f.source or "").split("\n")[:5]).lower() for k in MARKS)):
+        return "generated"
+    if re.search(r"(^|/)(vendor|node_modules|third_party|\.venv|Pods|\.cargo)/", f.path):
+        return "vendored"
+    if ext in ("tf", "tfvars", "hcl", "proto", "asn1", "asn"):
+        return "iac"
+    if name == "dockerfile" or name.endswith(".dockerfile"):
+        return "iac"
+    if re.search(r"(^|/)(k8s|helm|charts|ansible|\.github/workflows)/", f.path):
+        return "iac"
+    if ext in ("json", "yaml", "yml", "toml", "ini", "env", "properties", "conf", "cfg"):
+        return "config"
+    if ext in ("md", "rst", "txt", "adoc") or re.search(r"(^|/)docs/", f.path):
+        return "docs"
+    return "code"
+
+
+# A new file is a source only when its name says so: tools write any other extension.
+SOURCE = set("""go rs c h cc cpp cxx hpp hh hxx m mm java kt kts swift scala groovy gradle js jsx mjs cjs ts tsx mts cts
+vue svelte php cs fs vb css scss sass less dart zig py pyi pyx ipynb rb pl pm lua hs elm ml mli clj cljs ex exs erl hrl jl r
+nim cr d v sv vhd vhdl adb ads asm s sol sh bash zsh fish ksh bats ps1 psm1 bat cmd awk sql proto asn1 asn thrift graphql
+tf tfvars hcl nomad rego cue nix yaml yml toml ini env properties conf cfg mk mak cmake am ac in bzl bazel csproj fsproj
+vbproj sln props targets gemspec cabal service timer socket j2 tpl tmpl dockerfile""".split())
+SOURCE_NAME = re.compile(
+    r"(?:gnu)?makefile|(?:docker|container|jenkins|vagrant|rake|gem|pod|proc|just|tilt|earth|brew)file(?:\..*)?|justfile|"
+    r"build|workspace|configure|go\.(?:mod|work)|cmakelists\.txt|(?:requirements|constraints)[^/]*\.txt|"
+    r"(?:pom|build|ivy|web|androidmanifest)\.xml|"
+    r"(?:package|composer|deno|angular|nx|turbo|lerna|biome|renovate|vercel|global|nuget|cdk|manifest|project|"
+    r"[tj]sconfig[^/]*|appsettings[^/]*|\.[\w-]+rc|[^/]+\.config)\.json|\.[\w-]+rc")
+# Folders that only reports and caches have; a report of coverage holds scripts and styles.
+WRITTEN = re.compile(r"(?:^|/)(?:(?:htmlcov|lcov-report|\.nyc_output|test-results|playwright-report|allure-(?:results|report)|"
+                     r"__pycache__|\.[\w-]*cache)/|coverage/.*\.(?:js|css)$)")
+
+
+def is_source(f):
+    if classify(f) in ("binary", "lockfile", "generated", "vendored") or WRITTEN.search(f.path):
         return False
-    return any(k in head for k in
-               ('do not edit', 'autogenerated', '@generated', 'code generated by'))
+    name = os.path.basename(f.path).lower()
+    return bool(SOURCE_NAME.fullmatch(name)) or "." in name and name.rsplit(".", 1)[-1] in SOURCE
 
-def classify(path):
-    blow = os.path.basename(path).lower()
-    plow = path.lower()
-    ext = blow.rsplit('.', 1)[-1] if '.' in blow else ''
-    st = status.get(path)
-    if path in binary:
-        return 'binary'
-    if st and st[0] == 'R' and st[1] == 100:
-        return 'rename'
-    if blow in LOCK:
-        return 'lockfile'
-    if re.search(r'(_generated\.|\.pb\.go$|\.pb\.|_pb2\.py$|\.gen\.)', plow) \
-       or re.search(r'(^|/)openapi', plow) or generated_marker(path):
-        return 'generated'
-    if re.search(r'(^|/)(vendor|node_modules|third_party|\.venv|Pods|\.cargo)/', path):
-        return 'vendored'
-    # C10: .proto / .asn1 / .asn classified like iac so the wire-break
-    # micro_per_hunk checklist (field renumber, required<->optional, ETSI/3GPP
-    # X1/X2/X3) is reachable.
-    if ext in ('tf', 'tfvars', 'hcl', 'proto', 'asn1', 'asn'):
-        return 'iac'
-    if blow == 'dockerfile' or blow.endswith('.dockerfile') or plow.endswith('/dockerfile'):
-        return 'iac'
-    if re.search(r'(^|/)(k8s|helm|charts|ansible)/', path) or '/.github/workflows/' in '/' + path:
-        return 'iac'
-    if ext in ('json','yaml','yml','toml','ini','env','properties','conf','cfg'):
-        return 'config'
-    if ext in ('md','rst','txt','adoc') or re.search(r'(^|/)docs/', path):
-        return 'docs'
-    return 'code'
 
-def class_ok(recomputed, declared):
-    if recomputed == declared:
-        return True
-    cfg = {'config', 'iac'}            # interchangeable (identical coverage tier)
-    return recomputed in cfg and declared in cfg
-
-# --- manifest ---
-try:
-    with open(manifest_path, encoding="utf-8", errors="replace") as fh:
-        man = json.load(fh)
-except (OSError, ValueError) as e:
-    print("coverage: cannot read manifest: %s" % e)
-    print("__FAILS__ coverage-internal")
+if wanted == "sources":
+    with open(manifest_path, "rb") as fh:
+        asked = [p for p in fh.read().split(b"\0") if p]
+    for p in asked:
+        full = os.path.join(os.fsencode(repo), p)
+        start = b""
+        if os.path.isfile(full) and not os.path.islink(full):
+            with open(full, "rb") as fh:
+                start = fh.read(8000)
+        elif os.path.isdir(full):              # a repository of its own
+            continue
+        f = File("A", 0, text(p), text(p), "100644", "")
+        f.binary, f.source = b"\0" in start, text(start)
+        if is_source(f):
+            sys.stdout.buffer.write(p + b"\0")
     sys.exit(0)
 
-mfiles = {}            # normpath -> set(tokens)
-manifest_class = {}    # normpath -> declared class
-manifest_hunks = {}    # normpath -> declared hunks
-antipaste = []
-for f in (man.get("files") or []):
-    p = norm(str(f.get("path", "")))
-    toks = set()
-    for s in (f.get("symbols_inspected") or []):
-        s = str(s)
-        st_toks = ident_re.findall(s)
-        if ('\n' in s) or (len(s) > 120) or ('@@' in s) or (len(st_toks) > 12):
-            antipaste.append((p, s.replace('\n', '\\n')[:80]))
-        toks.update(st_toks)
-    mfiles[p] = toks
-    manifest_class[p] = f.get("file_class")
-    manifest_hunks[p] = f.get("hunks")
 
-recomputed = {p: classify(p) for p in order}
+# ---- symbols ----------------------------------------------------------------
+KEYWORDS = set("""if for while switch return else elif do case default func def function fn sub
+class struct interface trait enum impl type typedef namespace module package protocol record
+object public private protected static final async await virtual override abstract sealed partial
+readonly internal friend inline extern register volatile constexpr noexcept template typename
+decltype auto using import from export where with try catch except finally throw throws raise
+match when select go defer chan range in is as and or not lambda pub mut ref new delete goto
+break continue yield assert sizeof typeof operator unsafe extends implements void const let var
+val true false nil null none self this super base int uint float double char bool byte rune
+short long signed unsigned string str error any dynamic print println echo""".split())
+MOD = (r"^\s*(?:(?:export|default|public|private|protected|internal|static|final|abstract|sealed|"
+       r"partial|open|data|async|unsafe|override|implicit|private_class_method|pub(?:\([^)]*\))?|"
+       r"template\s*<[^>]*>|typedef)\s+)*")
+FUNCS = [re.compile(p) for p in (
+    r"\bfunc\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)\s*[(<\[]",
+    MOD + r"def\s+(?:self\.)?([A-Za-z_]\w*)",
+    r"\bfunction\s*\*?\s+([A-Za-z_]\w*)\s*[(<]",
+    r"^\s*function\s+([A-Za-z_]\w*)\s*(?:\{|$)",
+    r"\bfn\s+([A-Za-z_]\w*)\s*[(<]",
+    MOD + r"sub\s+([A-Za-z_]\w*)",
+    MOD + r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?"
+          r"(?:function\b|\([^)]*\)[^=]*=>|\w+\s*=>)",
+)]
+TYPES = [re.compile(p) for p in (
+    MOD + r"(?:class|struct|interface|trait|enum(?:\s+class)?|type|namespace|module|protocol|"
+          r"record|object)\s+([A-Za-z_]\w*)",
+    MOD + r"impl(?:<[^>]*>)?\s+(?:[\w:<>]+\s+for\s+)?([A-Za-z_]\w*)",
+)]
+# name(...) and its opening brace: a method, a C or a shell function. A statement
+# with a block has the same shape.
+HEAD = (r"^\s*(?!(?:if|for|foreach|while|switch|match|return|else|elif|when|with|unless|until|go|defer|"
+        r"select|case|do|new|throw|yield|await|guard|synchronized|using|lock|catch|try|loop)\b)"
+        r"(?:[\w$<>\[\],.:*&?~@]+\s+)*[*&]*(?:\w+::)*~?([A-Za-z_$][\w$]*)\s*\(")
+# What follows the name of a type: `struct foo *f(int x) {` is a function, not a type.
+TYPE_REST = re.compile(r"\s*(?:<[^()]*>\s*)?(?:$|[({]|:(?!:)|@|(?:extends|implements|permits|with|where|private|"
+                       r"protected|internal|public|constructor)\b)")
+METHOD = re.compile(HEAD + r"(?:[^()]|\([^()]*\))*\)[^;=(){}]*\{")
+HEAD = re.compile(HEAD)
+REMARK = ("//", "#", "@", "*", "/*", "--")
+# Marks by language: `/*)` is a branch of a shell `case`, and three quotes are two
+# strings in Go. A mark read in the wrong language hides the code below it.
+SLASH = set("""go rs c h cc cpp cxx hpp hh hxx m mm java kt kts swift scala groovy gradle js jsx mjs cjs ts tsx
+mts cts vue svelte php cs css scss less dart sql v sv sol d proto zig""".split())
+TRIPLE = {'"""': set("py pyi java kt kts swift scala groovy gradle cs dart ex exs jl".split()),
+          "'''": set("py pyi groovy gradle dart".split())}
+DASHES = set("sql lua hs elm adb ads vhd vhdl".split())
+# Where `name(...) {` inside a function can only be a method, never a call with a block.
+METHODS_ONLY = set("js jsx mjs cjs ts tsx mts cts vue svelte java cs php dart".split())
+STRING = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'")
+IMPORT = re.compile(r"(?:import\b(?!\s*\(\s*\S)|from\b.*\bimport\b|(?:package|using|use|include)\b(?!\s*[(.=])|#\s*(?:include|import)\b|"
+                    r"(?:require|require_once|require_relative)\b[\s(]*[\"'][^\"']*[\"']\s*\)?\s*;?$)")
 
-# --- WORKTREE untracked files (invisible to the diff) -------------------------
-# A brand-new uncommitted file never enters `order`, so without this it could
-# fake-pass by being declared (e.g.) docs/generated with micro_pass "N/A" while
-# its real source goes unreviewed. Feed each through the SAME recomputation:
-#   * re-derive file_class from path/content (so a mislabel is caught here);
-#   * for code files, require symbols_inspected to cover the file's top-level
-#     defs (the whole new file is "changed", so every def is in scope).
-untracked = []
-if untracked_path and os.path.exists(untracked_path):
-    try:
-        with open(untracked_path, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                up = norm(line.strip())
-                if up:
-                    untracked.append(up)
-    except OSError:
-        pass
 
-untracked_class = {up: classify(up) for up in untracked}
-untracked_req = {}
-for up in untracked:
-    if untracked_class[up] != 'code':
-        continue
-    req = set()
-    try:
-        with open(os.path.join(repo, up), encoding="utf-8", errors="replace") as f:
-            for raw in f:
-                req |= names_from_text(raw, signatures_only=True)
-    except OSError:
-        pass
-    untracked_req[up] = req
+def extension(path):
+    name = os.path.basename(path).lower()
+    return name.rsplit(".", 1)[-1] if "." in name else ""
 
-# Emit the RE-DERIVED class for every diff-backed AND untracked path so
-# check_pass_completeness (check 4) gates on the recomputed class, never the
-# manifest's self-declared file_class.
-if class_tsv_path:
-    try:
-        with open(class_tsv_path, "w", encoding="utf-8") as cf:
-            for p in order:
-                cf.write("%s\t%s\n" % (p, recomputed[p]))
-            for up in untracked:
-                cf.write("%s\t%s\n" % (up, untracked_class[up]))
-    except OSError:
-        pass
 
-# --- sub-check: file-class (C2) ---
-class_fail = []
-for p in order:
-    dec = manifest_class.get(p)
-    if dec is None:
-        continue   # missing entry caught by hunk-accounting
-    if not class_ok(recomputed[p], dec):
-        class_fail.append((p, recomputed[p], dec))
+def opens(s, ext):
+    """The mark that a line opens and leaves open: a block comment, a text in three quotes."""
+    if ext in SLASH and s.startswith("/*") and "*/" not in s:
+        return "*/"
+    marks, i = [q for q in TRIPLE if ext in TRIPLE[q]], 0
+    while marks and i < len(s):
+        q = next((q for q in marks if s.startswith(q, i)), None)
+        if q:
+            end = s.find(q, i + 3)
+            if end < 0:
+                return q
+            i = end + 3
+            continue
+        if s[i] == "#" and ext in ("py", "pyi") or s.startswith("//", i) and ext in SLASH:
+            break
+        m = STRING.match(s, i)
+        i = m.end() if m else i + 1
+    return None
 
-# --- sub-check: symbol-coverage (C1/C3) — only code files ---
-sym_fail = []
-total_required = 0
-for p in order:
-    if recomputed[p] != 'code':
-        continue
-    req = set()
-    in_fence = False
-    for h in files[p]['hunks']:
-        # The hunk-header context git emits is the section heading (usually the
-        # enclosing decl) — seed it as the nearest preceding def.
-        ctx_defs = names_from_text(h['ctx'], signatures_only=False)
-        req |= ctx_defs
-        last_def = next(iter(ctx_defs)) if ctx_defs else None
-        for kind, raw in h['lines']:
-            t = raw.strip()
-            if t.startswith('```'):                # C3: skip fenced code blocks
-                in_fence = not in_fence
-                continue
-            if in_fence or not t:
-                continue
-            d = names_from_text(raw, signatures_only=True)
-            if d:
-                # this line is itself a definition (added/removed/context)
-                req |= d if kind in ('+', '-') else set()
-                last_def = sorted(d)[0]
-            elif kind in ('+', '-'):
-                # in-body edit: bind it to the nearest preceding def (C3)
-                if last_def is not None:
-                    req.add(last_def)
-    if not req:
-        continue
-    total_required += len(req)
-    toks = mfiles.get(p)
-    if toks is None:
-        sym_fail.append((p, "NO MANIFEST ENTRY", sorted(req)[:20]))
-        continue
-    missing = sorted(n for n in req if n not in toks)
-    if missing:
-        sym_fail.append((p, "missing", missing[:20]))
 
-# --- sub-check: hunk-accounting (C4) ---
-hunk_fail = []
-for p in order:
-    if p not in manifest_hunks:
-        hunk_fail.append((p, "not in manifest", files[p]['count'], None))
-        continue
-    mh = manifest_hunks[p]
-    if mh != files[p]['count']:
-        hunk_fail.append((p, "per-file count", files[p]['count'], mh))
-htotal = man.get("hunks_total")
-sum_manifest = sum(v for v in manifest_hunks.values() if isinstance(v, int))
-sum_mismatch = isinstance(htotal, int) and sum_manifest != htotal
+def last_lines(lines):
+    """The last line that holds each closing mark: one that never closes opens nothing."""
+    return dict((q, max([k for k, l in enumerate(lines) if q in l] or [-1])) for q in ("*/", '"""', "'''"))
 
-# --- sub-check: untracked-coverage (WORKTREE) — real class+symbol gate ---
-untracked_fail = []
-for up in untracked:
-    toks = mfiles.get(up)
-    if toks is None:
-        untracked_fail.append((up, "absent from manifest.files[]", []))
-        continue
-    dec = manifest_class.get(up)
-    if dec is not None and not class_ok(untracked_class[up], dec):
-        untracked_fail.append(
-            (up, "file-class recomputed=%s manifest=%s" % (untracked_class[up], dec), []))
-    req = untracked_req.get(up, set())
-    if req:
-        missing = sorted(n for n in req if n not in toks)
-        if missing:
-            untracked_fail.append((up, "symbols missing", missing[:20]))
 
-# --- report ---
-fails = []
+def asides(lines, ext):
+    """For each line, whether it is no code to read: blank, a comment, an import, a bracket."""
+    out, comment, block, last = [], None, False, last_lines(lines)
+    for k, line in enumerate(lines):
+        s = line.strip()
+        if comment:
+            out.append(not s.partition(comment)[2].strip())
+            comment = None if comment in s else comment
+            continue
+        if block:                              # the names of an import on several lines
+            out.append(True)
+            block = not re.search(r"[)}]", s)
+            continue
+        if ext in SLASH and s.startswith("/*"):
+            if "*/" in s:
+                out.append(not s.rpartition("*/")[2].strip())
+            else:
+                out.append(last["*/"] > k)
+                comment = "*/" if last["*/"] > k else None
+            continue
+        # `#` opens a directive or an attribute in C, Rust and C#, `--x` an option in a shell.
+        if ext == "php":
+            remark = re.match(r"//|\*(?:\s|/|$)|#(?!\[)", s)
+        elif ext in SLASH or ext in DASHES:
+            remark = re.match(r"//|\*(?:\s|/|$)" if ext in SLASH else r"--", s) or ext == "sql" and s.startswith("--")
+        else:
+            remark = re.match(r"#(?!!)", s)
+        said = not remark and IMPORT.match(s) and not re.search(r";\s*[^\s/]", s)
+        out.append(bool(remark or said) or not re.search(r"\w", s))
+        block = bool(said and re.search(r"[({][^)}]*$", s))
+    return out
 
-if class_fail:
-    print("[FAIL] file-class: recomputed class disagrees with manifest:")
-    for p, rc, dec in class_fail:
-        print("        %s: recomputed=%s manifest=%s" % (p, rc, dec))
-    fails.append("file-class")
-else:
-    print("[PASS] file-class: all declared file_class match the recomputed class")
 
-if sym_fail:
-    print("[FAIL] symbol-coverage: per-file under-enumeration of changed symbols:")
-    for p, why, names in sym_fail:
-        print("        %s (%s): %s" % (p, why, ", ".join(names)))
-    fails.append("symbol-coverage")
-else:
-    print("[PASS] symbol-coverage: every code file's symbols_inspected covers its "
-          "%d required symbol(s)" % total_required)
+def body_of(s, name):
+    """What follows a name on its line, without arguments nor type parameters: the braces
+    left are those of a body."""
+    s, was = name + strip_noise(s).partition(name)[2], None
+    while s != was:
+        was, s = s, re.sub(r"\([^()]*\)|(?<=\w)<[^<>();]*>", " ", s)
+    return s.split("(")[0]
 
-if antipaste:
-    print("[FAIL] anti-paste: symbols_inspected holds diff-like / oversized token(s):")
-    for p, s in antipaste[:20]:
-        print("        %s: \"%s\"" % (p, s))
-    fails.append("anti-paste")
-else:
-    print("[PASS] anti-paste: symbols_inspected tokens are clean (no diff paste)")
 
-if hunk_fail or sum_mismatch:
-    print("[FAIL] hunk-accounting: per-file hunks / sum disagree with git:")
-    for p, why, actual, declared in hunk_fail:
-        print("        %s (%s): git=%s manifest=%s" % (p, why, actual, declared))
-    if sum_mismatch:
-        print("        sum(files[].hunks)=%s != hunks_total=%s" % (sum_manifest, htotal))
-    fails.append("hunk-accounting")
-else:
-    print("[PASS] hunk-accounting: per-file hunks match git and sum==hunks_total")
+def strip_noise(s):
+    s = re.sub(r"/\*.*?\*/", " ", s)
+    for q in ('"', "'", "`"):
+        s = re.sub(r"%s(?:\\.|[^%s\\])*%s" % (q, q, q), " ", s)
+    for mark in ("//", "#"):
+        at = s.find(mark)
+        if at != -1:
+            s = s[:at]
+    return s
 
-if untracked_fail:
-    print("[FAIL] untracked-coverage: WORKTREE untracked file(s) under-covered "
-          "(real class+symbol gate, not mere manifest presence):")
-    for up, why, names in untracked_fail:
-        print("        %s (%s): %s" % (up, why, ", ".join(names)))
-    fails.append("untracked-coverage")
-elif untracked:
-    print("[PASS] untracked-coverage: all %d untracked WORKTREE file(s) pass "
-          "class+symbol coverage" % len(untracked))
 
-print("__FAILS__ " + ",".join(fails))
-sys.exit(0)
-PY
-  pyrc=$?
-  set -e
+class Def:
+    def __init__(self, name, func, first, last):
+        self.name, self.func, self.first, self.last, self.flat = name, func, first, last, False
 
-  # echo python's human-readable lines (everything but the machine line)
-  grep -v '^__FAILS__ ' "$out" || true
+    def __str__(self):
+        return "%s@%d-%d" % (self.name, self.first, self.last)
 
-  if ! grep -q '^__FAILS__ ' "$out"; then
-    fail "coverage: internal verifier error (python rc=$pyrc, no result line)"
-    STRUCT_FAILS+=("coverage-internal")
-    return 0
-  fi
 
-  local fl
-  fl="$(grep '^__FAILS__ ' "$out" | tail -1 | sed 's/^__FAILS__ //')"
-  if [ -n "$fl" ]; then
-    local oldifs="$IFS" name
-    IFS=','
-    for name in $fl; do
-      [ -n "$name" ] && STRUCT_FAILS+=("$name")
-    done
-    IFS="$oldifs"
-  fi
-  # NOTE: WORKTREE untracked-file coverage is now enforced INSIDE the python
-  # recomputation above (untracked-coverage sub-check): every untracked file is
-  # run through the same file_class re-derivation AND symbol coverage gate as a
-  # diff-backed file, not merely checked for manifest presence. The list comes
-  # from $UNTRACKED_FILE (populated once, before the checks run).
-}
+def definition(lines, k):
+    """(name, is a function, by its shape alone) for line k, None when it defines nothing."""
+    s = strip_noise(lines[k])
+    for p in FUNCS:
+        m = p.search(s)
+        if m:
+            return m.group(1), True, False
+    if HEAD.match(s):
+        k += 1                                 # the arguments, then a brace on its own line
+        while s.count("(") > s.count(")") and k < len(lines) and len(s) < 2000:
+            s += " " + strip_noise(lines[k])
+            k += 1
+        if k < len(lines) and lines[k].strip().startswith("{"):
+            s += " {"
+        m = METHOD.match(s)
+        if m and m.group(1) not in ("function", "func", "fn", "if", "for", "while", "switch", "catch"):
+            t = TYPES[0].search(s)             # `class A(x) : B(x) {` is a type
+            if t and TYPE_REST.match(s, t.end()):
+                return t.group(1), False, False
+            return m.group(1), True, True
+    for p in TYPES:
+        m = p.search(s)
+        if m and m.group(1) not in KEYWORDS:
+            return m.group(1), False, False
+    return None
 
-# ===========================================================================
-# CHECK 3 - tier-authenticity (.out exists; exit/findings match capture)
-# Mirrors the tier runner: file = "${tool//[^a-zA-Z0-9]/_}.out",
-# findings column = line count of that .out (wc -l). Both cross-checked
-# against DET/_table.tsv (tool\tstatus\texit\tfindings).
-# ===========================================================================
-check_tier_authenticity() {
-  local c3_fail=0 tiers
-  tiers="$(jq -r '.tiers[]? | [(.tool//""),(.status//""),(.exit|tostring),(.findings|tostring)] | @tsv' "$MANIFEST")"
 
-  if [ -z "$tiers" ]; then
-    pass "tier-authenticity: no tiers declared (nothing to verify)"
-    return 0
-  fi
+def indent(line):
+    return len(line.expandtabs()) - len(line.expandtabs().lstrip())
 
-  local tool status exit_f findings_f
-  while IFS=$'\t' read -r tool status exit_f findings_f; do
-    [ -n "$tool" ] || continue
-    case "$status" in
-      absent|na|"" )  # no .out is expected for absent/na tiers
-        info "tier-authenticity: $tool status=$status (no .out expected)"
-        continue ;;
-    esac
 
-    # status implies a real run (ran|failed|...): the manifest MUST carry numeric
-    # exit + findings. A null/absent/non-numeric value is a fabricated tier (the
-    # .out file alone does NOT encode exit status), so it FAILS rather than being
-    # silently skipped.
-    if [ -z "$exit_f" ] || [ "$exit_f" = "null" ] || ! printf '%s' "$exit_f" | grep -Eq '^-?[0-9]+$'; then
-      fail "tier-authenticity: $tool status=$status but exit is null/absent/non-numeric ($exit_f)"
-      c3_fail=1
-      continue
-    fi
-    if [ -z "$findings_f" ] || [ "$findings_f" = "null" ] || ! printf '%s' "$findings_f" | grep -Eq '^[0-9]+$'; then
-      fail "tier-authenticity: $tool status=$status but findings is null/absent/non-numeric ($findings_f)"
-      c3_fail=1
-      continue
-    fi
+def flat(s):
+    """A function written as one expression, without a brace: `f = x => y`, `def f(x) = y`."""
+    head, arrow, body = strip_noise(s).rpartition("=>")
+    if arrow and re.match(MOD + r"(?:const|let|var)\b", head):
+        return "{" not in body
+    s = re.sub(r"\([^()]*\)", " ", strip_noise(s))
+    return bool(re.match(MOD + r"def\b[^{]*\s=(?:\s[^{]*)?$", s))
 
-    # Resolve the captured .out file (sanitised whole string and first token)
-    local san_full san_first first out cand
-    san_full="${tool//[^a-zA-Z0-9]/_}"
-    first="${tool%% *}"
-    san_first="${first//[^a-zA-Z0-9]/_}"
-    out=""
-    for cand in "$DET/$san_full.out" "$DET/$san_first.out"; do
-      if [ -f "$cand" ]; then out="$cand"; break; fi
-    done
 
-    if [ -z "$out" ]; then
-      fail "tier-authenticity: $tool status=$status but no captured .out in DET"
-      printf '       looked for: %s.out , %s.out\n' "$san_full" "$san_first"
-      c3_fail=1
-      continue
-    fi
+def scan(lines, ext):
+    """The definitions of a text, in order, each with the lines it holds: up to its
+    closing brace, else up to the next line that its indentation leaves out."""
+    found, still, quiet, python, last = [], [], None, ext in ("py", "pyi"), last_lines(lines)
+    for k, line in enumerate(lines):
+        s = line.strip()
+        if quiet:                              # a block comment, a text in three quotes
+            if quiet in s:                     # and what follows may open another
+                quiet = opens(s.partition(quiet)[2], ext)
+                quiet = quiet if quiet and last[quiet] > k else None
+            continue
+        if not s or len(s) > 2000 or s.startswith("*"):
+            continue
+        mark = opens(s, ext)
+        quiet = mark if mark and last[mark] > k else None
+        if quiet == "*/":
+            continue
+        width = indent(line)
+        what = definition(lines, k)
+        over = [n for n, (w, d) in enumerate(still) if d.flat and w >= width]
+        if over and s[0] not in ")]}{":        # an expression ends with its indentation
+            for w, d in still[over[0]:]:
+                d.last = k
+            del still[over[0]:]
+        if what and what[2] and ext not in METHODS_ONLY:
+            around = [d for w, d in still if w < width]
+            if around and around[-1].func:     # a call that takes a block, a loop macro
+                what = None
+        closes = not python and re.match(r"\}|end\b(?!\s*=)", s) and not s.endswith("{")
+        if what or closes or (python and s[0] not in ")]}#"):
+            while still and still[-1][0] >= width:
+                w, d = still.pop()
+                d.last = k + 1 if closes and w == width else k
+        if what:
+            d = Def(what[0], what[1], k + 1, len(lines))
+            found.append(d)
+            bare = body_of(s, d.name)
+            opened = k + 1 < len(lines) and lines[k + 1].strip().startswith("{")
+            if opened:                         # `f(): { a: number }`, its body on the next line
+                bare = re.sub(r":\s*\{[^{}]*\}\s*$", "", bare)
+            if not python and (bare.count("{") == bare.count("}") > 0
+                               or ("{" not in bare and bare.rstrip().endswith(";"))):
+                d.last = k + 1
+            else:
+                d.flat = not python and flat(s) and not opened
+                still.append((width, d))
+    for d in found:                            # what stands above the next one is not its end
+        while d.last > d.first and (not lines[d.last - 1].strip()
+                                    or lines[d.last - 1].strip().startswith(REMARK)):
+            d.last -= 1
+    return found
 
-    # Recompute findings = line count of the .out (same as the runner's wc -l)
-    local actual_lines
-    actual_lines="$(wc -l < "$out")"; actual_lines="${actual_lines// /}"
 
-    if [ "$findings_f" != "$actual_lines" ]; then
-      fail "tier-authenticity: $tool findings mismatch"
-      printf '       expected (%s line count): %s\n' "$(basename "$out")" "$actual_lines"
-      printf '       actual (manifest): %s\n' "$findings_f"
-      c3_fail=1
-    fi
+def hunk_span(f, h):
+    """The lines of a hunk, all of them in the file."""
+    if f.status == "D" or not f.lines:
+        start, n = h["old"]
+        return max(start, 1), max(start + n - 1, 1)
+    start, n = h["new"]
+    if n:
+        return start, start + n - 1
+    return max(start, 1), min(start + 1, len(f.lines))   # a removal: the lines around it
 
-    # _table.tsv is the ONLY source of truth for exit codes (.out files do not
-    # encode exit status), so it is MANDATORY for any run-implying tier: a
-    # missing file or a missing row means the exit code cannot be validated ->
-    # FAIL rather than pass with no evidence.
-    if [ ! -f "$DET/_table.tsv" ]; then
-      fail "tier-authenticity: $tool status=$status but DET/_table.tsv is missing (exit code unverifiable)"
-      c3_fail=1
-      continue
-    fi
-    local row tbl_exit tbl_find
-    row="$(awk -F'\t' -v t="$tool" -v t2="$first" '$1==t || $1==t2 {print; exit}' "$DET/_table.tsv")"
-    if [ -z "$row" ]; then
-      fail "tier-authenticity: $tool status=$status but no matching row in DET/_table.tsv"
-      printf '       looked for tool label: %s (or %s)\n' "$tool" "$first"
-      c3_fail=1
-      continue
-    fi
-    tbl_exit="$(printf '%s' "$row" | awk -F'\t' '{print $3}')"
-    tbl_find="$(printf '%s' "$row" | awk -F'\t' '{print $4}')"
-    if [ -z "$tbl_exit" ] || [ "$exit_f" != "$tbl_exit" ]; then
-      fail "tier-authenticity: $tool exit mismatch"
-      printf '       expected (_table.tsv): %s\n' "$tbl_exit"
-      printf '       actual (manifest): %s\n' "$exit_f"
-      c3_fail=1
-    fi
-    if [ -n "$tbl_find" ] && [ "$tbl_find" != "$actual_lines" ]; then
-      fail "tier-authenticity: $tool captured table/.out inconsistent (tampering)"
-      printf '       _table.tsv findings: %s , .out line count: %s\n' "$tbl_find" "$actual_lines"
-      c3_fail=1
-    fi
 
-    [ "$c3_fail" -eq 1 ] || info "tier-authenticity: $tool ok (exit=$exit_f findings=$actual_lines)"
-  done <<< "$tiers"
+def targets(f):
+    """The names that changed in a file, and what has to be read, with its lines."""
+    if f.cls not in GATED:
+        return [], []
+    whole = [Def("", False, *hunk_span(f, h)) for h in f.hunks]
+    if f.cls != "code" or f.status == "D" or not f.lines:
+        return [], whole
+    ext = extension(f.path)
+    known, aside = scan(f.lines, ext), asides(f.lines, ext) + [True, True]
+    inner = [None] * (len(f.lines) + 2)
+    for d in known:                            # the innermost comes last
+        inner[d.first:d.last + 1] = [d] * (d.last + 1 - d.first)
+    out, changed_names = {}, {}
+    for h, hunk in zip(f.hunks, whole):
+        here, loose = {}, False
+        n = h["new"][0] + (0 if h["new"][1] else 1)
+        added, k = {}, n
+        for kind, _ in h["lines"]:
+            if kind == "+" and inner[k] and inner[k].first == k:
+                added[inner[k].name] = inner[k]
+            k += kind != "-"
+        before = [line for kind, line in h["lines"] if kind != "+"]
+        gone, past = dict((d.first - 1, d) for d in scan(before, ext)), asides(before, ext)
+        last, o = inner[n - 1], 0
+        for kind, line in h["lines"]:
+            s = line.strip()
+            if kind == "-":
+                if o in gone:                  # removed, or only its first line changed
+                    d = gone[o]
+                    last = added.pop(d.name, None) or Def(d.name, d.func, hunk.first, hunk.last)
+                elif last and n - 1 == last.last and indent(line) <= indent(f.lines[last.first - 1]):
+                    last = None                # right after the end of a definition
+                at = last
+            else:
+                at = last = inner[n]
+            if kind != " " and s:
+                if at:
+                    here[str(at)] = at
+                elif not (past[o] if kind == "-" else aside[n - 1]):
+                    loose = True
+            n += kind != "-"
+            o += kind != "+"
+        changed_names.update((d.name, None) for d in here.values())
+        if loose or not any(d.func for d in here.values()):
+            if not loose:
+                here = {}
+            here[str(hunk)] = hunk
+        out.update(here)
+    return list(changed_names), sorted(out.values(), key=lambda d: (d.first, -d.last))
 
-  if [ "$c3_fail" -eq 0 ]; then
-    pass "tier-authenticity: all ran/failed tiers map to real captured output"
-  else
-    STRUCT_FAILS+=("tier-authenticity")
-  fi
-}
 
-# ===========================================================================
-# CHECK 4 - pass-completeness (code/config/iac need macro+micro)
-# ===========================================================================
-check_pass_completeness() {
-  # The gate keys on the RE-DERIVED file_class (CLASS_TSV, written by
-  # check_coverage's python) — NOT the manifest's self-declared file_class — so a
-  # changed code/config/iac file cannot dodge the macro/micro gate by mislabeling
-  # itself docs/generated. A code|config|iac file FAILS when macro_pass!=true, or
-  # micro_pass is missing / false / null, or (code only) micro_pass is an
-  # "N/A …"/"deferred …" string.
-  local out="$WORK/passcomp.out" pyrc=0
-  set +e
-  python3 - "$MANIFEST" "$CLASS_TSV" > "$out" 2>&1 <<'PY'
-import sys, json, re
-
-manifest_path, class_tsv_path = sys.argv[1:3]
-
-def norm(p):
-    p = p.strip()
-    if p.startswith('a/') or p.startswith('b/'):
-        return p[2:]
-    return p
-
-# RE-DERIVED class map (path -> class) from the coverage recomputation.
-recomputed = {}
-try:
-    with open(class_tsv_path, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            parts = line.rstrip('\n').split('\t')
-            if len(parts) >= 2 and parts[0]:
-                recomputed[parts[0]] = parts[1]
-except OSError:
-    pass
-
-try:
-    with open(manifest_path, encoding="utf-8", errors="replace") as fh:
-        man = json.load(fh)
-except (OSError, ValueError) as e:
-    print("pass-completeness: cannot read manifest: %s" % e)
-    print("__PASSCOMP_FAIL__ 1")
+for f in files:
+    f.cls = classify(f)
+    f.lines = (f.source or "").split("\n")
+    if not f.lines[-1]:
+        f.lines.pop()
+    f.symbols, f.targets = targets(f)
+    f.to_read = [str(d) for d in f.targets]
+facts = {"diff_hash": diff_hash, "hunks_total": sum(len(f.hunks) for f in files),
+         "base": base, "head": head,
+         "files": [{"path": f.path, "class": f.cls, "hunks": len(f.hunks), "symbols": f.symbols,
+                    "to_read": f.to_read}
+                   for f in files]}
+if wanted == "facts":
+    print(json.dumps(facts, indent=1, ensure_ascii=False))
     sys.exit(0)
 
-GATED = {"code", "config", "iac"}
-NA_RE = re.compile(r'^(n/?a|deferred)')
-offenders = []
-for f in (man.get("files") or []):
-    p = norm(str(f.get("path", "")))
-    # Prefer the recomputed class; fall back to the declared one only when the
-    # path was neither in the diff nor an untracked file (defensive — should be
-    # rare). A genuine class disagreement is itself caught by check 2.
-    cls = recomputed.get(p, f.get("file_class"))
-    if cls not in GATED:
-        continue
-    macro = f.get("macro_pass")
-    has_micro = "micro_pass" in f
-    micro = f.get("micro_pass") if has_micro else None
-    bad = False
-    if macro is not True:
-        bad = True
-    # micro_pass must be present and a real outcome: missing, false, or JSON null
-    # all FAIL (null was previously an unintended bypass).
-    if (not has_micro) or (micro is False) or (micro is None):
-        bad = True
-    elif cls == "code" and isinstance(micro, str) and NA_RE.match(micro.strip().lower()):
-        # only generated|vendored|binary|lockfile|rename|docs may use an N/A string
-        bad = True
-    if bad:
-        offenders.append((p, cls, macro, micro if has_micro else "MISSING"))
+# ---- the CLAUDE.md files of the touched folders and their parents -----------
+# Third-party text is never the project's instructions. The scripts of /warmup
+# hold the same list.
+THIRD_PARTY = re.compile(r"(^|/)(vendor|node_modules|third_party|testdata)/")
 
-if offenders:
-    print("[FAIL] pass-completeness: code/config/iac file(s) with failed/missing passes "
-          "(class re-derived from git/path, not the manifest):")
-    for p, cls, macro, micro in offenders:
-        print("        %s\tfile_class=%s\tmacro_pass=%s\tmicro_pass=%s"
-              % (p, cls, macro, micro))
-    print("__PASSCOMP_FAIL__ 1")
-else:
-    print("[PASS] pass-completeness: all code/config/iac files have macro+micro passes")
-    print("__PASSCOMP_FAIL__ 0")
-sys.exit(0)
-PY
-  pyrc=$?
-  set -e
-
-  grep -v '^__PASSCOMP_FAIL__ ' "$out" || true
-
-  if ! grep -q '^__PASSCOMP_FAIL__ ' "$out"; then
-    fail "pass-completeness: internal verifier error (python rc=$pyrc, no result line)"
-    STRUCT_FAILS+=("pass-completeness-internal")
-    return 0
-  fi
-
-  local fl
-  fl="$(grep '^__PASSCOMP_FAIL__ ' "$out" | tail -1 | sed 's/^__PASSCOMP_FAIL__ //')"
-  [ "$fl" = "0" ] || STRUCT_FAILS+=("pass-completeness")
-}
-
-# ===========================================================================
-# CHECK 5 - doc-sync (STRUCTURAL; exit 1 on failure, same as checks 1-4)
-#   Recompute, from the changed file paths (both sides of a rename, plus untracked
-#   WORKTREE files), the set of TOUCHED directories + ALL ancestor dirs up to the repo
-#   root. For each derive <dir>/CLAUDE.md (the repo root maps to the bare
-#   "CLAUDE.md") and keep the ones that EXIST at the reviewed revision. None left:
-#   not applicable. Otherwise manifest.doc_sync.claude_md[] must carry each kept
-#   path with status current (+ line), needs-update (+ finding) or updated; an
-#   `updated` entry whose path is not in the diff FAILS, and so does an entry for
-#   a file that does not exist.
-#   CLAUDE.md-ONLY: manifest.doc_sync.docs[] (human docs) is advisory, NOT gated
-#   here (see the SCOPE NOTE in the top-of-file check-5 contract).
-# Python prints its own [PASS]/[FAIL] lines and a final machine line:
-#   __DOCSYNC_FAIL__ 0|1
-# ===========================================================================
-check_doc_sync() {
-  local out="$WORK/docsync.out" pyrc=0
-  set +e
-  python3 - "$MANIFEST" "$REPO" "$HEAD_IS_WORKTREE" "$BASE" "$HEAD" > "$out" 2>&1 <<'PY'
-import sys, json, os, subprocess
-
-manifest_path, repo, is_worktree, base, head = sys.argv[1:6]
-sys.stdout.reconfigure(errors="backslashreplace")   # a path may not be UTF-8
-
-def stop(why):
-    print("[FAIL] doc-sync: %s" % why)
-    print("__DOCSYNC_FAIL__ 1")
-    sys.exit(0)
-
-def git(*args, **kw):
-    r = subprocess.run(["git", "-C", repo] + list(args), input=kw.get("stdin"),
-                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    return r.stdout if r.returncode == 0 else None
-
-# Every path comes from a NUL-separated listing: git quotes the others, and a
-# quoted path never matches the file it names.
-def git_list(*args):
-    out = git(*args)
-    if out is None:
-        stop("git %s failed" % args[0])
-    return set(os.fsdecode(x) for x in out.split(b"\0") if x)
-
-top = git("rev-parse", "--show-toplevel")
-if top is None:
-    stop("cannot find the root of the repository")
-repo = os.fsdecode(top).rstrip("\n")
-
-# --- changed paths: --no-renames gives both sides of a rename ---
-# WORKTREE: untracked, non-ignored files are invisible to the diff but touched.
-if is_worktree == "1":
-    changed = git_list("diff", "--no-renames", "--name-only", "-z", base, "--")
-    changed |= git_list("ls-files", "--others", "--exclude-standard", "-z")
-    listed = git_list("ls-files", "--cached", "--others", "--exclude-standard", "-z")
-    listed = set(x for x in listed if os.path.isfile(os.path.join(repo, x)))
-else:
-    changed = git_list("diff", "--no-renames", "--name-only", "-z", "%s...%s" % (base, head), "--")
-    listed = git_list("ls-tree", "-r", "--name-only", "-z", head)
-
-def text_of(path):
-    """The text at the reviewed revision, read through a symbolic link; None
-    when there is none in the repository (a dangling link, a target outside)."""
-    if is_worktree == "1":
-        try:
-            with open(os.path.join(repo, path), encoding="utf-8", errors="replace") as fh:
-                return fh.read()
-        except OSError:
-            return None
-    out = git("cat-file", "--batch", "--follow-symlinks",
-              stdin=os.fsencode("%s:%s\n" % (head, path)))
-    first, _, rest = (out or b"").partition(b"\n")
-    words = first.split(b" ")
-    if len(words) != 3 or words[1] != b"blob":
-        return None
-    return rest[:int(words[2])].decode("utf-8", "replace")
 
 def has_word(s):
     return any(c.isalnum() for c in s)
 
-# --- candidate CLAUDE.md set: touched dir + all ancestors up to repo root ---
-required = set()
-for p in changed:
-    d = os.path.dirname(p)
-    while True:
-        if d in ('', '.'):
-            required.add("CLAUDE.md")          # repo root sentinel
-            break
-        required.add(d + "/CLAUDE.md")
-        parent = os.path.dirname(d)
-        if parent == d:
-            required.add("CLAUDE.md")
-            break
-        d = parent
 
-# Only the files that exist are required; a folder without one is no failure,
-# and a file without a word has no line to quote.
-required = set(r for r in required if r in listed and has_word(text_of(r) or ""))
+def files_at_head():
+    """{path: (mode, blob)} of the reviewed commit, the paths in bytes."""
+    found = {}
+    for line in git("ls-tree", "-r", "-z", "--full-tree", head).split(b"\0"):
+        if line:
+            meta, path = line.split(b"\t", 1)
+            mode, kind, blob = meta.split(b" ")
+            if kind == b"blob":
+                found[path] = (mode, text(blob))
+    return found
 
-# --- manifest.doc_sync.claude_md[] -> {path: entry} ---
-def norm(p):
-    p = p.strip()
-    while p.startswith('./'):
-        p = p[2:]
-    return p
+
+def text_at_head(path, tree):
+    """The text of a file, read through a symbolic link; empty for a link whose
+    target is missing or outside the repository, None when git cannot give it."""
+    # --batch takes one name a line: a name with a line break is read by its blob.
+    for _ in range(40):
+        if b"\n" not in path:
+            break
+        if path not in tree:
+            return None
+        mode, blob = tree[path]
+        body = git("cat-file", "blob", blob)
+        if mode != b"120000":
+            return text(body)
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(path), body))
+        if path.startswith((b"/", b"../")):
+            return ""
+    else:
+        return ""
+    out = git("cat-file", "--batch", "--follow-symlinks", data=head.encode() + b":" + path + b"\n")
+    first, _, rest = out.partition(b"\n")
+    if re.match(br"[0-9a-f]+ blob \d+$", first):
+        return text(rest[:int(first.split(b" ")[2])])
+    if re.match(br"([0-9a-f]+ tree|dangling|symlink|loop|notdir) \d+$", first):
+        return ""
+    return None
+
+
+changed = set()
+for f in files:
+    changed.update((f.path, f.old) if f.status == "R" else (f.path,))
+
+
+def claude_files():
+    """The paths of the commit, and {path: text} of the CLAUDE.md files to check."""
+    want = set()
+    for p in changed:
+        d = os.path.dirname(p)
+        while d:
+            want.update((d + "/CLAUDE.md", d + "/.claude/CLAUDE.md"))
+            d = os.path.dirname(d)
+        want.update(("CLAUDE.md", ".claude/CLAUDE.md"))
+    tree = files_at_head()
+    listed = dict((text(p), p) for p in tree)
+    body = dict((p, text_at_head(listed[p], tree))
+                for p in want if p in listed and not THIRD_PARTY.search(p))
+    # A file without a word has no line to quote; one that git did not give stays.
+    return listed, dict((p, s) for p, s in body.items() if s is None or has_word(s))
+
+
+if wanted == "claude-md":
+    body = claude_files()[1]
+    for p in sorted(body):
+        print(json.dumps(p, ensure_ascii=False) if re.search(r'^"|[\x00-\x1f]', p) else p)
+    unread = [p for p in sorted(body) if body[p] is None]
+    for p in unread:
+        sys.stderr.write("review-verify-manifest: error: git did not give %s\n" % json.dumps(p))
+    sys.exit(3 if unread else 0)
+
+# ---- the checks -------------------------------------------------------------
+failed = []
+
+
+def report(name, problems, good):
+    if problems:
+        failed.append(name)
+        print("[FAIL] %s:" % name)
+        for p in problems[:40]:
+            print("        %s" % p)
+        if len(problems) > 40:
+            print("        and %d more" % (len(problems) - 40))
+    else:
+        print("[PASS] %s: %s" % (name, good))
+
 
 try:
     with open(manifest_path, encoding="utf-8", errors="replace") as fh:
         man = json.load(fh)
 except (OSError, ValueError) as e:
-    stop("cannot read manifest: %s" % e)
+    sys.stderr.write("review-verify-manifest: error: manifest unreadable: %s\n" % e)
+    sys.exit(3)
+if not isinstance(man, dict):
+    sys.stderr.write("review-verify-manifest: error: the manifest is not a JSON object\n")
+    sys.exit(3)
 
-ds = man.get("doc_sync") or {}
-have = {}
-for e in (ds.get("claude_md") or []):
-    if isinstance(e, dict):
-        have[norm(str(e.get("path", "")))] = e
 
-OK = {"updated", "current", "needs-update"}
+def rows(key, where=None):
+    v = (man if where is None else where).get(key)
+    return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
 
-def line_in_file(path, line):
-    return has_word(line) and any(l.strip() == line for l in text_of(path).splitlines())
 
-# A file the change deletes is in the diff, and may be reported.
-ghosts = sorted(p for p in have if p not in listed and p not in changed)
-if not required and not ghosts:
-    print("[PASS] doc-sync: not applicable, no CLAUDE.md on the touched paths")
-    print("__DOCSYNC_FAIL__ 0")
-    sys.exit(0)
+def rel(p):
+    p = str(p or "")                           # a name may start or end with a space
+    while p.startswith("./"):
+        p = p[2:]
+    return p
 
-missing, badstatus, noproof, notindiff = [], [], [], []
-for r in sorted(required):
-    if r not in have:
-        missing.append(r)
-    elif have[r].get("status") not in OK:
-        badstatus.append((r, have[r].get("status")))
-    else:
-        st = have[r].get("status")
-        if st == "current" and not str(have[r].get("line") or "").strip():
-            noproof.append((r, "current needs the checked `line`"))
-        elif st == "current" and not line_in_file(r, str(have[r].get("line")).strip()):
-            noproof.append((r, "current: the `line` is not a whole line of this file at the reviewed revision"))
-        elif st == "needs-update" and not str(have[r].get("finding") or "").strip():
-            noproof.append((r, "needs-update needs a `finding` id"))
-for p, e in sorted(have.items()):
-    if e.get("status") == "updated" and p not in changed and p not in ghosts:
-        notindiff.append(p)
 
-fail = 0
-if missing:
-    print("[FAIL] doc-sync: existing CLAUDE.md absent from doc_sync.claude_md[]:")
-    for m in missing:
-        print("        %s" % m)
-    fail = 1
-if ghosts:
-    print("[FAIL] doc-sync: entry for a file that does not exist at the reviewed revision:")
-    for p in ghosts:
-        print("        %s" % p)
-    fail = 1
-if badstatus:
-    print("[FAIL] doc-sync: status not in {current,needs-update,updated}:")
-    for p, s in badstatus:
-        print("        %s: status=%s" % (p, s))
-    fail = 1
-if noproof:
-    print("[FAIL] doc-sync: entry without its proof:")
-    for p, why in noproof:
-        print("        %s: %s" % (p, why))
-    fail = 1
-if notindiff:
-    print("[FAIL] doc-sync: marked updated but absent from the diff:")
-    for p in notindiff:
-        print("        %s" % p)
-    fail = 1
-if fail == 0:
-    print("[PASS] doc-sync: all %d existing CLAUDE.md on the touched paths accounted for"
-          % len(required))
-print("__DOCSYNC_FAIL__ %d" % fail)
-sys.exit(0)
+def one_line(v):
+    return " ".join(str(v if v is not None else "").split())
+
+
+def check_facts():
+    mine = man.get("facts") if isinstance(man.get("facts"), dict) else {}
+    bad = []
+    for k in ("diff_hash", "hunks_total"):
+        if mine.get(k) != facts[k]:
+            bad.append("%s: git says %s, the manifest %s" % (k, facts[k], mine.get(k)))
+    said = dict((e.get("path"), e) for e in rows("files", mine))
+    for e in facts["files"]:
+        got = said.pop(e["path"], None)
+        if got is None:
+            bad.append("%s: not in the manifest" % e["path"])
+            continue
+        for k in ("class", "hunks", "symbols", "to_read"):
+            if got.get(k) != e[k]:
+                bad.append("%s: %s is %s, the manifest says %s"
+                           % (e["path"], k, json.dumps(e[k]), json.dumps(got.get(k))))
+    bad += ["%s: not in the diff" % p for p in said]
+    report("facts", bad, "diff_hash, hunks and files match git")
+
+
+def names(symbol):
+    return re.findall(r"[A-Za-z_$][\w$]*", str(symbol or ""))
+
+
+def target(f, symbol, line):
+    """The item that an entry covers, or None and why it covers none."""
+    exact = [d for d in f.targets if str(d) == symbol]
+    parts = names(symbol.split("@")[0])
+    named = exact or [d for d in f.targets if d.name and parts and d.name == parts[-1]]
+    # A line of a hunk may carry any name: that of what was read there.
+    fits = named or [d for d in f.targets if not d.name]
+    if not fits:
+        return None, "not a changed symbol"
+    inside = [d for d in fits if d.first <= line <= d.last]
+    return (inside[-1], "") if inside else (
+        None, "line %s is outside %s" % (line or "missing", ", ".join(map(str, fits[:5]))))
+
+
+def check_coverage():
+    by_path = dict((f.path, f) for f in files)
+    good, refused, sentences = {}, {}, {}
+    for e in rows("reviewed"):
+        path, checked = rel(e.get("file")), one_line(e.get("checked"))
+        f = by_path.get(path)
+        if f is None:
+            refused.setdefault(path, []).append("not a file of the diff")
+            continue
+        symbol = one_line(e.get("symbol"))
+        label = symbol[:60] or "(no symbol)"
+        try:
+            line = int(str(e.get("line")).strip())
+        except ValueError:
+            line = 0
+        item = None
+        # A pure mode change or an empty file has no hunk, so no line to cite.
+        if f.targets:
+            item, why = target(f, symbol, line)
+            if item is None:
+                refused.setdefault(path, []).append("%s: %s" % (label, why))
+                continue
+        if len(checked.split()) < 3:
+            refused.setdefault(path, []).append("%s: `checked` is not a sentence" % label)
+            continue
+        key = (path, str(item or ""))
+        good.setdefault(path, set()).add(str(item or ""))
+        # The same sentence with only the name of the symbol replaced is the same sentence.
+        same = checked.lower()
+        for n in names(symbol.split("@")[0]) + [os.path.basename(path)]:
+            same = re.sub(r"(?<!\w)%s(?!\w)" % re.escape(n.lower()), "@", same)
+        sentences.setdefault(re.sub(r"\d+", "0", same), {"text": checked, "on": set()})["on"].add(key)
+
+    bad = ["\"%s\": the same sentence on %d symbols" % (s["text"][:90], len(s["on"]))
+           for s in sentences.values() if len(s["on"]) > 3]
+    total = 0
+    for f in files:
+        if f.cls not in GATED:
+            continue
+        have = good.get(f.path, set())
+        total += len(f.to_read) or 1
+        missing = [s for s in f.to_read if s not in have]
+        if missing:
+            more = " and %d more" % (len(missing) - 20) if len(missing) > 20 else ""
+            bad.append("%s: not reviewed: %s%s" % (f.path, ", ".join(missing[:20]), more))
+        elif not have:
+            bad.append("%s: no entry for this %s file" % (f.path, f.cls))
+        else:
+            continue
+        bad += ["  entry refused: %s" % why for why in refused.get(f.path, [])[:20]]
+    report("coverage", bad, "%d symbols, hunks and files have their entry" % total)
+
+
+def check_tiers():
+    bad, table = [], []
+    try:
+        with open(os.path.join(det, "_table.tsv"), encoding="utf-8", errors="replace") as fh:
+            table = [l.rstrip("\r\n").split("\t") for l in fh if l.strip()]
+    except OSError:
+        pass
+    if not table and any(f.cls in GATED for f in files):
+        bad.append("_table.tsv is missing or empty while the diff has code: run review-tiers.sh")
+    if any(row[0] == "tree" and row[1:2] == ["changed"] for row in table):
+        bad.append("tree: not that of the setup (%s): run review-setup.sh again"
+                   % ", ".join((row + [""] * 5)[4] for row in table if row[0] == "tree"))
+    said = dict((str(t.get("tool")), t) for t in rows("tiers"))
+    for row in table:
+        tool, status, code, count = (row + ["", "", ""])[:4]
+        t = said.pop(tool, None)
+        if t is None:
+            bad.append("%s: in the table, not in the manifest" % tool)
+            continue
+        if status == "ran" and code not in ("", "0"):
+            status = "failed"
+        got = t.get("status")
+        if got != status and not (got == "ran" and status == "failed"):
+            bad.append("%s: the table says %s, the manifest %s" % (tool, status, got))
+        out = os.path.join(det, re.sub(r"[^a-zA-Z0-9]", "_", tool) + ".out")
+        if status not in ("ran", "failed"):
+            if os.path.exists(out):
+                bad.append("%s: declared %s, but %s holds its output" % (tool, status, os.path.basename(out)))
+            continue
+        for k, v in (("exit", code), ("findings", count)):
+            if str(t.get(k)) != v:
+                bad.append("%s: %s is %s in the table, %s in the manifest" % (tool, k, v, t.get(k)))
+        try:
+            with open(out, "rb") as fh:
+                lines = fh.read().count(b"\n")
+        except OSError:
+            bad.append("%s: no captured output (%s)" % (tool, os.path.basename(out)))
+            continue
+        if str(lines) != count:
+            bad.append("%s: %s lines captured, the table says %s" % (tool, lines, count))
+    bad += ["%s: in the manifest, not in the table" % t for t in said]
+    report("tiers", bad, "%d rows match the captured output" % len(table))
+
+
+def check_doc_sync():
+    listed, body = claude_files()
+    have = dict((rel(e.get("path")), e) for e in rows("claude_md"))
+    # A file that the change deletes is in the diff, and may be reported.
+    bad = ["%s: listed, but there is no such file at the reviewed commit" % p
+           for p in sorted(have) if p not in listed and p not in changed]
+    bad += ["%s: `updated`, but the diff does not change it" % p for p in sorted(have)
+            if have[p].get("status") == "updated" and p in listed and p not in changed]
+    for p in sorted(body):
+        e = have.get(p)
+        status = e.get("status") if e else None
+        if e is None:
+            bad.append("%s: exists on a touched path, not listed" % p)
+        elif body[p] is None:
+            bad.append("%s: git did not give its text" % p)
+        elif status == "current":
+            quoted = str(e.get("line") or "").strip()
+            if not quoted:
+                bad.append("%s: `current` needs the `line` that was checked" % p)
+            elif not has_word(quoted) or quoted not in [l.strip() for l in body[p].splitlines()]:
+                bad.append("%s: the quoted `line` is not a whole line of the file" % p)
+        elif status == "needs-update":
+            if not str(e.get("finding") or "").strip():
+                bad.append("%s: `needs-update` needs a `finding`" % p)
+        elif status != "updated":
+            bad.append("%s: status %s is not current, needs-update or updated" % (p, status))
+    report("doc-sync", bad, "%d CLAUDE.md listed" % len(body) if body
+           else "not applicable, no CLAUDE.md on the touched paths")
+
+
+print("review-verify-manifest: %s...%s%s" % (base[:12], head[:12],
+                                             "" if pathspec == "." else " -- " + pathspec))
+if moved:
+    report("tree", ["the tree is not that of the setup (%s): what was read there is not the reviewed commit, "
+                    "run review-setup.sh again" % one_line(moved)], "")
+check_facts()
+check_coverage()
+check_tiers()
+check_doc_sync()
+left = man.get("uninspected") or []
+if left:
+    print("[FAIL] approval: not inspected:")
+    for u in (left if isinstance(left, list) else [left])[:40]:
+        print("        %s" % one_line(u if isinstance(u, str) else json.dumps(u)))
+print("")
+if failed:
+    print("VERIFIER: FAIL (%s)" % ", ".join(failed))
+    sys.exit(1)
+if left:
+    print("VERIFIER: FAIL (approval)")
+    sys.exit(2)
+print("COVERAGE LISTED")
 PY
-  pyrc=$?
-  set -e
-
-  # echo python's human-readable lines (everything but the machine line)
-  grep -v '^__DOCSYNC_FAIL__ ' "$out" || true
-
-  if ! grep -q '^__DOCSYNC_FAIL__ ' "$out"; then
-    fail "doc-sync: internal verifier error (python rc=$pyrc, no result line)"
-    STRUCT_FAILS+=("doc-sync-internal")
-    return 0
-  fi
-
-  local fl
-  fl="$(grep '^__DOCSYNC_FAIL__ ' "$out" | tail -1 | sed 's/^__DOCSYNC_FAIL__ //')"
-  [ "$fl" = "0" ] || STRUCT_FAILS+=("doc-sync")
-}
-
-# ===========================================================================
-# CHECK 6 - approve-eligibility (uninspected==[] AND real canary artifact, C6)
-# Soft gate: does NOT mark the run INVALID, but DOES force nonzero exit so the
-# model cannot APPROVE. The verifier READS the canary artifact and requires
-# {seeded:true, detected:true} — not a bare "passed" string.
-# ===========================================================================
-check_approve_eligibility() {
-  local uninspected_len art reasons=()
-  uninspected_len="$(jq -r '(.uninspected // []) | length' "$MANIFEST")"
-  art="$(jq -r '.canary_artifact // ""' "$MANIFEST")"
-
-  if [ "$uninspected_len" != "0" ]; then
-    reasons+=("uninspected is non-empty ($uninspected_len item(s))")
-  fi
-
-  if [ -z "$art" ] || [ "$art" = "null" ]; then
-    reasons+=("manifest.canary_artifact missing (no real canary self-test)")
-  else
-    case "$art" in
-      /*) : ;;                       # absolute
-      *)  art="$REPO/$art" ;;        # resolve relative to repo
-    esac
-    if [ ! -f "$art" ]; then
-      reasons+=("canary artifact not found: $art")
-    elif ! jq -e . "$art" >/dev/null 2>&1; then
-      reasons+=("canary artifact is not valid JSON: $art")
-    else
-      local seeded detected
-      seeded="$(jq -r '.seeded // false' "$art")"
-      detected="$(jq -r '.detected // false' "$art")"
-      if [ "$seeded" != "true" ]; then
-        reasons+=("canary not seeded (seeded != true)")
-      fi
-      if [ "$detected" != "true" ]; then
-        reasons+=("canary defect NOT detected (detected != true) — engine mis-calibrated")
-      fi
-    fi
-  fi
-
-  if [ "${#reasons[@]}" -eq 0 ]; then
-    pass "approve-eligibility: uninspected==[] and canary artifact detected==true"
-  else
-    ELIG_OK=0
-    local r joined=""
-    for r in "${reasons[@]}"; do joined+="${joined:+; }$r"; done
-    ELIG_REASON="$joined"
-    fail "approve-eligibility: NOT approve-eligible -> $joined"
-  fi
-}
-
-# ---------------------------------------------------------------------------
-# Run all checks (structural first, eligibility last)
-# ---------------------------------------------------------------------------
-check_diff_integrity
-check_coverage
-check_tier_authenticity
-check_pass_completeness
-check_doc_sync
-check_approve_eligibility
-
-# ---------------------------------------------------------------------------
-# Verdict
-# ---------------------------------------------------------------------------
-printf '\n'
-if [ "${#STRUCT_FAILS[@]}" -gt 0 ]; then
-  printf 'INVALID RUN: structural check(s) failed: %s\n' "${STRUCT_FAILS[*]}"
-  printf 'VERIFIER: FAIL (%s)\n' "${STRUCT_FAILS[0]}"
-  exit 1
-elif [ "$ELIG_OK" -eq 0 ]; then
-  printf 'NOT APPROVE-ELIGIBLE: %s\n' "$ELIG_REASON"
-  printf '  (run is structurally valid, but the model MUST NOT emit APPROVE — verdict INCONCLUSIVE)\n'
-  printf 'VERIFIER: FAIL (approve-eligibility)\n'
-  exit 2
-else
-  printf 'VERIFIER: PASS\n'
-  exit 0
-fi

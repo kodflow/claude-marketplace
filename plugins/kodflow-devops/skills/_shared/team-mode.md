@@ -298,7 +298,7 @@ Mitigations in this template:
 
 ## 13. Reference implementation
 
-The pilot `/review` skill is the reference implementation. When migrating a new skill, read `~/.claude/skills/review/dispatch.md` first.
+The pilot `/review` skill is the reference implementation. When migrating a new skill, read `skills/review/dispatch.md` of the kodflow-review plugin first.
 
 Implementation phases (V3.1):
 

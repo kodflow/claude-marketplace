@@ -9,7 +9,7 @@ metadata:
   generated-from: plugins/*/skills/plan
   argument-hint: <description> [--context[=<slug>]] [--goal [--fast]] [--auto]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r391381db80fb`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /plan — design the work before any code
@@ -51,11 +51,11 @@ request names by its path is read there, wherever it is.
 State, commands, unfinished plans and constraints of the project, collected just
 before you read this:
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f"/skills/warmup/scripts/brief.sh 2>&1 || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r391381db80fb"/skills/warmup/scripts/brief.sh 2>&1 || true`
 
 Project documents that exist (none when nothing is listed):
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r391381db80fb"/skills/docs/scripts/docs.sh compute 2>/dev/null | jq -r '.docs[]? | select(.state == "ok") | .id + " " + .path' 2>/dev/null || true`
 
 If a command is shown above instead of its output, run it once, exactly as
 written. When the brief says `BRIEF=none`, or what is shown is an error and not the
@@ -70,15 +70,17 @@ the plan when the project has no test.
 
 **Slug.** With `--context` alone, first list the research files, newest first
 (`ls -t <folder>/*.md`), take the first one, name it to the user and read it: the
-plan is on its subject, and its name without `.md` is the slug. With no research
-file, say so and go on as without the option.
+plan is on its subject, and its name without `.md` is the slug. Give the finder
+below the absolute path of that file in place of the slug: a slug can find an
+older file of the main checkout. With no research file, say so and go on as
+without the option.
 
 Otherwise the slug is the one given to `--context=`, else derived from the
 description: lowercase, hyphens, 40 characters at most. Then find what the subject already
 has, with this command alone in its call:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f"/skills/plan/scripts/artifacts.sh "<slug>"
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r391381db80fb"/skills/plan/scripts/artifacts.sh "<slug>"
 ```
 
 It prints ROOT, PLAN, CONTEXT, GOAL and ISSUE, one `KEY: value` per line, absolute
@@ -154,9 +156,9 @@ matching folder of `~/.claude/docs/`, when it exists, holds patterns to compare.
 
 ## Step 4 — Write
 
-Read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f/skills/plan/plan-template.md` now, and again after a compaction.
+Read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r391381db80fb/skills/plan/plan-template.md` now, and again after a compaction.
 The plan is written in that format or it is not finished. If a step changes HTML,
-CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f/skills/plan/frontend.md` before writing the
+CSS or a UI component, read `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r391381db80fb/skills/plan/frontend.md` before writing the
 steps.
 
 The file is `<ROOT>/.claude/plans/<slug>.md`, with `status: draft` and
@@ -177,7 +179,7 @@ The `Models:` line of the constraints says who does the work. Read
 the line with the resolved name:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rbf7a6cc0dd0f"/skills/_shared/scripts/detect-models.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r391381db80fb"/skills/_shared/scripts/detect-models.sh
 ```
 
 ```

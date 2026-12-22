@@ -314,7 +314,7 @@ test("veil: the name of a Go test that passes stays, a pass key's value does not
 });
 
 test("veil: only the whole line of a passing Go test is spared", () => {
-  const name = "correcthorse/battery_staple";
+  const name = "TestCorrecthorse/battery_staple";
   const read = (s: string) => String(veil(s, ctx())!.value);
   for (const line of [
     `--- PASS: ${name} (0.00s)`,
@@ -341,8 +341,52 @@ test("veil: only the whole line of a passing Go test is spared", () => {
     // the other keys, at the place of PASS
     `--- PASSWORD: ${name} (0.00s)`,
     `--- TOKEN: ${name} (0.00s)`,
+    // no name of a Go test
+    `--- PASS: correcthorse/battery_staple (0.00s)`,
+    `--- PASS: Test-correcthorse (0.00s)`,
   ])
-    expect(read(line)).not.toContain("correcthorse");
+    expect(read(line)).not.toMatch(/correcthorse/i);
+});
+
+test("veil: the entropy pass leaves the name of a passing test, and only it", () => {
+  // Assembled: a filter on the way would mask the literals.
+  const name = ["TestQx7Lm", "Zp2Rv9Kd", "Wc4Hj8Nb", "Fy3Gs6Ta", "Ue5Io1Mq"].join("");
+  const secret = ["pQ8vZ3nL", "7kR2wX9m", "B4tY6hJ1", "cF5dG0sA"].join("");
+  expect(name.length).toBeGreaterThanOrEqual(40);
+  const line = `--- PASS: ${name} (0.00s)`;
+  const read = (s: string) => String(veil(s, ctx())!.value);
+  expect(read(`    ${line}\nok`)).toBe(`    ${line}\nok`);
+  const out = read(`${line} ${secret}`);
+  expect(out).toContain(line);
+  expect(out).not.toContain(secret);
+  for (const other of [name, `x ${line}`, `--- FAIL: ${name} (0.00s)`])
+    expect(read(other)).not.toContain(name);
+});
+
+test("veil: of a passing test's name, only the first segment is left alone", () => {
+  const secret = ["pQ8vZ3nL", "7kR2wX9m", "B4tY6hJ1", "cF5dG0sA"].join("");
+  const read = (s: string) => String(veil(s, ctx())!.value);
+  for (const kind of ["Test", "Example", "Fuzz", "Benchmark"])
+    expect(read(`--- PASS: ${kind}Login/${secret} (0.00s)`)).toBe(
+      `--- PASS: ${kind}Login/[masked:entropy] (0.00s)`,
+    );
+  expect(read(`    --- PASS: TestLogin/${"tok" + "en"}=correcthorse (0.00s)`)).toBe(
+    `    --- PASS: TestLogin/${"tok" + "en"}=[masked:assignment] (0.00s)`,
+  );
+  expect(read(`--- PASS: ${secret} (0.00s)`)).not.toContain(secret);
+  const plain = "--- PASS: TestÉtat_2/expired_card/second_try (0.00s)";
+  expect(read(plain)).toBe(plain);
+});
+
+test("veil: many passing tests are read in a time that follows their number", () => {
+  // Long names, one token each: a search of every name for every token takes seconds.
+  const line = (i: number) =>
+    `--- PASS: TestHandlerRefusesExpiredRequest${i} (0.00s)\n`;
+  const text = Array.from({ length: 30_000 }, (_, i) => line(i)).join("");
+  const start = performance.now();
+  const v = veil(text, ctx())!;
+  expect(performance.now() - start).toBeLessThan(1_500);
+  expect(v.value).toBe(text);
 });
 
 test("veil: a URL's host and path stay, a webhook's secret and a query token do not", () => {

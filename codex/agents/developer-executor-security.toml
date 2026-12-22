@@ -234,7 +234,8 @@ Holds in every mode, if this agent has Bash: every git command carries `-c core.
       "recommendation": "Use exec.Command(name, args...) with allowlist validation",
       "fix_patch": "cmd := allowedCommands[req.FormValue('action')]\\nexec.Command(cmd, sanitizedArgs...)",
       "effort": "S",
-      "confidence": "HIGH"
+      "confidence": 90,
+      "status": "confirmed"
     }
   ],
   "commendations": [
@@ -280,14 +281,9 @@ documentation:
 fp_exclusions:
   brief_scope: "A class the brief explicitly puts in scope (denial of service, resource limits, decompression bombs) is reported despite do_not_report."
   do_not_report:
-    - "Denial of Service vulnerabilities (out of scope unless the brief puts it in scope)"
-    - "Rate limiting concerns (infrastructure responsibility)"
-    - "Memory safety issues in Rust or other memory-safe languages"
+    - "Memory safety issues in safe Rust or other memory-safe languages (not in `unsafe` or FFI)"
     - "Issues found only in unit test files"
     - "SSRF with path-only control (no host control)"
-    - "Regex injection/DoS (unless user-controlled pattern)"
-    - "Purely theoretical race conditions without realistic trigger"
-    - "Hardcoded secrets on disk (handled by git-guard hook separately)"
     - "Log spoofing concerns"
     - "Lack of hardening (code is not expected to implement all best practices)"
     - "User content in AI prompts (prompt injection out of scope)"
@@ -295,12 +291,17 @@ fp_exclusions:
     - "Third-party library vulnerabilities (managed by dependency scanning tools)"
     - "GitHub Action workflow input sanitization (unless clearly exploitable)"
 
+  always_reported:
+    - "A committed secret is CRITICAL, on disk or not."
+    - "Denial of service, costly patterns (regex, unbounded loops, allocations) and missing limits, when an attacker controls the input."
+    - "A race needs its concrete interleaving; without one, its `status` is `needs-verification`, never drop it."
+
   confidence_rule: |
     Before reporting any finding, verify:
     1. Is the data flow actually reachable from untrusted input?
     2. Is there an existing sanitizer in the call chain?
     3. Is this a pre-existing pattern (not introduced by this change)?
-    If any answer causes doubt, set confidence_pct < 75 (finding will be excluded).
+    If any answer causes doubt, set `confidence` (0-100) below 75 and `status` to `needs-verification`, severity kept.
 ```
 
 ## Severity Mapping

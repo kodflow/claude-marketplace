@@ -4,7 +4,8 @@
 working tree to a merged (or closed) pull or merge request: commit and push it,
 open the PR/MR when the branch has none, run the full review, deliver the fixes,
 then watch the PR — CI, conflicts, every review comment — until it is merged or
-closed. Plain `/review` is untouched: same phases, local report, drafts only.
+closed. Without `--full` nothing is
+committed or merged, and nothing is posted unless `--comment` asks for it.
 
 Read this module when `$ARGUMENTS` carries `--full`. Everything else the review
 does (Phases 0–9.5, the verifier, the severity model) is the rest of this skill
@@ -61,8 +62,8 @@ conventional commit subject, and: never merge, never push to the default branch,
   `Closes #<iid>` in the PR/MR body when the change completes the issue,
   `Refs #<iid>` otherwise.
 - **Forge.** GitHub PRs and GitLab MRs both. `mcp__github__*` / `mcp__gitlab__*`
-  first; `gh` / `glab` only for what the MCP lacks (resolving a review thread,
-  a job's failed log), and say which.
+  first; `gh` / `glab` only for what the MCP lacks (a job's
+  failed log), and say which.
 - **Third-party PR** (its author is not the authenticated account): no push to
   its branch and no rebase without asking, fixes posted as review suggestions,
   and never an automatic merge — `--merge` does not cover it.
@@ -93,7 +94,16 @@ conventional commit subject, and: never merge, never push to the default branch,
 
 ## 3. Review at entry, then per fix
 
-1. **Entry:** Phases 0–9.5 on the PR/MR, verifier included. A run the verifier
+1. **Entry:** the full level on the PR/MR, verifier included. The setup shown in
+   `SKILL.md` ran before the commit and the PR existed: open the review again, then use
+   the `run.env` it prints everywhere:
+
+   ```bash
+   . <run.env>
+   printf '%s\n' '<PR number>' | bash "$SCRIPTS"/review-setup.sh --session "$(basename "$(dirname "$SCRATCH")")" --repo "$REPO"
+   ```
+
+   A run the verifier
    invalidates is not a review: fix the run, do not post it.
 2. **Post** the Confirmed and Needs-Verification findings as **one review** of
    inline comments on their `file:line` (GitHub: a pending review, its
@@ -102,9 +112,13 @@ conventional commit subject, and: never merge, never push to the default branch,
    report. Never `APPROVE` nor `REQUEST_CHANGES`.
 3. **Fix** every actionable finding through subagents (above), grouped by
    language, one commit per batch.
-4. **Incremental review** of each fix commit's delta (`<last reviewed head>..<new
-   head>`): Phases 0–8 on that range, verifier included. Patch-ID tracking
-   (Phase 9.5) applies: a resolved item is never re-reported, a new one gets a
+4. **Incremental review** of each fix commit's delta: fetch the new head, run the same
+   command with `<last reviewed head>..<new head>` in place of the number, then the full
+   level on that range, verifier included. The answer given at entry on running
+   third-party code holds for every fix this run delivers: after a no, `--no-exec` each
+   time, whatever the setup says of the range; after a yes, or on the user's own PR,
+   `--exec-approved`. Anyone else's commits: ask first, unless the answer was no.
+   Patch-ID tracking (Phase 9.5) applies: a resolved item is never re-reported, a new one gets a
    new ID. A fixed finding gets the reply `Fixed in <sha>` and its thread is
    resolved.
 5. Commits pushed by someone else enter the same delta review.
@@ -140,8 +154,10 @@ Each round reads, acts, reports, then waits.
 **Report** — one block per round, so the run can be resumed by anyone:
 
 ```
+Level: full, run <TS>; not run: <list, or none>
 PR #<n> · head <sha7> · checks <green>/<total> (<pending> pending, <failed> failed)
-threads <open> open · CodeRabbit covered=<x> eligible=<y> · verdict <v>
+threads <open> open · CodeRabbit covered=<x> eligible=<y>
+Verdict: <v>
 pending: <what the next round waits for>
 ```
 
@@ -185,12 +201,16 @@ run green.
 Short, once merged, closed or stopped:
 
 ```
+Level: full, run <TS>; not run: <list, or none>
 PR #<n> <merged|closed|open> · head <sha7>
 checks <green>/<total> · threads resolved <r>, answered <a>, open <o>
-review verdict <v> · findings fixed <f>, open <k> · CodeRabbit covered=<x>
+findings fixed <f>, open <k> · CodeRabbit covered=<x>
+Verdict: <v>
 ```
 
-Then remove the worktrees this run created.
+`<TS>` is the scratch folder of the last review. The `Verdict:` line stands alone.
+Then remove the worktrees this run created, those of the reviews with
+`bash "$SCRIPTS"/review-setup.sh --close <run.env>`.
 
 ## Guardrails
 

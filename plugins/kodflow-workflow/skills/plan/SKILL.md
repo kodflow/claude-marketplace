@@ -106,8 +106,10 @@ the plan when the project has no test.
 
 **Slug.** With `--context` alone, first list the research files, newest first
 (`ls -t <folder>/*.md`), take the first one, name it to the user and read it: the
-plan is on its subject, and its name without `.md` is the slug. With no research
-file, say so and go on as without the option.
+plan is on its subject, and its name without `.md` is the slug. Give the finder
+below the absolute path of that file in place of the slug: a slug can find an
+older file of the main checkout. With no research file, say so and go on as
+without the option.
 
 Otherwise the slug is the one given to `--context=`, else derived from the
 description: lowercase, hyphens, 40 characters at most. Then find what the subject already

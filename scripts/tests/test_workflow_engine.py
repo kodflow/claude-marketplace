@@ -47,6 +47,15 @@ class WorkflowCompilerTest(unittest.TestCase):
         self.assertIn(b"Timeout: 9600 seconds", native)
         self.assertIn(b"writes only in the designated scratch directory", native)
         self.assertIn(b"developer-executor-quality` with `read` access", native)
+        for script in (b"review-setup.sh", b"review-tiers.sh", b"review-manifest.sh", b"--print-facts"):
+            self.assertIn(script, native)
+        self.assertNotIn(b"canary", native)
+        # The manifest looks for one report per name: the list and the reviewers go together.
+        setup = next(t for t in yaml.safe_load(REVIEW.read_text(encoding="utf-8"))["tasks"] if t["id"] == "setup")
+        self.assertIn("dispatched.json", setup["instructions"])
+        for reviewer in ("correctness", "defensive-security", "quality"):
+            self.assertIn('{"name": "%s"}' % reviewer, setup["instructions"])
+            self.assertIn(("reports/%s.json" % reviewer).encode(), native)
         blocked = render_projection(review, "perplexity")
         self.assertIn(b"Stop before starting any task", blocked)
         self.assertNotIn(b"## defensive-security", blocked)
@@ -136,6 +145,15 @@ class WorkflowCompilerTest(unittest.TestCase):
     def test_value_validation_rejects_unregistered_resources(self):
         with self.assertRaisesRegex(WorkflowError, "could not apply JSON Schema"):
             validate_value({"$ref": "urn:kodflow:test:unregistered"}, {}, "local registry")
+
+
+    def test_reviewers_start_together_after_the_setup(self):
+        needs = {task.id: set(task.needs) for task in load_workflow(REVIEW).tasks}
+        reviewers = ("correctness", "defensive-security", "quality")
+        self.assertEqual({name: needs[name] for name in (*reviewers, "capture-tiers")},
+                         dict.fromkeys((*reviewers, "capture-tiers"), {"setup"}))
+        self.assertLessEqual({*reviewers, "capture-tiers"}, needs["assemble-evidence"])
+        self.assertLessEqual({"assemble-evidence", "consolidate"}, needs["verify-and-report"])
 
 
 class WorkflowStateTest(unittest.TestCase):
@@ -325,23 +343,36 @@ class WorkflowStateTest(unittest.TestCase):
         workflow = load_workflow(REVIEW)
         inputs = {"repository": "/repo", "base": "abc", "head": "def"}
         run = self.store.create_run(workflow, inputs)
-        frontier = self.store.advance(run, workflow.capabilities)
-        self.assertEqual({item.task_id for item in frontier}, {
-            "capture-tiers", "correctness", "defensive-security", "quality",
-        })
+        def finish(items, outputs):
+            for item in items:
+                self.store.complete(run, item.task_id, item.attempt, outputs[item.task_id])
+            return {item.task_id: item for item in self.store.advance(run, workflow.capabilities)}
+
+        first = self.store.advance(run, workflow.capabilities)
+        self.assertEqual([item.task_id for item in first], ["setup"])
+        paths = {"run": "/scratch/run.env", "scratch": "/scratch", "facts": "/scratch/facts.json"}
         captured = {"directory": "/scratch/det", "table": "/scratch/det/_table.tsv", "captures": {
             "lint": "/scratch/det/lint.out",
         }}
-        for item in frontier:
-            output = captured if item.task_id == "capture-tiers" else {"findings": [], "coverage": {"files": []}}
-            self.store.complete(run, item.task_id, item.attempt, output)
-        (assemble,) = self.store.advance(run, workflow.capabilities)
-        self.assertEqual(assemble.input["dependencies"]["capture-tiers"], captured)
-        evidence = {"coverageManifest": {"diff_hash": "abc"}, "deterministicTierOutput": captured}
-        self.store.complete(run, assemble.task_id, assemble.attempt, evidence)
-        (consolidate,) = self.store.advance(run, workflow.capabilities)
-        self.assertEqual(consolidate.input["coverageManifest"], evidence["coverageManifest"])
-        self.assertEqual(consolidate.input["deterministicTierOutput"], captured)
-        self.store.complete(run, consolidate.task_id, consolidate.attempt, {**evidence, "findings": []})
-        (verify,) = self.store.advance(run, workflow.capabilities)
-        self.assertEqual(verify.input, {"inputs": inputs, "findings": [], **evidence})
+        frontier = finish(first, {"setup": paths})
+        self.assertEqual(set(frontier), {"capture-tiers", "correctness", "defensive-security", "quality"})
+        for item in frontier.values():
+            self.assertEqual(item.input["dependencies"]["setup"], paths)
+        with self.assertRaisesRegex(WorkflowError, "reviewed"):
+            item = frontier["correctness"]
+            self.store.complete(run, item.task_id, item.attempt, {"status": "complete", "findings": []})
+        report = {"status": "complete", "findings": [], "reviewed": [
+            {"file": "a.go", "symbol": "F", "line": 3, "checked": "the bound of the loop"},
+        ]}
+        joined = finish(frontier.values(), {**dict.fromkeys(frontier, report), "capture-tiers": captured})
+        self.assertEqual(set(joined), {"assemble-evidence", "consolidate"})
+        self.assertEqual(joined["assemble-evidence"].input["dependencies"]["capture-tiers"], captured)
+        self.assertEqual(joined["consolidate"].input["findings"], {"correctness": [], "security": [], "quality": []})
+        manifest = {"manifest": "/scratch/manifest.json", "missing": []}
+        last = finish(joined.values(), {
+            "assemble-evidence": manifest, "consolidate": {"findings": [], "dropped": []},
+        })
+        self.assertEqual(last["verify-and-report"].input, {
+            "inputs": inputs, "run": paths, "findings": [], "dropped": [],
+            "manifest": manifest, "deterministicTierOutput": captured,
+        })

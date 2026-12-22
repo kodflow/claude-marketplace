@@ -2,7 +2,7 @@
 
 > **Single source of truth** for Agent Teams behavior across all skills.
 > Skills name this file and read it only when `detect_runtime_mode` answers `TEAMS_TMUX` or `TEAMS_INPROCESS`, instead of duplicating the detection logic.
-> Implementation: `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8c52a79604b0"/skills/_shared/scripts/team-mode-primitives.sh`
+> Implementation: `"${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rd0e3af8a9e88"/skills/_shared/scripts/team-mode-primitives.sh`
 > Reference: <https://code.claude.com/docs/en/agent-teams>
 
 ---
@@ -60,7 +60,7 @@ Notice: persistent `TMUX` capability can downgrade to `TEAMS_INPROCESS` runtime 
 
 ## 3. Runtime detection (canonical block)
 
-The `SKILL.md` of each skill that needs the mode holds the command that prints it (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r8c52a79604b0` is replaced in a `SKILL.md` only, so this file and the files beside it cannot run it). The script prints one of three answers:
+The `SKILL.md` of each skill that needs the mode holds the command that prints it (`${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rd0e3af8a9e88` is replaced in a `SKILL.md` only, so this file and the files beside it cannot run it). The script prints one of three answers:
 
 - `TEAMS_TMUX` or `TEAMS_INPROCESS`: Agent Teams are available; go to the TEAMS execution.
 - `SUBAGENTS`: go to the SUBAGENTS fallback.
@@ -298,7 +298,7 @@ Mitigations in this template:
 
 ## 13. Reference implementation
 
-The pilot `/review` skill is the reference implementation. When migrating a new skill, read `~/.codex/skills/review/dispatch.md` first.
+The pilot `/review` skill is the reference implementation. When migrating a new skill, read `skills/review/dispatch.md` of the kodflow-review plugin first.
 
 Implementation phases (V3.1):
 
