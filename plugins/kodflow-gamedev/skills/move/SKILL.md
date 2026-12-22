@@ -19,7 +19,9 @@ allowed-tools:
 - Skill(kodflow-gamedev:reference)
 - Skill(kodflow-gamedev:reference *)
 - TaskStop
-- Bash(python3 -I:*)
+- Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py:*)
+- Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/cache-source.py:*)
+- Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py:*)
 - Bash(git rev-parse:*)
 - Bash(git -C:*)
 - Bash(shasum:*)
@@ -99,7 +101,8 @@ If the main thread may not write in this repository (kodflow-hooks refuses
 with `[motif:root]`, or the session context says that code in a repository goes
 to a subagent, in whatever language), do not retry. Hand the exact text, the
 file names and the commands to the running subagent of the epic, or dispatch
-one (`general-purpose`, model `sonnet`, effort `medium`) with its own worktree
+one (`general-purpose`, model `sonnet`, effort `medium`, its prompt opening with
+`[general-purpose-ok]`) with its own worktree
 on the branch of `../_shared/trail.md`: the files go in that pull request.
 Otherwise write directly in the working tree; the trail step carries the files
 to their branch.
@@ -156,8 +159,7 @@ run: show the reason to the owner as is, and write nothing but the run record.
 ## 3. Check the sources
 
 ```bash
-python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/cache-source.py --root "<root>" \
-    --panel "<scratch>/<agent>.json" [--panel …] --json > "<scratch>/sources.json"
+python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/cache-source.py --root "<root>" --panel "<scratch>/<agent>.json" [--panel …] --json > "<scratch>/sources.json"
 ```
 
 Each excerpt is looked for again on its page; found ones are cached as
@@ -184,8 +186,7 @@ must not change on the way. The spec is accepted only if they pass the
 (reading `../_shared/reference-defects.json`):
 
 ```bash
-python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py \
-    --constraints "<scratch>/<slug>.constraints.json" --coverage --root "<root>"
+python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py --constraints "<scratch>/<slug>.constraints.json" --coverage --root "<root>"
 ```
 
 A failure refuses the spec: go to the second try of section 2, with the faults

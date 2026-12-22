@@ -18,6 +18,7 @@ One `Agent` call, `subagent_type: "general-purpose"`, model `sonnet`, effort `me
 (a code worker to a spec, model-policy §2), with this brief (fill the brackets):
 
 ```
+[general-purpose-ok]
 Persist the animation trail of <project root> into its permanent PR. Do not
 merge. Work only in a git worktree of your own.
 

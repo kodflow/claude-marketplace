@@ -73,7 +73,8 @@ If the main thread may not write in this repository (kodflow-hooks refuses
 with `[motif:root]`, or the session context says that code in a repository goes
 to a subagent, in whatever language), do not retry. Hand the exact text, the
 file names and the commands to the running subagent of the epic, or dispatch one
-(`general-purpose`, model `sonnet`, effort `medium`) with its own worktree: the
+(`general-purpose`, model `sonnet`, effort `medium`, its prompt opening with
+`[general-purpose-ok]`) with its own worktree: the
 request files, the judgement, the GLB and `art/meshy/manifest.json` go in its
 pull request. `create` and `wait` stay here, they write only in the ignored
 `.cache/meshy/`; the subagent copies `.cache/meshy/tasks/<task id>.json` to its
@@ -96,8 +97,7 @@ Write `meshy_request.params` as is to
 ## 3. Dry run and the owner's go
 
 ```bash
-python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" run --dry-run --endpoint <endpoint> --params "<root>/docs/anim/assets/<slug>.request.json" \
-  --plan <plan> --asset <slug> --root <root>
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" run --dry-run --endpoint <endpoint> --params "<root>/docs/anim/assets/<slug>.request.json" --plan <plan> --asset <slug> --root <root>
 ```
 
 Then run `create --dry-run --endpoint <endpoint> --params <file>` on the file of

@@ -40,11 +40,11 @@ If the main thread may not write in this repository (kodflow-hooks refuses
 with `[motif:root]`, or the session context says that code in a repository goes
 to a subagent, in whatever language), do not retry. Hand the commands of section
 3 to the running subagent of the epic, or dispatch one (`general-purpose`, model
-`sonnet`, effort `medium`) with its own worktree, given as `--root`: the images
-of `art/reference/`, their `manifest.json` and `.gdignore` go in the pull
-request of the change they serve. Study copies stay out of it: run those
-commands with `<root>`, `.cache/anim-ref/` is ignored by git. Otherwise write
-directly.
+`sonnet`, effort `medium`, its prompt opening with `[general-purpose-ok]`) with
+its own worktree, given as `--root`: the images of `art/reference/`, their
+`manifest.json` and `.gdignore` go in the pull request of the change they serve.
+Study copies stay out of it: run those commands with `<root>`,
+`.cache/anim-ref/` is ignored by git. Otherwise write directly.
 
 ## 1. Candidates
 
@@ -75,9 +75,7 @@ licence is offered as **study only**.
 Run the command once per kept image, with that image's own URL and page.
 
 ```bash
-python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root <root> \
-  --url <image url> --page <description page> --move <slug> \
-  [--licence-id <id> --author "<author>"] [--private]
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root <root> --url <image url> --page <description page> --move <slug> [--licence-id <id> --author "<author>"] [--private]
 ```
 
 - An image already in the project's manifest serves another move without a
@@ -95,8 +93,7 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --r
   owner the licence sentence of the page and ask them to confirm it; on yes:
 
   ```bash
-  python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root <root> \
-    --confirm <sha256 of the entry> --excerpt "<the sentence, as on the page>"
+  python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/fetch-reference.py" --root <root> --confirm <sha256 of the entry> --excerpt "<the sentence, as on the page>"
   ```
 
   The script checks that the sentence is on the page, then sets

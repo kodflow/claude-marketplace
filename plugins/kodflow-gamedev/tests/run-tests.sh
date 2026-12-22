@@ -96,9 +96,30 @@ for s in move anim-review anim-feedback reference meshy; do
     v=$(sed -n '2,/^---$/p' "$f" | grep -xE -e '- (Skill|Bash|Bash\((bash|sh):\*\))')
     [ -z "$v" ] && ok "/$s allows no skill and no shell script but its own" || bad "$s allowed-tools" "$v"
 done
-for s in meshy reference; do
-    sed -n '2,/^---$/p' "$PLUG/skills/$s/SKILL.md" | grep -qE 'python3 -I:\*|python3:\*' && bad "/$s approves any Python" \
-        || ok "/$s approves its own Python script only"
+# One permission rule per Python script a skill runs, written as the call is
+# written: a rule that does not match asks, a rule for any Python never asks.
+for s in move anim-review anim-feedback reference meshy; do
+    f=$PLUG/skills/$s/SKILL.md
+    head=$(sed -n '2,/^---$/p' "$f")
+    printf '%s\n' "$head" | grep -qE 'python3( -I)?:\*' && bad "/$s approves any Python" \
+        || ok "/$s approves no Python but its own scripts"
+    calls=$(sed -n '/^---$/,$p' "$f" | grep -v '^- Bash' | grep -oE 'python3 -I "[^"]*"[^ `]*' | sort -u)
+    missing=
+    while IFS= read -r c; do
+        printf '%s\n' "$head" | grep -qxF -e "- Bash($c:*)" || missing="$missing $c"
+    done <<EOF
+$calls
+EOF
+    [ -n "$calls" ] && [ -z "$missing" ] && ok "/$s allows every script it calls" || bad "$s script not allowed" "$missing"
+done
+# A narrowed rule does not match a command continued on a second line.
+v=$(grep -nE '^ *python3 .*\\$' "$PLUG"/skills/*/SKILL.md)
+[ -z "$v" ] && ok "every Python call of a skill is written on one line" || bad "Python call continued" "$v"
+# The routing gate of kodflow-hooks takes a general-purpose dispatch that says it is meant.
+for f in "$PLUG"/skills/*/SKILL.md "$SH"/trail.md; do
+    grep -qE '[`"]general-purpose[`"]' "$f" || continue
+    grep -qF '[general-purpose-ok]' "$f" && ok "${f#"$PLUG"/skills/} marks its general-purpose dispatch" \
+        || bad "general-purpose marker" "$f"
 done
 grep -q "coverage" "$PLUG/agents/gamedev-animation-director.md" && ok "the director names the coverage rule" || bad "director coverage"
 

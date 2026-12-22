@@ -14,7 +14,7 @@ allowed-tools:
 - Write(docs/adr/feedback/**)
 - Write(//tmp/kodflow-anim-feedback.*/**)
 - Write(//**/var/folders/**/kodflow-anim-feedback.*/**)
-- Bash(python3 -I:*)
+- Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py:*)
 - Bash(git rev-parse:*)
 - Bash(git -C:*)
 - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)
@@ -127,8 +127,7 @@ Write `<scratch>/header.json` and `<scratch>/observed.txt` (the owner's words,
 verbatim), then:
 
 ```bash
-python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py new --root "<root>" \
-  --slug <slug> --header "<scratch>/header.json" --observed "<scratch>/observed.txt"
+python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py new --root "<root>" --slug <slug> --header "<scratch>/header.json" --observed "<scratch>/observed.txt"
 ```
 
 With a reservation, do it twice, with a second pair of files.
@@ -142,7 +141,8 @@ If the main thread may not write in this repository (kodflow-hooks refuses
 with `[motif:root]`, or the session context says that code in a repository goes
 to a subagent, in whatever language), do not retry. Hand the exact text, the
 file names and the commands to the running subagent of the epic, or dispatch
-one (`general-purpose`, model `sonnet`, effort `medium`) with its own worktree
+one (`general-purpose`, model `sonnet`, effort `medium`, its prompt opening with
+`[general-purpose-ok]`) with its own worktree
 on the branch of `../_shared/trail.md`: the files go in that pull request.
 Otherwise write directly in the working tree; the trail step carries the files
 to their branch.

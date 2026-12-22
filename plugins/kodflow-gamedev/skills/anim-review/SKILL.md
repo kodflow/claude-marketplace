@@ -16,7 +16,8 @@ allowed-tools:
 - Write(docs/anim/**)
 - Write(//tmp/kodflow-anim-review.*/**)
 - Write(//**/var/folders/**/kodflow-anim-review.*/**)
-- Bash(python3 -I:*)
+- Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py:*)
+- Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py:*)
 - Bash(node:*)
 - Bash(godot:*)
 - Bash(git rev-parse:*)
@@ -63,7 +64,8 @@ If the main thread may not write in this repository (kodflow-hooks refuses
 with `[motif:root]`, or the session context says that code in a repository goes
 to a subagent, in whatever language), do not retry. Hand the exact text, the
 file names and the commands to the running subagent of the epic, or dispatch
-one (`general-purpose`, model `sonnet`, effort `medium`) with its own worktree
+one (`general-purpose`, model `sonnet`, effort `medium`, its prompt opening with
+`[general-purpose-ok]`) with its own worktree
 on the branch of `../_shared/trail.md`: the files go in that pull request.
 Otherwise write directly in the working tree; the trail step carries the files
 to their branch.
@@ -92,12 +94,9 @@ Find the previous review of this clip first: the newest
 has `values`. Pass it as `--baseline`; without one, leave the option out.
 
 ```bash
-python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py \
-  --constraints "<root>/docs/anim/<slug>.constraints.json" --track "<scratch>/<clip>.pose.json" [--track …] \
-  --view <view> [--baseline "<root>/docs/anim/runs/<previous run>.json"] --json > "<scratch>/report.json"
+python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py --constraints "<root>/docs/anim/<slug>.constraints.json" --track "<scratch>/<clip>.pose.json" [--track …] --view <view> [--baseline "<root>/docs/anim/runs/<previous run>.json"] --json > "<scratch>/report.json"
 python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py export --root "<root>" --out "<scratch>/owner.constraints.json"
-python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py \
-  --constraints "<scratch>/owner.constraints.json" --track … --status confirmed --allow-unevaluated --json > "<scratch>/owner-report.json"
+python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/check-constraints.py --constraints "<scratch>/owner.constraints.json" --track … --status confirmed --allow-unevaluated --json > "<scratch>/owner-report.json"
 ```
 
 - If the export says 0 confirmed constraints, skip the second check and report
@@ -124,8 +123,7 @@ Write `<scratch>/run.json`: `slug`, `agents` (`[]`), `verdict` (`"pending"`),
 yet"`). Then, whether or not somebody is there to answer:
 
 ```bash
-python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py record-run --root "<root>" \
-  --file "<scratch>/run.json" --report "<scratch>/report.json"
+python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py record-run --root "<root>" --file "<scratch>/run.json" --report "<scratch>/report.json"
 ```
 
 `--report` adds the measured values to the record. The line it prints is the
