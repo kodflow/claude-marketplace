@@ -10,7 +10,7 @@ metadata:
   generated-from: plugins/*/skills/feature
   argument-hint: <what the feature is> [--no-branch] [--local] [--status]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rc175bab25876`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /feature — open feature work, keep the trail
@@ -73,14 +73,15 @@ Next:   /search (open points) → /plan
 Collected just before you read this; do not run it again. If a command is shown
 instead of its output, run it once.
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/_shared/scripts/tracker-state.sh || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rc175bab25876"/skills/_shared/scripts/tracker-state.sh || true`
 
 Resolve the destination per `../_shared/tracker.md` §1, and check whether this
-subject is already tracked per §3 — `BRANCH_ISSUE`, then the `LEDGER` lines
-(local destination), then a search of the note store when there is one, then of
+subject is already tracked per §3 — `BRANCH_ISSUE`, then the `LEDGER` lines,
+then a search of the note store when there is one, then of
 the open issues on the forge (not under `--local`). **Always search before
-creating.** The state was taken when the skill loaded: after a branch
-change, run `detect-tracker.sh` again.
+creating.** The state is that of the moment the skill loaded, and its `LEDGER` lines
+are cut. When none of them is this subject, and after a branch change, run
+`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rc175bab25876"/skills/_shared/scripts/tracker-state.sh --all`: it gives them all.
 
 Found, and the same subject → this is a re-run, go to phase 4. Not found → phase 1.
 
@@ -186,14 +187,14 @@ without switching to it. Skip entirely under `--no-branch`.
 
 ### 6 — Hand off
 
-Print `Issue #<iid>, branch <branch>.` and the closing line of
+Print `Issue #<iid>, branch <branch>.` (only what exists) and the closing line of
 `../_shared/tracker.md` §8 (`Closes` or `Refs`), then only the rows that apply,
 the first one recommended:
 
 | State | Next |
 |-------|------|
 | Unknown technology or open question | `/search "<the Still open items>"` |
-| Ready to design | `/plan "<title> (issue #<iid>, branch <branch>)"` (`ledger <path>` in place of `issue #<iid>` for a local subject) |
+| Ready to design | `/plan "<title> (issue #<iid>, branch <branch>)"`, with `ledger <path>` in place of `issue #<iid>` for a local subject, and no `branch` when none was created |
 | A plan exists and its approach is arguable | `/challenge <slug of the plan>` |
 | Small and obvious | dispatch the implementation subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
 

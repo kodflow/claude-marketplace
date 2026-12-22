@@ -58,8 +58,10 @@ gh api user --jq .login                       # personal account
 gh api user/orgs --jq '.[].login'             # organisations
 ```
 
-- `--owner <org>` given → use it, after checking it appears in that list, the
-  personal account included.
+- `--owner <org>` given → look for `<owner>/<name>` first (last block of this
+  phase). It exists: use that owner, in the list or not, since a CLONE only reads.
+  A 404: the owner must be in the list, personal account included, because only
+  those can receive a new repository; otherwise stop and show the list.
 - One candidate only → use it, state which.
 - Several → a multiple-choice question to the user with each login as an option.
 

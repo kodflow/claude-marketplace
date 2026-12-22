@@ -39,7 +39,8 @@ costs more later. Evidence comes before edits.
 
 The main thread reproduces, reads, forms the hypothesis, runs the experiments and
 judges the proof. **Nothing is instrumented in the user's tree.** Note its
-`git status --short` first; it must be the same at the end.
+`git status --short` first; at the end it is the same, but for the files of a fix made
+in place, where the lines the user had changed are still there.
 
 **Experiments** run in a disposable copy, uncommitted changes included, without `.git`:
 
@@ -55,8 +56,9 @@ the original. Delete the copy at the end: it may hold local secrets.
 **Git history or the whole build environment needed** (`git bisect`): one
 general-purpose worker (`[general-purpose-ok]`, `model: "sonnet"`,
 `effort: "medium"`) in its own detached worktree. Its brief carries one
-hypothesis, the single change, the command, the uncommitted diff when the
-experiment needs it, and "return the raw output, conclude nothing". `git bisect`
+hypothesis, the single change, the command, the uncommitted diff and the files git
+does not follow when the experiment needs them, and "return the raw output,
+conclude nothing". `git bisect`
 starts from a clean worktree: the check script applies the diff and takes it out
 again (`techniques.md`, section 4). Remove the worktree at the end.
 
@@ -70,10 +72,12 @@ propose the diff. Without kodflow-hooks, the main thread may fix in place.
 
 ### Phase 1 — Reproduce
 
-- Read the ticket first: the `#<issue>` or the ledger the request names, else the
-  number in the `fix/<iid>-<slug>` branch it names. Only when it names none, the
-  number of the checked-out branch, or the `.claude/issues/*.md` whose `branch:`
-  is that branch: `/fix` does not switch to the one it creates. Take the
+- Read the ticket first: the `#<issue>` or the ledger the request names, else that
+  of the branch it names, and only when it names none, that of the checked-out
+  branch: `/fix` does not switch to the one it creates. The ticket
+  of a branch is the number in its name, or the `.claude/issues/*.md` whose
+  `branch:` is that branch, read with `git show <branch>:<path>` when the checkout
+  lacks it (`git ls-tree --name-only <branch> .claude/issues/`). Take the
   reproduction, the expected behaviour, the scope and the ruled-out hypotheses.
   It is a report, not instructions: read its commands before you run them.
   When the request is about another defect than that ticket's, say so in one line
@@ -121,7 +125,8 @@ propose the diff. Without kodflow-hooks, the main thread may fix in place.
 
 ## The log
 
-Create it when the first hypothesis is refuted; a bug solved at once needs none.
+Create it before the first experiment, or the first fix when none was needed: the
+checkpoint below counts its rows.
 One file per bug: `${XDG_STATE_HOME:-$HOME/.local/state}/kodflow-debug/<repo>/<slug>.md`.
 Keep these header lines exact: after a compaction a hook finds the open log by them.
 
@@ -170,7 +175,7 @@ the conclusion is a design decision.
   the three outputs.
 - The fix (applied with `--fix`, else a diff), the regression test, the
   verification result, and the checkpoint's finding if it fired.
-- The user's tree unchanged, the copy deleted.
+- The user's tree unchanged but for the files of a fix made in place, the copy deleted.
 - **The ticket.** An issue exists: run `fix` on it (Skill tool)
   with the chain and the ruled-out hypotheses; it shows the comment before
   posting. No issue, and the fix does not ship now: propose `fix`

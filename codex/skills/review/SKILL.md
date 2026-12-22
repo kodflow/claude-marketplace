@@ -116,7 +116,8 @@ The other files number their steps; the numbers are given here.
   not the checked-out one when they differ), on the forge (body and
   comments), and the PR or MR with its linked issue when there is one
   (`forge.md`); `.claude/issues/*.md` whose `branch:` is the reviewed branch is the
-  trail of a local subject. Keep every acceptance
+  trail of a local subject, read with `git show <branch>:<path>` when the checkout
+  lacks it (`git ls-tree --name-only <branch> .claude/issues/`). Keep every acceptance
   criterion word for word; when there is none, say so and invent none.
 - Note the project's convention documents (CLAUDE.md of the root and the touched
   folders, CONTRIBUTING, REVIEW.md read at `<Base>`) and the threat model the

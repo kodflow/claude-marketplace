@@ -285,9 +285,11 @@ for k in "${order[@]}"; do
                                                          and .repo == $k and .issue != null)]
     | group_by(.issue | tostring) | map(last | select(.kind == "label" and (.label // "" | ltrimstr("hunt:")) == "fixed-local") | .issue)
     | .[] | tostring')
-  mapfile -t waived < <(jq -r --slurpfile evs <(printf '%s\n' "$events") --argjson after "$pass_seq" --arg k "$k" '
+  # The verdict of a cell is the one the gate above took: that of this pass.
+  mapfile -t waived < <(jq -r --slurpfile evs <(printf '%s\n' "$events") --argjson n "${pass_n:-null}" --argjson after "$pass_seq" --arg k "$k" '
     [ (.matrix // [])[] | (if type == "object" then . else {id: .} end) as $cell
-      | ([$evs[0][] | select(.kind == "verdict" and .seq > $after and (.cell | tostring) == ($cell.id | tostring))] | last)
+      | ([$evs[0][] | select(.kind == "verdict" and .seq > $after and (.cell | tostring) == ($cell.id | tostring)
+                             and ($n == null or .pass == null or .pass == $n))] | last)
       | select(.result == "waived" and (.repo // $cell.repo) == $k) | .issue ] | unique[] | tostring' <<<"$scope")
   deps_open=()
   for dep in $(jq -r --arg k "$k" '.repos[$k].depends_on // [] | .[]' <<<"$scope"); do

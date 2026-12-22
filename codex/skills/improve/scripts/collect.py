@@ -22,8 +22,18 @@ Target, most specific first:
 An agent defined outside kodflow is kind "external": its owner changes it.
 
   collect.py [--config DIR] [--session SID] [--since DAYS] [--agent TYPE]
-             [--target PREFIX] [--tree DIR] [--handled FILE]
+             [--target PREFIX] [--kind KIND[,KIND]] [--summary] [--tree DIR]
+             [--handled FILE]
   collect.py --handled FILE --mark KEY=VERDICT [--mark ...]
+  collect.py --handled FILE --reopen PR
+
+--summary prints one line per kind (kind, targets, entries, needs) and no text.
+--mark KEY=delivered:PR records the pull request in a fourth column; every
+pair is checked before anything is written. --reopen PR appends an `open` line
+for each key that PR delivered. Of the ledger, fixed, out-of-scope, declined and
+delivered keys are left out; an `open` key comes back, tagged "again", when a
+record with that key is newer than the ledger line (its third column is the
+local time of the mark; a date alone counts as the end of that day).
 
 Exit 0, also when there is nothing to report (no output line). Exit 2 on a
 usage error. A malformed line is counted on stderr, never fatal.
@@ -101,24 +111,53 @@ def resolve(rec, tree):
 
 
 def load_handled(path):
+    """key -> (verdict, time, ref); the last line of a key wins."""
     handled = {}
     if path and path.is_file():
         for line in path.read_text().splitlines():
             parts = line.split("\t")
             if len(parts) >= 2 and parts[0]:
-                handled[parts[0]] = parts[1]
+                handled[parts[0]] = (parts[1], parts[2] if len(parts) > 2 else "",
+                                     parts[3] if len(parts) > 3 else "")
     return handled
 
 
+def stamp(when):
+    """A local time as the ledger writes it."""
+    return when.isoformat(timespec="seconds")
+
+
+def newer(ts, when):
+    """Was a record written after the ledger line? A date alone is the end of that day."""
+    return bool(ts) and stamp(datetime.datetime.fromtimestamp(ts)) > (when if "T" in when else when + "T23:59:59")
+
+
 def mark(path, pairs):
+    now = stamp(datetime.datetime.now())
+    lines = []
+    for pair in pairs:
+        key, _, verdict = pair.partition("=")
+        ref = ""
+        if verdict.startswith("delivered:"):
+            verdict, _, ref = verdict.partition(":")
+            if not ref.isdigit():
+                ref = None
+        if ref is None or not re.fullmatch(r"[0-9a-f]{12}", key) or verdict not in VERDICTS:
+            sys.exit(f"--mark {pair!r}: want <12 hex>=<{'|'.join(sorted(VERDICTS))}>, delivered:<PR> for a PR")
+        lines.append(f"{key}\t{verdict}\t{now}" + (f"\t{ref}" if ref else "") + "\n")
     path.parent.mkdir(parents=True, exist_ok=True)
-    today = datetime.date.today().isoformat()
     with path.open("a", encoding="utf-8", newline="\n") as out:
-        for pair in pairs:
-            key, _, verdict = pair.partition("=")
-            if not re.fullmatch(r"[0-9a-f]{12}", key) or verdict not in VERDICTS:
-                sys.exit(f"--mark {pair!r}: want <12 hex>=<{'|'.join(sorted(VERDICTS))}>")
-            out.write(f"{key}\t{verdict}\t{today}\n")
+        out.write("".join(lines))
+
+
+def reopen(path, pr):
+    """Append an open line for every key still delivered by pull request PR."""
+    now = stamp(datetime.datetime.now())
+    keys = [k for k, (v, _, ref) in load_handled(path).items() if v == "delivered" and ref == str(pr)]
+    if keys:
+        with path.open("a", encoding="utf-8", newline="\n") as out:
+            out.write("".join(f"{k}\topen\t{now}\treopen:{pr}\n" for k in keys))
+    return len(keys)
 
 
 def main():
@@ -129,8 +168,11 @@ def main():
     ap.add_argument("--agent", help="agent type, exact")
     ap.add_argument("--target", help="keep the targets starting with this prefix, e.g. plugins/kodflow-specialists/")
     ap.add_argument("--tree", help="a checkout of the marketplace, to attribute built-in agents' feedback")
-    ap.add_argument("--handled", help="TSV ledger: key, verdict, date")
+    ap.add_argument("--handled", help="TSV ledger: key, verdict, time")
     ap.add_argument("--mark", action="append", default=[], metavar="KEY=VERDICT")
+    ap.add_argument("--reopen", type=int, metavar="PR", help="put the needs delivered by this PR back to open")
+    ap.add_argument("--kind", help="keep these kinds, comma separated (agent, skill, hook, plugin, brief, external)")
+    ap.add_argument("--summary", action="store_true", help="one line per kind, no text")
     a = ap.parse_args()
 
     handled_path = pathlib.Path(a.handled).expanduser() if a.handled else None
@@ -139,6 +181,12 @@ def main():
             ap.error("--mark needs --handled")
         mark(handled_path, a.mark)
         return 0
+    if a.reopen is not None:
+        if handled_path is None:
+            ap.error("--reopen needs --handled")
+        print(f"reopened {reopen(handled_path, a.reopen)} need(s)")
+        return 0
+    kinds = {k for k in (a.kind or "").split(",") if k}
 
     sessions = pathlib.Path(a.config).expanduser() / "kodflow" / "sessions"
     files = [sessions / a.session / "agent-feedback.jsonl"] if a.session else sorted(sessions.glob("*/agent-feedback.jsonl"))
@@ -168,12 +216,20 @@ def main():
             if a.agent and rec.get("agent_type") != a.agent:
                 continue
             kind, target, owner = resolve(rec, tree)
+            if kinds and kind not in kinds:
+                continue
             if a.target and not target.startswith(a.target):
                 continue
             text = rec["feedback"].strip()
             k = key_of(target or kind, text)
+            again = False
             if k in handled:
-                continue
+                verdict, when, ref = handled[k]
+                if verdict != "open":
+                    continue
+                again = ref.startswith("reopen") or newer(ts, when)
+                if not again:
+                    continue
             g = groups.setdefault((kind, target), {
                 "kind": kind, "target": target, "owner": owner, "count": 0,
                 "sessions": set(), "agent_types": set(), "models": set(), "efforts": set(),
@@ -185,13 +241,23 @@ def main():
                     g[bucket].add(str(rec[field]))
             g["first"], g["last"] = min(g["first"], ts), max(g["last"], ts)
             need = g["needs"].setdefault(k, {"key": k, "count": 0, "sessions": set(), "text": text})
+            if again:
+                need["again"] = True
             need["count"] += 1
             need["sessions"].add(rec.get("sid") or f.parent.name)
 
     if bad:
         print(f"collect.py: {bad} malformed line(s) skipped", file=sys.stderr)
     order = {"agent": 0, "skill": 1, "hook": 2, "plugin": 3, "brief": 4, "external": 5}
-    for g in sorted(groups.values(), key=lambda g: (order[g["kind"]], -g["count"], g["target"])):
+    ordered = sorted(groups.values(), key=lambda g: (order[g["kind"]], -g["count"], g["target"]))
+    if a.summary:
+        for kind in order:
+            gs = [g for g in ordered if g["kind"] == kind]
+            if gs:
+                print(f"{kind}\ttargets {len(gs)}\tentries {sum(g['count'] for g in gs)}"
+                      f"\tneeds {sum(len(g['needs']) for g in gs)}")
+        return 0
+    for g in ordered:
         for field in ("sessions",):
             g[field] = len(g[field])
         for field in ("agent_types", "models", "efforts"):

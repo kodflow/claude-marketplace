@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/audit
   argument-hint: '[--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9a0359eddcc6`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-reb03e79372ef`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /audit — kodflow installation health
@@ -53,7 +53,7 @@ stays out of the average.
 ## Run
 
 ```bash
-python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9a0359eddcc6"/skills/audit/scripts/audit.py --validate
+python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-reb03e79372ef"/skills/audit/scripts/audit.py --validate
 ```
 
 Add `--dimension NAME` once per dimension named in the arguments, from

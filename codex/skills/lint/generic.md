@@ -11,9 +11,16 @@ First match wins:
 3. The tool from the project's environment, with the project's config: `npx --no-install eslint .`, `.venv/bin/ruff check .` (`uv run --no-sync ruff check .` only when `.venv` exists: it creates one otherwise), `bundle exec rubocop`, `vendor/bin/phpstan analyse`, `./gradlew detekt`.
 4. The global tool, with the project's config.
 
-A path or `--changed` limits every step below to those files, the final check included. Pass the files to the tools that accept them (ruff, eslint, prettier, rubocop, shellcheck). A tool that works on a whole project (`tsc`, which ignores `tsconfig.json` when given files, `cargo clippy`, `cargo fmt`, `dotnet build`) runs on the project without its autofix or formatting: keep, and fix by hand, only the findings inside the scope.
+A path or `--changed` limits every step below to those files, the final check included. Pass the files to the tools that accept them (ruff, eslint, prettier, rubocop, shellcheck). A tool that works on a whole project (`tsc`, which ignores `tsconfig.json` when given files, `cargo clippy`, `cargo fmt`, `dotnet build`, `golangci-lint`, which takes packages) runs on the project without its autofix or formatting: keep, and fix by hand, only the findings inside the scope.
 
-`--check` runs only the linter and the type checker in their read-only form (no `--fix`, no formatter, no build, no tests) and reports. A project command that fixes or formats is not run with `--check`, a path or `--changed`: run the tool behind it in that form.
+`--check` runs only the linter and the type checker in their read-only form (no `--fix`, no formatter, no build, no tests) and reports. It writes nothing in the project:
+
+- The configuration may turn the autofix on: `ruff check --no-fix`, `golangci-lint run --fix=false`.
+- Caches go off or to the scratch folder: `ruff check --no-cache`, `mypy --cache-dir <scratch>/mypy`, `CARGO_TARGET_DIR=<scratch>/target` with `--locked` for `cargo check` and `cargo clippy`.
+- A command of the table that builds is not run: `dotnet build`, `swift build`, and any other that leaves its output in the project (`javac` without `-d <scratch>`).
+- What cannot run without writing goes under "Not run", with that reason, never as clean.
+
+A project command that fixes or formats is not run with `--check`, a path or `--changed`: run the tool behind it in that form.
 
 The flags of the column "No config: propose" apply only when the project has no configuration for that tool; the report says so.
 

@@ -16,10 +16,10 @@ A plan prints its values as well as saving them. Send the output of every `run -
 terragrunt run --all --out-dir "<dir>" -- plan -no-color > "<scratch>/plan.log" 2>&1; rc=$?; echo "exit=$rc" >> "<scratch>/plan.log"; exit $rc
 ```
 
-Never read or show this log. After every plan, this names the units whose dependency has no outputs yet, and those planned with `mock_outputs`:
+Never read or show this log. After every plan, this names the units whose dependency has no outputs yet, and those planned with `mock_outputs`, each with that dependency, and prints nothing but the two paths:
 
 ```bash
-grep -oE '.* is a dependency of .* (but detected no outputs|that has no outputs, but mock outputs provided|that has no outputs, resolving its outputs to an empty object)' "<scratch>/plan.log" | sed -E 's#^([^/[]*\[[^]]*\])?[^/]*/#/#' | sort -u
+sed -nE 's#^(.*[ "])?(/[^"=]*\.hcl(\.json)?)"? is a dependency of "?(/[^"=]*\.hcl(\.json)?)"? (but detected no outputs|that has no outputs, but mock outputs provided|that has no outputs, resolving its outputs to an empty object).*#\4 reads \2#p' "<scratch>/plan.log" | sort -u
 ```
 
 Mocks merged with an existing state give no message: `grep -rnE --include='*.hcl' 'mock_outputs_merge_(strategy_with_state|with_state)' .` from the root of the configuration. Any value but `no_merge` or `false`: before any apply, tell the user which units can hold a mocked input that the log does not show.

@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/fix
   argument-hint: <what is broken> [--no-branch] [--local] [--status]
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rc175bab25876`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /fix — open a defect, keep the trail
@@ -71,11 +71,12 @@ Chain:  /fix → /debug → the fix, or /plan
 Collected just before you read this; do not run it again. If a command is shown
 instead of its output, run it once.
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/_shared/scripts/tracker-state.sh || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rc175bab25876"/skills/_shared/scripts/tracker-state.sh || true`
 
 Destination per `../_shared/tracker.md` §1; existing-subject check per §3. The
-state was taken when the skill loaded: after a branch change, run
-`detect-tracker.sh` again.
+state is that of the moment the skill loaded, and its `LEDGER` lines are cut. When
+none of them is this subject, and after a branch change, run
+`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rc175bab25876"/skills/_shared/scripts/tracker-state.sh --all`: it gives them all.
 **Search the forge for an open issue with a similar symptom, and the note store when
 there is one, before creating** (no forge under `--local`) —
 duplicate bug reports are worse than duplicate features, because two people then
@@ -241,7 +242,7 @@ then isolate. Once the cause is proven, run this skill again to record it.
 | State | Next |
 |-------|------|
 | cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
-| cause proven, fix arguable | `/plan "<title> (issue #<iid>, branch <branch>)"`, then `/challenge` or `/refine` |
+| cause proven, fix arguable | `/plan "<title> (issue #<iid>, branch <branch>)"` (`ledger <path>` in place of `issue #<iid>` for a local subject, no `branch` when there is none), then `/challenge` or `/refine` |
 
 `kodflow-review:debug` enforces no-fix-without-root-cause. Send it there rather
 than patching the symptom from here.

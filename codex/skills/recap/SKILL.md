@@ -132,10 +132,10 @@ agent for everything else, including a `rouge` CI.
 **Order.** Rows for `toi` first, then `bloqué`, then `en cours`, then
 `à faire`. Within a group, the active epic first.
 
-**What is a row.** Every task `waiting` or `in_progress`; `pending` tasks of
-the active epic, and those of any epic that also has another kind of open task.
-A non-active epic whose only open tasks are `pending` collapses into one row:
-Tâche `<k> à faire`, with `, dont <n> bloquées` when the epic carries `blocked`. Running subagents
+**What is a row.** Every open task the state lists, `pending` ones included. An
+epic that carries `pending` has no task in the list (not active, all `pending`,
+none for the user): it is one row, Tâche `<k> à faire`, with `, dont <n> bloquées`
+when it also carries `blocked`. Running subagents
 holding no task: one row per type, Qui `agent · <type> ×<n>`, Tâche `—`.
 Completed tasks never. Past 15 rows, the last one says `+<n> autres`; a row for
 `toi` is never among the hidden ones.

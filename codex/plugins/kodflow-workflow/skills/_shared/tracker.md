@@ -14,7 +14,7 @@ show its output when they load; run it yourself only when no output was shown
 or after the branch changed:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rc175bab25876"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Then resolve the destination in this order. **Stop at the first that answers.**
@@ -105,6 +105,11 @@ opened: 2026-09-08
 <what changed, and why>
 ```
 
+**The ledger of a branch** is the file whose `branch:` is that branch: the one the
+request, the task or the plan names, else the checked-out one. When the checkout
+lacks it, read it where it is committed, without switching:
+`git ls-tree --name-only <branch> .claude/issues/`, then `git show <branch>:<path>`.
+
 **Append-only.** A re-run adds a dated section; it never rewrites an earlier one.
 The value is the trail, and a trail you edit is not a trail.
 
@@ -135,11 +140,15 @@ duplicate. Resolve the existing subject in this order:
 1. `BRANCH_ISSUE` from the detector names a candidate, not the subject. Read
    that issue's title and body: same subject, it is a re-run; different subject,
    go on to items 2 to 4; unclear, ask with both titles.
-2. For the local destination, a ledger whose slug or title matches the new
-   argument, in the checkout or on a branch (`<ref>:<path>` in the state, read
-   with `git show <ref>:<path>`). Listed in both, the texts differ: read both, the
-   later sections can be in either. The subject's branch is the second field of
-   the line, not `<ref>`.
+2. A ledger whose slug or title matches the new argument, whatever the
+   destination, in the checkout or on a branch (`<ref>:<path>` in the state, read
+   with `git show <ref>:<path>`). The state shown at load is cut: before creating,
+   read that of `tracker-state.sh --all`. Listed in both, the texts differ: read
+   both, the later sections can be in either. The subject's branch is the second field of
+   the line, not `<ref>`. A ledger that names an issue (`issue_iid:`,
+   `issue_url:`) is an older record of it: except under `--local`, read that issue
+   and extend it there, not in the file. If it is closed, say so and ask whether
+   to go on in it or to open another that links to it.
 3. For a note store, a note whose title matches closely: search it before
    creating, with or without a forge. A subject kept only there has no issue
    number in its branch, so nothing else finds it.
@@ -340,7 +349,7 @@ Nothing is created before an explicit yes.
 what this run adds, show the comment and its target, wait for a yes, post it
 (§3 shape). Nothing new: say so and stop.
 
-**Hand-off.** Print: `Issue #<iid>, branch <branch>.` (for the local
+**Hand-off.** Print `Issue #<iid>, branch <branch>.`, only what exists (for the local
 destination, add `ledger <absolute path>`, or `ledger <ref>:<path>`). Then: whoever delivers
 puts `Closes #<iid>` in the pull or merge request body when the change
 completes the issue, `Refs #<iid>` otherwise; copy that line into the

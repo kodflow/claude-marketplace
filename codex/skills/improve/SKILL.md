@@ -5,13 +5,15 @@ description: Turn the feedback subagents leave on their own instructions into ch
   the current tree (already fixed, open, out of scope), shows a diff per file, asks, then
   opens one pull request it never merges. Use when subagent feedback has piled up (the Stop
   hook proposes it, or after a long multi-agent session), or before reworking an agent or
-  skill, to start from what its runs reported. Not for a project's own agents, nor for a defect
-  in the hooks' code (`fix`).
+  skill, to start from what its runs reported, or when you state yourself what a skill or
+  an agent should do differently. Not for a project's own agents, nor for a defect in the
+  hooks' code (`fix`).
 metadata:
   short-description: Turn the feedback subagents leave on their own instructions into changes
     to this
   generated-from: plugins/*/skills/improve
-  argument-hint: '[--session <id>] [--since <days>] [--agent <type>] [--target <prefix>] [--check]'
+  argument-hint: '[<need in words>] [--session <id>] [--since <days>] [--agent <type>] [--target
+    <prefix>] [--check]'
 ---
 
 # /improve — what the subagents said, turned into a reviewed change
@@ -45,6 +47,7 @@ Two things decide the run, and both outrank speed:
 | Pattern | Action |
 |---------|--------|
 | *(none)* | Every session, every entry not yet recorded in the ledger |
+| `<need in words>` | One stated need: skip Phase 2 and the ledger, find the canonical file (Phase 3, « Where the change goes »), judge the need against the tree, then Phases 4 to 6 |
 | `--session <id>` | One session only |
 | `--since <days>` | Entries younger than this |
 | `--agent <type>` | One agent type, exact (`kodflow-specialists:developer-specialist-go`) |
@@ -72,26 +75,49 @@ behind) and never a stale local `main`.
 2. Otherwise find a clone in the user's code home, where
    `project` keeps checkouts; with none, `git clone` it into
    the scratch directory.
-3. Create a worktree on a new branch cut from `origin/<default>` beside the
-   clone, as the standing rules of the session say. Every read below is made
-   in it; the clone's own checkout is never touched.
+3. To judge, extract the default branch with
+   `mkdir -p <scratch>/tree && git archive origin/<default> | tar -x -C <scratch>/tree` and use that as
+   `TREE`. Read history in the clone with `git log origin/<default> -- <target>`:
+   an archive has none. The worktree is created only in Phase 6, by the
+   worker; the clone's own checkout is never touched.
 
-Call its path `TREE`. A run that opens nothing (`--check`, no open need, the
-user declines) removes that worktree and its branch before it ends, unless the
-caller asked to keep it for review: then it stays, uncommitted, and the answer
-gives its path and branch.
+A run that opens nothing (`--check`, no open need, the user declines) leaves
+nothing to remove.
 
 ## Phase 2 — Collect and dedupe
 
 ```bash
-python3 "$COLLECT" --tree "$TREE" --handled "$LEDGER" [--session …] [--since …] [--agent …] [--target …]
+python3 "$COLLECT" --tree "$TREE" --handled "$LEDGER" [--session …] [--since …] [--agent …] [--target …] [--kind …]
 ```
+
+First step: list the needs whose last ledger line is still `delivered`, as
+`PR key` (the PR is its fourth column):
+
+```bash
+awk -F '\t' '{v[$1]=$2; r[$1]=$4} END {for (k in v) if (v[k]=="delivered") print r[k], k}' "$LEDGER" 2>/dev/null | sort
+```
+
+For each PR number there, `gh pr view <n> -R kodflow/claude-marketplace --json state`. CLOSED without a merge:
+`--reopen <n>`, which puts its needs back to `open`. MERGED: `--mark <key>=fixed`
+for each of its keys, so that it is not asked about again.
+With `--check`, only list these needs and the state of their pull request; write nothing.
+
+Run `--summary` first: one line per kind (targets, entries, needs), no text.
+Judge `--kind agent,skill,hook,plugin` needs one by one. Then read `brief` and
+`external` in batches of 60 through a bulk worker (the tier table's bulk row)
+that returns, for each need, its key and one of: names a gap in a marketplace
+file, names a gap in the standing subagent rules, only about its own brief. Do
+not skip this kind: about one judged `brief` need in seven became a change. The
+main thread judges the first two groups and spot-checks ten of the third before
+recording them `out-of-scope`. The saving is on a run's current backlog, not on
+the whole history.
 
 One JSON object per target: `kind` (`agent`, `skill`, `hook`, `plugin`,
 `brief`, `external`), `target` (a path in the marketplace), `count`,
 `sessions`, the agent types, models and efforts seen, and `needs`, each
 distinct text once with its `key` and its `count`. Entries already in the
-ledger are left out. How a target is attributed is in the script's header;
+ledger are left out (`open` ones come back when reported again, tagged
+`"again": true`). How a target is attributed is in the script's header;
 read it before contesting an attribution.
 
 Exact duplicates are merged by the script. Near-duplicates — the same need in
@@ -108,8 +134,8 @@ targets, distinct needs, entries. With more than about thirty needs, propose
 ## Phase 3 — One verdict per need
 
 Read the target file in `TREE` (all of it: a need is often met two sections
-away from where the subagent looked), and `git log --since=<first ts> --
-<target>` for what changed since the reports. Each need gets exactly one
+away from where the subagent looked), and `git -C <clone> log
+--since=<first ts> origin/<default> -- <target>` for what changed since the reports. Each need gets exactly one
 verdict:
 
 | Verdict | When | Evidence to show |
@@ -134,9 +160,26 @@ set in the same change. A rule that several
 agents or skills need is written once in a shared file and pointed to, never
 pasted into each: a duplicated rule drifts.
 
-**Who writes it.** This skill writes in its own worktree. Anything it hands to
-an agent follows `_shared/specialists.md`, « Who delivers a change », with the
-model and effort of the tier table (`_shared/model-policy.md` section 2).
+**Who does what.** Main thread: Phase 2 (collect), Phase 3 (verdicts), Phase 4
+(diffs built under the scratch directory), Phase 5 (the question) and the
+ledger. One delivery worker, chosen by `_shared/specialists.md`,
+« Who delivers a change », with the model and effort of the tier table
+(`_shared/model-policy.md` section 2): the worktree and Phase 6 steps 1 to 4.
+Its brief carries the approved patch file, the generic needs, the `ci.yml`
+steps to run and the « What never leaves the machine » list verbatim. It
+returns the PR URL, the checks and the files a generator rewrote. The main
+thread rereads the PR body against the privacy list, then writes the ledger.
+If the main thread may not write in the repository (kodflow-hooks refuses with
+[motif:root], or the session context says that code in a repository goes to a
+subagent, in whatever language), do not retry: hand the worker the exact text,
+the file names and the commands.
+
+**What the change costs.** Before proposing a hunk, note the target's size
+(`claude plugin details <plugin>` for an installed skill, else characters
+divided by 3). Prefer, in this order: correcting the wrong sentence; moving a
+mechanical step to a script or a hook; adding to a supporting file; adding to
+`SKILL.md`. A hunk that brings a `SKILL.md` over 5,000 tokens names what it
+removes or moves, and a prohibition never lands after the 5,000-token mark.
 
 ## Phase 4 — Show it, per file
 
@@ -144,9 +187,9 @@ For every file with at least one open need, in that order: the file, the
 need(s) in general terms with `reported N times in M sessions`, and the
 proposed change as a unified diff against `TREE`. Then one line per fixed need
 (with its evidence) and a count of out-of-scope ones by reason, expandable on
-request. Nothing is written to the tree yet: each diff is built on a copy of the
-file under the scratch directory (`diff -u --label a/<path> --label b/<path>`),
-and the worktree stays as Phase 1 left it.
+request. Each diff header shows `size before -> after`. Nothing is written to
+the tree yet: each diff is built on a copy of the file under the scratch
+directory (`diff -u --label a/<path> --label b/<path>`).
 
 With `--check`, stop here.
 
@@ -165,7 +208,11 @@ edits in their answer is shown again as a diff before it is written.
 
 ## Phase 6 — Deliver, never merge
 
-In the worktree of Phase 1:
+The worker creates a worktree on a new branch cut from `origin/<default>`
+beside the clone, as the standing rules of the session say, and works there.
+When the plugin already has an evaluation case for a touched skill, offer in
+the Phase 5 question to run `claude plugin eval <plugin path> --case
+'<skill>*' --ablation none` before and after, and put both scores in the PR.
 
 1. Apply the changes; run every generator whose output a touched file feeds
    (each named in `ci.yml`), the plugin version stamp included, after staging that plugin (`stamp-versions.py`
@@ -185,12 +232,12 @@ In the worktree of Phase 1:
 Then record every key the run judged, one verdict each:
 
 ```bash
-python3 "$COLLECT" --handled "$LEDGER" --mark <key>=<fixed|open|out-of-scope|delivered|declined> [--mark …]
+python3 "$COLLECT" --handled "$LEDGER" --mark <key>=<fixed|open|out-of-scope|delivered:<PR>|declined> [--mark …]
 ```
 
-`delivered` for the needs in the pull request, `declined` for those the user
-turned down; a need left `open` by choice is recorded `open` and comes back
-only if it is reported again under another key.
+`delivered:<PR>` for the needs in the pull request, `declined` for those the
+user turned down; a need left `open` by choice is recorded `open` and comes
+back when the same need is reported again later.
 
 ## What never leaves the machine
 
@@ -225,7 +272,7 @@ out of scope.
 
 | Action | Status |
 |--------|--------|
-| Open, push or record before the user's answer | FORBIDDEN |
+| Open or push before the user's answer, or record a verdict other than the state of an already delivered pull request (Phase 2) | FORBIDDEN |
 | Merge the pull request, or push to the default branch | FORBIDDEN |
 | Quote a subagent's feedback, or any session detail, in the repository | FORBIDDEN |
 | Edit a generated file or a mirror instead of its source | FORBIDDEN |
