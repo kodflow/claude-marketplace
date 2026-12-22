@@ -36,7 +36,6 @@ allowed-tools:
 - Bash(mv:*)
 - Bash(mkdir:*)
 - Bash([:*)
-- Bash(git ls-files:*)
 ---
 
 # /ktn — ktn-linter stack, checked and healed
