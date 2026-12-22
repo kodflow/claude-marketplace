@@ -20,7 +20,7 @@ Contents: Detection · Init · Plan · Apply · Documentation. Terragrunt: `refe
 
 1. When `.terraform` does not exist, or a backend is configured and `.terraform/terraform.tfstate` does not (`--validate` initialises without the backend): `<tool> init -input=false -lockfile=readonly`. It fails when the lock file lacks an entry: show the message and ask before running `<tool> init -input=false`.
 2. Before the plan, run the secret check of `references/secrets.md`.
-3. `<tool> plan -input=false -out=tfplan`.
+3. `<tool> plan -input=false -out=tfplan`. In a Terragrunt unit `tfplan` is the absolute path of Detection, here and in every step below: the tool runs in another folder.
 4. Run the plan summary of `SKILL.md` on `tfplan`. On exit 1, stop: there is no plan to apply.
 5. Read the lines against `references/plan-review.md`. Flag the sensitive ones: `aws_iam_*`, `vault_*_secret*`, `*_password*`, `*_token*`.
 6. Give the plan file's path and the next command, `/infra --apply`.
@@ -41,9 +41,11 @@ The plan file holds sensitive values in clear text: never print it, never paste 
 
 4. When `Monitor` is available, follow the log:
    `tail -f "<scratch>/apply.log" | grep --line-buffered -E '(: (Creating|Modifying|Destroying|Creation complete|Modifications complete|Destruction complete)|^Error|^Apply complete|^exit=)'`.
-   Otherwise read the end of the log when the task ends.
-5. On `exit=` other than 0: read the last 80 lines of the log, show them, never retry the apply, and make a new plan.
-6. On success, report the totals. Delete `tfplan` and `<scratch>` on every way out.
+   Otherwise run the command of step 5 when the task ends.
+5. Never read or show the raw log: the text of a provider error can hold a credential. On `exit=` other than 0, show only what failed and where, with
+   `grep -E '(^|(terraform|tofu): )(Error: |  (with|on) )|^(Apply complete|exit=)' "<scratch>/apply.log"`,
+   and give the path of the log to the user, who reads it and deletes it. Never retry the apply; make a new plan.
+6. On success, report the totals and delete `<scratch>`. Delete `tfplan` on every way out.
 
 ## Documentation (--docs)
 
