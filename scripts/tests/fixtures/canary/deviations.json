@@ -84,7 +84,7 @@
       "kind": "skills",
       "name": "adr",
       "part": "body",
-      "reason": "the search before writing covers amended decisions, not only accepted ones"
+      "reason": "the search before writing covers amended decisions, and an amendment asked for by name goes on when the decision is the same"
     },
     {
       "plugin": "kodflow-review",
@@ -190,6 +190,13 @@
       "name": "plan",
       "part": "frontmatter",
       "reason": "the Write(path) rules are gone from the tool list: they have no effect, Edit(path) covers both tools"
+    },
+    {
+      "plugin": "kodflow-workflow",
+      "kind": "skills",
+      "name": "recap",
+      "part": "body",
+      "reason": "the pull requests of a task are also read in the whole of a title that was cut"
     },
     {
       "plugin": "kodflow-workflow",
