@@ -18,7 +18,9 @@
 #
 # Exit codes:
 #   0 — every feature bumped
-#   1 — prerequisite missing, or a feature that could not be bumped
+#   1 — prerequisite missing, or a feature that could not be bumped. On stderr,
+#       in place of its line: not-written (the file is as it was), or
+#       written-not-staged (the file holds the new version, the index does not)
 
 set -euo pipefail
 
@@ -72,6 +74,23 @@ bump_version() {
     echo "${x}.${y}.${z}"
 }
 
+# replace_version FILE VERSION: one step, so that a full disk leaves the file
+# whole, and staged or put back. Its mode stays. 1: as it was, 2: not staged.
+replace_version() {
+    local new="" old=""
+    if [ -w "$1" ] && new=$(mktemp "$1.XXXXXX") && old=$(mktemp "$1.XXXXXX") \
+        && cp -p "$1" "$old" && cp -p "$1" "$new" \
+        && jq --arg v "$2" '.version = $v' "$1" > "$new" && mv -f "$new" "$1"; then
+        if git add -- "$1"; then rm -f "$old"; return 0; fi
+        if mv -f "$old" "$1"; then return 1; fi
+        rm -f "$old"
+        return 2
+    fi
+    [ -z "$new" ] || rm -f "$new"
+    [ -z "$old" ] || rm -f "$old"
+    return 1
+}
+
 failed=0
 while IFS= read -r name; do
     [ -z "$name" ] && continue
@@ -79,16 +98,14 @@ while IFS= read -r name; do
     old=$(jq -r '.version' "$path")
     kind=$(classify_bump "$path")
     new=$(bump_version "$old" "$kind")
-    # Rewrite JSON in place, preserving 2-space formatting.
-    tmp=$(mktemp)
-    # cat, not mv: the file keeps its mode.
-    if ! jq --arg v "$new" '.version = $v' "$path" > "$tmp" || ! cat "$tmp" > "$path" || ! git add "$path"; then
-        rm -f "$tmp"
-        echo "${name}|${old}|?|not-written" >&2
+    rc=0
+    replace_version "$path" "$new" || rc=$?
+    if [ "$rc" != 0 ]; then
+        if [ "$rc" = 2 ]; then echo "${name}|${old}|${new}|written-not-staged" >&2
+        else echo "${name}|${old}|?|not-written" >&2; fi
         failed=1
         continue
     fi
-    rm -f "$tmp"
     printf '%s|%s|%s|%s\n' "$name" "$old" "$new" "$kind"
 done
 [ "$failed" -eq 0 ]

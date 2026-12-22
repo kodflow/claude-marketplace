@@ -17,8 +17,10 @@
 #
 # Output: one line per feature
 #   <ref without tag>|<pinned tag>|<published version>|<template version>|<state>
-# where state is fresh, stale, missing (not in the template) or unknown (the
-# registry did not answer, or a version cannot be read).
+# where a pinned digest is kept with its @ (1@sha256:..., @sha256:...), and state
+# is fresh, stale, missing (not in the template) or unknown (the registry did not
+# answer, a version cannot be read, or in template mode the history cannot: no
+# commit holds the version, or the clone is shallow).
 #
 # Exit codes: 0 scan completed, 1 prerequisite missing or file unreadable,
 # 2 nothing to scan (no devcontainer.json).
@@ -82,34 +84,40 @@ feature_dir() {
 
 # Highest x.y.z the registry serves. The anonymous token is required even for a
 # public package.
+fetch() { curl -fsSL --connect-timeout 5 --max-time 20 "$@" 2>/dev/null; }
 published_version() {
     local repo="kodflow/devcontainer-features/$1" token
-    token=$(curl -fsSL "https://ghcr.io/token?scope=repository:${repo}:pull" 2>/dev/null \
+    token=$(fetch "https://ghcr.io/token?scope=repository:${repo}:pull" \
             | jq -r '.token // empty' 2>/dev/null) || return 0
     [ -n "$token" ] || return 0
-    curl -fsSL -H "Authorization: Bearer ${token}" "https://ghcr.io/v2/${repo}/tags/list?n=1000" 2>/dev/null \
+    fetch -H "Authorization: Bearer ${token}" "https://ghcr.io/v2/${repo}/tags/list?n=1000" \
         | jq -r '.tags[]?' 2>/dev/null | tr -d '\r' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | highest || true
 }
 
-# Did a commit after the last version bump change the feature?
+# Did a commit after the last version bump change the feature? 0 yes, 1 no, 2 the
+# history cannot tell. In a shallow clone the oldest commit looks like a bump.
 changed_since_bump() {
-    local bump
+    local bump names
+    [ "$(git -C "$TEMPLATE_ROOT" rev-parse --is-shallow-repository 2>/dev/null)" = false ] || return 2
     bump=$(git -C "$TEMPLATE_ROOT" log -1 --format=%H -G'"version":[[:space:]]*"[0-9]' \
-           -- "$1/devcontainer-feature.json" 2>/dev/null || true)
-    [ -n "$bump" ] || return 1
-    git -C "$TEMPLATE_ROOT" diff --name-only "$bump" HEAD -- "$1" 2>/dev/null | grep -qv '\.md$'
+           -- "$1/devcontainer-feature.json" 2>/dev/null) || return 2
+    [ -n "$bump" ] || return 2
+    names=$(git -C "$TEMPLATE_ROOT" diff --name-only "$bump" HEAD -- "$1" 2>/dev/null) || return 2
+    printf '%s' "$names" | grep -qv '\.md$'
 }
 
 scan_one() { # NAME PINNED
-    local dir version="" published="" state="unknown"
+    local dir version="" published="" state="unknown" changed=0
     dir=$(feature_dir "$1")
     if [ -z "$dir" ]; then
         printf '%s|%s|||missing\n' "$PREFIX/$1" "$2"
         return 0
     fi
     version=$(jq -r '.version // empty' "$TEMPLATE_ROOT/$dir/devcontainer-feature.json" 2>/dev/null | tr -d '\r' || true)
-    if [ "$MODE" = template ] && ! changed_since_bump "$dir"; then
-        printf '%s|%s||%s|fresh\n' "$PREFIX/$1" "$2" "$version"
+    if [ "$MODE" = template ]; then changed_since_bump "$dir" || changed=$?; fi
+    if [ "$changed" != 0 ]; then
+        if [ "$changed" = 1 ]; then state="fresh"; fi
+        printf '%s|%s||%s|%s\n' "$PREFIX/$1" "$2" "$version" "$state"
         return 0
     fi
     published=$(published_version "$1")
@@ -143,6 +151,7 @@ done
 
 printf '%s' "$refs" | { grep "^$PREFIX/" || true; } | sort -u | while IFS= read -r ref; do
     rest="${ref#"$PREFIX"/}"
-    case "$rest" in *:*) tag="${rest#*:}" ;; *) tag="latest" ;; esac
-    scan_one "${rest%%:*}" "$tag"
+    name="${rest%%[@:]*}"
+    case "$rest" in "$name":*) tag="${rest#*:}" ;; "$name"@*) tag="${rest#"$name"}" ;; *) tag="latest" ;; esac
+    scan_one "$name" "$tag"
 done

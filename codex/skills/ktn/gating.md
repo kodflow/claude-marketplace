@@ -71,7 +71,7 @@ Notes on the wording:
 | User picked | Action |
 |-------------|--------|
 | `No, cancel` (or dismissal / free-text rejecting) | Print the abort banner below and **STOP**. Do not heal anything. |
-| `Yes, proceed anyway` | Print `[ktn] go-project=no, user-confirmed=yes` and continue. |
+| `Yes, proceed anyway` | Print `[ktn] go-project=no, user-confirmed=yes`, run `ktn-check.sh --confirmed` (it adds `phases` and `mcp`, which the first state lacks) and continue with that state. |
 
 Abort banner:
 

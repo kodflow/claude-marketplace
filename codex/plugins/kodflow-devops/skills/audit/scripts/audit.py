@@ -138,15 +138,16 @@ def run(cmd, timeout=30):
 
 def plugin_entries(config_dir, notes):
     """(installPath, id) of every enabled plugin, an installPath once."""
-    entries = []
+    entries = None                                          # an empty list is an answer: nothing is enabled
     done = run(["claude", "plugin", "list", "--json"]) if shutil.which("claude") else None
     if done is not None and done.returncode == 0:
         try:
             listed = json.loads(done.stdout)
             entries = [(e.get("installPath"), e.get("id", "")) for e in listed if e.get("enabled", True)]
-        except (ValueError, AttributeError):
-            entries = []
-    if not entries:
+        except (ValueError, AttributeError, TypeError):
+            entries = None
+    if entries is None:
+        entries = []
         path = os.path.join(config_dir, "plugins", "installed_plugins.json")
         if os.path.isfile(path):
             notes.append("claude plugin list unavailable: every plugin of installed_plugins.json is counted")
@@ -312,9 +313,14 @@ def dangling_refs(text, line0, known, absent):
     return out
 
 
-MD_REF = re.compile(r"`([A-Za-z0-9_./${}-]+\.md)`")
-PLUGIN_VARS = ("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rcfe7ffa5895a/", "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rcfe7ffa5895a/skills/audit/")
-LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/") + PLUGIN_VARS
+MD_REF = re.compile(r"`((?:\$\{[^}`\s]+\})?[A-Za-z0-9_./${}-]+\.md)`")
+# The variable a plugin hook command reads. It is spelled in two pieces, like the
+# folder of a skill, so that these names stay as they are in every copy of the script.
+PLUGIN_ROOT_VAR = "CLAUDE_" + "PLUGIN_ROOT"
+PLUGIN_PREFIX = "${" + PLUGIN_ROOT_VAR + "}/"
+SKILL_PREFIX = "${CLAUDE_" + "SKILL_DIR}/"
+CODEX_PREFIX = "${" + "CODEX_HOME:-$HOME/.codex}/"
+LOCAL_PREFIX = ("_shared/", "references/", "scripts/", "../", "./", "skills/", PLUGIN_PREFIX, SKILL_PREFIX, CODEX_PREFIX)
 
 
 MD_LINK = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'(][^)]*)?\)")
@@ -324,18 +330,34 @@ FENCE = re.compile(r"\s*(`{3,}|~{3,})")
 def link_targets(line):
     """The relative targets of the Markdown links of a line, without their anchor. Inline code is no link."""
     for m in MD_LINK.finditer(re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", line)):
-        target = unquote(m.group(1).split("#")[0].split("?")[0]).replace("${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rcfe7ffa5895a/", "")
-        if target and not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|/", target) and not re.search(r"[$*<>{}]", target):
+        target = unquote(m.group(1).split("#")[0].split("?")[0])
+        if target and not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|/", target):
             yield target
 
 
-def module_links(path, text, root):
+def places(ref, bases, home, root):
+    """(folders, path): where `ref` may be. A path that names its root is looked for
+    there only, a relative one in `bases`. No folder: it cannot be followed."""
+    roots = {PLUGIN_PREFIX: root["path"], SKILL_PREFIX: home, CODEX_PREFIX: root["path"] if root["kind"] == "codex" else None}
+    for prefix, base in roots.items():
+        if ref.startswith(prefix):
+            bases, ref = [base] if base else [], ref[len(prefix):]
+            break
+    return ([] if re.search(r"[$*<>{}]", ref) else bases), ref
+
+
+def module_links(path, text, root, home):
     """(dead, bare), each a list of (line, ref) that does not exist. `dead`: a relative
     Markdown link outside a fenced block, or a backticked path with a folder that points
-    into the plugin. `bare`: a backticked name without a folder, which may as well be a
+    into the plugin. `home` is the folder of the skill. `bare`: a backticked name without a folder, which may as well be a
     file that the skill writes, or an example."""
     skill_dir = os.path.dirname(path)
     skills_dir = os.path.dirname(skill_dir)
+
+    def gone(ref, bases):
+        folders, rel = places(ref, bases, home, root)
+        return folders and not any(os.path.exists(os.path.normpath(os.path.join(b, rel))) for b in folders)
+
     dead, bare, fence = [], [], None
     for n, line in enumerate(text.split("\n")):
         mark = FENCE.match(line)
@@ -344,19 +366,12 @@ def module_links(path, text, root):
         elif fence is not None and mark and mark.group(1).startswith(fence):
             fence = None
         elif fence is None:
-            dead += [(n + 1, target) for target in link_targets(line)
-                    if not any(os.path.exists(os.path.join(b, target)) for b in (skill_dir, root["path"]))]
+            dead += [(n + 1, target) for target in link_targets(line) if gone(target, [skill_dir, root["path"]])]
         for m in MD_REF.finditer(line):
             ref = m.group(1)
-            rel = ref
-            for var in PLUGIN_VARS:
-                rel = rel.replace(var, "")
-            if ref in KNOWN_MD or "*" in ref or "<" in ref or "$" in rel:
+            if ref in KNOWN_MD or "/" in ref and not ref.startswith(LOCAL_PREFIX):
                 continue
-            if "/" in ref and not ref.startswith(LOCAL_PREFIX):
-                continue
-            bases = [skill_dir, skills_dir, root["path"]]
-            if not any(os.path.isfile(os.path.normpath(os.path.join(b, rel))) for b in bases):
+            if gone(ref, [skill_dir, skills_dir, root["path"]]):
                 (dead if "/" in ref else bare).append((n + 1, ref))
     return dead, bare
 
@@ -416,11 +431,13 @@ def check_skills(ctx):
             check_skill(ctx, root, path, faults)
             if len(faults) > before:
                 bad.add(path)
+    counted = {path for root in ctx["roots"] for path in root["skill_files"]}
     for f in ctx["validated"]["skills"]:
         faults.append(f)
         owner = next((s for r in ctx["roots"] for s in r["skill_files"]
                       if f["path"].startswith(os.path.dirname(s) + os.sep)), f["path"])
-        checked += owner == f["path"] and owner not in bad
+        checked += owner not in counted
+        counted.add(owner)
         bad.add(owner)
     ctx["at_fault"]["skills"] = len(bad)
     return faults, checked
@@ -456,7 +473,7 @@ def check_skill(ctx, root, path, faults):
         first = body_line if md == path else 1
         for line, ident, code in dangling_refs(text, first, ctx["known"], ctx["absent"]):
             faults.append(fault(md, line, code, "`%s` resolves to nothing" % ident))
-        dead, bare = module_links(md, text, root)
+        dead, bare = module_links(md, text, root, os.path.dirname(path))
         for line, ref in dead:
             faults.append(fault(md, first + line - 1, "module-link", "`%s` does not exist" % ref))
         ctx["bare"] += ["%s:%d `%s`" % (md, first + line - 1, ref) for line, ref in bare]
@@ -505,11 +522,6 @@ def hook_line(path, command):
     return 0
 
 
-# The variable a plugin hook command reads; spelled in two pieces so that the
-# script is not taken for a command that expects the plugin root substituted.
-PLUGIN_ROOT_VAR = "CLAUDE_" + "PLUGIN_ROOT"
-
-
 def check_hooks(ctx):
     spec = importlib.util.spec_from_file_location("hook_commands", os.path.join(HERE, "hook_commands.py"))
     hooks = importlib.util.module_from_spec(spec)
@@ -544,10 +556,10 @@ def check_hooks(ctx):
     return faults + [f for f in ctx["validated"]["hooks"] if f["path"] not in seen], checked
 
 
-def expanded(value, plugin):
+def expanded(value, plugin, project):
     """A value of an MCP file with its variables replaced, `${NAME:-default}` included, or None when one has no value."""
     def of(m):
-        found = plugin if m[1] == PLUGIN_ROOT_VAR else os.environ.get(m[1])
+        found = {PLUGIN_ROOT_VAR: plugin, "CLAUDE_PROJECT_DIR": project}.get(m[1], os.environ.get(m[1]))
         return found or m[2] or m[0]
     value = re.sub(r"\$\{(\w+)(?::-([^}]*))?\}", of, value)
     return None if "$" in value else os.path.expanduser(value)
@@ -584,7 +596,7 @@ def check_mcp(ctx):
             if not command:
                 checked += 1 if server.get("url") else 0
                 continue
-            command = expanded(command, plugin)
+            command = expanded(command, plugin, ctx["project"])
             if command is None:
                 ctx["notes"].append("mcp: server %s of %s is not followed: read it by hand" % (name, path))
                 continue

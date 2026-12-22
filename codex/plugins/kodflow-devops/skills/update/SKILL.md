@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/update
   argument-hint: '[--check] [--component plugins|hooks|lifecycle|docs|...] [--target project|home|all]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rcfe7ffa5895a`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9c0a2cb4650b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # Update - DevContainer Environment Update
@@ -22,7 +22,7 @@ One script does the work. Run it from the project; never retype it, never copy a
 template file by hand.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rcfe7ffa5895a"/skills/update/scripts/update.sh --check
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9c0a2cb4650b"/skills/update/scripts/update.sh --check
 ```
 
 | Option | Effect |
@@ -99,7 +99,7 @@ target: leave them there.
 | `shared-utils` | `.devcontainer/hooks/shared/utils.sh` | |
 | `p10k` | `.devcontainer/images/.p10k.zsh` | |
 | `settings` | `.devcontainer/images/.claude/settings.json` | `~/.claude/settings.json` is never written |
-| `compose` | `.devcontainer/docker-compose.yml` | The `devcontainer` service comes from the template; everything else of the project (services, volumes, networks, secrets, configs, `name`, `x-*`) is merged over it (needs `yq`) |
+| `compose` | `.devcontainer/docker-compose.yml` | The `devcontainer` service comes from the template; everything else of the project (services, volumes, networks, secrets, configs, `name`, `x-*`) is merged over it (needs `yq`). A volume or network that both define keeps the project's value and is named; a file with YAML anchors is kept whole |
 | `mcp-template`, `mcp-fragments` | `.devcontainer/images/` | |
 | `features` | `.devcontainer/features/` | |
 | `docs` | `.devcontainer/images/.claude/docs/`, `~/.claude/docs/` | Same rule as every file: refreshed when nobody changed it here. Never replaced when its `verified` date is later here; `learned/` never touched. The index is rebuilt with the template's `reindex.py` |

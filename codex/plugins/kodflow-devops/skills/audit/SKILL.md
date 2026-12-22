@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/audit
   argument-hint: '[--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rcfe7ffa5895a`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9c0a2cb4650b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /audit — kodflow installation health
@@ -52,7 +52,7 @@ stays out of the average.
 ## Run
 
 ```bash
-python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rcfe7ffa5895a"/skills/audit/scripts/audit.py --validate
+python3 -I "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9c0a2cb4650b"/skills/audit/scripts/audit.py --validate
 ```
 
 Add `--dimension NAME` once per dimension named in the arguments, from
@@ -90,8 +90,9 @@ server of `~/.claude/mcp.json` is "loaded by super-claude" and does not appear i
 remedy "start with `super-claude`, or `claude mcp add --scope user`" only when
 the current session lacks a server of that file. A missing file is a note, not a
 fault. The `mcp` score is the script's, minus 20 per server that fails in `claude
-mcp list` and is not already a fault, never under 0; no server in either source
-is `skipped`.
+mcp list` and is not already a fault, never under 0. When the script skipped `mcp`
+and `claude mcp list` shows a server, start from 100: the dimension is scored, and
+counts in `OVERALL`. No server in either source is `skipped`.
 
 **Forge access.** GitHub and GitLab are driven through their MCP first, their CLI
 last, never through Claude in Chrome. Check it end to end:

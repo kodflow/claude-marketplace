@@ -12,16 +12,16 @@ metadata:
   generated-from: plugins/*/skills/ktn
   argument-hint: '[--check] [--phases <spec>] [--scope <diff|full|show>] [--restart] [--uninstall]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rcfe7ffa5895a`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9c0a2cb4650b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /ktn — ktn-linter stack, checked and healed
 
 the arguments
 
-State of the stack, read by `scripts/ktn-check.sh` (read-only; exit 0 healthy, 1 drift, 3 not a Go project; `actions` lists what to run):
+State of the stack, read by `scripts/ktn-check.sh` (read-only; exit 0 healthy, 1 drift, 3 not a Go project; `actions` lists what to run). With no JSON below, run that script yourself, from the folder of this skill:
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-rcfe7ffa5895a"/skills/ktn/scripts/ktn-check.sh || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-devops/0.0.0-r9c0a2cb4650b"/skills/ktn/scripts/ktn-check.sh || true`
 
 `/ktn` checks the stack around `ktn-linter` and lets ktn-linter heal itself: it
 complements `kodflow-review:lint`, which runs scans. ktn-linter owns its hooks
@@ -96,8 +96,8 @@ step 6 only.
    as is; no remedy is invented for an unknown one. `root` is the project for every step.
 3. **`--check`:** print the report (below) with `actions` as the drift, and stop.
 4. **`--phases` / `--scope`:** read `phases.md`, apply, then continue.
-5. **Heal**, each `actions` entry in this order, then run `ktn-check.sh` again. `run: tell` means: give the user its `why`, run nothing.
-   1. `binary`: run its command. When the binary is missing or `upgrade` fails, read `install.md`.
+5. **Heal**, each `actions` entry in this order, then run `ktn-check.sh` again (with `--confirmed` after a "yes" to the Go question). `run: tell` means: give the user its `why`, run nothing.
+   1. `binary`: run its command. When the binary is missing or `upgrade` fails, read `install.md`. Then run `ktn-check.sh` again and go on with its new `actions`: without a binary it could not see the licence, the hooks nor the daemon. Do this once: an install that fails, or a `binary` action that comes back, is reported and ends the healing.
    2. `license`: print its action to the user; run nothing.
    3. `hooks`: `ktn-linter hook install`, then `hook doctor --json` must report `ok`. A defect `hook install` cannot fix (`hooks_path`, `unreadable_file`), a timeout or an unknown answer comes as `tell`: report it, never patch it by hand.
    4. `mcp` (`run: ask`): ask first; on yes run `claude mcp add ktn-linter --scope user -- ktn-linter serve` and say the session must restart. When `via_super_claude` is true and the session was not started with `super-claude`, say so instead. With `tell`, the server is declared but the session cannot use it: a pending approval is given in `/mcp`, a failed connection there too, with the status text. Run `ktn-linter mcp install` only when something passes its `mcp.json` with `--mcp-config`.
@@ -109,13 +109,13 @@ Delete the `ktn-linter` key, and an old `project-linter` one, from the MCP files
 
 ```bash
 for f in "<root>/mcp.json" "<root>/.mcp.json"; do
-    [ -f "$f" ] || continue
+    [ -f "$f" ] || continue; n=""
     while [ -L "$f" ]; do t=$(readlink "$f"); case "$t" in /*) f=$t ;; *) f=$(dirname "$f")/$t ;; esac; done
     jq -e '[.servers, .mcpServers] | any(. != null and (has("ktn-linter") or has("project-linter")))' "$f" >/dev/null 2>&1; rc=$?
     [ "$rc" -eq 1 ] && continue
-    if [ "$rc" -eq 0 ] && cp -p "$f" "$f.new" &&
-        jq 'del(.servers["ktn-linter"], .mcpServers["ktn-linter"], .servers["project-linter"], .mcpServers["project-linter"])' "$f" > "$f.new" &&
-        mv "$f.new" "$f"; then echo "entry removed: $f"; else rm -f "$f.new"; echo "NOT CHANGED, edit it by hand: $f"; fi
+    if [ "$rc" -eq 0 ] && n=$(mktemp "$f.XXXXXX") && cp -p "$f" "$n" &&
+        jq 'del(.servers["ktn-linter"], .mcpServers["ktn-linter"], .servers["project-linter"], .mcpServers["project-linter"])' "$f" > "$n" &&
+        mv "$n" "$f"; then echo "entry removed: $f"; else [ -z "$n" ] || rm -f "$n"; echo "NOT CHANGED, edit it by hand: $f"; fi
 done
 ```
 

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# ktn-check.sh [--root DIR] — read-only diagnostic of the ktn-linter stack.
+# ktn-check.sh [--root DIR] [--confirmed] — read-only diagnostic of the ktn-linter stack.
 #
 # Prints ONE JSON object and writes nothing. Exit 0 healthy, 1 drift, 2 usage
 # (or jq missing), 3 not a Go project. The skill runs the commands of
-# `actions`; this script never does.
+# `actions`; this script never does. --confirmed: the user wants the stack in a
+# project without Go, so phases and mcp are read there too (`go` stays false).
 #
 # {root, go, binary{path,version,dev,legacy,hook_client,upgrade_check,outdated},
 #  license{status,reason,action}, phases{file,active,source,scope,scope_source,problems},
@@ -19,11 +20,13 @@ set -u
 
 TIMEOUT="${KTN_CHECK_TIMEOUT:-20}"
 ROOT_ARG=""
+CONFIRMED=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --root) [ $# -ge 2 ] || { echo "ktn-check.sh: --root needs a folder" >&2; exit 2; }; ROOT_ARG="$2"; shift 2 ;;
-        -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --confirmed) CONFIRMED=1; shift ;;
+        -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "ktn-check.sh: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -116,6 +119,9 @@ if [ "$GO_SIGNALS" -eq 0 ]; then
         GO_SIGNALS=1; break
     done
 fi
+
+GO=$([ "$GO_SIGNALS" -eq 1 ] && echo true || echo false)
+[ "$CONFIRMED" -eq 0 ] || GO_SIGNALS=1
 
 ACTIONS="$WORK/actions.ndjson"
 WARNINGS="$WORK/warnings.txt"
@@ -237,9 +243,10 @@ EOF
     [ "$LEGACY_FILE" = true ] && addp legacy-file-name
     [ "$MAXP" -eq 1 ] && addp legacy-max-phase
     [ "$HAS_E" -eq 1 ] && [ "$HAS_D" -eq 1 ] && addp mutex-violation
-    # Tokens to numbers
+    # Tokens to numbers, in NORM: addp must run in this shell, not in a $(...)
     norm() {
-        local out="" t n
+        local t n
+        NORM=""
         for t in $(printf '%s' "$1" | tr ',' ' '); do
             case "$t" in
                 [1-9]) n="$t" ;;
@@ -248,11 +255,11 @@ EOF
                 [0-9]*) addp "out-of-range"; continue ;;
                 *) addp "invalid-alias"; continue ;;
             esac
-            out="$out $n"
+            NORM="$NORM $n"
         done
-        printf '%s' "$out"
     }
-    NE=$(norm "$ENABLED"); ND=$(norm "$DISABLED")
+    norm "$ENABLED"; NE="$NORM"
+    norm "$DISABLED"; ND="$NORM"
     if [ "$HAS_E" -eq 1 ]; then ACTIVE="$NE"
     elif [ "$HAS_D" -eq 1 ]; then
         ACTIVE=""
@@ -338,7 +345,7 @@ if [ "$GO_SIGNALS" -eq 1 ]; then
     fi
     WAITING=false
     if [ "$REG" = false ] && [ "$VIA" = false ]; then
-        if [ "$LICENSE_VALID" = true ] || [ -z "$BIN" ]; then
+        if [ "$LICENSE_VALID" = true ]; then
             action mcp ask "claude mcp add ktn-linter --scope user -- ktn-linter serve" \
                 "Claude Code does not know the ktn-linter server; ask first, then restart the session"
         else
@@ -355,7 +362,7 @@ BINARY_JSON=$(jq -nc --arg path "${BIN:-}" --arg v "$VERSION" --argjson dev "$DE
     '{path:(if $path=="" then null else $path end),version:(if $v=="" then null else $v end),dev:$dev,legacy:$legacy,
       hook_client:$hc,upgrade_check:(if $up=="" then null else $up end),outdated:$out}')
 
-jq -n --arg root "$WORKSPACE" --argjson go "$([ "$GO_SIGNALS" -eq 1 ] && echo true || echo false)" \
+jq -n --arg root "$WORKSPACE" --argjson go "$GO" \
     --argjson binary "$BINARY_JSON" --argjson license "$LICENSE_JSON" --argjson phases "$PHASES_JSON" \
     --argjson hooks "$HOOKS_JSON" --argjson daemon "$DAEMON_JSON" --argjson mcp "$MCP_JSON" \
     --rawfile warnings "$WARNINGS" --slurpfile actions "$ACTIONS" \

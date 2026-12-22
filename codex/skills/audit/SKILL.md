@@ -88,8 +88,9 @@ server of `~/.claude/mcp.json` is "loaded by super-claude" and does not appear i
 remedy "start with `super-claude`, or `claude mcp add --scope user`" only when
 the current session lacks a server of that file. A missing file is a note, not a
 fault. The `mcp` score is the script's, minus 20 per server that fails in `claude
-mcp list` and is not already a fault, never under 0; no server in either source
-is `skipped`.
+mcp list` and is not already a fault, never under 0. When the script skipped `mcp`
+and `claude mcp list` shows a server, start from 100: the dimension is scored, and
+counts in `OVERALL`. No server in either source is `skipped`.
 
 **Forge access.** GitHub and GitLab are driven through their MCP first, their CLI
 last, never through Claude in Chrome. Check it end to end:

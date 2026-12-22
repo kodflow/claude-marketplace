@@ -48,12 +48,27 @@ if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$work/$asset" | a
 else got=$(shasum -a 256 "$work/$asset" | awk '{print $1}'); fi
 [ -n "$want" ] && [ "$want" = "$got" ] || { echo "checksum mismatch: refused"; exit 1; }
 
-tar -xzf "$work/$asset" -C "$work" ktn-linter ktn-hook
+# Both binaries or none: they come from one build. The old pair is copied first.
+tar -xzf "$work/$asset" -C "$work" ktn-linter ktn-hook || { echo "INSTALL FAILED: extraction, nothing changed"; exit 1; }
+stage=$(mktemp -d "$target/.ktn.XXXXXX") || { echo "INSTALL FAILED: $target, nothing changed"; exit 1; }
 for f in ktn-linter ktn-hook; do
-    cp "$work/$f" "$target/.$f.new" && chmod 755 "$target/.$f.new" && mv "$target/.$f.new" "$target/$f"
+    { [ ! -e "$target/$f" ] || cp -p "$target/$f" "$stage/$f.old"; } &&
+        cp "$work/$f" "$stage/$f" && chmod 755 "$stage/$f" ||
+        { rm -rf "$stage"; echo "INSTALL FAILED: copy into $target, nothing changed"; exit 1; }
 done
+if ! { mv -f "$stage/ktn-linter" "$target/ktn-linter" && mv -f "$stage/ktn-hook" "$target/ktn-hook"; }; then
+    for f in ktn-linter ktn-hook; do
+        [ ! -e "$stage/$f" ] || continue        # still staged: the old one is in place
+        if [ -e "$stage/$f.old" ]; then mv -f "$stage/$f.old" "$target/$f"; else rm -f "$target/$f"; fi ||
+            { echo "INSTALL FAILED: put $stage/$f.old back as $target/$f by hand"; exit 1; }
+    done
+    rm -rf "$stage"; echo "INSTALL FAILED: the previous state is back"; exit 1
+fi
+rm -rf "$stage"
 "$target/ktn-linter" version
 ```
+
+On `INSTALL FAILED` or a refusal, stop: give the message as it is and heal nothing else.
 
 When it says that the folder is not on PATH, tell the user to add it to their
 shell's profile; edit no profile yourself.

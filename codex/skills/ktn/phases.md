@@ -20,7 +20,8 @@ repaired: report the problem.
 
 The spec grammar and what each spec means are the `--phases` table of `SKILL.md`.
 `default` deletes the file only when nothing but `version` and `linter_version`
-remains and it holds no comment. `all` writes `phases.enabled` as 1-9. A range,
+remains, it holds no comment and no `.project-linter.yaml` sits beside it: that one
+would be read again. With one, keep `.ktn-linter.yaml`, or write it with `version: 1`. `all` writes `phases.enabled` as 1-9. A range,
 a subset or aliases are expanded, sorted and deduplicated. `+tests` and
 `-comment` start from the current set. Precedence: the command line, then the
 YAML, then the default.

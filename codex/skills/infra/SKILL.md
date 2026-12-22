@@ -41,7 +41,7 @@ The one way to read a plan file, from the directory the plan was made in:
 bash "${CODEX_HOME:-$HOME/.codex}"/skills/infra/scripts/plan-summary.sh <planfile> --tool <terraform|tofu|terragrunt> [--dir <directory of the plan>]
 ```
 
-One line per change (resources, imports, moves, outputs), then totals: names and actions, never a value. Exit 0 no change, 2 changes, 3 at least one delete or replace, 1 error: the plan failed or cannot be read, never "no change".
+One line per change (resources, imports, moves, outputs, provider actions), then totals: names and actions, never a value. Exit 0 no change, 2 changes, 3 at least one delete or replace, 1 error: the plan failed or cannot be read, never "no change".
 
 ## Report
 

@@ -697,11 +697,11 @@ TIER_TABLE = Path(__file__).resolve().parents[2] / "_shared" / "tier-table.tsv"
 TIER_FAMILIES = ("fable", "opus", "sonnet", "haiku")
 
 
-def tier_pairs(path: Path = TIER_TABLE) -> tuple[set, dict]:
-    """(family, effort) pairs of the `role` rows, and the model each agent type of the
-    `exempt`, `fork` and `mode` rows runs on (`-`: any), by its name in lower case."""
+def tier_pairs(path: Path = TIER_TABLE) -> tuple[set, set]:
+    """(family, effort) pairs of the `role` rows, and the agent types of the `exempt`,
+    `fork` and `mode` rows, in lower case: those are no drift on any model."""
     roles: set = set()
-    exempt: dict = {}
+    exempt: set = set()
     for line in path.read_text(encoding="utf-8").splitlines():
         cols = line.split("\t")
         if line.startswith("#") or len(cols) < 4:
@@ -709,7 +709,7 @@ def tier_pairs(path: Path = TIER_TABLE) -> tuple[set, dict]:
         if cols[0] == "role" and cols[2] != "-":
             roles.add((cols[2], cols[3]))
         elif cols[0] in ("exempt", "fork", "mode"):
-            exempt[cols[1].lower()] = cols[2]
+            exempt.add(cols[1].lower())
     return roles, exempt
 
 
@@ -719,8 +719,8 @@ def family_of(model: str) -> str:
 
 def drift_lines(week: dict, table: Path = TIER_TABLE) -> list[str]:
     """Warnings worth reading: a second main-thread pair that carries real cost, and
-    subagent pairs the tier table does not hold, from 1% of the subagents' cost, on one
-    line. Several pairs across subagents is the policy working and is not reported."""
+    subagent pairs the tier table does not hold, from 1% of the subagents' cost all agents
+    together, on one line. Several pairs across subagents is the policy working and is not reported."""
     lines = []
     main_cost = week["main"]["cost"].total
     if main_cost > 0:
@@ -736,14 +736,15 @@ def drift_lines(week: dict, table: Path = TIER_TABLE) -> list[str]:
     except OSError:
         return lines
     floor = SUBAGENT_DRIFT_SHARE * sum(s["cost"].total for s in week["agent_models"].values())
-    outside = []
-    for (agent, model, effort), slot in sorted(
-            week["agent_models"].items(), key=lambda kv: kv[1]["cost"].total, reverse=True):
-        family = family_of(model)
-        if ((family, effort) in roles or effort == "n/a" or slot["cost"].total < floor
-                or exempt.get(agent.rsplit(":", 1)[-1].lower()) in ("-", family)):
-            continue
-        outside.append(f"{agent} {model}/{effort} {money(slot['cost'].total)}")
+    drifted = [(key, slot["cost"].total) for key, slot in week["agent_models"].items()
+               if (family_of(key[1]), key[2]) not in roles and key[2] != "n/a"
+               and key[0].rsplit(":", 1)[-1].lower() not in exempt]
+    pairs: dict = {}
+    for (_agent, model, effort), cost in drifted:
+        pairs[model, effort] = pairs.get((model, effort), 0) + cost
+    outside = [f"{agent} {model}/{effort} {money(cost)}"
+               for (agent, model, effort), cost in sorted(drifted, key=lambda kv: kv[1], reverse=True)
+               if pairs[model, effort] >= floor]
     if outside:
         lines.append("outside the tier table: " + ", ".join(outside))
     return lines

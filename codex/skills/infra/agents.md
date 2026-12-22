@@ -1,6 +1,6 @@
 # Specialist dispatch
 
-After detection, read the providers: `grep -rEh 'provider\s+"[a-z0-9_-]+"' --include=*.tf .`. Dispatch in one message, one Agent call per row that applies, read-only. The main thread runs plan and apply itself.
+After detection, read the providers: `grep -rhoE --include='*.tf' --include='*.tofu' '^[[:space:]]*(provider|resource|data|ephemeral|action)[[:space:]]+"[a-z0-9-]+|source[[:space:]]*=[[:space:]]*"[^"]+' . | sort -u`. A module may use a provider without a `provider` block: the type of a resource starts with its name, and `required_providers` gives its source. Dispatch in one message, one Agent call per row that applies, read-only. The main thread runs plan and apply itself.
 
 | Role | When | Agent |
 |---|---|---|
@@ -11,7 +11,7 @@ After detection, read the providers: `grep -rEh 'provider\s+"[a-z0-9_-]+"' --inc
 | Operating system | a provisioner or `user_data` | `kodflow-specialists:devops-executor-linux` |
 | Cloud provider or cost | `aws`, `google`, `azurerm`, `oci`, `alicloud`, or `--plan` and `--apply` for cost | inline, no agent |
 
-Each call passes the model and effort its agent definition pins: sonnet and medium for the specialists, haiku and low for `devops-executor-linux`. Each prompt names the directory and the question; the result comes back as a condensed list per agent, merged into one report.
+Each call passes the model and effort its agent definition pins. In Claude Code: sonnet and medium for the specialists, haiku and low for `devops-executor-linux`. In Codex, pass neither: the TOML of the agent pins both. Each prompt names the directory and the question; the result comes back as a condensed list per agent, merged into one report.
 
 A cloud provider or a cost question has no specialist: this marketplace ships none. Analyse it inline: read the IaC, fetch the provider's own documentation (context7 or WebFetch), cite it, and write "no specialist backed this" in the output.
 
