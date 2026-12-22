@@ -300,7 +300,7 @@ def dashed():
 
 def shell(s):
     """The result of $(shell s), which is not run."""
-    s = " ".join(re.sub(r"\d?>\s*(?:/dev/null|&1)", " ", s).split())
+    s = " ".join(re.sub(r"\d?>\s*(?:/dev/null|&1)", " ", s.replace(MAYBE, "")).split())
     bare = re.sub(r"^cd \S+ && ", "", s)
     if ANY in s or re.search(r"`|\$(?!\w+ ?\})|[;<>\n]|&", bare):
         return ANY
@@ -397,7 +397,7 @@ def refer(ref, auto, depth):
     m = re.match(r"([a-z-]+)(?:\s+(.*))?$", ref, re.S)
     if m and (m.group(1) in ONE or m.group(1) in ARGS or m.group(1) in NOT_READ) and (m.group(2) is not None or m.group(1) == "eval"):
         return function(m.group(1), split(m.group(2) or "", ","), auto, depth)
-    if "$" in ref or re.search(r"\s", ref):
+    if "$" in ref:
         raise Unknown("a computed name")
     m = re.match(r"([^:]+):([^=]*)=(.*)$", ref)
     if m:
@@ -549,6 +549,7 @@ def harmless(line):
 
 # The files from which make's own rules write a target of the same name.
 MADE_FROM = set(".o .c .cc .C .cpp .p .f .F .m .r .s .S .mod .sh .y .l".split())
+SUFFIXES = MADE_FROM | set(".out .a .ln .ym .yl .sym .def .h .info .dvi .tex .texinfo .texi .txinfo .w .ch .web .elc .el".split())
 
 def implied(name):
     """Whether a rule for several targets could give a recipe to this one."""
@@ -560,8 +561,9 @@ def implied(name):
         pre, star, post = key.partition("%")
         if star and any(len(n) > len(pre + post) and n.startswith(pre) and n.endswith(post) for n in (name, os.path.basename(name))):
             return True
-        m = re.match(r"\.[^./%A-Z][^./%]*(\.[^./%]+)?$", key)
-        if key == ".DEFAULT" or m and name.endswith(m.group(1) or ""):
+        m = re.match(r"(\.[^./%]+)(\.[^./%]+)?$", key)
+        known = SUFFIXES | set(n for r in rules.get(".SUFFIXES", []) for n in r["needs"])
+        if key == ".DEFAULT" or m and set(g for g in m.groups() if g) <= known and name.endswith(m.group(2) or ""):
             return True
     if name in rules:
         for f in glob.glob(glob.escape(os.path.join(TOP, name)) + ".*"):

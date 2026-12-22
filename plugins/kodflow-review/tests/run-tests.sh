@@ -441,6 +441,7 @@ want_out "a suffix rule for one" '.SUFFIXES: .in .out\nlint: a.out\n\t@true\na.o
 echo true > "$W/lint.sh"; want_out "a rule of make itself" 'lint:\n' "$TEXT"; rm "$W/lint.sh"
 want_run "an empty recipe beside a pattern rule" 'lint: ;\n%%:\n\t@black .\n'
 want_run "a phony target takes no pattern rule" '.PHONY: lint\nlint: vet\nvet:\n\t@true\n%%:\n\t@black .\n'
+want_run "a target whose name looks like a suffix rule" 'lint: .install.lint\n\t@true\n.install.lint:\n\t@true\n.tools:\n\t@black .\n'
 want_run "a pattern rule for other names" 'lint: vet\nvet:\n\t@true\n%%.pb.go: %%.proto\n\t@protoc $<\n'
 want_run "another target through make" 'lint:\n\t@$(MAKE) --no-print-directory vet\nvet:\n\t@true\n'
 want_out "a fix in a prerequisite" 'lint: fmt\n\t@true\nfmt:\n\tblack .\n' 'its recipe changes files (black)'
