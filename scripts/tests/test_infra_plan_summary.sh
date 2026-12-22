@@ -239,6 +239,13 @@ time=2026-01-01T10:11:12Z level=warning prefix=[./my app] msg="Config ./app/terr
 	* ./b/terragrunt.hcl.json is a dependency of ../my net/terragrunt.hcl but detected no outputs. hunter2
 EOS
 )"
+check "a folder whose name ends like the message prefix stays in the path" "/live/app/terragrunt.hcl reads /live/Config /vpc/terragrunt.hcl
+/live/web/terragrunt.hcl reads /live/my Config /vpc/terragrunt.hcl" "$(deps <<EOS
+Config /live/Config /vpc/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl $mock
+10:11:12.123 ERROR  /live/Config /vpc/terragrunt.hcl is a dependency of /live/app/terragrunt.hcl but detected no outputs. hunter2
+10:11:12.124 WARN   [./web] Config /live/my Config /vpc/terragrunt.hcl is a dependency of /live/web/terragrunt.hcl $mock
+EOS
+)"
 check "a value before the message does not come out with the path" "./app/terragrunt.hcl reads ./vpc/terragrunt.hcl
 not read: 2" "$(deps <<EOS
 note = "/hunter2 ./hunter2" Config ./vpc/terragrunt.hcl is a dependency of ./app/terragrunt.hcl $mock
