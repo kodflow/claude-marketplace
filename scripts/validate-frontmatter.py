@@ -24,7 +24,8 @@ is told to write its findings to a file, so it needs `Write` too. An absent
 
 And no tool list, of a skill or an agent, names `Write(<path>)`: Claude Code
 matches the files that Write and Edit change against `Edit(<path>)` only, so
-the line grants or refuses nothing for that path.
+in a skill the line grants or refuses nothing for that path. In an agent's lists
+the path is dropped and the whole tool is meant: the bare `Write` says so.
 """
 import json, pathlib, re, sys, yaml
 
@@ -68,16 +69,22 @@ def command_scope(body):
     m = re.search(r"^## Command scope[ \t]*\n(.*?)(?=^## |\Z)", body, re.M | re.S)
     return m.group(1) if m else ""
 
-def tool_tokens(v):
-    """Exact tool names of a `tools`/`disallowedTools` value: a comma-separated
-    string, or a YAML list (`disallowedTools: [Write]`), whose entries may
-    themselves be comma-separated. A specifier is dropped: `Write(/repo/**)`
-    names the Write tool, and in disallowedTools a specifier removes the whole
-    tool."""
-    if v is None:
-        return set()
+# One entry of a tool list: a name, then its specifier up to the parenthesis that
+# closes it. Quoted text and an inner pair of parentheses belong to the specifier.
+TOOL_ENTRY = re.compile(r"""([^\s,()]+)(?:\(((?:"(?:\\.|[^"\\])*"|'[^']*'|\([^()]*\)|[^)])*)\))?""")
+
+def tool_entries(v):
+    """The top-level entries of a tool list, as (name, specifier or None): a
+    string separated by commas or blanks, or a YAML list whose entries may be
+    such strings. `Bash(printf "Use Write(x)")` names Bash alone."""
     items = v if isinstance(v, list) else [v]
-    return {x.split("(", 1)[0].strip() for i in items for x in str(i).split(",") if x.strip()}
+    return [(m[1], m[2]) for i in items for m in TOOL_ENTRY.finditer(str(i or ""))]
+
+def tool_tokens(v):
+    """The tool names of a `tools`/`disallowedTools` value. The specifier is
+    dropped: `Write(/repo/**)` names the Write tool, and in disallowedTools a
+    specifier removes the whole tool."""
+    return {name for name, _ in tool_entries(v)}
 
 def write_fault(rel, fm, why):
     """The fault when `why` needs Write and the frontmatter does not give it."""
@@ -90,10 +97,12 @@ def write_fault(rel, fm, why):
 def write_path_fault(rel, fm):
     """`Write(<path>)` in any tool list; the bare `Write` is right."""
     for key in ("tools", "disallowedTools", "allowed-tools", "disallowed-tools"):
-        v = fm.get(key)
-        for item in v if isinstance(v, list) else [v]:
-            if m := re.search(r"(?:^|[\s,])(Write\([^)]*\))", str(item or "")):
-                return f"{rel}: {key} names {m[1]}, which has no effect: write Edit(<path>), it covers both tools"
+        for name, spec in tool_entries(fm.get(key)):
+            if name != "Write" or spec is None:
+                continue
+            if key in ("tools", "disallowedTools"):  # an agent's list holds whole tools
+                return f"{rel}: {key} names Write({spec}), where the path has no effect: it means the whole tool, write Write"
+            return f"{rel}: {key} names Write({spec}), which has no effect: write Edit(<path>), it covers both tools"
     return None
 
 def scratch_write_fault(rel, fm, body):

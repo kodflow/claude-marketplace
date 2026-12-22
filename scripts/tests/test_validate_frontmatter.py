@@ -8,7 +8,7 @@ as clean. So each is planted in a fixture and must be refused, next to the
 shapes that must pass. The scratch-reproduction Write rule (#105) gets the
 same treatment: each grant shape refused without Write, each near miss passed.
 """
-import pathlib, subprocess, sys, tempfile
+import json, pathlib, subprocess, sys, tempfile
 
 GEN = pathlib.Path(__file__).resolve().parents[1] / "validate-frontmatter.py"
 GATED = "plugins/kodflow-workflow/skills/_shared/gated-models.txt"
@@ -115,21 +115,29 @@ for name, fm, body in (
 # Only Edit(<path>) is matched against a written file: Write(<path>) is refused
 # in every list, whatever its shape; the bare Write and Edit(<path>) pass.
 SKILL = "plugins/kodflow-demo/skills/demo/SKILL.md"
-NOPE = "which has no effect"
-for name, kw, where in (
-    ("Write(<path>) in a skill's list", dict(skill_fm="allowed-tools:\n- Read\n- Write(docs/**)\n"), SKILL),
-    ("a quoted Write(<path>) beside its Edit", dict(skill_fm='allowed-tools:\n  - "Edit(a.md)"\n  - "Write(a.md)"\n'), SKILL),
-    ("Write(<path>) in a skill's one-line list", dict(skill_fm="allowed-tools: Read, Write(~/x/**), Bash(ls:*)\n"), SKILL),
-    ("Write(<path>) in a skill's disallowed-tools", dict(skill_fm="disallowed-tools: Write(docs/**)\n"), SKILL),
-    ("Write(<path>) in an agent's tools", dict(agent_fm=agent("Read, Write(/tmp/**), Bash")), AGENT),
-    ("Write(<path>) in an agent's disallowedTools", dict(agent_fm=agent(None, "[Write(/repo/**)]")), AGENT),
+NOPE = "which has no effect: write Edit(<path>)"
+WHOLE = "it means the whole tool, write Write"
+for name, kw, where, why in (
+    ("Write(<path>) in a skill's list", dict(skill_fm="allowed-tools:\n- Read\n- Write(docs/**)\n"), SKILL, NOPE),
+    ("a quoted Write(<path>) beside its Edit", dict(skill_fm='allowed-tools:\n  - "Edit(a.md)"\n  - "Write(a.md)"\n'), SKILL, NOPE),
+    ("Write(<path>) in a skill's one-line list", dict(skill_fm="allowed-tools: Read, Write(~/x/**), Bash(ls:*)\n"), SKILL, NOPE),
+    ("Write(<path>) in a skill's disallowed-tools", dict(skill_fm="disallowed-tools: Write(docs/**)\n"), SKILL, NOPE),
+    ("Write(<path>) after a command that quotes a parenthesis",
+     dict(skill_fm="allowed-tools: Bash(echo '('), Bash(tr -d ')'), Write(docs/**)\n"), SKILL, NOPE),
+    ("Write(<path>) in an agent's tools", dict(agent_fm=agent("Read, Write(/tmp/**), Bash")), AGENT, WHOLE),
+    ("Write(<path>) in an agent's disallowedTools", dict(agent_fm=agent(None, "[Write(/repo/**)]")), AGENT, WHOLE),
 ):
     rc, out = run(fixture(**kw))
-    check(f"refuses {name}", rc == 1 and where in out and NOPE in out, out)
+    check(f"refuses {name}", rc == 1 and where in out and why in out, out)
 rc, out = run(fixture(agent_fm=agent("Read, Write(/tmp/**), Bash"), agent_body=scope("Bash(go test:*)")))
 check("a Write(<path>) grant still counts as Write", rc == 1 and LACK not in out, out)
 rc, out = run(fixture(skill_fm="allowed-tools:\n- Write\n- Edit(docs/**)\n- Bash(ls:*)\n", agent_fm=agent("Read, Write, Bash")))
 check("passes the bare Write and Edit(<path>)", rc == 0, out)
+for spec in ('printf "Use Write(foo)"', "printf 'a, Write(foo) b'", "echo a, Write(foo)", "echo (Write(foo))"):
+    rc, out = run(fixture(skill_fm="allowed-tools:\n- " + json.dumps(f"Bash({spec})") + "\n"))
+    check(f"passes a command that only quotes a Write: {spec}", rc == 0, out)
+rc, out = run(fixture(agent_fm=agent("'Read, Bash(printf \"a, Write, b\")'"), agent_body=scope("Bash(go test:*)")))
+check("a Write named inside a command grants no Write", rc == 1 and LACK in out, out)
 
 # An agent told to write a report file needs Write as much as one told to
 # write a reproduction.
