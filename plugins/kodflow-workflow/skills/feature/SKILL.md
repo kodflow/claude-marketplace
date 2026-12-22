@@ -106,8 +106,9 @@ instead of its output, run it once.
 
 Resolve the destination per `../_shared/tracker.md` §1, and check whether this
 subject is already tracked per §3 — `BRANCH_ISSUE`, then the `LEDGER` lines
-(local destination), then an open-issue search on the forge. **Always search
-before creating.** The state was taken when the skill loaded: after a branch
+(local destination), then a search of the note store when there is one, then of
+the open issues on the forge (not under `--local`). **Always search before
+creating.** The state was taken when the skill loaded: after a branch
 change, run `detect-tracker.sh` again.
 
 Found, and the same subject → this is a re-run, go to phase 4. Not found → phase 1.
@@ -197,15 +198,15 @@ only if a tool call actually returned one.
 
 The subject already exists. Nothing is rewritten.
 
-1. Read the issue body and its comments (the ledger, for the local destination) —
+1. Read the issue body and its comments (or the note, or the ledger) —
    what was already understood.
 2. Determine what this run adds: a sharpened requirement, a decision, a scope
    change, an answered question.
 3. **Nothing new?** Say so and stop. A comment that restates the issue is noise
    in the trail you are trying to keep readable.
 4. Show the comment and the issue it goes to, and wait for a yes, as in phase 2.
-   Then post it (§3 shape), and for the local destination append a dated ledger
-   section.
+   Then post it (§3 shape), and append a dated section to the note, or to the
+   ledger for the local destination.
 
 ### 5 — Branch
 
@@ -221,7 +222,7 @@ the first one recommended:
 | State | Next |
 |-------|------|
 | Unknown technology or open question | `/kodflow-workflow:search "<the Still open items>"` |
-| Ready to design | `/kodflow-workflow:plan "<title> (issue #<iid>, branch <branch>)"` |
+| Ready to design | `/kodflow-workflow:plan "<title> (issue #<iid>, branch <branch>)"` (`ledger <path>` in place of `issue #<iid>` for a local subject) |
 | A plan exists and its approach is arguable | `/kodflow-workflow:challenge <slug of the plan>` |
 | Small and obvious | dispatch the implementation subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
 

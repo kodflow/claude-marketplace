@@ -105,14 +105,25 @@ for plugin in kodflow-workflow kodflow-review kodflow-devops; do
     g() { git -C "$b" -c user.name=t -c user.email=t@example.com "$@"; }
     git init -q "$b" && g commit -q --allow-empty -m base && g branch -q -M main
     g checkout -q -b feature/csv-export && mkdir -p "$b/.claude/issues"
-    printf -- '---\ntitle: CSV export\n---\n' > "$b/.claude/issues/csv-export.md"
+    printf -- '---\ntitle: CSV export\nbranch: feature/csv-export  # the subject\n---\n' > "$b/.claude/issues/csv-export.md"
     g add -A && g commit -q -m ledger && g branch -q fix/on-top && g branch -q other/x && g checkout -q main
     out="$(cd "$b" && HOME="$tmp" bash "$script"; echo "rc=$?")"
-    check "$plugin: state: a ledger on a branch, once" "1" "$(printf '%s\n' "$out" | grep -cE '^LEDGER (feature/csv-export|fix/on-top):\.claude/issues/csv-export\.md \| (feature/csv-export|fix/on-top) \| CSV export$')"
+    check "$plugin: state: a ledger on a branch, once" "1" "$(printf '%s\n' "$out" | grep -c '^LEDGER feature/csv-export:\.claude/issues/csv-export\.md | feature/csv-export | CSV export$')"
     check "$plugin: state: no other ledger, exit 0" "1 rc=0" "$(printf '%s\n' "$out" | grep -c '^LEDGER ') $(printf '%s\n' "$out" | tail -1)"
     g checkout -q feature/csv-export
     out="$(cd "$b" && HOME="$tmp" bash "$script")"
     check "$plugin: state: a ledger of the checkout is not repeated" "1" "$(printf '%s\n' "$out" | grep -c '^LEDGER .*csv-export\.md |')"
+    # A later section on the subject's branch only, an older copy in the checkout
+    # and on a branch cut before it, which moved last.
+    printf '\n### later\n' >> "$b/.claude/issues/csv-export.md"; g commit -qam later
+    g checkout -q fix/on-top && g commit -q --allow-empty --date=2030-01-01T00:00:00Z -m newest
+    out="$(cd "$b" && HOME="$tmp" bash "$script")"
+    check "$plugin: state: both copies when they differ" "2" "$(printf '%s\n' "$out" | grep -c '^LEDGER .*csv-export\.md | feature/csv-export | CSV export$')"
+    check "$plugin: state: the second is that of the subject's branch" "1" "$(printf '%s\n' "$out" | grep -c '^LEDGER feature/csv-export:')"
+    # The subject's branch is gone: the ref that still holds the file, never named as the subject's.
+    g checkout -q main && g branch -q -D feature/csv-export
+    out="$(cd "$b" && HOME="$tmp" bash "$script")"
+    check "$plugin: state: an inheriting branch is only where it was read" "LEDGER fix/on-top:.claude/issues/csv-export.md | feature/csv-export | CSV export" "$(printf '%s\n' "$out" | grep '^LEDGER ')"
     out="$(cd "$tmp" && HOME="$tmp" bash "$script"; echo "rc=$?")"
     check "$plugin: state: outside a repository" "rc=0" "$(printf '%s\n' "$out" | tail -1)"
 done
