@@ -151,8 +151,39 @@ check "an open need reported later the same day comes back" "$(q 'print(rows[0][
 printf '%s\topen\t%s\n' "$good" "$(at "$now" %Y-%m-%d)" > "$L3"
 out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L3" --kind brief 2>/dev/null)
 check "a date alone counts as the end of that day" "$(printf '%s' "$out" | grep -c .)" 0
+printf '%s\topen\t%s\n' "$good" "$(at "$now" %Y-%m-%dT%H:%M:%S)" > "$L3"
+out=$($PY "$COLLECT" --config "$CFG" --tree "$TREE" --handled "$L3" --kind brief 2>/dev/null)
+check "an open need reported within the second of the mark comes back" "$(q 'print(rows[0]["needs"][0].get("again"))')" True
+rm -f "$L3"; $PY "$COLLECT" --handled "$L3" --mark "$good=delivered:00228"
+check "a PR number is recorded without its leading zeros" "$(cut -f4 "$L3")" 228
+$PY "$COLLECT" --handled "$L3" --mark "$good=delivered:²" 2>/dev/null && bad "a PR of other digits refused" || ok "a PR of other digits refused"
 rm -f "$L3"; $PY "$COLLECT" --handled "$L3" --mark "$good=open"
 grep -qE "^$good.open.[0-9-]{10}T[0-9:]{8}\$" "$L3" && ok "--mark writes the time" || bad "--mark writes the time" "$(cat "$L3")"
+
+echo "== the commands of /lint and /debug"
+LG=$T/lint; mkdir -p "$LG/bin" "$LG/p/tmp" "$LG/p/cmd/ktn-linter" "$LG/out"; git init -q "$LG/p"
+printf '#!/bin/sh\necho "$3" >> "%s"\nprintf x > "$3"\nchmod +x "$3"\n' "$LG/built" > "$LG/bin/go"; chmod +x "$LG/bin/go"
+sed -n '/^KTN="" RUN=run/,/^echo /p' "$PLUG/skills/lint/go.md" > "$LG/find.sh"
+sed 's/^CHECK=""/CHECK=1/' "$LG/find.sh" > "$LG/check.sh"
+resolve() { (cd "$LG/p" && PATH="$LG/bin:/usr/bin:/bin" TMPDIR="$1" bash "$2"); }
+: > "$LG/built"; out=$(resolve "$LG/p/tmp" "$LG/find.sh"); built=$(cat "$LG/built")
+case "$built" in ''|"$LG"/p/*|*/lint/p/*) bad "a linter is built outside the project" "$built" ;; *) ok "a linter is built outside the project" ;; esac
+check "and nothing is written in the project" "$(find "$LG/p" -path "$LG/p/.git" -prune -o -print | grep -c .)" 4
+check "the built linter is the one named" "$out" "KTN=$built RUN=run"
+case "$built" in */ktn-??????/ktn-linter) rm -rf "${built%/*}" ;; esac
+: > "$LG/built"; resolve "$LG/out" "$LG/find.sh" >/dev/null
+check "a TMPDIR outside the project is used" "$(grep -c '/lint/out/ktn-' "$LG/built")" 1
+: > "$LG/built"; out=$(resolve "$LG/out" "$LG/check.sh")
+check "--check builds nothing" "$(grep -c . "$LG/built") $out" "0 KTN= RUN=run"
+
+# The files a bisection copies in and takes out, on a commit that follows one of them
+B=$T/bisect; git init -q "$B"; echo old > "$B/fix.txt"; git -C "$B" add fix.txt
+git -C "$B" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm one
+takeout=$(sed -n 's/^ *`\(git checkout -q -- "$f".*\)`\..*/\1/p' "$PLUG/skills/debug/techniques.md")
+check "the take-out command is found" "$(printf '%s\n' "$takeout" | grep -c 'rm -f')" 1
+echo new > "$B/fix.txt"; echo new > "$B/other.txt"
+for f in fix.txt other.txt; do (cd "$B" && f=$f bash -c "$takeout"); done
+check "a followed file has its text back, the other is gone" "$(cat "$B/fix.txt") $(git -C "$B" status --porcelain | grep -c .)" "old 0"
 
 # ---------------------------------------------------------------------------
 # The scripts of /review. Every repository is built here; the forge and ssh are
