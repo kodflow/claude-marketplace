@@ -293,7 +293,7 @@ is refused exactly three things:
 
 | Tool | Refused | Still allowed |
 |------|---------|---------------|
-| `Write`/`Edit`/`MultiEdit`/`NotebookEdit` | a file inside a git work tree: its directory and parents are walked up looking for `.git` (a directory, or a worktree's gitdir file), no exec, after the path is normalised lexically; then judged again where its folder really is, so a link outside that leads into a repository is refused, and so is a folder that cannot be resolved | everything outside a repository; `<config>/projects/*/memory/*`, `<config>/settings.json`, `settings.local.json`, `<config>/CLAUDE.md` and `~/CLAUDE.md` even inside one; session notes: a `.md` file under `.claude/contexts/`, `.claude/plans/` or `.claude/goals/` at the root of the repository that holds the file (a repository or a worktree cloned inside one of them is not a note), subfolders included (`.claude/plans/.history/x.md` passes), judged on the physical path: a symbolic link in the path or a linked file leading out of these folders is refused, and so are `.claude/issues/`, `.claude/contexts.md` and any non-Markdown file there |
+| `Write`/`Edit`/`MultiEdit`/`NotebookEdit` | a file inside a git work tree: its directory and parents are walked up looking for `.git` (a directory, or a worktree's gitdir file), no exec, after the path is normalised lexically; then judged again where the write really lands, so a link outside that leads into a repository, to a folder or to the file itself, is refused, and so is a place that cannot be resolved | everything outside a repository; `<config>/projects/*/memory/*`, `<config>/settings.json`, `settings.local.json`, `<config>/CLAUDE.md` and `~/CLAUDE.md` even inside one (a link below `memory/` is judged where it leads); session notes: a `.md` file under `.claude/contexts/`, `.claude/plans/` or `.claude/goals/` at the root of the repository that holds the file (a repository or a worktree cloned inside one of them is not a note), subfolders included (`.claude/plans/.history/x.md` passes), judged on the physical path: a symbolic link in the path or a linked file leading out of these folders is refused, and so are `.claude/issues/`, `.claude/contexts.md` and any non-Markdown file there |
 | `Bash` | `git commit`, `push`, `rebase`, `cherry-pick`, `merge`, `am`, `apply`, `revert`, `reset --hard`, `worktree add`; `gh pr create`, `glab mr create` — wherever the shell reader finds them (below) | everything else: no allow-list, no redirection rule, unknown commands pass; `gh pr merge` and `glab mr merge` pass the delegation gate, and the merge gate then asks for the mod's token (above) |
 | forge MCP (`mcp__github__*`, `mcp__gitlab__*`, `mcp__GitKraken__*`) | file, branch, push and pull-request writes, and any tool not classified | reads, merges, reviews, comments, issues (decided in the jq-free fast path) |
 
@@ -454,9 +454,10 @@ there, enabled in another repository, a match deeper than the root
 cannot read are all refused. A path typed with `..` gets no exception, neither
 this one nor the notes, the memory or the configuration files: the hook removes
 `link/..` as text while the write follows the link. Every path is judged a
-second time where its folder really is, and counts as inside a repository when
-that folder cannot be resolved. A path without `..` that a link takes into a
-repository keeps its exceptions there, judged on the real path; the notes of a
+second time where the write really lands, a linked file included, and counts as
+inside a repository when that place cannot be resolved. A path without `..` that a link takes into a
+repository keeps its exceptions there, judged on the real path; a link inside an allowed
+place, or below `memory/`, opens nothing but where it leads; the notes of a
 configuration folder linked into a repository (`contexts/`, `plans/`, `goals/`)
 stay writable too. The list is the plugin's data: these hooks name
 no plugin.

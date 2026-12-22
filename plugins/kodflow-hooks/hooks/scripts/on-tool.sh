@@ -1303,6 +1303,33 @@ _root_phys() {
     p=$(cd -P "$p" 2>/dev/null && pwd -P) || return 1
     printf '%s%s' "${p%/}" "$rest"
 }
+# The place a write to $1 really lands on: the folder resolved, then the file
+# itself when it is a link (one `readlink` per link, none without one). 1 when
+# nobody can say: a loop, a dead link to a folder, a `..` that is left.
+_root_real() {
+    local p=$1 dir to n=0
+    while :; do
+        case "${p##*/}" in ""|.|..) return 1 ;; esac
+        # A `..` left after the deepest folder that exists: no telling where it goes.
+        dir=$(_root_phys "${p%/*}") || return 1
+        case "$dir/" in */../*) return 1 ;; esac
+        p=${dir%/}/${p##*/}
+        [ -L "$p" ] || break
+        n=$((n+1)); [ "$n" -le 40 ] || return 1
+        to=$(readlink "$p") && [ -n "$to" ] || return 1
+        case "$to" in /*) p=$to ;; *) p=${dir%/}/$to ;; esac
+    done
+    printf '%s' "$p"
+}
+# Is there a link in $1 below the folder $2, the file included? Plain tests, no exec.
+_root_linked() {
+    local p=$1
+    while [ "$p" != "$2" ] && [ -n "$p" ]; do
+        [ -L "$p" ] && return 0
+        p=${p%/*}
+    done
+    return 1
+}
 _root_session_note() {
     local f=$1 phys r
     case "$f" in */.claude/contexts/*.md|*/.claude/plans/*.md|*/.claude/goals/*.md) ;; *) return 1 ;; esac
@@ -1332,12 +1359,13 @@ _root_note_hint() {
 # GATE · Write/Edit. Refused only inside a git work tree: the file's
 # directory and its parents are walked up looking for .git (a directory, or
 # the gitdir file of a worktree or submodule) — plain tests, no exec. A path
-# is judged twice, as text and where its folder really is: /outside/link/f and
-# /repo/x/../../tmp/f are outside only when no link leads into a repository. It
-# is refused when either lands in a work tree, or when the folder is not known.
-# A path without `..` keeps its exceptions there, judged on the real path.
-# The main thread's memory and the Claude configuration stay writable even
-# when they live inside a repository.
+# is judged twice, as text and where the write really lands: /outside/link/f,
+# a linked /outside/f and /repo/x/../../tmp/f are outside only when no link leads
+# into a repository. It is refused when either lands in a work tree, or when the
+# real place is not known. A path without `..` keeps its exceptions there, judged
+# on the real path: a link below a root-write-allow place or below memory/ opens
+# nothing else. The main thread's memory and the Claude configuration stay
+# writable even when they live inside a repository.
 # ROOT_TREE: the work tree that holds $1 (empty for /). 1 when there is none.
 _root_tree_of() {
     ROOT_TREE=${1%/*}
@@ -1348,7 +1376,7 @@ _root_tree_of() {
 }
 _root_gate_edit() {
     [ "$ROOT_MAIN" = 1 ] || return 0
-    local f=${FILE:-$NB} cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude} part typed phys dots=0
+    local f=${FILE:-$NB} cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude} part typed phys dots=0 mem="" text=1
     [ -n "$f" ] || return 0
     [[ $f = /* ]] || f=${CWD:-$PWD}/$f
     typed=$f
@@ -1366,25 +1394,31 @@ _root_gate_edit() {
     # path typed with `..` gets none of the exceptions below.
     case "$typed/" in */../*) dots=1 ;; esac
     [ "$dots" = 1 ] || case "$f" in
-        "$cfg"/projects/*/memory/*|"$cfg"/settings.json|"$cfg"/settings.local.json|"$cfg"/CLAUDE.md|"$HOME"/CLAUDE.md) return 0 ;;
+        "$cfg"/projects/*/memory/*)
+            mem=${f#"$cfg"/projects/}; mem=$cfg/projects/${mem%%/memory/*}/memory
+            _root_linked "$f" "$mem" || return 0
+            text=0 ;;
+        "$cfg"/settings.json|"$cfg"/settings.local.json|"$cfg"/CLAUDE.md|"$HOME"/CLAUDE.md) return 0 ;;
     esac
-    if _root_tree_of "$f"; then
+    if [ "$text" = 1 ] && _root_tree_of "$f"; then
         if [ "$dots" = 0 ]; then
-            _root_write_allowed "$f" "$ROOT_TREE" && return 0
             _root_session_note "$f" && return 0
+            if _root_write_allowed "$f" "$ROOT_TREE"; then
+                _root_linked "$f" "$ROOT_TREE" || return 0
+                text=0
+            fi
         fi
-        _root_deny "$f is inside the git work tree ${ROOT_TREE:-/}." "$(_root_note_hint "$f")"
+        [ "$text" = 0 ] || _root_deny "$f is inside the git work tree ${ROOT_TREE:-/}." "$(_root_note_hint "$f")"
     fi
-    # A `..` left after the deepest folder that exists: no telling where it goes.
-    phys=$(_root_phys "${typed%/*}") && case "$phys/" in */../*) false ;; esac \
-        || _root_deny "The folder of $typed cannot be resolved: it counts as inside a repository." "Type a path without .. and without a broken link to have it judged as it is."
-    phys=$phys/${typed##*/}
+    phys=$(_root_real "$typed") \
+        || _root_deny "The real place of $typed cannot be resolved: it counts as inside a repository." "Type a path without .. and without a broken link to have it judged as it is."
     _root_tree_of "$phys" || return 0
     if [ "$dots" = 0 ]; then
         _root_write_allowed "$phys" "$ROOT_TREE" && return 0
         _root_session_note "$phys" && return 0
         # A configuration folder linked into a repository keeps its own notes.
-        cfg=$(_root_phys "$cfg") && [ ! -L "$phys" ] && case "$phys" in
+        [ -z "$mem" ] || { mem=$(_root_phys "$mem") && case "$phys" in "$mem"/*) return 0 ;; esac; }
+        cfg=$(_root_phys "$cfg") && case "$phys" in
             "$cfg"/contexts/*.md|"$cfg"/plans/*.md|"$cfg"/goals/*.md) return 0 ;;
         esac
     fi
