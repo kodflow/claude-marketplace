@@ -12,7 +12,8 @@
 ```bash
 KTN="" RUN=run
 CHECK=""   # CHECK=1 with --check: nothing is built
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd); ROOT=$(cd "$ROOT" && pwd -P)
+PROJECT="" # outside git: the project_root of the detection result
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null || printf '%s\n' "${PROJECT:-$PWD}"); ROOT=$(cd "$ROOT" && pwd -P)
 OUT=""     # a temporary folder outside the project
 for d in "${TMPDIR:-/tmp}" /tmp; do
   d=$(cd "$d" 2>/dev/null && pwd -P) || continue

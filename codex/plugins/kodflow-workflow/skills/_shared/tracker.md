@@ -14,7 +14,7 @@ show its output when they load; run it yourself only when no output was shown
 or after the branch changed:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r1ec186e47a54"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rae3df94b1f5c"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Then resolve the destination in this order. **Stop at the first that answers.**
@@ -106,9 +106,11 @@ opened: 2026-09-08
 ```
 
 **The ledger of a branch** is the file whose `branch:` is that branch: the one the
-request, the task or the plan names, else the checked-out one. When the checkout
-lacks it, read it where it is committed, without switching:
-`git ls-tree --name-only <branch> .claude/issues/`, then `git show <branch>:<path>`.
+request, the task or the plan names, else the checked-out one. A named branch that is
+not checked out and holds the file is read there, without switching, even when the
+checkout has the file too, maybe in an earlier text:
+`git ls-tree --full-tree --name-only <branch> .claude/issues/`, then
+`git show <branch>:<path>`, with `origin/<branch>` when no local branch has that name.
 
 **Append-only.** A re-run adds a dated section; it never rewrites an earlier one.
 The value is the trail, and a trail you edit is not a trail.
