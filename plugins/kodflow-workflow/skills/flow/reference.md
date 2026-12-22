@@ -208,7 +208,7 @@ merged or closed, and merges only on your answer or `--merge`.
 | | |
 |---|---|
 | reads | the failing behaviour, reproduced on demand · the issue, or the `.claude/issues/<slug>.md` of a local subject · the section of `techniques.md` that matches the symptom |
-| writes | a proven chain `root cause -> mechanism -> symptom` · the minimal change that breaks it · a regression test that fails without the fix · from the first refuted hypothesis, a log in `${XDG_STATE_HOME:-~/.local/state}/kodflow-debug/<repo>/` |
+| writes | a proven chain `root cause -> mechanism -> symptom` · the minimal change that breaks it · a regression test that fails without the fix · from the first experiment, a log in `${XDG_STATE_HOME:-~/.local/state}/kodflow-debug/<repo>/` |
 | after | `/fix` |
 | then | `/fix`, which records the chain and the ruled-out hypotheses · `/plan` · `/adr` |
 | gate | **no fix without a proven cause.** The proof shows both directions: the reproduction fails with the cause, passes without it, fails again when it is put back. A cause that cannot be switched off alone is `supported`, not `proven`. |

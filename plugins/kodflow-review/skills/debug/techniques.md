@@ -32,8 +32,9 @@ echo "$f failures in $n runs"
 - No failure at all: add load (`go test -cpu 1,2,8`, several copies at once).
 
 **It proves:** fails alone, the cause is inside the test or its code. Fails only
-with the others, a neighbour leaves state behind: halve the set of neighbours
-until one remains.
+with the others, either a neighbour leaves state behind or both want the same live
+resource (port, file, database). Two hypotheses: halve the set of neighbours until
+one remains, then run the pair one after the other, and at the same time.
 
 **How many green runs accept a fix:** n such that (1-p)^n < 0.01.
 
@@ -116,11 +117,16 @@ git bisect reset
   script put the diff in and take it out, so that the next checkout is not blocked:
 
   ```bash
-  git apply --index "$DIFF" || exit 125      # DIFF: git diff --binary HEAD (tracked files only)
+  git apply --index "$DIFF" || exit 125      # DIFF: made once, outside the tree (below)
   <reproduction>; rc=$?
   git apply --index -R "$DIFF" || exit 128   # stops the bisection: clean the worktree first
   exit $rc
   ```
+
+  `git diff --binary HEAD` leaves out the files that git does not follow. When the
+  reproduction needs some (a fixture, a local configuration), name each one in the
+  brief; the script copies them in before the reproduction and removes them after it,
+  those only, before the next checkout.
 
 - Verify both ends by hand first. An intermittent bug needs enough runs per
   commit (section 1), or one lucky pass sends the search the wrong way.
