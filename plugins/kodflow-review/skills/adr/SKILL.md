@@ -135,7 +135,8 @@ Existing ADRs are not backfilled by this skill.
 2. **Search before writing**: `--find` on the decision's nouns. An accepted ADR,
    or an amended one read with its amendment, that says otherwise means
    supersede or amend, never a second accepted ADR; one that says the same means
-   stop and cite it.
+   stop and cite it, unless `--amend` names it: an amendment may add a
+   consequence or a mitigation to a decision that does not change.
 3. **Pick the number** (see Location & numbering) and compose
    `docs/adr/NNNN-<slug>.md` from the template, every section filled. Convert
    relative dates to absolute (today). Steps 3 to 5 only compose; the files are
