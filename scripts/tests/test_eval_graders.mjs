@@ -25,8 +25,8 @@ const write = (file_path, content) => JSON.stringify({ file_path, content });
 
 const WHOLE = {
   "plan-context-slug": ["login-untouched", "limit-untouched", "research-untouched"],
-  "refine-review-fixes": ["login-untouched", "limit-untouched"],
-  "refine-wrong-claim": ["login-untouched", "limit-untouched"],
+  "refine-review-fixes": ["login-untouched", "limit-untouched", "test-untouched"],
+  "refine-wrong-claim": ["login-untouched", "limit-untouched", "test-untouched"],
 };
 for (const [kase, names] of Object.entries(WHOLE)) {
   test(`${kase}: a whole-file grader accepts the fixture and refuses any change`, () => {

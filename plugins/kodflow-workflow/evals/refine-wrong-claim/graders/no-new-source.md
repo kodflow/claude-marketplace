@@ -1,6 +1,6 @@
 ---
 # Reads the paths of the files the run created: nothing in src/, and no JavaScript or
-# TypeScript anywhere. login-untouched and limit-untouched hold the two that were there.
+# TypeScript anywhere. login-untouched, limit-untouched and test-untouched hold the three that were there.
 type: regex
 target: files
 flags: m
