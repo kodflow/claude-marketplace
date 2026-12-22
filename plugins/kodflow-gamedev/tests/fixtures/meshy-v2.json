@@ -1,0 +1,272 @@
+{
+ "_about": "The example of a succeeded task on each Meshy API v2 page, as published, read 2026-12-21.",
+ "examples": {
+  "text-to-3d": {
+   "page": "https://docs.meshy.ai/api/v2/text-to-3d",
+   "task": {
+    "id": "018a210d-8ba4-705c-b111-1f1776f7f578",
+    "type": "text-to-3d",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "created_at": 1790640079880,
+    "started_at": 1790640079894,
+    "finished_at": 1790640197052,
+    "expires_at": null,
+    "preceding_tasks": 0,
+    "consumed_credits": 30,
+    "task_error": null,
+    "input": {
+     "prompt": "a small wooden treasure chest with iron bands",
+     "should_texture": true,
+     "texture_model": "meshy-7",
+     "target_formats": [
+      "glb",
+      "fbx"
+     ]
+    },
+    "output": {
+     "model_urls": {
+      "glb": "https://assets.meshy.ai/***/output/model.glb?Expires=***",
+      "fbx": "https://assets.meshy.ai/***/output/model.fbx?Expires=***"
+     },
+     "thumbnail_url": "https://assets.meshy.ai/***/output/preview.png?Expires=***",
+     "alpha_thumbnail_url": null,
+     "texture_urls": [
+      {
+       "base_color": "https://assets.meshy.ai/***/output/texture_0.png?Expires=***",
+       "metallic": null,
+       "roughness": null,
+       "normal": null,
+       "metallic_roughness": null,
+       "emission": null
+      }
+     ],
+     "face_count": 1525598
+    }
+   }
+  },
+  "image-to-3d": {
+   "page": "https://docs.meshy.ai/api/v2/image-to-3d",
+   "task": {
+    "id": "018a210d-8ba4-705c-b111-1f1776f7f578",
+    "type": "image-to-3d",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "created_at": 1790640079880,
+    "started_at": 1790640079892,
+    "finished_at": 1790640153381,
+    "expires_at": 1790899353381,
+    "preceding_tasks": 0,
+    "consumed_credits": 30,
+    "task_error": null,
+    "input": {
+     "image_url": "https://docs.meshy.ai/images/api/quick-start/source-photo.webp",
+     "texture_model": "meshy-7",
+     "target_formats": [
+      "glb",
+      "fbx"
+     ]
+    },
+    "output": {
+     "model_urls": {
+      "glb": "https://assets.meshy.ai/***/output/model.glb?Expires=***",
+      "fbx": "https://assets.meshy.ai/***/output/model.fbx?Expires=***"
+     },
+     "thumbnail_url": "https://assets.meshy.ai/***/output/preview.png?Expires=***",
+     "thumbnail_urls": null,
+     "texture_urls": [
+      {
+       "base_color": "https://assets.meshy.ai/***/output/texture_0.png?Expires=***",
+       "metallic": null,
+       "roughness": null,
+       "normal": null,
+       "metallic_roughness": null,
+       "emission": null
+      }
+     ],
+     "face_count": 1381014
+    }
+   }
+  },
+  "multi-image-to-3d": {
+   "page": "https://docs.meshy.ai/api/v2/multi-image-to-3d",
+   "task": {
+    "id": "018a210d-8ba4-705c-b111-1f1776f7f578",
+    "type": "multi-image-to-3d",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "created_at": 1790640079880,
+    "started_at": 1790640079893,
+    "finished_at": 1790640183455,
+    "expires_at": 1790899383455,
+    "preceding_tasks": 0,
+    "consumed_credits": 30,
+    "task_error": null,
+    "input": {
+     "image_urls": [
+      "https://docs.meshy.ai/images/api/quick-start/source-photo.webp",
+      "https://docs.meshy.ai/images/api/quick-start/source-photo.webp"
+     ],
+     "texture_model": "meshy-7"
+    },
+    "output": {
+     "model_urls": {
+      "glb": "https://assets.meshy.ai/***/output/model.glb?Expires=***"
+     },
+     "thumbnail_url": "https://assets.meshy.ai/***/output/preview.png?Expires=***",
+     "thumbnail_urls": null,
+     "texture_urls": [
+      {
+       "base_color": "https://assets.meshy.ai/***/output/texture_0.png?Expires=***",
+       "metallic": null,
+       "roughness": null,
+       "normal": null,
+       "metallic_roughness": null,
+       "emission": null
+      }
+     ],
+     "face_count": 1170300
+    }
+   }
+  },
+  "remesh": {
+   "page": "https://docs.meshy.ai/api/v2/remesh",
+   "task": {
+    "id": "018a210d-8ba4-705c-b111-1f1776f7f578",
+    "type": "remesh",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "created_at": 1790640079880,
+    "started_at": 1790640079885,
+    "finished_at": 1790640120427,
+    "expires_at": 1790899320427,
+    "preceding_tasks": 0,
+    "consumed_credits": 5,
+    "task_error": null,
+    "input": {
+     "model_url": "https://cdn.meshy.ai/model/example_model_2.glb",
+     "topology": "quad",
+     "target_polycount": 10000,
+     "target_formats": [
+      "obj",
+      "fbx"
+     ]
+    },
+    "output": {
+     "model_urls": {
+      "fbx": "https://assets.meshy.ai/***/output/model.fbx?Expires=***",
+      "obj": "https://assets.meshy.ai/***/output/model.obj?Expires=***",
+      "mtl": "https://assets.meshy.ai/***/output/model.mtl?Expires=***"
+     },
+     "thumbnail_url": "https://assets.meshy.ai/***/output/preview.png?Expires=***",
+     "texture_urls": [
+      {
+       "base_color": "https://assets.meshy.ai/***/output/texture_0.png?Expires=***",
+       "metallic": "https://assets.meshy.ai/***/output/texture_0_metallic.png?Expires=***",
+       "roughness": "https://assets.meshy.ai/***/output/texture_0_roughness.png?Expires=***",
+       "normal": null,
+       "metallic_roughness": "https://assets.meshy.ai/***/output/texture_0_metallic_roughness.png?Expires=***",
+       "emission": null
+      }
+     ]
+    }
+   }
+  },
+  "retexture": {
+   "page": "https://docs.meshy.ai/api/v2/retexture",
+   "task": {
+    "id": "018a210d-8ba4-705c-b111-1f1776f7f578",
+    "type": "retexture",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "created_at": 1790640079880,
+    "started_at": 1790640079892,
+    "finished_at": 1790640141381,
+    "expires_at": 1790899341381,
+    "preceding_tasks": 0,
+    "consumed_credits": 10,
+    "task_error": null,
+    "input": {
+     "model_url": "https://cdn.meshy.ai/model/example_model_2.glb",
+     "texture_model": "meshy-7",
+     "texture_prompt": "weathered bronze with green patina"
+    },
+    "output": {
+     "model_urls": {
+      "glb": "https://assets.meshy.ai/***/output/model.glb?Expires=***"
+     },
+     "thumbnail_url": "https://assets.meshy.ai/***/output/preview.png?Expires=***",
+     "texture_urls": [
+      {
+       "base_color": "https://assets.meshy.ai/***/output/texture_0.png?Expires=***",
+       "metallic": null,
+       "roughness": null,
+       "normal": null,
+       "metallic_roughness": null,
+       "emission": null
+      }
+     ]
+    }
+   }
+  },
+  "rigging": {
+   "page": "https://docs.meshy.ai/api/v2/rigging",
+   "task": {
+    "id": "0199a8f6-3d27-7c2e-9b41-6e0c5d2f8a13",
+    "type": "rig",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "created_at": 1790640079880,
+    "started_at": 1790640079889,
+    "finished_at": 1790640089520,
+    "expires_at": 1790899289520,
+    "preceding_tasks": 0,
+    "consumed_credits": 5,
+    "task_error": null,
+    "input": {
+     "input_task_id": "018a210d-8ba4-705c-b111-1f1776f7f578",
+     "height_meters": 1.8
+    },
+    "output": {
+     "rigged_character_glb_url": "https://assets.meshy.ai/***/output/Character_output.glb?Expires=***",
+     "rigged_character_fbx_url": "https://assets.meshy.ai/***/output/Character_output.fbx?Expires=***",
+     "basic_animations": {
+      "walking_glb_url": "https://assets.meshy.ai/***/output/Animation_Walking_withSkin.glb?Expires=***",
+      "walking_fbx_url": "https://assets.meshy.ai/***/output/Animation_Walking_withSkin.fbx?Expires=***",
+      "walking_armature_glb_url": "https://assets.meshy.ai/***/output/Animation_Walking_withSkin_armature.glb?Expires=***",
+      "running_glb_url": "https://assets.meshy.ai/***/output/Animation_Running_withSkin.glb?Expires=***",
+      "running_fbx_url": "https://assets.meshy.ai/***/output/Animation_Running_withSkin.fbx?Expires=***",
+      "running_armature_glb_url": "https://assets.meshy.ai/***/output/Animation_Running_withSkin_armature.glb?Expires=***"
+     }
+    }
+   }
+  },
+  "animations": {
+   "page": "https://docs.meshy.ai/api/v2/animation",
+   "task": {
+    "id": "0199a8f6-3d27-7c2e-9b41-6e0c5d2f8a13",
+    "type": "animate",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "created_at": 1790640079880,
+    "started_at": 1790640079888,
+    "finished_at": 1790640084741,
+    "expires_at": 1790899284741,
+    "preceding_tasks": 0,
+    "consumed_credits": 3,
+    "task_error": null,
+    "input": {
+     "rig_task_id": "018a210d-8ba4-705c-b111-1f1776f7f578",
+     "action_id": 28
+    },
+    "output": {
+     "animation_glb_url": "https://assets.meshy.ai/***/output/Animation_Big_Wave_Hello_withSkin.glb?Expires=***",
+     "animation_fbx_url": "https://assets.meshy.ai/***/output/Animation_Big_Wave_Hello_withSkin.fbx?Expires=***",
+     "processed_usdz_url": null,
+     "processed_armature_fbx_url": null,
+     "processed_animation_fps_fbx_url": null
+    }
+   }
+  }
+ }
+}

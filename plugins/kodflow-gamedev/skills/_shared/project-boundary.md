@@ -3,7 +3,7 @@
 The one text of this rule; the agents that read code point here.
 
 Read only the repository of the calling project (the project root the brief
-names) and the plugin root. Never read another repository, a sibling
+names), the plugin root, and the scratch files the brief names by full path. Never read another repository, a sibling
 checkout, another revision of the project, an evaluation fixture or a
 session transcript, even when one is reachable on disk, by Read, Glob,
 Grep or a shell command.

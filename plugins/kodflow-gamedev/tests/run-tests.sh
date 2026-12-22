@@ -35,7 +35,7 @@ done
 for f in $(ls "$PLUG"/agents/*.md | grep -v martial-specialist-); do
     sed -n '2,/^---$/p' "$f" | grep -q '^experimental:' && bad "$(basename "$f") is not experimental" || ok "$(basename "$f" .md) is not experimental"
 done
-for f in "$PLUG"/hooks/scripts/rules-digest.sh "$SH"/scripts/*.py "$SH"/scripts/sample-threejs.mjs "$HERE"/run-tests.sh; do
+for f in "$PLUG"/hooks/scripts/rules-digest.sh "$SH"/scripts/session-root.sh "$SH"/scripts/*.py "$SH"/scripts/sample-threejs.mjs "$HERE"/run-tests.sh; do
     [ -x "$f" ] && ok "executable: ${f#"$PLUG"/}" || bad "executable: ${f#"$PLUG"/}"
 done
 # Every reference to a shared file, in any skill or agent, resolves (any
@@ -84,7 +84,49 @@ EOF
 [ -z "$leaks" ] && ok "no commit hash in an agent or a skill" || bad "commit hash in an agent or a skill" "$leaks"
 n=$(grep -rliwE "wren|lucky" "$PLUG/agents" "$PLUG/skills" "$PLUG/hooks" "$PLUG/README.md" | wc -l | tr -d ' ')
 [ "$n" -eq 0 ] && ok "no name of an evaluated project in the plugin" || bad "evaluated project named" "$n file(s)"
-grep -q 'mktemp -d "${TMPDIR:-/tmp}/move-<slug>.XXXXXX")' "$PLUG/skills/move/SKILL.md" && ok "/move works in a scratch directory unique to the run" || bad "move scratch"
+# A shell variable set in one Bash call is empty in the next: a skill has its
+# paths printed at launch (session-root.sh) and writes them out afterwards.
+for s in move anim-review anim-feedback reference meshy; do
+    f=$PLUG/skills/$s/SKILL.md
+    grep -qF '!`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh '"$s"' 2>&1 || true`' "$f" \
+        && sed -n '2,/^---$/p' "$f" | grep -qxF -e '- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)' \
+        && ok "/$s has its paths printed at launch, by a command it allows" || bad "$s paths at launch"
+    v=$(grep -nE '\$\{?(ROOT|SCRATCH|P|M)([^A-Za-z_]|$)|^(ROOT|SCRATCH|P|M)=' "$f")
+    [ -z "$v" ] && ok "/$s counts on no shell variable" || bad "$s shell variable" "$v"
+    v=$(sed -n '2,/^---$/p' "$f" | grep -xE -e '- (Skill|Bash|Bash\((bash|sh):\*\))')
+    [ -z "$v" ] && ok "/$s allows no skill and no shell script but its own" || bad "$s allowed-tools" "$v"
+done
+# One permission rule per Python script a skill runs, written as the call is
+# written: a rule that does not match asks, a rule for any Python never asks.
+for s in move anim-review anim-feedback reference meshy; do
+    f=$PLUG/skills/$s/SKILL.md
+    head=$(sed -n '2,/^---$/p' "$f")
+    printf '%s\n' "$head" | grep -qE 'python3( -I)?:\*' && bad "/$s approves any Python" \
+        || ok "/$s approves no Python but its own scripts"
+    calls=$(sed -n '/^---$/,$p' "$f" | grep -v '^- Bash' | grep -oE 'python3 -I "[^"]*"[^ `]*' | sort -u)
+    missing=
+    while IFS= read -r c; do
+        printf '%s\n' "$head" | grep -qxF -e "- Bash($c:*)" || missing="$missing $c"
+    done <<EOF
+$calls
+EOF
+    [ -n "$calls" ] && [ -z "$missing" ] && ok "/$s allows every script it calls" || bad "$s script not allowed" "$missing"
+done
+# Only Edit(path) rules are matched against a file written by a tool.
+v=$(grep -nE '^- Write\(//' "$PLUG"/skills/*/SKILL.md)
+[ -z "$v" ] && ok "no scratch rule is a Write(path) rule" || bad "scratch Write rule" "$v"
+# A path with a space stays one argument.
+v=$(grep -nE -- '(--root|--params|git -C) <' "$PLUG"/skills/*/SKILL.md "$SH"/trail.md)
+[ -z "$v" ] && ok "every project path of a command is quoted" || bad "path not quoted" "$v"
+# A narrowed rule does not match a command continued on a second line.
+v=$(grep -nE '^ *python3 .*\\$' "$PLUG"/skills/*/SKILL.md)
+[ -z "$v" ] && ok "every Python call of a skill is written on one line" || bad "Python call continued" "$v"
+# The routing gate of kodflow-hooks takes a general-purpose dispatch that says it is meant.
+for f in "$PLUG"/skills/*/SKILL.md "$SH"/trail.md; do
+    grep -qE '[`"]general-purpose[`"]' "$f" || continue
+    grep -qF '[general-purpose-ok]' "$f" && ok "${f#"$PLUG"/skills/} marks its general-purpose dispatch" \
+        || bad "general-purpose marker" "$f"
+done
 grep -q "coverage" "$PLUG/agents/gamedev-animation-director.md" && ok "the director names the coverage rule" || bad "director coverage"
 
 # Meshy: the API facts live in meshy-api.md, the licence rule in
@@ -100,8 +142,33 @@ for f in "$PLUG/agents/asset-specialist-meshy.md" "$PLUG/skills/meshy/SKILL.md";
 done
 grep -q "_shared/project-boundary.md" "$PLUG/agents/asset-specialist-meshy.md" && ok "asset-specialist-meshy points to project-boundary.md" || bad "asset boundary reference"
 grep -qE "add_argument\(\"--(api-)?key" "$SH/scripts/meshy.py" && bad "meshy.py takes the key as an argument" || ok "meshy.py has no key option"
-out=$(cd "$T" && env -u MESHY_API_KEY $PY -I "$SH/scripts/meshy.py" create --endpoint text-to-3d --params - --dry-run <<<'{"mode":"preview","prompt":"a bronze kopis"}' 2>&1); rc=$?
+out=$(cd "$T" && env -u MESHY_API_KEY $PY -I "$SH/scripts/meshy.py" create --endpoint text-to-3d --params - --dry-run <<<'{"prompt":"a bronze kopis","texture_model":"meshy-7"}' 2>&1); rc=$?
 [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '"dry_run": true' && ok "meshy.py --dry-run runs with no key and no network" || bad "meshy dry run" "rc=$rc $out"
+
+echo "== session-root.sh"
+SR=$SH/scripts/session-root.sh
+G="$T/a project"; mkdir -p "$G/deep/er" "$T/tmp dir" "$T/plain"; git -C "$G" init -q 2>/dev/null
+G=$(cd "$G" && pwd -P)
+line() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
+o1=$(cd "$G/deep/er" && TMPDIR="$T/tmp dir/" bash "$SR" move); o2=$(cd "$G" && TMPDIR="$T/tmp dir" bash "$SR" move)
+s1=$(line "$o1" SCRATCH); s2=$(line "$o2" SCRATCH)
+[ "$(printf '%s\n' "$o1" | wc -l | tr -d ' ')" -eq 2 ] && [ "$(line "$o1" ROOT)" = "$G" ] \
+    && ok "the project is the top of the work tree, from a subfolder, spaces kept" || bad "ROOT" "$o1"
+[ -d "$s1" ] && [ -d "$s2" ] && [ "$s1" != "$s2" ] && [ -z "$(ls -A "$s1")" ] \
+    && case "$s1" in "$T/tmp dir/kodflow-move."*) true ;; *) false ;; esac \
+    && ok "each run gets its own new, empty directory" || bad "SCRATCH" "$s1 / $s2"
+o=$(cd "$T/plain" && GIT_CEILING_DIRECTORIES=$T TMPDIR=$T bash "$SR" '../x;y'); s=$(line "$o" SCRATCH)
+[ "$(line "$o" ROOT)" = "$(cd "$T/plain" && pwd)" ] && [ -d "$s" ] && case "$s" in "$T"/kodflow-run.*) true ;; *) false ;; esac \
+    && ok "outside a work tree the project is the current folder; an odd name is replaced" || bad "no git" "$o"
+o=$(cd "$G" && TMPDIR=$T/absent bash "$SR" move 2>&1); rc=$?
+[ "$rc" -eq 1 ] && printf '%s' "$o" | grep -q "^SCRATCH=none (cannot create" && ok "no directory: said on the line, exit 1" || bad "no scratch" "rc=$rc $o"
+mkdir -p "$G/.tmp"; ln -s "$G/.tmp" "$T/link-in"
+for in_dir in "$G/.tmp" "$G" "$T/link-in"; do
+    o=$(cd "$G" && TMPDIR=$in_dir bash "$SR" move); s=$(line "$o" SCRATCH)
+    case "$s" in /tmp/kodflow-move.*) ok "a TMPDIR inside the project gives way to /tmp: ${in_dir#"$T"/}"; rmdir "$s" ;; *) bad "scratch in the project" "$o" ;; esac
+done
+rmdir "$G/.tmp"
+[ -z "$(git -C "$G" status --porcelain)" ] && ok "nothing is written in the project" || bad "project written"
 
 echo "== Python scripts ($($PY --version 2>&1))"
 for f in "$SH"/scripts/*.py "$HERE"/test_scripts.py "$HERE"/fixtures/gen_tracks.py; do

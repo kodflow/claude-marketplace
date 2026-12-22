@@ -30,7 +30,11 @@ PILOT = "developer-executor-correctness"
 # CodeRabbit #168 identified these intentional changes to the migrated body.
 # Their historical hashes remain in the migration fixture.
 REVIEWED_INSTRUCTIONS = {
-    "asset-specialist-meshy", "martial-specialist-unarmed", "rig-specialist-ik",
+    "anatomy-specialist-biomechanics", "animation-specialist-combat", "asset-specialist-meshy",
+    "engine-specialist-godot", "engine-specialist-threejs", "gamedev-animation-director",
+    "martial-specialist-antiquity", "martial-specialist-east-asia", "martial-specialist-europe",
+    "martial-specialist-south-asia", "martial-specialist-southeast-asia", "martial-specialist-unarmed",
+    "reference-specialist-imagery", "rig-specialist-ik",
     "developer-commentator-worker", "developer-executor-correctness", "developer-executor-shell",
     "developer-executor-design", "developer-executor-quality", "developer-executor-security", "developer-specialist-go",
     "developer-specialist-cpp", "developer-specialist-nodejs", "developer-specialist-react", "developer-specialist-review",
@@ -39,11 +43,15 @@ REVIEWED_INSTRUCTIONS = {
     "domain-specialist-systemd", "domain-specialist-telecom", "devops-orchestrator",
 }
 # Metadata changed on purpose after the migration (a tool added to the list,
-# a description that now says what the role does not run, or cut to the budget).
+# a description that now says what the role does not run, names its commands in
+# full, or is cut to the budget).
 # Their historical metadata hash stays in the migration fixture.
 REVIEWED_METADATA = {
     "developer-specialist-go", "developer-specialist-nodejs", "developer-executor-correctness",
     "developer-specialist-python", "developer-specialist-review",
+    "asset-specialist-meshy", "gamedev-animation-director", "martial-specialist-antiquity",
+    "martial-specialist-east-asia", "martial-specialist-europe", "martial-specialist-south-asia",
+    "martial-specialist-southeast-asia", "martial-specialist-unarmed",
 }
 
 

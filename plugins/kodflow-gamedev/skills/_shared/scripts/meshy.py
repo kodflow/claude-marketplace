@@ -6,17 +6,28 @@
     python3 -I meshy.py fetch  --endpoint text-to-3d --task-id ID --plan pro --asset hero
     python3 -I meshy.py run    --endpoint text-to-3d --params req.json --plan pro --asset hero
     python3 -I meshy.py inspect art/meshy/<sha256>.glb
+    python3 -I meshy.py list    --endpoint text-to-3d [--limit 10]
+    python3 -I meshy.py balance
+    python3 -I meshy.py key
 
 The API facts this script follows are in ../meshy-api.md; the licence rule in
 ../licence-policy.md (section "Meshy outputs").
 
 The key is read from MESHY_API_KEY only: there is no option for it, it is sent
 to https://api.meshy.ai only (never to a download host), and it is masked in
-every line this script prints. --dry-run builds the request and prints it
-without a key and without a network call.
+every line this script prints. --dry-run builds the request and prints it with
+its price in credits, without a key and without a network call; a price of null
+means that the table of this script does not hold the model of the request.
+
+list and balance only read: they change nothing and cost nothing. list shows the
+newest tasks of an endpoint (id, status, creation time in UTC, start of the
+prompt), to find a task whose create got no answer; balance shows the credits
+left. key says whether MESHY_API_KEY is set (exit 1 when not), never its value.
 
 A create is sent once: after a timeout or a 5xx the task may exist anyway, so
-the script stops and says so instead of creating a second, charged task.
+the script stops and says when it was sent, instead of creating a second,
+charged task. Creates and reads use API v2 only; a parameter that v2 dropped is
+refused before anything is sent, with what replaces it.
 Polling waits Retry-After between polls (5 s when absent), retries 429, 5xx
 and network errors, and stops at --max-wait with the task id to come back to
 (exit 3); FAILED and CANCELED exit 1.
@@ -61,22 +72,50 @@ OUT_DIR = pathlib.Path("art/meshy")
 RECORD_DIR = pathlib.Path(".cache/meshy/tasks")
 POLICY = "skills/_shared/licence-policy.md#meshy-outputs (read 2026-10-31)"
 
-# name -> (create path, get path prefix); meshy-api.md, "Endpoints".
-ENDPOINTS = {
-    "text-to-3d": ("/openapi/v2/text-to-3d", "/openapi/v2/text-to-3d/"),
-    "image-to-3d": ("/openapi/v1/image-to-3d", "/openapi/v1/image-to-3d/"),
-    "multi-image-to-3d": ("/openapi/v1/multi-image-to-3d", "/openapi/v1/multi-image-to-3d/"),
-    "remesh": ("/openapi/v1/remesh", "/openapi/v1/remesh/"),
-    "retexture": ("/openapi/v1/retexture", "/openapi/v1/retexture/"),
-    "rigging": ("/openapi/v1/rigging", "/openapi/v1/rigging/"),
-    "animations": ("/openapi/v1/animations", "/openapi/v1/animations/"),
-}
+# name -> create path; meshy-api.md, "Endpoints".
+ENDPOINTS = {name: f"/openapi/v2/{name}" for name in (
+    "text-to-3d", "image-to-3d", "multi-image-to-3d", "remesh", "retexture", "rigging", "animations")}
+GENERATE = ("text-to-3d", "image-to-3d", "multi-image-to-3d")
+TASKS = "/openapi/v2/tasks"     # every task of every endpoint, those created on v1 included
 # licence-policy.md, "Meshy outputs": the plan at creation decides the licence.
 # A plan absent from this table has no licence the policy states: refused.
 PAID = ("LicenseRef-Meshy-Paid", "")
 PLANS = {
     "free": ("CC-BY-4.0", "3D model generated with Meshy (meshy.ai), CC BY 4.0"),
     "pro": PAID, "premium": PAID, "ultra": PAID, "studio": PAID, "enterprise": PAID,
+}
+# name -> the `type` of GET /openapi/v2/tasks (meshy-api.md, "Tasks").
+LIST_TYPES = {"text-to-3d": "text-to-3d", "image-to-3d": "image-to-3d",
+              "multi-image-to-3d": "multi-image-to-3d", "remesh": "remesh",
+              "retexture": "retexture", "rigging": "rig", "animations": "animate"}
+# meshy-api.md, "Credits per request": the mesh alone, by ai_model, then what is added to it.
+PRICES_READ = "https://docs.meshy.ai/api/pricing (read 2026-12-21)"
+MESH_CREDITS = {"latest": 20, "meshy-standard-latest": 20, "meshy-7.5": 20, "meshy-7.1": 20, "meshy-6": 20,
+                "meshy-6-lite": 5, "meshy-t2": 5, "meshy-t2.5": 5,
+                "meshy-t3-preview": 10, "meshy-smart-topology-latest": 10}
+SMART_TOPOLOGY = ("meshy-t2", "meshy-t2.5", "meshy-t3-preview", "meshy-smart-topology-latest")
+TEXTURE_CREDITS = {"2k": 10, "4k": 10, "8k": 15}      # the same whichever texture_model paints
+ULTRA_CREDITS, LOW_POLY_CREDITS = 5, 10
+FIXED_CREDITS = {"remesh": 5, "rigging": 5}
+ACTION_CREDITS = 3
+# Parameters v2 dropped -> what to send; meshy-api.md, "What v2 refuses".
+ONE_CALL = "leave it out: texture_model gives a textured model, should_texture false the mesh alone"
+DROPPED = {
+    "mode": ONE_CALL,
+    "preview_task_id": "texture a finished task with retexture and input_task_id",
+    "model_type": "ai_model alone picks the model",
+    "hd_texture": 'texture_resolution "4k"',
+    "ultra_mode": 'geometry_resolution "2k"',
+    "is_a_t_pose": 'pose_mode "t-pose"',
+    "text_style_prompt": "texture_prompt",
+    "image_style_url": "texture_image_url",
+    "enable_original_uv": 'uv_mode "preserve" or "regenerate"',
+}
+DROPPED_BY = {
+    "retexture": {"ai_model": "texture_model"},
+    "remesh": dict.fromkeys(("resize_height", "resize_longest_side", "origin_at", "auto_size", "convert_format_only"),
+                            "nothing here: remesh keeps the size, resizing is another endpoint"),
+    "rigging": {"texture_image_url": "nothing: the textures of the input are used"},
 }
 TERMINAL_BAD = ("FAILED", "CANCELED")
 IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"))
@@ -213,7 +252,40 @@ def load_params(a):
     return resolve(params, base)
 
 
-def prompt_of(params):
+def check_params(name, params):
+    """Refused when v2 would answer 400 to a request written for v1, or with no texture model."""
+    dropped = dict(DROPPED, **DROPPED_BY.get(name, {}))
+    bad = [f"{k} ({dropped[k]})" for k in sorted(params) if k in dropped]
+    if bad:
+        raise Refused(f"{name}: API v2 does not take {'; '.join(bad)}. Nothing was sent")
+    textured = name == "retexture" or (name in GENERATE and params.get("should_texture", True))
+    if textured and not params.get("texture_model"):
+        raise Refused(f"{name}: a textured model needs texture_model (meshy-api.md, Texture models). Nothing was sent")
+
+
+def credits_of(name, params):
+    """The price of this very request in credits, or None when the table cannot tell."""
+    texture = TEXTURE_CREDITS.get(params.get("texture_resolution", "2k"))
+    if name in GENERATE:
+        model = params.get("ai_model", "latest")
+        mesh = MESH_CREDITS.get(model)
+        if mesh is None or (name == "multi-image-to-3d" and model in SMART_TOPOLOGY):
+            return None
+        if params.get("geometry_resolution", "standard") != "standard":
+            mesh += ULTRA_CREDITS
+        if params.get("add_low_poly"):
+            mesh += LOW_POLY_CREDITS
+        if not params.get("should_texture", True):
+            return mesh
+        return None if texture is None else mesh + texture
+    if name == "retexture":
+        return texture
+    if name == "animations":
+        return ACTION_CREDITS * len(params.get("action_ids") or [None])
+    return FIXED_CREDITS[name]
+
+
+def prompt_of(params):          # text_style_prompt: a task created on v1 keeps its v1 names
     for k in ("prompt", "texture_prompt", "text_style_prompt"):
         if isinstance(params.get(k), str) and params[k]:
             return params[k]
@@ -274,18 +346,51 @@ def read_record(root, task_id):
 # --- create, wait, fetch ------------------------------------------------------------
 
 def create(client, name, sent):
-    path, _ = endpoint(name)
+    path = endpoint(name)
+    at = time_of(time.time() * 1000)
     try:
         st, _, doc = client.call("POST", path, sent)
     except (OSError, socket.timeout) as e:
-        raise Refused(f"create sent, no answer ({e}): the task may exist. List the newest "
-                      f"{name} tasks (sort_by=-created_at) before creating it again")
-    if st is not None and 200 <= st < 300 and isinstance(doc, dict) and isinstance(doc.get("result"), str):
-        return doc["result"]
+        raise Refused(f"create sent at {at}, no answer ({e}): the task may exist. Run `list --endpoint "
+                      f"{name}` before creating it again")
+    if st is not None and 200 <= st < 300 and isinstance(doc, dict) and isinstance(doc.get("id"), str):
+        return doc["id"]
     if st is not None and 400 <= st < 500:
         raise Refused(f"create refused, status {st}: {message_of(doc)} (no task was created)")
-    raise Refused(f"create answered status {st}: the task may exist. List the newest {name} "
-                  "tasks (sort_by=-created_at) before creating it again")
+    raise Refused(f"create sent at {at}, answered status {st}: the task may exist. Run `list --endpoint "
+                  f"{name}` before creating it again")
+
+
+def list_tasks(client, name, limit=10):
+    """The newest tasks of an endpoint: id, status, creation time (UTC), start of the prompt."""
+    endpoint(name)
+    limit = max(1, min(100, int(limit)))
+    path = f"{TASKS}?type={LIST_TYPES[name]}&page_size={limit}&sort_by=-created_at"
+    try:
+        st, _, doc = client.call("GET", path)
+    except (OSError, socket.timeout) as e:
+        raise Refused(f"list: no answer ({e})")
+    if st != 200 or not isinstance(doc, dict) or not isinstance(doc.get("data"), list):
+        raise Refused(f"list answered status {st}: {message_of(doc)}")
+    rows = []
+    for t in doc["data"]:
+        if not isinstance(t, dict):
+            continue
+        inp = t.get("input") if isinstance(t.get("input"), dict) else {}
+        prompt = t.get("prompt") if isinstance(t.get("prompt"), str) else prompt_of(inp)
+        rows.append({"task_id": t.get("id"), "status": t.get("status"),
+                     "created": time_of(t.get("created_at")), "prompt": (prompt or "")[:80]})
+    return rows
+
+
+def balance(client):
+    try:
+        st, _, doc = client.call("GET", "/openapi/v2/balance")
+    except (OSError, socket.timeout) as e:
+        raise Refused(f"balance: no answer ({e})")
+    if st != 200 or not isinstance(doc, dict) or not isinstance(doc.get("balance"), int):
+        raise Refused(f"balance answered status {st}: {message_of(doc)}")
+    return {k: doc[k] for k in ("balance", "monthly_credits", "permanent_credits", "monthly_resets_at") if k in doc}
 
 
 def retry_after(headers):
@@ -298,12 +403,12 @@ def retry_after(headers):
 
 def wait(client, name, task_id, max_wait=DEFAULT_WAIT, clock=time.monotonic, sleep=time.sleep):
     """The task once SUCCEEDED; Refused on FAILED or CANCELED; StillRunning past max_wait."""
-    _, prefix = endpoint(name)
+    endpoint(name)
     deadline = clock() + max_wait
     status = "unknown"
     while True:
         try:
-            st, hd, doc = client.call("GET", prefix + task_id)
+            st, hd, doc = client.call("GET", f"{TASKS}/{task_id}")
         except (OSError, socket.timeout):
             st, hd, doc = None, {}, None              # a network error leaves the task running
         if st == 200 and isinstance(doc, dict):
@@ -322,20 +427,22 @@ def wait(client, name, task_id, max_wait=DEFAULT_WAIT, clock=time.monotonic, sle
 
 
 def outputs(task):
-    """(label, url) pairs of every downloadable file of a task, labels stable across runs."""
+    """(label, url) pairs of every downloadable file of a task, labels stable across
+    runs. The preview pictures are left out; a map or file not produced is null."""
+    result = task.get("output") or {}
     found = []
-    for fmt, url in sorted((task.get("model_urls") or {}).items()):
+    for fmt, url in sorted((result.get("model_urls") or {}).items()):
         found.append((f"model_urls.{fmt}", url))
-    for i, maps in enumerate(task.get("texture_urls") or []):
+    for fmt, url in sorted(((result.get("low_poly") or {}).get("model_urls") or {}).items()):
+        found.append((f"low_poly.{fmt}", url))
+    for i, maps in enumerate(result.get("texture_urls") or []):
         for kind, url in sorted((maps or {}).items()):
             found.append((f"texture_urls.{i}.{kind}", url))
-    result = task.get("result")
-    if isinstance(result, dict):
-        for k, v in sorted(result.items()):
-            if isinstance(v, dict):
-                found += [(f"result.{k}.{k2}", u) for k2, u in sorted(v.items())]
-            else:
-                found.append((f"result.{k}", v))
+    for k, v in sorted(result.items()):           # rigging and animations name each file
+        if k == "basic_animations":
+            found += [(f"result.{k}.{k2}", u) for k2, u in sorted((v or {}).items())]
+        elif k.endswith("_url") and "thumbnail" not in k:
+            found.append((f"result.{k}", v))
     return [(lab, u) for lab, u in found if isinstance(u, str) and u]
 
 
@@ -369,7 +476,7 @@ def download(url, label, dest, opener=urlopen, limit=DOWNLOAD_LIMIT):
     h, size, head = hashlib.sha256(), 0, b""
     try:
         if status_of(r) != 200:
-            raise Refused(f"{label}: download status {status_of(r)} (signed URLs expire; files live 3 days)")
+            raise Refused(f"{label}: download status {status_of(r)} (signed URLs stop at the task's expires_at)")
         final = r.geturl() if hasattr(r, "geturl") else url
         if not str(final).lower().startswith("https://"):
             raise Refused(f"{label}: final URL is not https")
@@ -410,6 +517,12 @@ def day_of(ms):
     return time.strftime("%Y-%m-%d", time.gmtime(ms / 1000.0))
 
 
+def time_of(ms):
+    if not isinstance(ms, (int, float)):
+        return ""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ms / 1000.0))
+
+
 def add_to_manifest(path, recs):
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
@@ -426,8 +539,8 @@ def fetch(client, root, name, task_id, plan, asset, patterns=("*glb*",), out=OUT
           task=None, opener=urlopen):
     licence_id, attribution = licence_for(plan)          # before any byte is downloaded
     if task is None:
-        _, prefix = endpoint(name)
-        st, _, task = client.call("GET", prefix + task_id)
+        endpoint(name)
+        st, _, task = client.call("GET", f"{TASKS}/{task_id}")
         if st != 200 or not isinstance(task, dict):
             raise Refused(f"task {task_id}: status {st}")
     if task.get("status") != "SUCCEEDED":
@@ -446,7 +559,7 @@ def fetch(client, root, name, task_id, plan, asset, patterns=("*glb*",), out=OUT
             "file": fname, "sha256": digest, "bytes": size, "output": label, "asset": asset,
             "task_id": task_id, "endpoint": name, "params": params,
             "params_source": "meshy.py create" if rec else "unknown: task not created by meshy.py",
-            "prompt": prompt_of(params) or task.get("prompt") or "",
+            "prompt": prompt_of(params) or prompt_of(task.get("input") or {}),
             "plan": plan.strip().lower(), "licence_id": licence_id, "attribution": attribution,
             "licence_policy": POLICY, "created": day_of(task.get("created_at")),
             "consumed_credits": task.get("consumed_credits"),
@@ -568,11 +681,12 @@ def inspect(path):
 # --- command line --------------------------------------------------------------------------
 
 def dry_run(name, sent, recorded):
-    path, _ = endpoint(name)
+    path = endpoint(name)
     return {"dry_run": True, "method": "POST", "url": API + path,
             "headers": {"Authorization": "Bearer ***", "Content-Type": "application/json"},
             "body": recorded, "body_bytes": len(json.dumps(sent).encode()),
-            "note": "nothing was sent; credits are charged at creation (meshy-api.md, Credits per request)"}
+            "credits": credits_of(name, sent), "credits_source": PRICES_READ,
+            "note": "nothing was sent; credits are charged at creation"}
 
 
 def out(doc):
@@ -598,6 +712,11 @@ def main(argv=None, opener=urlopen, clock=time.monotonic, sleep=time.sleep):
             s.add_argument("--asset", required=True, help="the asset's slug")
             s.add_argument("--outputs", default="*glb*", help="comma-separated globs on output labels")
             s.add_argument("--out", default=str(OUT_DIR))
+    s = sub.add_parser("list")
+    s.add_argument("--endpoint", required=True, choices=sorted(ENDPOINTS))
+    s.add_argument("--limit", type=int, default=10, help="1 to 100 (default 10)")
+    sub.add_parser("balance")
+    sub.add_parser("key")
     s = sub.add_parser("inspect")
     s.add_argument("glb")
     a = ap.parse_args(argv)
@@ -605,9 +724,23 @@ def main(argv=None, opener=urlopen, clock=time.monotonic, sleep=time.sleep):
         if a.cmd == "inspect":
             out(inspect(a.glb))
             return 0
+        if a.cmd == "key":
+            there = bool(os.environ.get("MESHY_API_KEY", "").strip())
+            print("key: set" if there else "key: missing")
+            return 0 if there else 1
+        if a.cmd == "list":
+            out({"endpoint": a.endpoint, "tasks": list_tasks(Client(api_key(), opener), a.endpoint, a.limit)})
+            return 0
+        if a.cmd == "balance":
+            out(balance(Client(api_key(), opener)))
+            return 0
         root = pathlib.Path(a.root).resolve()
         if a.cmd in ("create", "run"):
             sent, recorded = load_params(a)
+            check_params(a.endpoint, sent)
+            if not a.dry_run and credits_of(a.endpoint, sent) is None:
+                raise Refused(f"{a.endpoint}: no known price for this request (meshy-api.md, Credits per request). "
+                              "Nothing was sent")
             if a.cmd == "run" and not a.dry_run:
                 licence_for(a.plan)        # no credit spent on a model that could not be downloaded
             if a.dry_run:

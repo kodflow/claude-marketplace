@@ -12,9 +12,10 @@ allowed-tools:
 - Grep
 - Write(docs/anim/**)
 - AskUserQuestion
-- Bash(python3 -I:*)
-- Bash(git rev-parse:*)
-- Bash(mktemp:*)
+- Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py":*)
+- Bash(bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh:*)
+- Skill(kodflow-gamedev:anim-feedback)
+- Skill(kodflow-gamedev:anim-feedback *)
 ---
 
 # /meshy — a generated asset the game can use
@@ -28,6 +29,17 @@ talks to the API; the main thread writes the files. The API facts are in
 `../_shared/meshy-api.md`, the licence rule in `../_shared/licence-policy.md`
 (section *Meshy outputs*): read them, do not restate them.
 
+## Paths of this run
+
+!`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh meshy 2>&1 || true`
+
+`ROOT` is the project, `SCRATCH` a new, empty directory for this run only.
+Without these two lines above, run
+`bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh meshy` once.
+Shell variables do not survive to the next command: below, `<root>` and
+`<scratch>` stand for these two values. Write them out in every command and
+file path, and `${CLAUDE_PLUGIN_ROOT}` as it stands.
+
 ## 0. Arguments
 
 - `<asset-slug>`: kebab-case (`hero-ronin`, `kopis-bronze`, `field-banner`).
@@ -36,23 +48,38 @@ talks to the API; the main thread writes the files. The API facts are in
 - `--from`: `image` when `--image` is given once, `multi-image` when two to
   four times, else `text`.
 - `--plan`: the owner's Meshy plan; else the project `CLAUDE.md` line that
-  states it; else ask (`AskUserQuestion`, the six plans). Never guess it: it
-  decides the licence, and `meshy.py` refuses an undetermined one.
+  states it; else ask with `AskUserQuestion`: free, pro, studio, enterprise. The
+  question text names premium and ultra, which the owner can type (every paid
+  plan has the same licence). Never guess it: it decides the licence, and
+  `meshy.py` refuses an undetermined one.
 - `--judge <task-id>`: skip to step 5 on a task already created and fetched.
 
 ## 1. Preconditions
 
 ```bash
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-P="${CLAUDE_PLUGIN_ROOT}"
-M="$P/skills/_shared/scripts/meshy.py"
-python3 -I -c 'import os,sys; sys.exit(0 if os.environ.get("MESHY_API_KEY") else 1)' \
-  && echo "key: set" || echo "key: missing"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" key
 ```
 
 The key is never printed, passed as an argument or written anywhere. Missing:
 tell the owner to export `MESHY_API_KEY` in the shell that starts Claude Code,
 and stop after the dry run of step 3.
+
+A task already created for this asset is kept in
+`.cache/meshy/tasks/<task id>.json` (endpoint, parameters, prompt). When one
+holds this request, offer to resume it at `wait` or `fetch` before asking for a
+new one: its files expire three days after it finishes.
+
+If the main thread may not write in this repository (kodflow-hooks refuses
+with `[motif:root]`, or the session context says that code in a repository goes
+to a subagent, in whatever language), do not retry. Hand the exact text, the
+file names and the commands to the running subagent of the epic, or dispatch one
+(`general-purpose`, model `sonnet`, effort `medium`, its prompt opening with
+`[general-purpose-ok]`) with its own worktree: the
+request files, the judgement, the GLB and `art/meshy/manifest.json` go in its
+pull request. `create` and `wait` stay here, they write only in the ignored
+`.cache/meshy/`; the subagent copies `.cache/meshy/tasks/<task id>.json` to its
+worktree, then runs `fetch` with that worktree as `--root`. Otherwise write
+directly.
 
 ## 2. The request
 
@@ -70,30 +97,57 @@ Write `meshy_request.params` as is to
 ## 3. Dry run and the owner's go
 
 ```bash
-python3 -I "$M" run --dry-run --endpoint <endpoint> --params "$ROOT/docs/anim/assets/<slug>.request.json" \
-  --plan <plan> --asset <slug> --root "$ROOT"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" run --dry-run --endpoint <endpoint> --params "<root>/docs/anim/assets/<slug>.request.json" --plan <plan> --asset <slug> --root "<root>"
 ```
 
+Then run `create --dry-run --endpoint <endpoint> --params "<file>"` on the file of
+each step of `then`. The `credits` each dry run prints is the price of that very
+request: show it, not the agent's own figure. `null` means that the script has
+no price for this request, and `create` and `run` refuse it: say so, and give
+the pricing page (`../_shared/meshy-api.md`, *Credits per request*). A request
+refused by the dry run goes back to step 2 with the script's words.
+
 Show the owner: the endpoint, the prompt, the parameters that matter
-(model type, polycount, pose, PBR, formats), the credits of every step, and
-the licence the dry run prints. Ask with `AskUserQuestion`: go, change the
+(`ai_model`, `texture_model`, polycount, pose, PBR, formats), the credits of
+every step and their sum, and the licence the dry run prints. With the key set, run `balance` and show the credits left
+next to the credits asked; not enough: stop.
+
+```bash
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" balance
+```
+
+When `then` holds a paid step, say that the chain pauses after the first
+result for the owner to look at it. Ask with `AskUserQuestion`: go, change the
 request (back to step 2 with their words), or stop. **No go, no call**: in a
 non-interactive run, stop here.
 
 ## 4. Create, wait, fetch
 
 ```bash
-python3 -I "$M" create --endpoint <endpoint> --params <request file> --root "$ROOT"
-python3 -I "$M" wait   --endpoint <endpoint> --task-id <id> --max-wait 540 --root "$ROOT"
-python3 -I "$M" fetch  --endpoint <endpoint> --task-id <id> --plan <plan> --asset <slug> --root "$ROOT"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" create --endpoint <endpoint> --params "<request file>" --root "<root>"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" wait   --endpoint <endpoint> --task-id <id> --max-wait 3600 --root "<root>"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" fetch  --endpoint <endpoint> --task-id <id> --plan <plan> --asset <slug> --root "<root>"
 ```
 
-- `wait` exits 3 while the task runs: call it again with the same id, up to
-  60 minutes from creation. Never `create` again for the same request; after
-  a refused create, report the script's words.
+- Run `wait` with `run_in_background: true`: the session is told when it
+  exits, so do not poll and do not start a second wait. Exit 0: `fetch`.
+  Exit 3: an hour has passed, tell the owner and keep the id. Exit 1: report
+  the script's words. Never `create` again for the same request.
+- A `create` with no answer, or a 5xx, may still have made a charged task:
+  run `list --endpoint <endpoint>` and show the owner the entries whose
+  `created` is not before the "sent at" time of the error (both in UTC, to the
+  second). Resume the matching one at `wait`. Create again only on the owner's
+  word, asked with "this costs <n> credits, on top of the first task if it was
+  charged".
+- When `then` holds a paid step, `fetch` the first result and `inspect` it
+  before that step. Show the owner the file path, the triangle count, the
+  size and the height axis next to what was asked, with the credits still to
+  be spent, and ask with `AskUserQuestion`: continue, change the request
+  (back to step 2), or stop. Always ask: the shape can be judged only by eye.
 - A step of `then` waits on the task before it: put that task id in its
-  request file (`input_task_id`, `preview_task_id` or `rig_task_id`), then
-  create, wait and fetch it the same way.
+  request file (`input_task_id` or `rig_task_id`), then create, wait and fetch
+  it the same way. When anything else in that file changed since the owner's go,
+  run its dry run again and ask with the new price.
 - `fetch` keeps the GLB by default (`--outputs` takes globs on output
   labels, such as `*glb*,texture_urls.*`). Files land in
   `art/meshy/<sha256>.<ext>` with `art/meshy/manifest.json`.
@@ -101,7 +155,7 @@ python3 -I "$M" fetch  --endpoint <endpoint> --task-id <id> --plan <plan> --asse
 ## 5. Judge
 
 ```bash
-python3 -I "$M" inspect "$ROOT/art/meshy/<sha256>.glb"
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/meshy.py" inspect "<root>/art/meshy/<sha256>.glb"
 ```
 
 In one message, in parallel:
@@ -125,3 +179,9 @@ consumed, and the attribution when the licence asks for one. Import into the
 engines is the project's code: name the file and the settings the review
 gave, change no scene. `art/meshy/` goes through the owner's normal review;
 `docs/anim/assets/` goes to the trail PR (`../_shared/trail.md`).
+
+Last, ask with `AskUserQuestion`: good, bad, or nothing to note. On good or
+bad, call `kodflow-gamedev:anim-feedback` through the `Skill` tool with
+`<asset-slug> --verdict <good|bad>`, the scope `area:asset` and the owner's
+words; the subject is `docs/anim/assets/<slug>.judgement.json`. In a
+non-interactive run, skip it.

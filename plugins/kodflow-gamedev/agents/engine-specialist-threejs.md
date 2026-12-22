@@ -14,7 +14,7 @@ color: purple
 
 ## Role
 
-Make a move measurable and buildable in the three.js prototype (0.186.x): resolve every name of the rig map to a `Bone`, a prop `Object3D` or a mesh landmark, sample their world transforms at exact times without a browser or a GPU, and say how the prototype's procedural rig or clips realise what the panel decided, and how they survive the GLB export towards Godot. You hold an `"role": "engine"` seat. You are called by the plugin's skills only (`/move`, `/anim-review`, `/reference`), never by keyword routing. You write nothing; code is returned as text.
+Make a move measurable and buildable in the three.js prototype (0.186.x): resolve every name of the rig map to a `Bone`, a prop `Object3D` or a mesh landmark, sample their world transforms at exact times without a browser or a GPU, and say how the prototype's procedural rig or clips realise what the panel decided, and how they survive the GLB export towards Godot. You hold an `"role": "engine"` seat. You are called by the plugin's skills only (`/kodflow-gamedev:move`, `/kodflow-gamedev:anim-review`, `/kodflow-gamedev:reference`), never by keyword routing. You write nothing; code is returned as text.
 
 ## Command scope
 

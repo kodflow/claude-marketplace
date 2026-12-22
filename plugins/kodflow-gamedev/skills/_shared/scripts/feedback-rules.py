@@ -6,7 +6,7 @@
     python3 -I feedback-rules.py hash   [--root DIR]   print the hash of the ADR set
     python3 -I feedback-rules.py new    [--root DIR] --slug S --header H.json --observed O.txt [--context C.md]
     python3 -I feedback-rules.py export [--root DIR] --out F.json   confirmed constraints, move-constraints/v1
-    python3 -I feedback-rules.py record-run [--root DIR] --file RUN.json   docs/anim/runs/<id>.json
+    python3 -I feedback-rules.py record-run [--root DIR] --file RUN.json [--report R.json]   docs/anim/runs/<id>.json
 
 An ADR is docs/adr/feedback/<YYYYMMDD-HHMMSS>-<slug>-<4hex>.md, opened by a
 ```json block (feedback-adr/v1) and followed by the owner's words verbatim.
@@ -20,13 +20,19 @@ shasum, which is how a hook that must not write tells a stale .RULES.md.
 
 Every failure is named: an unreadable ADR, an unknown schema, a dangling
 `supersedes`, a cycle, a fork (two ADRs superseding the same one). A rules
-file built over any of them would state rules nobody can trace.
+file built over any of them would state rules nobody can trace. `new` runs the
+same checks with its ADR added and writes nothing when they fail: an ADR on
+disk is never edited, so a bad one would block the project for good.
+
+A confirmed constraint must be one check-constraints.py can read (its own
+structural check is used here): `new` refuses another, `export` skips it by name.
 
 Standard library only, Python 3.9 or later.
 """
 import argparse
 import datetime
 import hashlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -107,9 +113,8 @@ def read_adr(p):
     return h
 
 
-def load(root):
-    files = adr_files(root)
-    adrs = {p.name: read_adr(p) for p in files}
+def active_of(adrs):
+    """The ADRs no other one supersedes, or the Fault that makes the set untraceable."""
     superseded_by = {}
     for name, h in adrs.items():
         for old in h["supersedes"]:
@@ -127,8 +132,44 @@ def load(root):
                 raise Fault(f"cycle in supersedes through {cur}")
             seen.add(cur)
             cur = superseded_by[cur]
-    active = {n: h for n, h in adrs.items() if n not in superseded_by}
-    return files, adrs, active
+    return {n: h for n, h in adrs.items() if n not in superseded_by}
+
+
+def load(root):
+    files = adr_files(root)
+    adrs = {p.name: read_adr(p) for p in files}
+    return files, adrs, active_of(adrs)
+
+
+def checker():
+    """check-constraints.py, the script beside this one."""
+    path = pathlib.Path(__file__).resolve().parent / "check-constraints.py"
+    sys.dont_write_bytecode = True      # leave no __pycache__ in the plugin
+    spec = importlib.util.spec_from_file_location("check_constraints", str(path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def owner_doc(constraints):
+    return {"schema_version": "move-constraints/v1", "move": "owner-feedback", "fps": 30,
+            "rig_map": "docs/anim/rig-map.json", "clip": "", "constraints": constraints}
+
+
+def exported(name, header, check):
+    """(entry, None) for a confirmed ADR as `export` writes it, or (None, why no review can read it)."""
+    d = header["constraint"].get("definition")
+    if not isinstance(d, dict):
+        return None, "no definition"
+    if "clip" not in d:
+        return None, "its definition names no clip"
+    # Two ADRs may carry the same definition id; the ADR's own name is unique.
+    entry = dict(d, status="confirmed", severity="hard", source=name,
+                 id=f"{d.get('id', 'fb')}-{name[:-3]}")
+    faults = check.structural(owner_doc([entry]))
+    if faults:
+        return None, "; ".join(f[len(entry["id"]) + 2:] if f.startswith(entry["id"]) else f for f in faults)
+    return entry, None
 
 
 def section_of(h):
@@ -236,10 +277,15 @@ def cmd_new(root, a):
     if not observed:
         raise Fault("the owner's words (--observed) are empty: an ADR without them records nothing")
     validate_header(header, "new ADR")
+    if section_of(header) == "hard":
+        _entry, why = exported("new.md", header, checker())
+        if why:
+            raise Fault(f"nothing written: no review could measure this confirmed constraint ({why})")
     _files, adrs, _active = load(root)
-    for old in header["supersedes"]:
-        if old not in adrs:
-            raise Fault(f"new ADR supersedes {old}, which does not exist")
+    try:
+        active_of(dict(adrs, **{"the new ADR": header}))
+    except Fault as e:
+        raise Fault(f"nothing written: {e}")
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
     quoted = "\n".join("> " + line if line else ">" for line in observed.splitlines())
     body = (f"# Feedback ({header['verdict']}): {header['rule'].strip()}\n\n"
@@ -262,25 +308,38 @@ def cmd_new(root, a):
 
 def cmd_export(root, a):
     _files, _adrs, active = load(root)
-    constraints, skipped = [], []
+    constraints, skipped, check = [], [], checker()
     for name in sorted(active, key=lambda n: n.encode()):
-        c = active[name]["constraint"]
-        if c == "unmeasured" or c["status"] != "confirmed":
+        if section_of(active[name]) != "hard":
             continue
-        d = c.get("definition")
-        if not isinstance(d, dict) or "clip" not in d:
-            skipped.append(name)
-            continue
-        # Two ADRs may carry the same definition id; the ADR's own name is unique.
-        d = dict(d, status="confirmed", severity="hard", source=name,
-                 id=f"{d.get('id', 'fb')}-{name[:-3]}")
-        constraints.append(d)
-    doc = {"schema_version": "move-constraints/v1", "move": "owner-feedback", "fps": 30,
-           "rig_map": "docs/anim/rig-map.json", "clip": "", "constraints": constraints}
-    atomic_write(pathlib.Path(a.out), json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+        entry, why = exported(name, active[name], check)
+        if why:
+            skipped.append(f"{name} ({why})")
+        else:
+            constraints.append(entry)
+    atomic_write(pathlib.Path(a.out), json.dumps(owner_doc(constraints), indent=2, ensure_ascii=False) + "\n")
     print(f"exported {len(constraints)} confirmed constraint(s)" +
-          (f"; {len(skipped)} without a definition with a clip: {', '.join(skipped)}" if skipped else ""))
+          (f"; {len(skipped)} skipped, no review can read them: {', '.join(skipped)}" if skipped else ""))
     return 0
+
+
+def measured(path):
+    """What a review leaves for the next one to compare with, taken from the
+    checker's report (constraint-report/v1), so no value is copied by hand."""
+    try:
+        rep = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise Fault(f"cannot read the report: {e}")
+    if not isinstance(rep, dict) or rep.get("schema") != "constraint-report/v1":
+        raise Fault(f"{path} is not a constraint-report/v1")
+    try:
+        out = {k: rep[k] for k in ("view", "constraints_sha256", "evaluated", "total", "hard_failed", "soft_failed")}
+        done = [r for r in rep["results"] if r["evaluated"]]
+        out["values"] = {r["id"]: r["value"] for r in done}
+        out["definitions"] = {r["id"]: r["definition"] for r in done}
+    except (KeyError, TypeError) as e:
+        raise Fault(f"{path}: the report lacks {e}")
+    return out
 
 
 def cmd_record_run(root, a):
@@ -293,6 +352,8 @@ def cmd_record_run(root, a):
             raise Fault(f"run lacks {k}")
     if not SLUG.match(str(run["slug"])):
         raise Fault(f"run slug {run['slug']!r} is not a slug")
+    if a.report:
+        run.update(measured(a.report))
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
     path = root / RUNS_DIR / f"{stamp}-{run['slug']}-{secrets.token_hex(2)}.json"
     atomic_write(path, json.dumps(run, indent=2, ensure_ascii=False, sort_keys=True) + "\n", exclusive=True)
@@ -310,6 +371,7 @@ def main(argv=None):
     ap.add_argument("--context")
     ap.add_argument("--out")
     ap.add_argument("--file")
+    ap.add_argument("--report", help="record-run: the checker's --json report, whose values the record keeps")
     a = ap.parse_args(argv)
     root = pathlib.Path(a.root).resolve()
     need = {"new": ("slug", "header", "observed"), "export": ("out",), "record-run": ("file",)}
