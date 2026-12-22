@@ -241,7 +241,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-gamedev/.claude-plugin/plugin.json",
-          "sha256": "0b8ed82626befbd7bb62ea2adeaa5fb2ab82531a0a3a1470e3ffa594d982da2f"
+          "sha256": "fa9f23c1abaf1110c7fe69131d4d53c21abc8dd01fd1a3469cc82a64abad8a71"
         },
         {
           "class": "support",
@@ -481,7 +481,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/plugin.json",
-          "sha256": "4ec9c1c7162617c8718814298abe723a115380238f69bfaad63c7918aada7fa2"
+          "sha256": "3055ca8a60f1838479f8d1e122ee9b27323dab407dbc74227ff572e3bfd8db10"
         },
         {
           "class": "support",
@@ -771,32 +771,32 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/_shared/trail.md",
-          "sha256": "8c528bae1884d80b918c29d079a881d014760cb7340bb307311fb9c28577ebe9"
+          "sha256": "0978d7bcbc2c90551d4e7e8efd871056b5e7e41c4ff6da2f041588f0cf9b40ad"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/anim-feedback/SKILL.md",
-          "sha256": "9124574323d258bee1a235c82e6a9a15e6ddd1d95935d41f1a8b512b068b4181"
+          "sha256": "c536ec30b5eb0f85d54b4e691b49ebbf08416d44460e030d01c221276fec479c"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/anim-review/SKILL.md",
-          "sha256": "f97eb35edb8c6edaae716e36d0541534a342a443baac4a50a2bfc150ccba8efd"
+          "sha256": "d59f9137d358d6c89c271fe6dda344ec85c061b45c8fc0d14da2a4ed7c7dabe6"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/meshy/SKILL.md",
-          "sha256": "43677f443ecc2c6d5f071dc6052afd1a3a92262172c023a4a3bfe4f1904ed7d1"
+          "sha256": "be563ee41ce25965f91aa9233ce5fe95b02d9d27d85a85f9c89edb244a1e03f4"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/move/SKILL.md",
-          "sha256": "55454cda7345a03eafe46d850bd0d7ffa5ff2389c0cd0f9a4e8a888329315392"
+          "sha256": "b9e5bd5756233202b4037b44fe815398410499f685dfcfc033e75d60f1ce6bf2"
         },
         {
           "class": "portable",
           "path": "plugins/kodflow-gamedev/skills/reference/SKILL.md",
-          "sha256": "597f1604aee8ba19cb52ccc9454e57e5216ce5d7a5c16276620c77d3c7fca129"
+          "sha256": "73379e1ba799c3f6870b0ddc4e682b20480495babc7f8dbd366950cec986e166"
         },
         {
           "class": "verification",
@@ -846,7 +846,7 @@
         {
           "class": "verification",
           "path": "plugins/kodflow-gamedev/tests/run-tests.sh",
-          "sha256": "e55f5c8186690fa1566efb1101a760ddc7a84a2f4a98556ce648fa08cb76ee5d"
+          "sha256": "a5a174fd2a05dacb67c3b7360f0d8223329a5ed03cf6449d64c6ad5f945114c9"
         },
         {
           "class": "verification",
