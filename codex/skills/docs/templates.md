@@ -1,6 +1,7 @@
 # Templates — one per document
 
-Read only the template of the document being written. Each one gives:
+Never read this file whole: `bash …/docs.sh template <id>[,<id>…]` prints the
+common header once, then the templates asked for. Each one gives:
 
 - **Sources**: where Phase 1 looks first, beyond the general table of SKILL.md.
 - **Ask**: the questions Phase 2 starts from when the sources are silent,
@@ -9,7 +10,11 @@ Read only the template of the document being written. Each one gives:
   is dropped when empty; every other section stays, with an
   `À confirmer :` line when nothing fills it.
 
-Every document opens with the same header and closes with **Sources**:
+Every document opens with the same header and closes with **Sources**. A link
+path is read from the document's own folder, not from the root of the
+repository (`../../src/a.go#L12` from `docs/product/`); `docs.sh verify`
+resolves it the same way. A path that holds a space or a parenthesis goes
+between `<` and `>` (`](<../../app/(shop)/page.tsx#L4>)`):
 
 ~~~markdown
 # <Nom du document> — <projet>
@@ -20,7 +25,7 @@ Every document opens with the same header and closes with **Sources**:
 
 ## Sources
 
-- [<fichier>:<ligne>](<fichier>#L<ligne>) — <ce qui y a été lu>
+- [<fichier>:<ligne>](<chemin relatif au document>#L<ligne>) — <ce qui y a été lu>
 ~~~
 
 ---
@@ -235,13 +240,23 @@ with a date, comments that say "we chose X because".
 **Ask**: for each candidate decision, *Consigner (recommandé)* · *Pas une
 décision d'architecture*.
 
-One file per decision, `docs/adr/NNNN-<slug>.md`, numbered after the last:
+When kodflow-review is installed, each decision goes to `adr`
+and this skeleton is not used. Without it, one file per decision,
+`docs/adr/NNNN-<slug>.md`, numbered after the last. An ADR takes this header
+instead of the common one above; `Supersedes` is optional, and an optional line
+left empty is deleted.
+Header keys and their values stay in English whatever the document's language:
+the hook and the decision map read them.
 
 ~~~markdown
-# NNNN — <décision au présent>
+# NNNN. <décision au présent>
 
-- **Statut** : accepté · proposé · remplacé par NNNN
-- **Date** : <date de la décision, celle de la source>
+- Status: accepted
+- Date: <AAAA-MM-JJ, date de la décision, celle de la source>
+- Area: <étiquette de docs/adr/areas.txt, libre sans ce fichier>
+- Need: decision | constraint | incident | convention | record
+- Supersedes: NNNN
+- Related: <PR, issue, C-NNN>
 
 ## Contexte
 <la contrainte ou le problème, avec ses sources>

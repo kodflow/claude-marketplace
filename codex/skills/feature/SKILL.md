@@ -19,9 +19,9 @@ Two things must be true when this finishes: the feature is written down where
 the project tracks work, and there is a branch whose name links it to that
 record. Everything else is in service of those two.
 
-Read `../_shared/tracker.md` before acting — it owns destination resolution, the
-ledger format, the comment protocol and the branch rules, and `/fix` follows the
-same ones.
+Read `../_shared/tracker.md` before creating, commenting or branching — it owns
+destination resolution, the comment protocol, the branch rules and the issue
+template, and `/fix` follows the same ones. `--status` and `--help` do not need it.
 
 ---
 
@@ -55,8 +55,8 @@ Destination, first that answers:
 Re-running on the same subject appends a comment. It never rewrites
 the original body — that record is the point.
 
-Chain:  /feature → /search (open points) → /plan
-        → /challenge or /refine → /goal
+Next:   /search (open points) → /plan
+        → /challenge <slug> or /refine → /goal
 ════════════════════════════════════════════════════════════════
 ```
 
@@ -68,13 +68,16 @@ Chain:  /feature → /search (open points) → /plan
 
 ### 0 — Locate
 
-```bash
-bash "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/detect-tracker.sh
-```
+Collected just before you read this; do not run it again. If a command is shown
+instead of its output, run it once.
+
+!`bash "${CODEX_HOME:-$HOME/.codex}"/skills/_shared/scripts/tracker-state.sh || true`
 
 Resolve the destination per `../_shared/tracker.md` §1, and check whether this
-subject is already tracked per §3 — `BRANCH_ISSUE`, then the ledger, then an
-open-issue search on the forge. **Always search before creating.**
+subject is already tracked per §3 — `BRANCH_ISSUE`, then the `LEDGER` lines
+(local destination), then an open-issue search on the forge. **Always search
+before creating.** The state was taken when the skill loaded: after a branch
+change, run `detect-tracker.sh` again.
 
 Found, and the same subject → this is a re-run, go to phase 4. Not found → phase 1.
 
@@ -106,8 +109,10 @@ the issue body. A specialist on a domain row gets the clause text and the
 block of §7 in its brief.
 
 **Mandatory whenever the feature touches a technology with an installed
-specialist.** Route with `../_shared/specialists.md` and dispatch every match in
-one message.
+specialist.** Read only the start of `../_shared/specialists.md`, from "## The table" to
+"## Who delivers a change" (about 80 lines). Read "Briefing well" only when the
+brief asks for a commit or hands over a standard. Dispatch every match in one
+message.
 
 The brief:
 
@@ -144,29 +149,15 @@ manufacture a match to have someone to ask.
 
 ### 2 — Show it before publishing
 
-Print the exact title and body. Publishing is outward-facing and the body is what
-a colleague reads first.
-
-```
-⏸  Open a feature on <destination>
-   Title  : <title>
-   Labels : <labels or "none">
-   Visible: <public | private | internal>
-   Redacted: <replacements, or "none">
-   Body   : <N> lines
-
-   <the body, in full when under 40 lines, else the first 20 and a count>
-
-   [1] open it   [2] show me the exact payload   [3] cancel
-```
-
-Nothing is created before an explicit yes.
+Print the exact title and body, in the form of `../_shared/tracker.md` §8 (the
+project's issue template when it has one). Publishing is outward-facing and the
+body is what a colleague reads first. Acceptance criteria follow the rule of §8:
+a result and how to see it. Nothing is created before an explicit yes.
 
 ### 3 — Create
 
-Note store and/or issue per `../_shared/tracker.md` §1. Then write the ledger at
-`.claude/issues/<slug>.md` with the frontmatter from §2 and a first
-`### <date> — opened` section.
+Note store and/or issue per `../_shared/tracker.md` §1. Only the local
+destination also gets a ledger (§2), with a first `### <date> — opened` section.
 
 Report the issue number and URL. If a note was written, report its id too — and
 only if a tool call actually returned one.
@@ -175,44 +166,45 @@ only if a tool call actually returned one.
 
 The subject already exists. Nothing is rewritten.
 
-1. Read the ledger and the issue body — what was already understood.
+1. Read the issue body and its comments (the ledger, for the local destination) —
+   what was already understood.
 2. Determine what this run adds: a sharpened requirement, a decision, a scope
    change, an answered question.
 3. **Nothing new?** Say so and stop. A comment that restates the issue is noise
    in the trail you are trying to keep readable.
 4. Show the comment and the issue it goes to, and wait for a yes, as in phase 2.
-   Then post it (§3 shape) and append a dated ledger section.
+   Then post it (§3 shape), and for the local destination append a dated ledger
+   section.
 
 ### 5 — Branch
 
-Per `../_shared/tracker.md` §4: `feature/<iid>-<slug>` from the default branch.
-Refuse over a dirty tree; the notes under `.claude/contexts`, `.claude/plans` and `.claude/goals` do not make it dirty. Skip entirely under `--no-branch`.
+Per `../_shared/tracker.md` §4: `feature/<iid>-<slug>` from the default branch,
+without switching to it. Skip entirely under `--no-branch`.
 
 ### 6 — Hand off
 
-```
-/feature → /search <the unknowns>      research what the ledger cannot answer
-         → /plan      plan from the ledger and the research
-         → /challenge or /refine       debate an arguable approach, or lock a settled
-                                       one, into a /goal prompt
-         → /goal                       execute
-```
+Print `Issue #<iid>, branch <branch>.` and the closing line of
+`../_shared/tracker.md` §8 (`Closes` or `Refs`), then only the rows that apply,
+the first one recommended:
 
-Name the *Still open* items as the argument for `/search`. That is what they are
-for.
+| State | Next |
+|-------|------|
+| Unknown technology or open question | `/search "<the Still open items>"` |
+| Ready to design | `/plan "<title> (issue #<iid>, branch <branch>)"` |
+| A plan exists and its approach is arguable | `/challenge <slug of the plan>` |
+| Small and obvious | dispatch the implementation subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
+
+Always give `/challenge` the slug: with none, it debates the
+most recent plan, which may belong to another subject.
 
 ---
 
 ## Guardrails
 
-Everything in `../_shared/tracker.md` §5, plus:
+Everything in `../_shared/tracker.md` §5 and §8, plus:
 
 | Action | Status |
 |--------|--------|
 | Open a feature with no acceptance criteria | **FORBIDDEN** — ask, or record the gap explicitly |
 | Start implementing | **FORBIDDEN** — this skill opens work, it does not do it |
-| Post a comment that adds nothing | **FORBIDDEN** — say "nothing new" |
-| Ask more than one round of questions | **FORBIDDEN** — one round, then proceed and record gaps |
-| Publish without consulting the specialists the technology matched | **FORBIDDEN** |
-| Accept a technology claim with an empty `consulted` list | **FORBIDDEN** — it is memory, not evidence |
 | Guess a note-store tool name | **FORBIDDEN** — absent means fall through to the forge |

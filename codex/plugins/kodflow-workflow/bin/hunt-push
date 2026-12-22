@@ -8,7 +8,9 @@
 #
 # Convergence, recomputed from the ledger (the last `pass-start` is the frozen
 # pass; its `sha` is a SHA, or a map REPO -> SHA):
-#   - every scope.matrix cell has, in that pass, a latest `verdict` `clean`;
+#   - every scope.matrix cell has, in that pass, a latest `verdict` `clean`, or
+#     `waived` on an issue that waits for a decision or is off-topic (its last
+#     `decision` or `label` event says so);
 #   - each frozen SHA is the current tip of hunt/SLUG (or was already pushed
 #     from it: a re-run is idempotent);
 #   - counter.open is 0 (status rebuilt from the ledger);
@@ -21,7 +23,7 @@
 # push to hunt/SLUG on .remote (default origin) with --force-with-lease, move
 # hunt/SLUG to what was pushed, open the MR/PR to .mr_target with one
 # `Closes #N` per issue labelled fixed-local (work in progress while a
-# dependency is unmerged), move those labels to hunt:fixed with a comment.
+# dependency is unmerged) and the waived issues under "Not fixed", move those labels to hunt:fixed with a comment.
 # Ledger: `converged`, then per repository `push` and `mr-opened`, `label`.
 #
 # Re-pin is data, not code: .repos[REPO].repin = {cmd: [argv...], env: {...}}
@@ -173,12 +175,22 @@ frozen=$(jq -c --argjson o "$owned" '
   else null end' <<<"$pass")
 [[ $frozen != null ]] || die 1 "non convergé: SHA figé illisible dans pass-start (une map REPO→SHA est requise avec plusieurs dépôts)"
 
-missing=$(jq -r --argjson ev "$events" --argjson n "${pass_n:-null}" --argjson after "$pass_seq" '
-  [ (.matrix // [])[] | (if type == "object" then .id else . end) | tostring ] as $cells
-  | $cells[] as $c
+# The events go through a file descriptor: one argument is capped at 128 KiB.
+missing=$(jq -r --slurpfile evs <(printf '%s\n' "$events") --argjson n "${pass_n:-null}" --argjson after "$pass_seq" '
+  $evs[0] as $ev
+  | (.matrix // [])[] | (if type == "object" then . else {id: .} end) as $cell
+  | ($cell.id | tostring) as $c
   | ([$ev[] | select(.kind == "verdict" and .seq > $after and (.cell | tostring) == $c
                      and ($n == null or .pass == null or .pass == $n))] | last) as $v
   | if $v == null then "case \($c): aucun verdict"
+    elif $v.result == "waived" then
+      ($v.repo // $cell.repo) as $r
+      | ([$ev[] | select((.kind == "decision" or .kind == "label") and .repo == $r
+                         and .issue != null and (.issue | tostring) == ($v.issue | tostring))] | last) as $e
+      | if $e != null and ($e.kind == "decision"
+             or (($e.label // "" | ltrimstr("hunt:")) | . == "needs-decision" or . == "off-topic"))
+        then empty
+        else "case \($c): waived sans issue en attente de décision ou hors sujet" end
     elif $v.result != "clean" then "case \($c): \($v.result)"
     else empty end' <<<"$scope")
 [[ -z $missing ]] || while IFS= read -r m; do reasons+=("$m"); done <<<"$missing"
@@ -224,6 +236,11 @@ for k in "${order[@]}"; do
   prev=$(ev -r --arg k "$k" --arg f "$fsha" '[.[] | select(.kind == "push" and .repo == $k and .frozen == $f)] | last | .sha // empty')
   if [[ -n $prev ]]; then
     say "$k: déjà poussé ($prev)"
+    # Interrupted after the push: hunt/<slug> may still be on the frozen SHA.
+    if [[ -d $wt && $(tip_of "$k") == "$fsha" ]]; then
+      git -C "$wt" checkout -q -f "hunt/$slug"
+      git -C "$wt" reset -q --hard "$prev"
+    fi
     pushed[$k]=$prev
   else
     [[ -d $wt ]] || die 1 "worktree d'intégration absent: $wt"
@@ -251,10 +268,11 @@ for k in "${order[@]}"; do
     done
     out=$(git -C "$wt" rev-parse HEAD)
     push_tip "$k" "$out" force || { git -C "$wt" checkout -q -f "hunt/$slug"; die 1 "$k: push en échec"; }
-    git -C "$wt" checkout -q -f "hunt/$slug"
-    git -C "$wt" reset -q --hard "$out"
+    # The event first: without it, a run cut short here could never be resumed.
     append push "$(jq -cn --arg r "$k" --arg f "$fsha" --arg s "$out" --arg b "hunt/$slug" \
       '{repo:$r, frozen:$f, sha:$s, branch:$b}')"
+    git -C "$wt" checkout -q -f "hunt/$slug"
+    git -C "$wt" reset -q --hard "$out"
     pushed[$k]=$out
   fi
 
@@ -264,6 +282,10 @@ for k in "${order[@]}"; do
   fi
   mapfile -t closes < <(ev -r --arg k "$k" '[.[] | select(.kind == "label" and .repo == $k and .issue != null)]
     | group_by(.issue) | map(last | select((.label | ltrimstr("hunt:")) == "fixed-local") | .issue) | .[] | tostring')
+  mapfile -t waived < <(jq -r --slurpfile evs <(printf '%s\n' "$events") --argjson after "$pass_seq" --arg k "$k" '
+    [ (.matrix // [])[] | (if type == "object" then . else {id: .} end) as $cell
+      | ([$evs[0][] | select(.kind == "verdict" and .seq > $after and (.cell | tostring) == ($cell.id | tostring))] | last)
+      | select(.result == "waived" and (.repo // $cell.repo) == $k) | .issue ] | unique[] | tostring' <<<"$scope")
   deps_open=()
   for dep in $(jq -r --arg k "$k" '.repos[$k].depends_on // [] | .[]' <<<"$scope"); do
     ev --arg d "$dep" -e 'any(.[]; .kind == "merged" and .repo == $d)' >/dev/null || deps_open+=("$dep")
@@ -273,7 +295,12 @@ for k in "${order[@]}"; do
   draft=()
   if [[ ${#deps_open[@]} -gt 0 ]]; then draft=(--draft); title="$title (waits for the merge of ${deps_open[*]})"; fi
   body=$(printf 'Hunt `%s`: %s\n\nPushed: %s (frozen %s, autosquashed, same tree).\n\n' "$slug" "$topic" "${pushed[$k]}" "$fsha"
-         for n in "${closes[@]+"${closes[@]}"}"; do printf 'Closes #%s\n' "$n"; done)
+         for n in "${closes[@]+"${closes[@]}"}"; do printf 'Closes #%s\n' "$n"; done
+         if [[ ${#waived[@]} -gt 0 ]]; then
+           # No issue number right after "fixed": a forge would close it.
+           printf '\n### Not fixed\n\n'
+           for n in "${waived[@]}"; do printf -- '- Issue #%s: waits for a decision, or off-topic\n' "$n"; done
+         fi)
   target=$(repo_field "$k" .mr_target); target=${target:-$(repo_field "$k" .base)}
   mr=$("$F" "$slug" "$k" mr-create --source "hunt/$slug" --target "$target" --title "$title" --body "$body" "${draft[@]+"${draft[@]}"}") \
     || die 1 "$k: ouverture de la MR en échec (relancer hunt-push: idempotent)"

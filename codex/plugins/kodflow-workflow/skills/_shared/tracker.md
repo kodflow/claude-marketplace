@@ -9,10 +9,12 @@ threads included.
 
 ## 1. Where the work is recorded
 
-Run the detector first. It is the only source of truth for paths and forge:
+The detector is the only source of truth for paths and forge. `/feature` and `/fix`
+show its output when they load; run it yourself only when no output was shown
+or after the branch changed:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r98e016fca5d5"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Then resolve the destination in this order. **Stop at the first that answers.**
@@ -69,25 +71,24 @@ Prefer the GitHub tool; fall back to `gh issue create`.
 
 ## 2. The local ledger
 
-Every tracked subject gets one file, whatever the destination:
+A note or a forge issue is the trail: its body and its comments are the record,
+and no file is written. Only the **local destination** (§1, row 4) keeps a
+file:
 
 ```
 <repo>/.claude/issues/<slug>.md
 ```
 
-It is the join between a branch, an issue, and the conversation that produced
-them. Without it, a re-run cannot find what it is re-running on.
+It is the join between a branch and the conversation that produced it. Without
+it, a re-run cannot find what it is re-running on.
 
 ```markdown
 ---
 slug: oauth2-device-flow
 kind: feature            # or fix
 title: Device flow for the CLI login
-destination: gitlab      # note | gitlab | github | local
-issue_iid: 412
-issue_url: https://gitlab.example.com/acme/.../issues/412
-note_id: note:<id>   # when a note store was used
-branch: feature/412-oauth2-device-flow
+destination: local
+branch: feature/oauth2-device-flow
 opened: 2026-09-08
 ---
 
@@ -103,9 +104,22 @@ opened: 2026-09-08
 **Append-only.** A re-run adds a dated section; it never rewrites an earlier one.
 The value is the trail, and a trail you edit is not a trail.
 
-Commit this file. It is shared project knowledge, unlike `.claude/goals/`.
-Exception: the ledger of an exploitable defect stays uncommitted until the fix is
-published (`/fix`, phase 1).
+If the main thread may not write in this repository (kodflow-hooks refuses with
+[motif:root], or the session context says that code in a repository goes to a
+subagent, in whatever language), do not retry. Hand the exact text, the file
+names and the commands to the running subagent of the epic, or dispatch one
+with its own worktree. The text goes in the pull request of the change it
+explains; only a text with no change under way gets its own. Otherwise write
+directly, on a branch.
+
+When the main thread wrote the ledger itself, leave it uncommitted. The subagent
+that delivers the change works in its own worktree, which does not hold that
+file: name its absolute path in the brief,
+have the subagent copy it into the worktree and commit the copy, leave the
+original alone and name it to the user once the pull request is merged. When a
+subagent wrote it, it is committed on the subject's branch, and every later
+section goes there too. The ledger of an exploitable defect is never kept in the
+repository (`/fix`, phase 1).
 
 ---
 
@@ -117,8 +131,9 @@ duplicate. Resolve the existing subject in this order:
 1. `BRANCH_ISSUE` from the detector names a candidate, not the subject. Read
    that issue's title and body: same subject, it is a re-run; different subject,
    go on to items 2 and 3; unclear, ask with both titles.
-2. A ledger file under `.claude/issues/` whose slug or title matches the new
-   argument.
+2. For the local destination, a ledger whose slug or title matches the new
+   argument, in the checkout or on a branch: the state lists both, the second as
+   `<branch>:<path>`. Read that one with `git show <branch>:<path>`.
 3. An open issue on the forge whose title matches closely — search before
    creating. **Always search.** A duplicate issue is the most common and most
    annoying failure of a skill like this.
@@ -127,9 +142,8 @@ When a subject is found:
 
 - **The issue body is never rewritten.** It is the record of the original
   understanding, and overwriting it destroys exactly what makes the trail useful.
-- The new exchange becomes **a comment** on the issue, and a dated section in the
-  ledger. When the subject already has a branch, switch to it (§4) before writing
-  that section, unless `--no-branch` was given.
+- The new exchange becomes **a comment** on the issue, and, for the local
+  destination, a dated section in the ledger.
 - Only if the user explicitly asks to correct the original — "the description is
   wrong" — do you edit the body, and then you first post a comment quoting what
   it said before.
@@ -150,11 +164,14 @@ Comment shape:
 ## 4. The branch
 
 Created immediately after the issue exists, from the default branch, named so
-that forges and external trackers link it automatically:
+that forges and external trackers link it automatically. Nothing is switched:
+the user's checkout and their uncommitted files stay as they are, and the
+subagent that delivers takes the branch in its own worktree.
 
 ```bash
-git fetch origin --quiet
-git switch -c "<kind>/<iid>-<slug>" "origin/$DEFAULT_BRANCH"
+git fetch origin --quiet &&
+git remote set-head origin -a &&
+git branch --no-track "<kind>/<iid>-<slug>" origin/HEAD
 ```
 
 - `<kind>` is `feature` or `fix`.
@@ -163,13 +180,10 @@ git switch -c "<kind>/<iid>-<slug>" "origin/$DEFAULT_BRANCH"
 - `<slug>` is the title, lowercased, non-alphanumerics collapsed to `-`, trimmed
   to ~40 characters.
 
-Preconditions, checked before switching:
-
 | Condition | Action |
 |-----------|--------|
-| `DIRTY > 0` | **Stop.** Report the uncommitted files. Never stash or discard someone's work to make room for a branch. Three things do not count: the notes under `.claude/contexts`, `.claude/plans` and `.claude/goals` (a tree whose only changes are there has `DIRTY=0`), the ledger this run has just written, and one that §2 keeps uncommitted. `git switch` carries them along. When git refuses the switch, report its message and stop. |
-| Branch already exists | Switch to it before writing the ledger section, say so. Do not recreate. |
-| `CURRENT_BRANCH=DETACHED` | Stop and report. |
+| `git fetch` or `git remote set-head` fails, or there is no `origin` | Ask which branch to start from. Never guess it. |
+| Branch already exists | Leave it, say so. Do not recreate. |
 | No issue number (local draft destination) | Use `<kind>/<slug>` with no number, and say the branch is not linked to any tracker. |
 
 ---
@@ -184,7 +198,7 @@ Preconditions, checked before switching:
 | Rewrite or delete an earlier ledger section | **FORBIDDEN** — append |
 | Print, echo or log a token | **FORBIDDEN** |
 | Build a GitLab project path with a greedy regex | **FORBIDDEN** — subgroups vanish |
-| Create a branch over a dirty tree (session notes excepted, see above) | **FORBIDDEN** |
+| Switch the user's checkout to the new branch | **FORBIDDEN** — §4 creates it without switching |
 | Open an issue without showing the user the title and body first | **FORBIDDEN** |
 | Post a comment without showing it and its target first | **FORBIDDEN** |
 | Publish a secret, personal data, an internal host name or a customer name | **FORBIDDEN** — redact first |
@@ -192,8 +206,8 @@ Preconditions, checked before switching:
 
 Before the preview of an issue or of a comment, read the text for secrets,
 personal data, internal host names, addresses and customer names. Replace each
-with a neutral placeholder, and list the replacements in the preview. The
-ledger is committed, so it holds the redacted text too. State the repository's
+with a neutral placeholder, and list the replacements in the preview. A ledger
+holds the redacted text too. State the repository's
 visibility in the preview: `gh repo view --json visibility`, or the visibility
 of the GitLab project.
 
@@ -266,3 +280,64 @@ read, stop and report; do not post blind.
 Same rule for every send that notifies a human — a review, a mention, a
 re-request of review, an issue: it goes out once, and its effect is read back
 before it is announced.
+
+---
+
+## 8. Writing the issue — template, preview, hand-off
+
+Shared by `/feature` and `/fix`; each keeps its own required fields.
+
+**Template.** Look first for `.github/ISSUE_TEMPLATE/*`, `.github/issue_template.md`
+and `.gitlab/issue_templates/*`. If one fits, fill it. A markdown template keeps
+its headings. A GitHub issue form is a YAML file: write one `### <label>`
+section per field, in order, and keep its required fields. With none that fits,
+use the body of the skill.
+
+| Skill | Body |
+|-------|------|
+| `/feature` | `## What` · `## Why` · `## Acceptance` (checkbox list) · `## Out of scope` · `## Constraints` (source, version) · `## Still open` |
+| `/fix` | `## Observed` · `## Expected` (source) · `## Steps` · `## Scope` · `## Regression` · `## Impact` · `## Still open` |
+
+**Labels.** List the repository's labels and use existing ones only; none fits,
+none. On a GitHub organisation, check the issue types before setting one.
+
+**An acceptance line** names an observable result and how to see it: a test, a
+command or a screen. Add one error case and one limit case, or say why there is
+none.
+
+- bad: `- [ ] export is fast`
+- good: `- [ ] exporting 10,000 rows on the CI runner ends in under 5 s (test: TestExportLarge)`
+
+**Preview** before anything is created, and again before a comment:
+
+```
+⏸  Open a <feature|defect> on <destination>
+   Title  : <title>
+   Labels : <existing labels, or "none">
+   Visible: <public | private | internal>
+   Redacted: <replacements, or "none">
+   Body   : <N> lines
+
+   <the body, in full when under 40 lines, else the first 20 and a count>
+
+   [1] open it   [2] show me the exact payload   [3] cancel
+```
+
+Nothing is created before an explicit yes.
+
+**Re-run.** Read the issue (and the ledger, for the local destination), decide
+what this run adds, show the comment and its target, wait for a yes, post it
+(§3 shape). Nothing new: say so and stop.
+
+**Hand-off.** Print: `Issue #<iid>, branch <branch>.` (for the local
+destination, add `ledger .claude/issues/<slug>.md`). Then: whoever delivers
+puts `Closes #<iid>` in the pull or merge request body when the change
+completes the issue, `Refs #<iid>` otherwise; copy that line into the
+subagent's brief.
+
+| Action | Status |
+|--------|--------|
+| Post a comment that adds nothing | **FORBIDDEN** — say "nothing new" |
+| Ask more than one round of questions | **FORBIDDEN** — one round, then proceed and record gaps |
+| Publish without consulting the specialists the technology matched | **FORBIDDEN** |
+| Accept a technology claim with an empty `consulted` list | **FORBIDDEN** — it is memory, not evidence |

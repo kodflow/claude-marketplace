@@ -48,6 +48,8 @@ of its own. No agent is needed.
 - **NEVER** print the restart prompt unless `hook install` or `hook uninstall`
   wrote the user settings (`(written)`), or the MCP server was just added.
 - **NEVER** run scans here: that is `lint`. `/ktn` owns the lifecycle.
+- **`--phases show`** and **`--scope show`** only print: they win over every other option but `--check`,
+  `--uninstall` and `--restart` included. Name the options left out, and stop.
 - **`--check`** is read-only and wins over every other option: no `Write`, no
   `Edit`, no `hook install|uninstall`, no `daemon ensure|stop`, no `claude mcp
   add|remove`. It reports the drift, names the options it left out, and stops.
@@ -59,7 +61,7 @@ of its own. No agent is needed.
 | _(none)_ | Full reconcile |
 | `--check` | Read-only diagnostic; no process started or stopped |
 | `--phases <spec>` | Set the active phases in `.ktn-linter.yaml`, then reconcile |
-| `--scope <diff\|full\|show>` | Set `review_scope` in `.ktn-linter.yaml` (`show` prints it, writes and heals nothing) |
+| `--scope <diff\|full\|show>` | Set `review_scope` in `.ktn-linter.yaml` (`show` prints it, writes and heals nothing, whatever the other options) |
 | `--restart` | `ktn-linter daemon stop`, then `daemon ensure` |
 | `--uninstall` | Hooks, MCP entry and daemon removed; binary and phase file kept |
 | `--help` | Print this section and the two tables below, then **STOP** |
@@ -84,7 +86,7 @@ per-project daemon (exit 42): do not add `--force` to a project's `make lint`.
 
 ## Steps
 
-`--check` with any other option: steps 1 to 3 only. `--uninstall`: do step 7 only, no Go question, no healing. `--restart` alone: do
+`--check` with any other option: steps 1 to 3 only. `--phases show` or `--scope show`, with any other option left: steps 1, 2 and the `show` of step 4 only. `--uninstall`: do step 7 only, no Go question, no healing. `--restart` alone: do
 step 6 only.
 
 1. **Go gate.** `go` false in the state above: with `--check`, ask nothing,

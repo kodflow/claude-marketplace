@@ -26,7 +26,7 @@ trap 'rm -rf "$T"' EXIT
 export HOME=$T/home
 mkdir -p "$HOME"
 unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY HUNT_SLUG HUNT_REPO \
-      CLAUDE_SESSION_ID HUNT_PUSH_TOKEN XDG_CONFIG_HOME GIT_DIR GIT_WORK_TREE
+      CLAUDE_SESSION_ID CLAUDE_CODE_SESSION_ID HUNT_PUSH_TOKEN XDG_CONFIG_HOME GIT_DIR GIT_WORK_TREE
 export HUNT_LOURD="" HUNT_NO_SYSTEMCTL=1 HUNT_WORKTREES=$T/wt HUNT_OWNER_PID=$$ HUNT_TOKENS=2
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
        GIT_AUTHOR_NAME=hunt GIT_AUTHOR_EMAIL=hunt@example.invalid \
@@ -93,8 +93,8 @@ play() { # WORKTREE CELL [N]
   n=${3:-$(jq -r --arg c "$cell" '.matrix[] | select(.id == $c) | .witness.n' "$S/scope.json")}
   for (( i = 1; i <= n; i++ )); do
     rc=0
-    HUNT_SLUG=$SLUG HUNT_REPO=$REPO hunt-queue --label "witness $cell $i/$n" --wait 60 --deadline 30 \
-      -- sh -c 'cd "$1" && exec sh -c "$2"' _ "$wt" "$cmd" >/dev/null 2>&1 || rc=$?
+    hunt-queue --slug "$SLUG" --repo "$REPO" --tokens 2 --log "$S/logs/$cell.log" --label "witness $cell $i/$n" --wait 60 --deadline 30 \
+      -- sh -c 'cd "$1" && exec sh -c "$2"' _ "$wt" "$cmd" || rc=$?
     case $rc in
       0) got=$((got + 1)) ;;
       75|124|137) ;;                       # no verdict: never a pass, never a fail
@@ -108,8 +108,10 @@ echo "== start"
 hunt-ledger init "$SLUG" >/dev/null
 ledger start "$(jq -cn --arg h "$(sha256sum "$S/scope.json" | cut -d' ' -f1)" \
   '{topic:"calc arithmetic", scope_sha256:$h, budget:{hunters:1, fixers:1, tokens:2}}')"
-mkdir -p "$R/.claude"
-echo '{"permissions":{"deny":["Bash(git push:*)","Bash(git -C:*)","Bash(git -c:*)"]}}' >"$R/.claude/settings.local.json"
+hunt-ledger rules "$SLUG" --on --project "$R" >/dev/null
+expect "the hunt's permission rules are in the project" \
+  test "$(jq '.permissions | [(.deny | length), (.allow | length)] | add' "$R/.claude/settings.local.json")" -eq 9
+expect "the forge answers for the approved scope" hunt-forge "$SLUG" "$REPO" auth
 hunt-status --install-watchdog >/dev/null
 hunt-ledger owner "$SLUG" --set-state hunting
 expect "the hunt is registered in active.json, hunting" \
@@ -120,6 +122,8 @@ expect "a queued job gets the scope's env and its own TMPDIR (queue.tmp_env)" \
 INTEG=$(hunt-git "$SLUG" "$REPO" integ-init main)
 expect "the integration worktree is on hunt/$SLUG" \
   test "$(git -C "$INTEG" symbolic-ref --short HEAD)" = "hunt/$SLUG"
+expect "the hunt starts on the remote base" \
+  test "$(hunt-git "$SLUG" "$REPO" sync-base)" = "$(git -C "$T/remote/app.git" rev-parse main)"
 
 echo "== pass 1 (hunter)"
 ledger agent '{"id":"hunter-1","role":"hunter","model":"none"}'
@@ -136,10 +140,8 @@ SH
 wsha=$(hunt-git "$SLUG" "$REPO" commit sha-1 "test: witness for add-sum")
 read -r k n < <(play "$SHA1" add-sum)
 expect "the seeded defect's witness is red ($k/$n)" test "$k" -gt 0
-mkdir -p "$S/witness"
 wrec=$(jq -cn --arg c "sh tests/add.sh" --arg sha "$wsha" '{repo:"app", cell:"add-sum", cmd:$c, env:{LC_ALL:"C"}, commit:$sha, n:3}')
-wh=$(printf '%s' "$wrec" | sha256sum | cut -d' ' -f1)
-printf '%s\n' "$wrec" >"$S/witness/$wh.json"
+wh=$(hunt-ledger witness "$SLUG" "$wrec")
 ledger verdict "$(jq -cn --arg w "$wh" --argjson k "$k" --argjson n "$n" '{pass:1, cell:"add-sum", repo:"app", result:"finding", witness:$w, k:$k, n:$n}')"
 ledger finding "$(jq -cn --arg w "$wh" --arg c "$wsha" '{cell:"add-sum", repo:"app", witness:$w, commit:$c, summary:"add 2 3 is not 5"}')"
 finding_seq=$(hunt-ledger read "$SLUG" | jq -s '[.[] | select(.kind == "finding")] | last | .seq')
@@ -235,9 +237,8 @@ echo "== freeze and final pass"
 expect "freeze conditions: counter 0, no Codex pending" \
   test "$(status '"\(.counter.open) \(.codex.pending)"')" = "0 0"
 hunt-ledger owner "$SLUG" --set-state frozen
-git -C "$INTEG" fetch -q origin
-expect "the base did not move: no rebase before the final pass" \
-  git -C "$R" merge-base --is-ancestor "$(git -C "$R" rev-parse origin/main)" "$after"
+expect "the base did not move: sync-base leaves the tip before the final pass" \
+  test "$(hunt-git "$SLUG" "$REPO" sync-base)" = "$after"
 hunt-ledger owner "$SLUG" --set-state final-pass
 frozen=$(hunt-git "$SLUG" "$REPO" tip)
 ledger pass-start "$(jq -cn --arg s "$frozen" '{n:2, sha:{app:$s}, cells_total:2}')"
@@ -289,7 +290,9 @@ hunt-ledger owner "$SLUG" --set-state "done"
 hunt-status --remove-watchdog
 hunt-git "$SLUG" "$REPO" worktree-remove integ
 for b in "hunt-fix/$SLUG/$issue" "hunt-w/$SLUG/$issue" "hunt/$SLUG"; do hunt-git "$SLUG" "$REPO" branch-delete "$b"; done
-rm -f "$R/.claude/settings.local.json"; rmdir "$R/.claude"
+hunt-ledger rules "$SLUG" --off
+expect "the project has its settings back" test ! -e "$R/.claude/settings.local.json"
+rmdir "$R/.claude"
 ledger teardown '{"removed":["worktrees","branches","watchdog","deny rule"]}'
 hunt-ledger owner "$SLUG" --release
 expect "no hunt branch or worktree is left" \

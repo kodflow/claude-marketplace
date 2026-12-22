@@ -38,8 +38,8 @@ if [ ${#roots[@]} -eq 0 ]; then
     # CLAUDE_PLUGIN_ROOT points at ONE plugin; its siblings live two or three
     # levels up. Walking up and globbing covers clone and cache without
     # encoding either layout.
-    seed="${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r98e016fca5d5"
-    [ -n "$seed" ] || seed="$(cd "$self_dir/../../../.." && pwd)"
+    seed="${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb"
+    [ -n "$seed" ] || seed="$(cd "$self_dir/../../.." && pwd)"
     d="$seed"
     for _ in 1 2 3 4; do
         d="$(dirname "$d")"
@@ -48,6 +48,9 @@ if [ ${#roots[@]} -eq 0 ]; then
             [ -d "$cand" ] || continue
             roots+=("$cand")
         done
+        # The nearest folder that holds plugins is the one: higher up, another
+        # checkout named kodflow-something would add its skills to ours.
+        [ ${#roots[@]} -eq 0 ] || break
     done
     # Fallback: the default install location, if the walk found nothing.
     [ ${#roots[@]} -eq 0 ] && roots=("$HOME/.claude/plugins/cache/kodflow")
@@ -57,7 +60,9 @@ fi
 # A plugin stays in the cache at several revisions after an update. Searching
 # all of them reports skills that were deleted revisions ago as installed, and
 # no amount of deduplication downstream can tell a stale name from a live one:
-# the choice has to happen here, by keeping only the newest revision per plugin.
+# the choice has to happen here, by keeping one revision per plugin: Claude Code
+# marks a retired one with `.orphaned_at`, and the newest of the others wins. The
+# mark comes first, since writing it makes the retired folder the newer one.
 scan=()
 for r in "${roots[@]}"; do
     [ -d "$r" ] || continue
@@ -67,6 +72,7 @@ for r in "${roots[@]}"; do
     fi
     newest=""
     for rev in "$r"/*/; do
+        [ -e "${rev}.orphaned_at" ] && continue
         [ -d "${rev}skills" ] || [ -d "${rev}agents" ] || [ -d "${rev}hooks" ] || continue
         if [ -z "$newest" ] || [ "$rev" -nt "$newest" ]; then
             newest="$rev"
@@ -85,7 +91,8 @@ for r in "${scan[@]}"; do
 done | while read -r f; do
     skill="$(basename "$(dirname "$f")")"
     case "$skill" in _shared|.*) continue ;; esac
-    plugin="$(echo "$f" | grep -oE 'kodflow-(workflow|review|devops|specialists|hooks)' | head -1)"
+    # The last kodflow-* folder above skills/: the clone may sit in one itself.
+    plugin="$(printf '%s\n' "${f%/skills/*}" | tr '/' '\n' | grep -E '^kodflow-[a-z]+$' | tail -1)"
     if [ -z "$plugin" ]; then
         case "$f" in "$codex_home"/*) plugin="codex" ;; *) plugin="unknown" ;; esac
     fi

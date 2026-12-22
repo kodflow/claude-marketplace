@@ -106,7 +106,7 @@ issue body, the goal contract's constraints, the review report.
 | `/challenge` | Phase 0, reference sources | the clause text in every brief; an objection on a normed topic cites the clause |
 | `/review` | the conformance pass (`passes.md`, Phase 5.4) | both directions over the clauses the diff touches |
 | `/debug` | Phase 1, expected behaviour | the expected behaviour stated from the clause, not from the old code |
-| `/hunt` | Phase 0 preflight, matrix cells | a cell per obligation of the clauses in scope; an unavailable source refuses the hunt |
+| `/hunt` | Phase 1 scope check, matrix cells | a cell per obligation of the clauses in scope; an unavailable source refuses the hunt |
 
 ## 7. Briefing a domain specialist
 

@@ -15,8 +15,11 @@ Index, by lane:
 | verify | `/review` `/debug` `/lint` `/hunt` `/ktn-issues` |
 | ship | `/adr` |
 | keep | `/learn` `/docs` `/improve` |
-| observe | `/recap` |
-| machine | `/audit` `/update` `/ktn` `/infra` `/usage` |
+| observe | `/recap` `/flow` |
+| machine | `/audit` `/update` `/ktn` `/infra` `/usage` `/shell` |
+
+Per project: `kodflow-gamedev` (`/move` `/reference` `/meshy` `/anim-review`
+`/anim-feedback`), described in its own README and without a card here.
 
 `/goal` appears in every route and is **not** a skill — see the last card.
 
@@ -24,16 +27,16 @@ Index, by lane:
 
 ## /project
 
-`kodflow-workflow` · opus · **Resolve the workspace, record C-NNN constraints**
+`kodflow-workflow` · **Resolve the workspace, record C-NNN constraints**
 
-**Type** `/project [name] | --constraint "<rule>" | --sync | --status | --owner <org>`
+**Type** `/project [name] | --constraint "<rule>" | --sync | --status | --owner <org> | --forge github|gitlab`
 
 | | |
 |---|---|
-| reads | the whole conversation, re-read at Phase 4 · an existing `## Constraints` section · `gh api user/orgs` |
-| writes | `CLAUDE.md` `## Constraints` (append-only `C-NNN`) · `.claude/constraints.md` on overflow · `.gitignore` · the bootstrap tree. **CREATE only** also makes the repo and the first commit on `main`; ADOPT checks out and pulls, CLONE clones — neither commits. |
+| reads | the whole conversation, re-read at Phase 4 · an existing `## Constraints` section · the owners you have on the forge, GitHub or GitLab |
+| writes | `CLAUDE.md` `## Constraints` (append-only `C-NNN`) · `.claude/constraints.md` on overflow · `.gitignore` · the bootstrap tree. **CREATE** makes the repository and, after one question, the first commit and push on `main`. ADOPT and CLONE: a subagent delivers these files in one pull request. |
 | after | nothing — this is an entry point |
-| then | `/warmup` (automatic, on adopt or clone) · `/adr` (automatic, when a supersede is architectural) |
+| then | the `/cd <folder>` line it prints, for you to type when the project is elsewhere · `/warmup` (automatic, on adopt or clone, when it is not) · `/adr` (automatic, when a supersede is architectural) |
 | gate | Phase 2 is a four-way switch — adopt, clone, create, **conflict**. A conflicting directory is a dead stop: never overwritten, never re-initialised. A dirty or detached tree stops before any checkout. |
 | loop | `--sync` re-reads the conversation and honestly reports "no new constraints" |
 
@@ -45,7 +48,7 @@ and a review cites the ID when a diff breaks one.
 
 ## /warmup
 
-`kodflow-workflow` · inherit · **Brief the repository, or refresh its CLAUDE.md files**
+`kodflow-workflow` · **Brief the repository, or refresh its CLAUDE.md files**
 
 **Type** `/warmup [update [path] [--dry-run]] | [--constraints]`
 
@@ -61,9 +64,9 @@ and a review cites the ID when a diff breaks one.
 
 ## /search
 
-`kodflow-workflow` · opus · **Answer from sources, and keep the facts for a plan**
+`kodflow-workflow` · **Answer from sources, and keep the facts for a plan**
 
-**Type** `/search <query> | --append <query> | --refresh <topic> | --status | --list | --clear`
+**Type** `/search <query> | --append <query> | --refresh <topic> | --status [<slug>] | --list | --clear [<slug> | --all]`
 
 | | |
 |---|---|
@@ -81,7 +84,7 @@ loop that stops the base rotting.
 
 ## /plan
 
-`kodflow-workflow` · opus · **Design a validated plan before any code**
+`kodflow-workflow` · **Design a validated plan before any code**
 
 **Type** `/plan <description> [--context[=<slug>]] [--goal [--fast]] [--auto]`
 
@@ -100,18 +103,18 @@ plan too small to argue about.
 
 ## /challenge
 
-`kodflow-workflow` · opus · **Debate a plan, emit a validated directive**
+`kodflow-workflow` · **Debate a plan, emit a validated directive**
 
-**Type** `/challenge <slug|file|description> [--rounds N] [--no-codex] [--dry-run]`
+**Type** `/challenge <plan slug|file|description> [--rounds N] [--no-codex] [--dry-run]`
 
 | | |
 |---|---|
 | reads | `.claude/plans/<slug>.md`, or the most recent plan when you name none |
 | writes | `.claude/goals/<slug>.md` · the plan, rewritten in place between rounds |
-| after | `/plan` · `/feature` · `/fix` |
+| after | `/plan` |
 | then | type the `/goal` line it prints |
 | gate | a script validates the directive before you see it: length, an unticked task list, a runnable check per criterion, no vague verbs. A directive that would let a run claim success at 60% does not ship. |
-| loop | at most three rounds. The plan is **rewritten** between them, not defended. |
+| loop | at most three rounds unless `--rounds` says otherwise. The plan is **rewritten** between them, not defended. |
 
 The panel is never generic: three contradictory lenses — architecture,
 scepticism, operations — plus every installed specialist whose technology the
@@ -122,9 +125,9 @@ marked, not accepted.
 
 ## /refine
 
-`kodflow-workflow` · opus · **Turn a plan or a sentence into a binary contract**
+`kodflow-workflow` · **Turn a plan or a sentence into a binary contract**
 
-**Type** `/refine <slug> | "<description>"`
+**Type** `/refine [<slug> | <path> | <description>] [--from-plan] [--slug <name>]`
 
 | | |
 |---|---|
@@ -142,40 +145,41 @@ and `/refine` aims for the shortest contract that survives, never pads to fill i
 
 ## /feature
 
-`kodflow-workflow` · opus · **Open feature work as a tracked issue and a branch**
+`kodflow-workflow` · **Open feature work as a tracked issue and a branch**
 
 **Type** `/feature <what the feature is> [--no-branch] [--local] [--status]`
 
 | | |
 |---|---|
-| reads | the tracker detection, then the branch, then the ledger, to find whether this subject already exists |
-| writes | `.claude/issues/<slug>.md` (committed, append-only) · a GitLab or GitHub issue, or a note store entry · a branch named after the issue |
+| reads | the forge, the branch and the issue it names, printed before Claude answers · then the open issues, to find whether this subject already exists |
+| writes | a GitLab or GitHub issue, in the form of the project's template, or a note · a branch named after the issue, without moving you to it · `.claude/issues/<slug>.md` only when there is neither forge nor note store |
 | after | nothing — an entry point |
-| then | `/search` · `/plan` · every matched specialist |
+| then | `/search` for an open question · `/plan`, which takes the acceptance criteria of the issue · `/challenge <slug>` once a plan exists · a subagent on the branch when it is small |
 | loop | run it again on the same subject and it appends a comment. The original understanding is never rewritten. |
 
 ---
 
 ## /fix
 
-`kodflow-workflow` · opus · **Open a defect as a tracked issue and cut its branch**
+`kodflow-workflow` · **Open a defect as a tracked issue and cut its branch**
 
 **Type** `/fix <what is broken> [--no-branch] [--local] [--status]`
 
 | | |
 |---|---|
 | reads | the same tracker resolution as `/feature` |
-| writes | `.claude/issues/<slug>.md` with `kind: fix` · an issue or note · a branch · a `## Not yet reproduced` section naming exactly what is missing |
+| writes | an issue or a note, or `.claude/issues/<slug>.md` with `kind: fix` when there is neither · a branch, even over uncommitted work, without moving you to it · a `## Not yet reproduced` section naming exactly what is missing |
 | after | nothing — an entry point |
-| then | `/debug` · `/plan` · specialists (mandatory when the technology matches) |
+| then | `/debug` · specialists (mandatory when the technology matches) |
 | gate | a defect without steps is filed as « not yet reproduced », never with invented steps, and gets no fix branch until a later run adds them. |
+| gate | an exploitable defect goes to a private report, never to a public issue or a file of the repository. |
 | gate | a specialist verdict of "documented behaviour" ends the run having created nothing, and hands you to `/feature`. |
 
 ---
 
 ## /review
 
-`kodflow-review` · opus lead, per-role producers · **Evidence-bound review**
+`kodflow-review` · **Evidence-bound review**
 
 **Type** `/review [<PR#>|!<MR>|<branch>|<path>|--staged] [--deep] [--loop [N]] [--plan <slug>] [--comment] [--full [--merge]]`
 
@@ -197,13 +201,13 @@ merged or closed, and merges only on your answer or `--merge`.
 
 ## /debug
 
-`kodflow-review` · opus · **Prove the root cause before any fix**
+`kodflow-review` · **Prove the root cause before any fix**
 
 **Type** `/debug [<symptom>|#<issue>] [--fix] [--resume <slug>]`
 
 | | |
 |---|---|
-| reads | the failing behaviour, reproduced on demand · the issue and its `.claude/issues/<slug>.md` · the section of `techniques.md` that matches the symptom |
+| reads | the failing behaviour, reproduced on demand · the issue, or the `.claude/issues/<slug>.md` of a local subject · the section of `techniques.md` that matches the symptom |
 | writes | a proven chain `root cause -> mechanism -> symptom` · the minimal change that breaks it · a regression test that fails without the fix · from the first refuted hypothesis, a log in `${XDG_STATE_HOME:-~/.local/state}/kodflow-debug/<repo>/` |
 | after | `/fix` |
 | then | `/fix`, which records the chain and the ruled-out hypotheses · `/plan` · `/adr` |
@@ -218,7 +222,7 @@ architecture. After a compaction, kodflow-hooks shows the open log again.
 
 ## /lint
 
-`kodflow-review` · opus · **Run the project's linters and fix what they find**
+`kodflow-review` · **Run the project's linters and fix what they find**
 
 **Type** `/lint [path] [--check] [--changed]`
 
@@ -234,9 +238,9 @@ architecture. After a compaction, kodflow-hooks shows the open log again.
 
 ## /adr
 
-`kodflow-review` · sonnet · **Record an architecture decision**
+`kodflow-review` · **Record an architecture decision**
 
-**Type** `/adr [--new "<title>"] [--list] [--link <id>] [--supersede <id>]`
+**Type** `/adr [--new "<title>"] [--list] [--link <id>]`
 
 | | |
 |---|---|
@@ -253,7 +257,7 @@ gap, so a future maintainer does not have to re-derive it.
 
 ## /learn
 
-`kodflow-review` · sonnet · **Save session patterns to the local base**
+`kodflow-review` · **Save session patterns to the local base**
 
 **Type** `/learn [<description>] | --list | --status`
 
@@ -272,7 +276,7 @@ out before you are ever asked.
 
 ## /improve
 
-`kodflow-review` · inherit · **Turn subagent feedback into a marketplace PR**
+`kodflow-review` · **Turn subagent feedback into a marketplace PR**
 
 **Type** `/improve [--session <id>] [--since <days>] [--agent <type>] [--target <prefix>] [--check]`
 
@@ -289,7 +293,7 @@ out before you are ever asked.
 
 ## /audit
 
-`kodflow-devops` · inherit · **Health-check this installation**
+`kodflow-devops` · **Health-check this installation**
 
 **Type** `/audit [--fix] [--dimension agents|skills|hooks|mcp|settings|security|knowledge]`
 
@@ -307,7 +311,7 @@ Seven dimensions, each scored, each naming the specific files at fault.
 
 ## /update
 
-`kodflow-devops` · inherit · **Sync the devcontainer from the template**
+`kodflow-devops` · **Sync the devcontainer from the template**
 
 **Type** `/update [--check] [--component plugins|hooks|lifecycle|docs|...] [--target project|home|all]`
 
@@ -323,7 +327,7 @@ Seven dimensions, each scored, each naming the specific files at fault.
 
 ## /ktn
 
-`kodflow-devops` · inherit · **Heal the ktn-linter stack**
+`kodflow-devops` · **Heal the ktn-linter stack**
 
 **Type** `/ktn [--check] [--phases <spec>] [--scope <diff|full|show>] [--restart] [--uninstall]`
 
@@ -341,7 +345,7 @@ No agent: one script reads the state, then ktn-linter heals itself.
 
 ## /infra
 
-`kodflow-devops` · inherit · **Terraform, OpenTofu and Terragrunt work**
+`kodflow-devops` · **Terraform, OpenTofu and Terragrunt work**
 
 **Type** `/infra --init | --plan | --apply | --destroy | --validate | --docs [--module <path>] [--all] [--environment <name>]`
 
@@ -357,7 +361,7 @@ No agent: one script reads the state, then ktn-linter heals itself.
 
 ## /usage
 
-`kodflow-devops` · inherit · **Price past sessions from their transcripts**
+`kodflow-devops` · **Price past sessions from their transcripts**
 
 **Type** `/usage [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--project FRAGMENT] [--json]`
 
@@ -373,67 +377,73 @@ No agent: one script reads the state, then ktn-linter heals itself.
 
 ## /flow
 
-`kodflow-workflow` · haiku · **This diagram**
+`kodflow-workflow` · **This diagram**
 
 **Type** `/flow [<skill>] [--path|--artifacts|--hooks|--agents|--all] [--ascii] [--check]`
 
 | | |
 |---|---|
-| reads | `diagrams.md` · `reference.md` · the live inventory script |
+| reads | `diagrams.md` and `reference.md`, printed by a script · the live inventory for `--check` |
 | writes | nothing |
 | gate | `--check` reports drift and never edits the map to resolve it |
+
+Typed by you, a view, a card or `--help` is printed by kodflow-hooks without
+calling Claude, which then has not seen it. `KODFLOW_PRINT=off` turns that off.
+Several words instead of a skill name print the table by intent.
 
 ---
 
 ## /docs
 
-`kodflow-workflow` · inherit · **Write the project's missing documents**
+`kodflow-workflow` · **Write the project's missing documents**
 
-**Type** `/docs [<id>[,<id>…]] [--mode ask|context|both]`
+**Type** `/docs [<id>[,<id>…]] [--mode ask|context|both] [--refresh [<id>…]]`
 
 | | |
 |---|---|
 | reads | `docs/manifest.json` and kodflow-hooks' `docs.json` (else computed from its own catalogue) · the repository for `context` and `both` · `CLAUDE.md` and the ledger |
-| writes | each document at its manifest path · `docs/manifest.json` through `docs.sh` only (ignored, moved) · on a yes, the epic's tasks from `impl` |
+| writes | each document at its manifest path, in a pull request when the main thread may not write there · `docs/manifest.json` through `docs.sh` only (ignored, moved) · on a yes, the epic's tasks from `impl` |
 | after | `/project` (proposes it for the missing ones) · the documents panel's « Créer » button |
-| then | `/plan` · `/challenge` · `/refine`, which read the documents back · `/adr` per decision |
-| gate | **every claim cites `fichier:ligne`, or is marked deduced or uncertain**; the draft is shown before it is written; a document is ignored only on the user's answer |
+| then | `/plan` · `/challenge` · `/refine`, which read the documents back · `/adr`, which gets each decision |
+| gate | **every claim cites `fichier:ligne`, checked by a script, or is marked deduced or uncertain**; the draft is shown before it is written; a document is ignored only on the user's answer |
+| loop | `--refresh` lists the documents the code has overtaken and proposes edits section by section |
 
 ---
 
 ## /recap
 
-`kodflow-workflow` · inherit · **Where the work stands, in one table**
+`kodflow-workflow` · **Where the work stands, in one table**
 
 **Type** `/recap [--loop [N] | --stop]`
 
 | | |
 |---|---|
-| reads | the kodflow-hooks task list, the running subagents and their worktrees, the open PRs and their CI |
-| writes | nothing but its own fingerprint (`recap-last`) · a `/recap --tick` cron job on `--loop` |
-| gate | **an iteration with nothing new prints one line**, never the table again |
+| reads | the kodflow-hooks task list, the running subagents and their worktrees, the open PRs and MRs and their CI |
+| writes | nothing but its own marks in the session folder · one monitor on `--loop`, or a `--tick` cron job where there is none |
+| gate | **`--loop` costs nothing while nothing moves**: a script compares, and Claude answers only to a change |
 
 ---
 
 ## /hunt
 
-`kodflow-workflow` · inherit · **Hunt a topic's defects until a frozen pass finds none**
+`kodflow-workflow` · **Hunt a topic's defects until a frozen pass finds none**
 
 **Type** `/hunt "<topic>" | --resume <slug> | --status <slug> | --teardown <slug> [--force]`
 
 | | |
 |---|---|
 | reads | the repositories of the scope · the forge's open issues on the topic · `~/.local/state/hunt/<slug>/ledger.jsonl` on resume |
-| writes | `~/.local/state/hunt/<slug>/` (`scope.json`, `ledger.jsonl`, `status.json`, `tip.bundle`) · `active.json` · issues labelled `hunt:<slug>` · worktrees and `hunt-*` branches · `git push` / `git -C` / `git -c` denies in `.claude/settings.local.json` until teardown · one MR/PR per repository at convergence, through `hunt-push` |
+| writes | `~/.local/state/hunt/<slug>/` (`scope.json`, `ledger.jsonl`, `status.json`, `tip.bundle`) · `active.json` · issues labelled `hunt:<slug>` · worktrees and `hunt-*` branches · the hunt's permission rules in `.claude/settings.local.json` until teardown (`git push`, `git -C`, `git -c` denied, the `hunt-*` commands allowed) · one MR/PR per repository at convergence, through `hunt-push` |
 | after | nothing — this is an entry point |
 | then | the user merges the MRs · `/hunt --status` closes what the forge did not · `/hunt --teardown` |
 | gate | **one approval of `scope.json`, then nothing is pushed before a full pass on a frozen SHA finds nothing**; a finding becomes an issue only after a verifier replays it; never merges |
 | loop | passes until convergence, bounded by `max_passes` and `max_hours`; `--resume` rebuilds every role from the ledger |
 
 ---
+
 ## /ktn-issues
 
-`kodflow-review` · inherit · **Judge every open linter issue, close the lazy, fix the rest**
+`kodflow-review` · **Judge every open linter issue, close the lazy, fix the rest**
 
 **Type** `/ktn-issues [<owner>/<repo>] [--triage-only] [--issue <N>[,<N>...]] [--resume]`
 
@@ -445,6 +455,22 @@ No agent: one script reads the state, then ktn-linter heals itself.
 | then | `/code-review` at max · `/review` · the user merges the PR |
 | gate | precedent before verdict; every fix seen red first, with a negative control checked in both directions; a review round that tries to break each new exemption, run before the first push; never merges |
 | loop | `--resume` continues at the first ledger line without a final state |
+
+---
+
+## /shell
+
+`kodflow-shell` · **Install, check or remove the shell side**
+
+**Type** `/shell [check|install|uninstall]`
+
+| | |
+|---|---|
+| reads | what is wired, what drifted and what hides what: links, zsh file, status line, permission rules |
+| writes | links in `~/.local/bin` · one line in `.zshrc` or a file in `$ZSH_CUSTOM` · a copy in `~/.claude/kodflow-shell/` · `statusLine` and the permission rules in `settings.json`, with a backup |
+| after | — |
+| then | — |
+| gate | `uninstall` shows what it would remove and asks first. The `SessionStart` hook puts it all back while the plugin is installed. |
 
 ---
 

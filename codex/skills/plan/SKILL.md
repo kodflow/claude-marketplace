@@ -91,6 +91,9 @@ even when ROOT is another folder.
 
 Read before exploring:
 
+- The issue whose number the branch carries (`<kind>/<iid>-<slug>`), on the forge,
+  body and comments. ISSUE is the trail of a local subject only. What follows
+  about ISSUE applies to either.
 - CONTEXT, and ISSUE when it is about this subject: what they settle is not
   asked again. The Acceptance lines of the issue become the criteria of the plan
   word for word, and its Out of scope lines go under Scope, Out. A `--context=`

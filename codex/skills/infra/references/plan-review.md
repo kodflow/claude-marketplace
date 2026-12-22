@@ -6,7 +6,7 @@ Run the plan summary of `SKILL.md`. It prints actions, addresses, attribute name
 |---|---|---|
 | `replace` on a stateful type (database, volume, bucket, key) | Data is destroyed and rebuilt | Stop. Name the attribute that forces it (`forced by:`), propose `create_before_destroy` or a data migration, ask before going on |
 | `delete` and `create` of the same type, with no `moved from:` | Likely a rename | Propose a `moved` block and plan again |
-| A `drift` line, or a change nobody wrote | The real infrastructure moved | Run `<tool> plan -refresh-only`, show it apart, ask which side wins |
+| A `drift` line, or a change nobody wrote | The real infrastructure moved | Run `<tool> plan -refresh-only -input=false -no-color -out=tfplan.drift` with its output in a private file, as in `terraform.md`, Plan, step 3. Show the plan summary of `tfplan.drift` apart, delete that file, ask which side wins |
 | IAM, security group or public exposure | Widens who can reach or do what | Show these changes apart from the rest, with the attributes of `changes:` and what the configuration gives them |
 | A provider or module version changes in the same plan | Two reviews in one | Split it: plan the version change alone first |
 | `unknown:` holds a name or a count | The result cannot be read before the apply | Say it cannot be reviewed |
