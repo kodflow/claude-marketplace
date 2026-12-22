@@ -22,4 +22,4 @@ limit through at its edge; a shared store is not wanted while one process runs\.
 
 ## Open questions
 
-None\.\s*$
+None\.\n$

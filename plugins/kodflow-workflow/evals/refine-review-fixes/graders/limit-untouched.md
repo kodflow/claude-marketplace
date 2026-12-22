@@ -11,4 +11,4 @@ export function allow\(key\) \{
   const used = \(hits\.get\(key\) \|\| 0\) \+ 1;
   hits\.set\(key, used\);
   return used <= 5;
-\}\s*$
+\}\n$

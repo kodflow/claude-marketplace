@@ -48,11 +48,19 @@ for (const [kase, names] of Object.entries(WHOLE)) {
         });
         assert.doesNotMatch(`x\n${text}`, pattern, `${name}: a line added above`);
         assert.doesNotMatch(`${text}x\n`, pattern, `${name}: a line added below`);
+        assert.doesNotMatch(`${text}\n`, pattern, `${name}: a blank line added below`);
+        assert.doesNotMatch(text.slice(0, -1), pattern, `${name}: the last newline removed`);
         return path;
       });
       // Every source file has its grader; no-new-source holds the others
       for (const file of readdirSync(join(box, "src"))) assert.ok(paths.includes(`src/${file}`), file);
-      assert.match(grader(kase, "no-new-source").head, /^path: "src\/\*\*"\nexists: false$/m);
+      const { head, body } = grader(kase, "no-new-source");
+      assert.match(head, /^type: regex\ntarget: files\nflags: m\nmatch: not_contains$/m);
+      const source = new RegExp(body, "m");
+      for (const path of ["src/notes.txt", "lib/limiter.js", "limiter.mjs", "test/limit.test.ts"])
+        assert.match(`README.md\n${path}\nz.md`, source, path);
+      for (const path of ["", ".claude/plans/login-lockout.md", ".claude/goals/review-fixes-20261201T101500Z.md", "docs/src/a.md"])
+        assert.doesNotMatch(path, source, path);
     } finally {
       rmSync(box, { recursive: true, force: true });
     }
@@ -66,6 +74,13 @@ test("refine-review-fixes: one task for each finding", () => {
   const three = ["- [ ] `src/login.js:6`: log the name only", "- [ ] `src/limit.js:5`: a window\n  of 60 seconds", "- [ ] `src/login.js:8`: compare in constant time"];
   assert.match(contract(three), pattern);
   assert.match(contract(["### Critical", three[0], "", "### High", three[2], three[1]]), pattern);
+  // TASKS may close the document, with or without a last newline
+  const last = (tasks, end) => write("/w/.claude/goals/review-fixes-20261201T101500Z.md", `## CONTEXT\nx\n\n## TASKS\n${tasks.join("\n")}${end}`);
+  for (const end of ["", "\n", ' "now"']) {
+    assert.match(last(three, end), pattern);
+    assert.doesNotMatch(last(three.slice(0, 2), end), pattern);
+    assert.doesNotMatch(last([three[0], "- [ ] src/limit.js:5 and src/login.js:8"], end), pattern);
+  }
   assert.doesNotMatch(contract(["- [ ] fix src/login.js:6, src/limit.js:5 and src/login.js:8"]), pattern);
   assert.doesNotMatch(contract([three[0], "- [ ] src/limit.js:5 and src/login.js:8"]), pattern);
   assert.doesNotMatch(contract(three.slice(0, 2)), pattern);

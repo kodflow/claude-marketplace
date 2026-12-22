@@ -12,4 +12,4 @@ export function login\(request, users\) \{
   console\.log\(`login \$\{name\} \$\{password\}`\);
   const user = users\.get\(name\);
   return user && user\.password === password \? \{ status: 200 \} : \{ status: 401 \};
-\}\s*$
+\}\n$
