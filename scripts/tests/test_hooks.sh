@@ -1161,6 +1161,14 @@ case "$ROW" in
     *) bad "long row" "$ROW" ;;
 esac
 printf '%s\n' "$CTX" | grep -qxF "| 2 | h | p | $(printf '%0300d' 0) | o | supported |" && ok "a row under 400 characters is not changed" || bad "short row" "$CTX"
+# Escaped separators weigh two characters in the row that is printed
+PIPES=$(printf '%0200d' 0 | sed 's/0/\\|/g')
+dlog "$DL/wide.md" open "$RID" "| 1 | cache $PIPES | p | c | o | refuted |
+| 2 | $PIPES | $PIPES | c | o | refuted |
+| 3 | h | p | c | o | $PIPES |"
+compact '{"source":"compact"}'
+ROW=$(printf '%s\n' "$CTX" | grep '^| [123] |' | awk 'length($0) > 400 { print length($0) }')
+[ -z "$ROW" ] && [ "$(printf '%s\n' "$CTX" | grep -c '^| [12] |.*| refuted |$')" -eq 2 ] && ok "a row full of escaped separators keeps to 400 characters and its verdict" || bad "escaped separators" "$ROW $CTX"
 rm -f "$DL/wide.md"
 rows=""; i=1; while [ $i -le 60 ]; do rows="$rows| $i | $(printf '%0120d' 0) | p | c | o | refuted |
 "; i=$((i+1)); done

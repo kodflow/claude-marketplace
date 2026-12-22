@@ -145,7 +145,15 @@ EOF
     [ -n "$others" ] && printf 'Other open logs:%s\n' "$others"
     awk '
         function cut(s) { return length(s) > 400 ? substr(s, 1, 400) "..." : s }
-        function clip(s, m) { return length(s) > m ? substr(s, 1, m) "... " : s }
+        # In cutrow a \001 stands for \|, two characters once it is restored.
+        function len(s,   t) { t = s; return length(s) + gsub(/\001/, "", t) }
+        function first(s, m,   over) {
+            s = substr(s, 1, m)
+            for (over = len(s) - m; over > 0; s = substr(s, 1, length(s) - 1))
+                over -= substr(s, length(s)) == "\001" ? 2 : 1
+            return s
+        }
+        function clip(s, m) { return len(s) > m ? first(s, m) "... " : s }
         # A long row: its longest cells are clipped, and the last one, the verdict, stays.
         function cutrow(s,   c, n, m, i, size, out, end) {
             if (length(s) <= 400) return s
@@ -153,12 +161,12 @@ EOF
             n = split(s, c, "|"); if (c[n] ~ /^[ \t]*$/) n--
             end = "|" clip(c[n], 100) "|"
             for (m = 400; m > 10; m -= 10) {
-                size = length(end)
-                for (i = 2; i < n; i++) size += 1 + length(clip(c[i], m))
+                size = len(end)
+                for (i = 2; i < n; i++) size += 1 + len(clip(c[i], m))
                 if (size <= 400) break
             }
             for (i = 2; i < n; i++) out = out "|" clip(c[i], m)
-            if (length(out) + length(end) > 400) out = substr(out, 1, 396 - length(end)) "... "
+            if (len(out) + len(end) > 400) out = first(out, 396 - len(end)) "... "
             n = split(out end, c, "\001"); s = c[1]
             for (i = 2; i <= n; i++) s = s "\\|" c[i]
             return s
@@ -225,7 +233,7 @@ $open"
 4. Never commit on main/master — commit on a branch and open a PR. Never --no-verify, -n or core.hooksPath. A forced push (--force, -f, +refspec) is refused: use --force-with-lease. A subagent never merges and never pushes to the default branch; the main thread merges a PR as soon as its CI is green and it has reviewed it, without asking the user.
 5. Workflow: /search for facts, /kodflow-workflow:plan, then ONE of /challenge (approach arguable or risk high) or /refine (approach settled); each writes .claude/goals/<slug>.md and prints the text for /goal. /feature or /fix first when the work needs an issue, /kodflow-review:debug for a cause, /kodflow-review:review before merge.
 6. Before finishing: update the CLAUDE.md of every directory this session changed — `/kodflow-workflow:warmup update` convention, only what changed, at most 200 lines. The Stop hook reminds you once per directory.
-7. Recover state from .claude/plans/*.md (latest = current task), .claude/goals/*.md (directives), .claude/contexts/*.md (research), the issue of the branch the work is on (the one the task or the plan names, else the checked-out one), its number in the branch name, read on the forge with its comments (agreed scope; for a local subject, .claude/issues/*.md whose branch: is that branch, by git show <branch>:<path> when that branch holds it and is not checked out).
+7. Recover state from .claude/plans/*.md (latest = current task), .claude/goals/*.md (directives), .claude/contexts/*.md (research), the issue of the branch the work is on (the one the task or the plan names, else the checked-out one), its number in the branch name, read on the forge with its comments (agreed scope; for a local subject, .claude/issues/*.md whose branch: is that branch, by git show <branch>:<path>, or origin/<branch>:<path> without a local branch, when that branch holds it and is not checked out).
 8. Never delete anything under .claude/ or .devcontainer/ without explicit approval.
 Context was compacted: verify the task state before continuing.'
         dbg=$(_debug_log "${CWD:-$PROJECT_DIR}" "$PROJECT_DIR")
