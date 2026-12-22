@@ -12,8 +12,9 @@ allowed-tools:
 - Agent
 - AskUserQuestion
 - Write(docs/adr/feedback/**)
-- Write(//tmp/kodflow-anim-feedback.*/**)
-- Write(//**/var/folders/**/kodflow-anim-feedback.*/**)
+- Edit(//tmp/kodflow-anim-feedback.*/**)
+- Edit(//private/tmp/kodflow-anim-feedback.*/**)
+- Edit(//**/var/folders/**/kodflow-anim-feedback.*/**)
 - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/feedback-rules.py:*)
 - Bash(git rev-parse:*)
 - Bash(git -C:*)
@@ -36,6 +37,7 @@ rule an agent can follow second.
 `ROOT` is the project, `SCRATCH` a new, empty directory for this run only.
 Without these two lines above, run
 `bash "${CLAUDE_PLUGIN_ROOT}"/skills/_shared/scripts/session-root.sh anim-feedback` once.
+On Windows no path rule covers `SCRATCH`: writing a file there asks, and `-p` refuses it.
 Shell variables do not survive to the next command: below, `<root>` and
 `<scratch>` stand for these two values. Write them out in every command, file
 path and brief.

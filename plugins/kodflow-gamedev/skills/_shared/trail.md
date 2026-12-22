@@ -23,15 +23,15 @@ Persist the animation trail of <project root> into its permanent PR. Do not
 merge. Work only in a git worktree of your own.
 
 1. List the files to carry, from the main checkout, without changing it:
-   git -C <root> ls-files --others --exclude-standard -- docs/adr/feedback docs/anim
-   plus the ones modified there (git -C <root> diff --name-only -- docs/anim).
+   git -C "<root>" ls-files --others --exclude-standard -- docs/adr/feedback docs/anim
+   plus the ones modified there (git -C "<root>" diff --name-only -- docs/anim).
    docs/adr/feedback/.gitignore is one of them: carry it, it keeps the
    generated .RULES.md out of every other checkout.
    Never carry docs/adr/feedback/.RULES.md, a .tmp-* file, or anything else.
    Nothing listed: report "trail: nothing to carry" and stop.
-2. git -C <root> fetch origin. If origin has chore/anim-trail, add a worktree
+2. git -C "<root>" fetch origin. If origin has chore/anim-trail, add a worktree
    on it; otherwise create it from the default branch (read it:
-   git -C <root> symbolic-ref --short refs/remotes/origin/HEAD).
+   git -C "<root>" symbolic-ref --short refs/remotes/origin/HEAD).
    Worktree path: <repo parent>/.worktrees/<repo>-anim-trail.
 3. Copy the listed files into the worktree at the same paths. A feedback
    ADR that already exists there with other bytes is a conflict: stop and
