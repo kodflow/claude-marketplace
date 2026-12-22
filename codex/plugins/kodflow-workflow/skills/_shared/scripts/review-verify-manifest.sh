@@ -25,8 +25,9 @@
 # --print-claude-md prints the CLAUDE.md files that doc-sync asks for, one a
 # line, and exits 0. A name that holds a line break is printed as a JSON string.
 #
-# --print-sources FILE prints, of the paths in FILE, those of the working tree whose
-# class is code, config or iac. A zero byte ends each path, there and here.
+# --print-sources FILE prints, of the new files in FILE, those that are source, build or
+# infrastructure files by their name or extension. The others (a report, a log, a cache,
+# an unknown extension) are what tools write. A zero byte ends each path, there and here.
 #
 # manifest.json, written by review-manifest.sh:
 #   facts      the output of --print-facts
@@ -262,6 +263,30 @@ def classify(f):
     return "code"
 
 
+# A new file is a source only when its name says so: tools write any other extension.
+SOURCE = set("""go rs c h cc cpp cxx hpp hh hxx m mm java kt kts swift scala groovy gradle js jsx mjs cjs ts tsx mts cts
+vue svelte php cs fs vb css scss sass less dart zig py pyi pyx ipynb rb pl pm lua hs elm ml mli clj cljs ex exs erl hrl jl r
+nim cr d v sv vhd vhdl adb ads asm s sol sh bash zsh fish ksh bats ps1 psm1 bat cmd awk sql proto asn1 asn thrift graphql
+tf tfvars hcl nomad rego cue nix yaml yml toml ini env properties conf cfg mk mak cmake am ac in bzl bazel csproj fsproj
+vbproj sln props targets gemspec cabal service timer socket j2 tpl tmpl dockerfile""".split())
+SOURCE_NAME = re.compile(
+    r"(?:gnu)?makefile|(?:docker|container|jenkins|vagrant|rake|gem|pod|proc|just|tilt|earth|brew)file(?:\..*)?|justfile|"
+    r"build|workspace|configure|go\.(?:mod|work)|cmakelists\.txt|(?:requirements|constraints)[^/]*\.txt|"
+    r"(?:pom|build|ivy|web|androidmanifest)\.xml|"
+    r"(?:package|composer|deno|angular|nx|turbo|lerna|biome|renovate|vercel|global|nuget|cdk|manifest|project|"
+    r"[tj]sconfig[^/]*|appsettings[^/]*|\.[\w-]+rc|[^/]+\.config)\.json|\.[\w-]+rc")
+# Folders that only reports and caches have; a report of coverage holds scripts and styles.
+WRITTEN = re.compile(r"(?:^|/)(?:(?:htmlcov|lcov-report|\.nyc_output|test-results|playwright-report|allure-(?:results|report)|"
+                     r"__pycache__|\.[\w-]*cache)/|coverage/.*\.(?:js|css)$)")
+
+
+def is_source(f):
+    if classify(f) in ("binary", "lockfile", "generated", "vendored") or WRITTEN.search(f.path):
+        return False
+    name = os.path.basename(f.path).lower()
+    return bool(SOURCE_NAME.fullmatch(name)) or "." in name and name.rsplit(".", 1)[-1] in SOURCE
+
+
 if wanted == "sources":
     with open(manifest_path, "rb") as fh:
         asked = [p for p in fh.read().split(b"\0") if p]
@@ -275,7 +300,7 @@ if wanted == "sources":
             continue
         f = File("A", 0, text(p), text(p), "100644", "")
         f.binary, f.source = b"\0" in start, text(start)
-        if classify(f) in GATED:
+        if is_source(f):
             sys.stdout.buffer.write(p + b"\0")
     sys.exit(0)
 

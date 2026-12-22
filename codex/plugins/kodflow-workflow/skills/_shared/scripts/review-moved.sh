@@ -7,13 +7,14 @@
 #            the files of the diff (a file left out of the snapshot, one that cannot be
 #            read). It is not said later
 #   --made   end of the tools: add to it the new files that git does not follow and that
-#            are no code, config or iac (the classes of facts.json). The build and the
-#            tests made them; a new source file is a change
+#            are no source, build or infrastructure files by their name. The build and
+#            the tests made them (a report, a log, a cache); a new source is a change
 # Each one is written with a hash of its content: an edit of it is said.
 #
 # git compares, as `git status` does, with an index of $HEAD of its own: line endings,
 # links and filters are judged by the settings of the repository, and no flag of the
-# user's index (assume-unchanged, skip-worktree) hides a file. That index does not change. Never said: what git ignores, and the notes of the review (.claude/plans,
+# user's index (assume-unchanged, skip-worktree) hides a file. That index does not
+# change. Never said: what git ignores, and the notes of the review (.claude/plans,
 # logs, worktrees, review-learnings.md) unless the diff holds the file.
 #
 # Prints one line: nothing when the tree is the same, else what moved.
@@ -87,7 +88,7 @@ def stamp(p):
 
 
 def sources(files):
-    """Those of a class that a review reads, by the rules of the verifier."""
+    """Those that are source files by their name, by the rules of the verifier."""
     if not files:
         return set()
     listed = os.path.join(scratch, "new.%d" % os.getpid())
@@ -99,7 +100,7 @@ def sources(files):
     finally:
         os.remove(listed)
     if r.returncode:
-        raise OSError("classes of the new files")
+        raise OSError("kinds of the new files")
     return set(p for p in r.stdout.split(b"\0") if p)
 
 
