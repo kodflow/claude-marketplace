@@ -508,6 +508,20 @@ for line in 'source "/srv/Jane Doe/.zsh/claude-sessions.zsh"' "source '/srv/Jane
   run_setup $fakehome >/dev/null 2>&1 || true
   hasnt "migration : partie, « $line »" "$(<$fakehome/.zshrc)" ".zsh/claude-sessions.zsh"
 done
+# des tabulations valent des espaces : en retrait, après source, autour de &&
+for line in $'\tsource ~/.zsh/claude-sessions.zsh' $'source\t~/.zsh/claude-sessions.zsh' $'  \t.\t"/srv/Jane Doe/.zsh/claude-sessions.zsh"\t# old' \
+    $'[\t-r\t~/.zsh/claude-sessions.zsh\t]\t&&\tsource\t~/.zsh/claude-sessions.zsh\t'; do
+  print -r -- $line > $fakehome/.zshrc
+  run_setup $fakehome >/dev/null 2>&1 || true
+  hasnt "migration : partie, « ${(V)line} »" "$(<$fakehome/.zshrc)" ".zsh/claude-sessions.zsh"
+done
+for line in $'\tsource\t'"$f" $'if\t[ -r '"$f"$' ]\t&&\t:;\tthen\tsource\t'"$f; fi"; do
+  print -r -- $line > $fakehome/.zshrc
+  has "install : présente avec « ${(V)line} »" "$(run_setup $fakehome 2>&1)" "ok      $fakehome/.zshrc"
+done
+print -r -- $'\t[\t-r "'"$f"$'" ]\t&&\tsource\t"'"$f"$'"\t# kodflow-shell\t' > $fakehome/.zshrc
+run_setup $fakehome --uninstall >/dev/null 2>&1 || true
+is "--uninstall : notre ligne retouchée avec des tabulations part" "$(<$fakehome/.zshrc)" ""
 print -r -- $mine > $fakehome/.zshrc
 print -r -- '# source "/srv/Jane Doe/.zsh/claude-sessions.zsh"
 alias ed2="vim \"/srv/Jane Doe/.zsh/claude-sessions.zsh\""' >> $fakehome/.zshrc

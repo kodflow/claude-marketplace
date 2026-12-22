@@ -34,11 +34,11 @@ MARKER='# kodflow-shell'
 # line of the user's that only names one of them is not ours. No backslash:
 # `awk -v` reads it as an escape.
 OUR_NOTE="^$MARKER — "
-OUR_LINE="^ *[[] -r \".*/kodflow-shell/shell/claude-sessions[.]zsh\" []] && source \".*\" $MARKER *$"
-OLD_LINE="^ *([[] -[a-z] ([^ ]+|\"[^\"]*\"|'[^']*') []] *&& *)?(source|[.]) +([^ ;&|]*|\"[^\"]*|'[^']*)[.]zsh/claude-sessions[.]zsh[\"']? *(#.*)?$"
+OUR_LINE="^[[:blank:]]*[[][[:blank:]]+-r[[:blank:]]+\".*/kodflow-shell/shell/claude-sessions[.]zsh\"[[:blank:]]+[]][[:blank:]]+&&[[:blank:]]+source[[:blank:]]+\".*\"[[:blank:]]+${MARKER}[[:blank:]]*$"
+OLD_LINE="^[[:blank:]]*([[][[:blank:]]+-[a-z][[:blank:]]+([^[:blank:]]+|\"[^\"]*\"|'[^']*')[[:blank:]]+[]][[:blank:]]*&&[[:blank:]]*)?(source|[.])[[:blank:]]+([^[:blank:];&|]*|\"[^\"]*|'[^']*)[.]zsh/claude-sessions[.]zsh[\"']?[[:blank:]]*(#.*)?$"
 # A line that loads our copy, as the user may have changed it or commented it out:
 # an alias or a sentence that only names the file is not one.
-LOADS="^[[:blank:]#]*((if +)?([[]+|test) .*(&&|;) *(then +)?)?(source|[.]) +([^ ;&|]*|\"[^\"]*|'[^']*)/kodflow-shell/shell/claude-sessions[.]zsh[\"']? *([;&|#].*)?$"
+LOADS="^[[:blank:]#]*((if[[:blank:]]+)?([[]+|test)[[:blank:]].*(&&|;)[[:blank:]]*(then[[:blank:]]+)?)?(source|[.])[[:blank:]]+([^[:blank:];&|]*|\"[^\"]*|'[^']*)/kodflow-shell/shell/claude-sessions[.]zsh[\"']?[[:blank:]]*([;&|#].*)?$"
 
 QUIET=0; CHECK=0; UNINSTALL=0
 for a in "$@"; do
