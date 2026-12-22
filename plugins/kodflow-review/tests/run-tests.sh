@@ -280,6 +280,17 @@ check "no ref, no FETCH_HEAD" "$(frozen "$C")" "$I0"
 ME=bob setup "$C" "#7"; check "another author: third party" "$RC $THIRD_PARTY" "0 1"; eval "$CLEANUP"
 setup "$C" "https://github.com/grp/sub/pro.j/pull/7/files"; check "a URL" "$RC $PR $HEAD" "0 7 $P7"; eval "$CLEANUP"
 setup "$C" "https://github.com/else/where/pull/7"; check "the URL of another repository is refused" "$RC" 5
+# The same path on another host is another repository, unless ssh names that host.
+printf '#!/bin/sh\ncase "$*" in *work.gh*) echo "hostname ssh.github.com" ;; *) echo "hostname $3" ;; esac\n' > "$R/bin/ssh"; chmod +x "$R/bin/ssh"
+U=https://github.com/grp/sub/pro.j/pull/7
+on() { gt "$C" remote set-url origin "$1"; setup "$C" "$2"; }
+on git@github.com:grp/sub/pro.j.git https://github.example.com/grp/sub/pro.j/pull/7
+check "the same path on another host: refused, both hosts named" "$RC $(printf '%s\n' "$OUT" | grep -c 'grp/sub/pro.j of github.example.com is not .* origin on github.com$')" "5 1"
+on https://localhost/grp/sub/pro.j.git "$U"; check "a host without a dot behind https is no ssh alias" "$RC" 5
+on ssh://git@altssh.github.com:443/grp/sub/pro.j.git "$U"; check "the ssh name of the same forge" "$RC $HEAD $(printf '%s\n' "$OUT" | grep -c 'ssh alias')" "0 $P7 0"; eval "$CLEANUP"
+on git@GitHub.com:grp/sub/pro.j.git "$U"; check "a host in capitals" "$RC $HEAD" "0 $P7"; eval "$CLEANUP"
+for a in work work.gh; do on "git@$a:grp/sub/pro.j.git" "$U"; check "an ssh alias, and it is said ($a)" "$RC $HEAD $(printf '%s\n' "$OUT" | grep -c "origin, on the ssh alias $a, is taken for github.com")" "0 $P7 1"; eval "$CLEANUP"; done
+rm "$R/bin/ssh"; gt "$C" remote set-url origin git@github.com:grp/sub/pro.j.git
 # origin is a fork that has its own requests 7 and 9; the URL names upstream.
 gt "$D" switch -q -c nine; echo n > "$D/nine.sh"; save "$D"; P9=$(git -C "$D" rev-parse HEAD); gt "$D" push -q "$SRV" "HEAD:refs/pull/9/head"
 mkdir -p "$R/srv/me"; git clone -q --bare "$D" "$R/srv/me/pro.j.git" 2>/dev/null
@@ -410,6 +421,27 @@ want_out "nor a shell call of the Makefile" 'X := $(shell touch touched; sleep 3
 check "and it did not run either" "$([ -e "$W/touched" ] || echo none)" none
 want_run "a plain recipe with variables, comments and a prerequisite" 'BIN ?= true\nARGS = ./... # all\n.PHONY: lint vet\nlint: vet\n\t@# not --fix\n\t$(BIN) $(ARGS)\nvet:\n\t@true \\\n\t  x\n'
 want_run "a value from the shell" 'FILES := $(shell echo a)\nlint:\n\t@true $(FILES)\n'
+want_out "a command that the shell gives" 'lint: ; $(shell cat lint-command)\n' "$TEXT"
+want_out "an argument that a file gives" 'A := $(shell cat opts)\nlint:\n\t@true $(A)\n' "$TEXT"
+want_out "a find that prints files" 'lint:\n\t@true $(shell find . -name o -exec cat {} +)\n' "$TEXT"
+want_out "a file list as the command" 'lint:\n\t@$(wildcard *.sh)\n' "$TEXT"
+want_out "a file name in an option" 'lint:\n\t@true --$(wildcard f*)\n' "$TEXT"
+want_out "a file function" 'lint:\n\t@true $(file < opts)\n' "$TEXT"
+want_run "a list of files or packages as arguments" 'P := $(shell go list ./... | grep -v /vendor/)\nlint:\n\t@true $(P) $(wildcard *.sh) $(shell find . -name "*.sh" -not -path "./x/*")\n'
+mkdir -p "$W/m/bin"; printf '#!/bin/sh\n' > "$W/m/bin/tool"; chmod +x "$W/m/bin/tool"
+want_run "a tool in a folder that the shell gives" 'B := $(shell pwd)/m/bin\nT = $(B)/tool\nlint:\n\t@$(T) run\n'
+want_run "a tool found on the path, or its default" 'T := $(shell command -v true 2>/dev/null || echo m/bin/tool)\nlint:\n\t@$(T) run\n'
+rm -r "$W/m/bin"
+want_out "a fix by a substitution reference" 'M = check\nlint:\n\t@true --$(M:check=write) .\n' 'its recipe changes files (--write)'
+want_out "or by patsubst" 'M = check\nlint:\n\t@true --$(patsubst che%%,wri%%,$(M:%%ck=%%te)) .\n' 'its recipe changes files (--write)'
+want_out "a substitution in what the shell gives" 'M = $(shell pwd)\nlint:\n\t@true $(M:a=b)\n' "$TEXT"
+want_run "a substitution that changes nothing of note" 'S = a.c b.c\nlint:\n\t@true $(S:.c=.h) $(S:%%.c=%%.o)\n'
+want_out "a pattern rule for a target without a recipe" 'lint:\n%%:\n\t@black .\n' "$TEXT"
+want_out "a suffix rule for one" '.SUFFIXES: .in .out\nlint: a.out\n\t@true\na.out:\n.in.out:\n\t@black .\n' "$TEXT"
+echo true > "$W/lint.sh"; want_out "a rule of make itself" 'lint:\n' "$TEXT"; rm "$W/lint.sh"
+want_run "an empty recipe beside a pattern rule" 'lint: ;\n%%:\n\t@black .\n'
+want_run "a phony target takes no pattern rule" '.PHONY: lint\nlint: vet\nvet:\n\t@true\n%%:\n\t@black .\n'
+want_run "a pattern rule for other names" 'lint: vet\nvet:\n\t@true\n%%.pb.go: %%.proto\n\t@protoc $<\n'
 want_run "another target through make" 'lint:\n\t@$(MAKE) --no-print-directory vet\nvet:\n\t@true\n'
 want_out "a fix in a prerequisite" 'lint: fmt\n\t@true\nfmt:\n\tblack .\n' 'its recipe changes files (black)'
 want_out "a fix in a variable" 'A = --fix\nB = run $(A)\nlint:\n\ttrue $(B)\n' 'its recipe changes files (--fix)'
@@ -427,6 +459,10 @@ pkg '"lint": "npm run lint:js && true", "lint:js": "eslint --fix ."'; want_out "
 pkg '"lint": "true", "prelint": "eslint --fix ."'; want_out "in the one that runs before" "$NPM" 'its recipe changes files (--fix)'
 pkg '"lint": "run-s lint:*", "lint:a": "true", "lint:b": "prettier --write ."'; want_out "in one named by a pattern" "$NPM" 'its recipe changes files (--write)'
 pkg '"lint": "eslint .", "format": "prettier --write ."'; want_run "a fix that lint does not call" "$NPM"
+pkg '"lint": "eslint --fix ."'; for o in "--loglevel warn" "-x y"; do want_out "an option that may take a value ($o)" "lint:\n\tnpm $o run lint\n" "$TEXT"; done
+want_out "a script that a variable of the shell names" 'lint:\n\tfor s in lint; do npm run $$s; done\n' "$TEXT"
+for o in -s --silent --no-audit --loglevel=warn; do want_out "an option without one ($o)" "lint:\n\tnpm $o run lint\n" 'its recipe changes files (--fix)'; done
+pkg '"lint": "eslint ."'; want_out "an option that nobody knows" 'lint:\n\tnpm --unknown run lint\n' "$TEXT"; want_run "npm run -s lint" 'lint:\n\tnpm run -s lint\n'
 want_out "a script of another package.json" 'lint:\n\tnpm --prefix web run lint\n' "$TEXT"
 rm "$W/package.json" "$R/bin/npm"
 want_out "a prerequisite without a plain rule" 'lint: lint-a\nlint-%%:\n\t@true\n' "$TEXT"
@@ -481,6 +517,21 @@ check "that file is not held against the review" "$(manifest_moved)" 0
 echo 2 > "$Q/want"; check "a file outside the diff changed after the setup" "$(row)" "changed: want"
 echo 1 > "$Q/want"; echo x > "$Q/conftest.py"; check "a new one that git does not follow" "$(row)" "changed: conftest.py"
 rm "$Q/conftest.py"; check "both put back" "$(row)" "same: "
+printf 'test:\n\t@echo x > made.py; echo x > made.txt\n' > "$R/mk"; cp "$Q/Makefile" "$R/mk.kept"
+echo y > "$Q/made.txt"; check "a file of the tools edited after them" "$(manifest_moved)" 1
+row >/dev/null; check "and taken again as theirs in the next run" "$(row) $(manifest_moved)" "same:  0"; rm -f "$Q/made.txt"
+cp "$R/mk" "$Q/Makefile"; save "$Q"; again; check "a new source file that appears while the tools run" "$(row)" "changed: made.py"; rm -f "$Q/made.py" "$Q/made.txt"
+cp "$R/mk.kept" "$Q/Makefile"; save "$Q"; again; row >/dev/null
+# The flags of the user's index hide nothing.
+for f in assume-unchanged skip-worktree; do
+    git -C "$Q" update-index --$f want; echo 3 > "$Q/want"; I0=$(git -C "$Q" ls-files -v | cksum)
+    check "an edit outside the diff under $f" "$(row)" "changed: want"; echo 1 > "$Q/want"
+    check "put back, the user's flag still there" "$(row) $(git -C "$Q" ls-files -v | cksum)" "same:  $I0"
+    mv "$Q/want" "$R/want.kept"; check "the file removed" "$(manifest_moved)" 1; mv "$R/want.kept" "$Q/want"
+    echo 4 > "$Q/want"; rm -f "$Q/made.txt"; again; check "one that differed before the setup" "$(manifest_moved)" 0
+    echo 5 > "$Q/want"; check "and is edited since" "$(manifest_moved)" 1; echo 1 > "$Q/want"
+    git -C "$Q" update-index --no-$f want; rm -f "$Q/made.txt"; again; row >/dev/null
+done
 mkdir -p "$Q/.claude/plans"; echo p > "$Q/.claude/plans/review-fixes.md"; check "the notes of the review do not count" "$(row)" "same: "
 echo c > "$Q/m.sh"; check "a reviewed file that changes after the tools" "$(manifest_moved)" 1
 echo b > "$Q/m.sh"; check "and put back" "$(manifest_moved)" 0
@@ -502,6 +553,9 @@ check "a file that the setup left out" "$(row)" "same: "; rm -f "$Q/big.bin" "$Q
 echo 2 > "$Q/in/a.sh"; echo 2 > "$Q/out/b.sh"; save "$Q"
 if git -C "$Q" sparse-checkout set in tool >/dev/null 2>&1; then
     again; check "a changed file outside a sparse checkout is said as such" "$(row)" "changed: not in this sparse checkout, run git sparse-checkout disable: out/b.sh"
+    git -C "$Q" sparse-checkout set tool >/dev/null 2>&1; rm -f "$Q/made.txt"; echo 3 > "$Q/tool/x.sh"; save "$Q"; setup "$Q" "HEAD~1..HEAD"
+    check "a sparse checkout whose files outside are not in the diff" "$(row | cut -c1-5)" "same:"
+    mkdir -p "$Q/in"; echo 9 > "$Q/in/a.sh"; check "one of them written by hand" "$(manifest_moved)" 1; rm -r "$Q/in"
     git -C "$Q" sparse-checkout disable
 fi
 
@@ -547,11 +601,12 @@ report '.reviewed[0].file = "'"$M"'/p/a.go" | .reviewed[1].file = "./p/a.go" | .
 report 'del(.claude_md) | del(.findings)'; jq -n '{status: "complete", claude_md: [{path: "CLAUDE.md", status: "current", line: "more"}]}' > "$SCRATCH/reports/claude-md.json"
 manifest; says "the CLAUDE.md files in a report of their own" 0 .; rm "$SCRATCH/reports/claude-md.json"
 report '.status = "incomplete" | .reviewed |= .[0:2]'; mv "$SCRATCH/reports/r1.json" "$SCRATCH/reports/r0.json"
+jq -n '[{name: "r0"}, {name: "r1"}]' > "$SCRATCH/dispatched.json"
 report '.reviewed |= .[2:]'; manifest; says "a second report beside an unfinished one" 1 'report r0: status is incomplete'
 report '.reviewed |= .[2:] | .replaces = "r0"'; manifest; says "one that replaces it: what both read counts" 0 .
 report '.reviewed |= .[2:] | .replaces = "r0" | .status = "incomplete"'; manifest; says "an unfinished one replaces nothing" 1 'report r0: status is incomplete'
-jq -n '{status: "complete", replaces: ["r1"]}' > "$SCRATCH/reports/r2.json"; manifest; says "a replacement of a replacement" 0 .
-rm "$SCRATCH/reports/r0.json" "$SCRATCH/reports/r2.json"
+jq -n '{status: "complete", replaces: ["r1"], reviewed: [{file: "p/a.go", symbol: "F1", line: 9, checked: "read once more"}]}' > "$SCRATCH/reports/r2.json"; echo '[{"name": "r2"}]' > "$SCRATCH/dispatched-2.json"; manifest; says "a replacement of a replacement" 0 .
+rm "$SCRATCH/reports/r0.json" "$SCRATCH/reports/r2.json" "$SCRATCH/dispatched-2.json"
 # Who was sent is told apart from who reported.
 sent() { jq -n "$1" > "$SCRATCH/dispatched.json"; }
 report; rm "$SCRATCH/dispatched.json"; NOLIST=1 manifest; says "no list of the reviewers sent" 1 'no dispatched.json'
@@ -567,8 +622,14 @@ jq '.reviewed = [["F1",9,"no caller gives it user input"],["F2",18,"nothing from
 manifest; says "one that covers all of it" 0 .
 rm "$SCRATCH/reports/sec-2.json"; manifest; says "a second list counts as the first" 1 'reviewer sec-2 was sent'
 rm "$SCRATCH/dispatched-2.json"
-sent '[]'; manifest; says "a report, and an empty list of reviewers" 1 'report r1: no reviewer is named in dispatched.json'
+sent '[]'; manifest; says "a report, and an empty list of reviewers" 1 'report r1: not named in dispatched.json'
 mv "$SCRATCH/reports/r1.json" "$SCRATCH/reports/main.json"; manifest; says "unless it is that of the session itself" 0 .
+cp "$SCRATCH/reports/main.json" "$SCRATCH/reports/other.json"; jq -n '{status: "complete", claude_md: []}' > "$SCRATCH/reports/claude-md.json"
+jq '.reviewed |= .[0:1]' "$SCRATCH/reports/main.json" > "$SCRATCH/reports/r1.json"; mv "$SCRATCH/reports/main.json" "$SCRATCH/main.kept"; sent '[{name: "r1"}]'
+manifest; says "a report that nobody was sent for, beside one that was" 1 'report other: not named in dispatched.json'
+check "and that one alone, not the reports of the session" "$(jq -c '.uninspected | length' "$SCRATCH/manifest.json")" 1
+verify; says "and it cannot be approved either" 2 'FAIL (approval)'
+rm "$SCRATCH/reports/other.json" "$SCRATCH/reports/r1.json" "$SCRATCH/reports/claude-md.json"; mv "$SCRATCH/main.kept" "$SCRATCH/reports/main.json"
 sent '{}'; manifest; says "an object is no list" 1 'dispatched.json cannot be read: not a list of reviewers'
 sent '[{name: "sec", files: ["p/a.go"]}]'; jq -n '{status: "complete", reviewed: [], findings: []}' > "$SCRATCH/reports/sec.json"
 manifest; says "a complete report that names nothing read" 1 'report sec: status complete, nothing read'
@@ -596,6 +657,8 @@ mv "$DET/kept" "$DET/_table.tsv"; manifest; says "back to a full run" 0 .
 # The row that review-tiers.sh writes is the one the verifier refuses.
 cp "$M/p/a.go" "$R/man.kept"; echo '// later' >> "$M/p/a.go"; tiers; manifest; says "a file edited after the setup, from the tools to the verifier" 1 'tree: not that of the setup (p/a.go)'
 cp "$R/man.kept" "$M/p/a.go"; tiers; manifest; says "and put back" 0 .
+echo '// later' >> "$M/p/a.go"; verify; says "a file edited after the manifest" 1 'the tree is not that of the setup (p/a.go)'
+cp "$R/man.kept" "$M/p/a.go"; verify; says "and put back, for the verifier alone" 0 '^COVERAGE LISTED$'
 
 echo "== review-verify-manifest: what is to be read"
 toread() { jq -c --arg p "$1" '.files[] | select(.path == $p) | .to_read' "$SCRATCH/facts.json"; }
@@ -631,6 +694,11 @@ check "methods with parameters" "$(toread p.ts)" '["P@1-9","parse@2-2","long@3-8
 entries p.ts P 1; says "the class does not cover them" 1 'not reviewed: parse@2-2, long@3-8'
 printf 'int first(void) { return 1; }\n\nint second(int x)\n{\n\treturn x;\n}\n' > "$Q/m.c"; one m.c
 check "C functions of a new file" "$(toread m.c)" '["first@1-1","second@3-6"]'
+printf 'function f(o = {})\n{\n  return o.v;\n}\n\nfunction g(a = {}, b = "}") { return a; }\n\nfunction h(\n  a = {}, b\n) {\n  return b;\n}\n' > "$Q/b.js"; one b.js
+check "braces among the arguments are not the body" "$(toread b.js)" '["f@1-4","g@6-6","h@8-12"]'
+entries b.js f 3 g 6 h 11; says "a line of that body counts for its function" 0 .
+printf 'function f<T = {}>(o: { a: T } = {}): { a: T }\n{\n  return o;\n}\n\nfunction g(o: { a: number }): void;\nfunction k() {}\n' > "$Q/b.ts"; one b.ts
+check "nor those of a type" "$(toread b.ts)" '["f@1-4","g@6-6","k@7-7"]'
 printf 'defmodule M do\n  defp go(x), do: x\nend\n' > "$Q/m.ex"; one m.ex
 check "a language without known functions: the hunk" "$(toread m.ex)" '["@1-3"]'
 printf 'class M {\n  odd = 1\n}\n' > "$Q/t.ts"; one t.ts; check "a type without a function: the hunk, any name" "$(toread t.ts)" '["@1-3"]'
