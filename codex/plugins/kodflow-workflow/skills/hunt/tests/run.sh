@@ -70,6 +70,13 @@ hunt-ledger append pay state '{"to":"done"}' >/dev/null; hunt-ledger owner pay -
 check "once the first hunt is released the slug is free" hunt-ledger init pay-core
 hunt-ledger init pay >/dev/null 2>&1
 check "a slug that is the start of another hunt's is refused" test $? -eq 1
+# Two hunts registered side by side before the check existed.
+hunt-ledger append pay-core agent '{"id":"a"}' >/dev/null
+jq -c '.hunts += [(.hunts[] | select(.slug == "pay-core") | .slug = "pay")]' "$S/active.json" >"$T/act" && cp "$T/act" "$S/active.json"
+check "a registered hunt is resumed beside one with a near slug" hunt-ledger init pay-core
+: >"$S/pay-core/ledger.jsonl"
+hunt-ledger init pay-core >/dev/null 2>&1
+check "  but not once its ledger is empty: that is a new hunt" test $? -eq 1
 
 new_hunt torn
 for k in start agent state; do hunt-ledger append torn "$k" '{"to":"hunting"}' >/dev/null; done
@@ -372,6 +379,10 @@ for at in " checkout -q --detach " " rebase -q " " checkout -q hunt/s " " reset 
     "$SW" "$(git -C "$T/up" rev-parse main)"
 done
 
+git -C "$SW" checkout -q --detach && echo half >"$SW/f"
+check "abort integ clears what a half-done checkout left" hunt-git s r abort integ
+check "  and the worktree is clean, on its branch" test -z "$(git -C "$SW" status --porcelain)" -a "$(git -C "$SW" symbolic-ref --short HEAD)" = hunt/s
+
 # Two hunts of one clone that sync at the same moment.
 mkdir -p "$S/t"; cp "$S/s/scope.json" "$S/t/scope.json"; hunt-ledger init t >/dev/null; approve t
 hunt-git t r integ-init main >/dev/null
@@ -534,8 +545,16 @@ hunt-ledger append w label '{"repo":"r","issue":5,"label":"reopened"}' >/dev/nul
 hunt-ledger append w label '{"repo":"r","issue":5,"label":"fixed-local"}' >/dev/null
 hunt-push w >/dev/null 2>&1
 check "a decision taken since no longer waives the cell" test $? -eq 1
+hunt-ledger append w label '{"repo":"r","issue":5,"label":"hunt:off-topic"}' >/dev/null
+hunt-ledger append w closed '{"repo":"r","issue":5,"since_sha":"abc"}' >/dev/null
+hunt-push w >/dev/null 2>&1
+check "nor does an issue closed since" test $? -eq 1
 hunt-ledger append w decision '{"repo":"r","issue":5,"title":"keep or drop","question":"?"}' >/dev/null
 hunt-ledger append w label '{"repo":"r","issue":5,"label":"hunt:needs-decision"}' >/dev/null
+# Fixed, then a decision asked on it: not to be closed.
+hunt-ledger append w label '{"repo":"r","issue":6,"label":"fixed-local"}' >/dev/null
+hunt-ledger append w decision '{"repo":"r","issue":6,"title":"x","question":"?"}' >/dev/null
+hunt-ledger append w label '{"repo":"r","issue":7,"label":"hunt:fixed-local"}' >/dev/null
 from=$(hunt-ledger read w | tail -n 1 | jq .seq)
 jq -cn --argjson f "$from" '$f + range(1; 1201) | {seq:., ts:1, kind:"job", label:"witness c1 with a label of a usual length",
   rc:0, exclusive:false, waited_ms:0, run_ms:10, concurrency:1}' >>"$S/w/ledger.jsonl"
@@ -544,6 +563,8 @@ check "the ledger is larger than one argument may be" test "$(wc -c <"$S/w/ledge
 check "hunt-push pushes with a waived cell and a long ledger" hunt-push w
 check "the MR lists the waived issue as not fixed, and does not close it" \
   bash -c 'b=$(jq -r .body "$0"); grep -q "Not fixed" <<<"$b" && grep -q "Issue #5:" <<<"$b" && ! grep -qiE "(clos|fix|resolv)[a-z]*:? +#5" <<<"$b"' "$S/w/forge-local/r/mrs/1.json"
+check "it closes the fixed issue, not the one that waits for a decision since" \
+  test "$(jq -r .body "$S/w/forge-local/r/mrs/1.json" | grep '^Closes' | paste -sd ' ' -)" = "Closes #7"
 
 echo "== scope bound to its approval"
 mkdir -p "$S/sb"

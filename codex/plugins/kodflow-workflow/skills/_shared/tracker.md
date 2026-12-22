@@ -14,7 +14,7 @@ show its output when they load; run it yourself only when no output was shown
 or after the branch changed:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb"/skills/_shared/scripts/detect-tracker.sh
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/_shared/scripts/detect-tracker.sh
 ```
 
 Then resolve the destination in this order. **Stop at the first that answers.**
@@ -30,6 +30,10 @@ The note store wins when present because it is the only destination that
 survives the repository being renamed, moved, or mirrored. When it is present
 **and** the repo has a forge, write to both: the note carries the full exchange,
 the issue carries the summary and the link. Say which destinations you used.
+
+`--local` forces row 4 and calls no forge at any step: no search, no issue read,
+no `git fetch`, no visibility lookup. A sentence below that asks for one of them
+does not apply.
 
 **Never invent a note-store tool name.** If nothing in your tool list matches,
 the note store is absent — go to 2. Announcing "saved to the note store" without a tool
@@ -130,11 +134,16 @@ duplicate. Resolve the existing subject in this order:
 
 1. `BRANCH_ISSUE` from the detector names a candidate, not the subject. Read
    that issue's title and body: same subject, it is a re-run; different subject,
-   go on to items 2 and 3; unclear, ask with both titles.
+   go on to items 2 to 4; unclear, ask with both titles.
 2. For the local destination, a ledger whose slug or title matches the new
-   argument, in the checkout or on a branch: the state lists both, the second as
-   `<branch>:<path>`. Read that one with `git show <branch>:<path>`.
-3. An open issue on the forge whose title matches closely — search before
+   argument, in the checkout or on a branch (`<ref>:<path>` in the state, read
+   with `git show <ref>:<path>`). Listed in both, the texts differ: read both, the
+   later sections can be in either. The subject's branch is the second field of
+   the line, not `<ref>`.
+3. For a note store, a note whose title matches closely: search it before
+   creating, with or without a forge. A subject kept only there has no issue
+   number in its branch, so nothing else finds it.
+4. An open issue on the forge whose title matches closely — search before
    creating. **Always search.** A duplicate issue is the most common and most
    annoying failure of a skill like this.
 
@@ -142,8 +151,9 @@ When a subject is found:
 
 - **The issue body is never rewritten.** It is the record of the original
   understanding, and overwriting it destroys exactly what makes the trail useful.
-- The new exchange becomes **a comment** on the issue, and, for the local
-  destination, a dated section in the ledger.
+- The new exchange becomes **a comment** on the issue, a dated section appended
+  to the note when there is one, and, for the local destination, a dated section
+  in the ledger.
 - Only if the user explicitly asks to correct the original — "the description is
   wrong" — do you edit the body, and then you first post a comment quoting what
   it said before.
@@ -184,6 +194,7 @@ git branch --no-track "<kind>/<iid>-<slug>" origin/HEAD
 |-----------|--------|
 | `git fetch` or `git remote set-head` fails, or there is no `origin` | Ask which branch to start from. Never guess it. |
 | Branch already exists | Leave it, say so. Do not recreate. |
+| `--local` | No remote call: only `git branch --no-track "<kind>/<slug>" origin/HEAD`, and say it starts from the last fetched state. No `origin/HEAD` here: ask, as above. |
 | No issue number (local draft destination) | Use `<kind>/<slug>` with no number, and say the branch is not linked to any tracker. |
 
 ---
@@ -330,7 +341,7 @@ what this run adds, show the comment and its target, wait for a yes, post it
 (§3 shape). Nothing new: say so and stop.
 
 **Hand-off.** Print: `Issue #<iid>, branch <branch>.` (for the local
-destination, add `ledger .claude/issues/<slug>.md`). Then: whoever delivers
+destination, add `ledger <absolute path>`, or `ledger <ref>:<path>`). Then: whoever delivers
 puts `Closes #<iid>` in the pull or merge request body when the change
 completes the issue, `Refs #<iid>` otherwise; copy that line into the
 subagent's brief.

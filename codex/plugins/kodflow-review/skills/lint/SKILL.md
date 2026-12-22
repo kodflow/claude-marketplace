@@ -11,7 +11,7 @@ metadata:
   generated-from: plugins/*/skills/lint
   argument-hint: '[path] [--check] [--changed]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r569f9f15c594`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rf8eccfbf5552`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /lint - Multi-Language Linting
@@ -20,7 +20,7 @@ the arguments
 
 Detection result of this repository (JSON from `detect-project.sh`):
 
-!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r569f9f15c594"/skills/_shared/scripts/detect-project.sh || true`
+!`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rf8eccfbf5552"/skills/_shared/scripts/detect-project.sh || true`
 
 Use the library-documentation tool and `query-docs` to check a linter rule or a framework's lint configuration.
 

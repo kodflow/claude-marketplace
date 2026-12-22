@@ -74,7 +74,8 @@ instead of its output, run it once.
 Destination per `../_shared/tracker.md` §1; existing-subject check per §3. The
 state was taken when the skill loaded: after a branch change, run
 `detect-tracker.sh` again.
-**Search the forge for an open issue with a similar symptom before creating** —
+**Search the forge for an open issue with a similar symptom, and the note store when
+there is one, before creating** (no forge under `--local`) —
 duplicate bug reports are worse than duplicate features, because two people then
 investigate the same thing without knowing.
 
@@ -205,7 +206,8 @@ The defect is already tracked. Append what this run learned:
 - a related failure that turns out to be the same defect
 
 Show the comment and the issue it goes to, and wait for a yes, as in phase 2.
-Then post it, and for the local destination add a dated ledger section. Nothing
+Then post it, and add a dated section to the note, or to the ledger for the local
+destination. Nothing
 new → say so and stop.
 
 **Exploitable defect:** the reproduction, the root cause and every other detail
@@ -226,7 +228,7 @@ branch until a later run adds the steps.
 
 Print the hand-off lines of `../_shared/tracker.md` §8 (issue, branch, `Closes`
 or `Refs`), then: `/debug "<observed>"`, with `, issue #<iid>`,
-`, branch <branch>` and `, ledger .claude/issues/<slug>.md` added only when they
+`, branch <branch>` and `, ledger <path>` added only when they
 exist, and `, not yet reproduced: find the steps first` for a report without
 steps. On the user's go,
 invoke it with the Skill tool under that full name and the same text
@@ -237,7 +239,7 @@ then isolate. Once the cause is proven, run this skill again to record it.
 | State | Next |
 |-------|------|
 | cause proven, fix obvious | on the user's go, dispatch the subagent on `<branch>`; with no branch (`--no-branch`), first ask which one to use or to create |
-| cause proven, fix arguable | `/plan`, then `/challenge` or `/refine` |
+| cause proven, fix arguable | `/plan "<title> (issue #<iid>, branch <branch>)"`, then `/challenge` or `/refine` |
 
 `debug` enforces no-fix-without-root-cause. Send it there rather
 than patching the symptom from here.

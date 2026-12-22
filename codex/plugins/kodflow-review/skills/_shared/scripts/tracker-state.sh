@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # The state /feature and /fix need before they start: what detect-tracker.sh
 # reports, then one line for each of the 20 most recent ledger files, and one for
-# each of 20 more that only the tip of a local feature/* or fix/* branch holds:
+# each of 20 more that a local feature/* or fix/* branch holds and the checkout
+# lacks, or holds with another text:
 #   LEDGER <path> | <branch> | <title>
-#   LEDGER <branch>:<path> | <branch> | <title>
-# The title, and the branch of a file in the checkout, come from the front
-# matter, empty when absent. Injected into the skill when it loads.
+#   LEDGER <ref>:<path> | <branch> | <title>
+# <branch> and <title> come from the front matter, empty when absent. <ref> is
+# only where the file was read: a branch cut later inherits the ledgers of the
+# others. The copy of the subject's own branch is the one listed, when it exists.
+# Injected into the skill when it loads.
 #
 # It takes no argument, reads only, and always exits 0 so that the skill loads
 # even outside a repository.
@@ -19,13 +22,14 @@ dir=$(printf '%s\n' "$out" | sed -n 's/^LEDGER_DIR=//p')
 root=$(printf '%s\n' "$out" | sed -n 's/^REPO_ROOT=//p')
 [ -n "$dir" ] && [ -n "$root" ] || exit 0
 
-entry() { # path [branch]: the line of the ledger on stdin
-  awk -v path="$1" -v branch="${2:-}" '
+entry() { # path: the line of the ledger on stdin
+  awk -v path="$1" '
     function value(   v) { v = $0; sub(/^[a-z]+:[ \t]*/, "", v); sub(/[ \t]+$/, "", v); return v }
     { sub(/\r$/, "") }
     NR == 1 { if ($0 != "---") exit; next }
     $0 == "---" { exit }
-    /^branch:/ { if (branch == "") branch = value() }
+    /^branch:/ { branch = value(); sub(/[ \t]+#.*$/, "", branch)
+      if (branch ~ /^".*"$/ || branch ~ /^\047.*\047$/) branch = substr(branch, 2, length(branch) - 2) }
     /^title:/ { title = value() }
     END { printf "LEDGER %s | %s | %s\n", path, branch, substr(title, 1, 120) }'
 }
@@ -36,19 +40,36 @@ ls -t "$dir"/*.md 2>/dev/null | sed -n '1,20p' | while IFS= read -r f; do
   [ -f "$f" ] && entry "$f" < "$f"
 done
 
-# A ledger written by a subagent is committed on the subject's branch and is not
-# in this checkout: the tip of each recent branch, each file once.
+# A ledger written by a subagent is committed on the subject's branch: this
+# checkout lacks it, or holds an earlier text of it. `seen` holds the blobs
+# already dealt with, the checkout's first, and the subjects already listed.
 seen=$'\n'
+for f in "$dir"/*.md; do
+  [ -f "$f" ] || continue
+  seen="$seen$(git -C "$root" hash-object -- "$f" 2>/dev/null) ${f##*/}"$'\n'
+done
+n=0
 git -C "$root" for-each-ref --count=50 --sort=-committerdate --format='%(refname)' \
     refs/heads/feature refs/heads/fix 2>/dev/null | while IFS= read -r ref; do
-  while IFS= read -r file; do
+  while IFS=$'\t' read -r blob file; do
     case "$file" in *.md) ;; *) continue ;; esac
-    [ ! -e "$root/$file" ] || continue
-    case "$seen" in *$'\n'"$file"$'\n'*) continue ;; esac
-    seen="$seen$file"$'\n'
-    git -C "$root" show "$ref:$file" 2>/dev/null | entry "${ref#refs/heads/}:$file" "${ref#refs/heads/}"
+    blob="${blob##* } ${file##*/}"
+    case "$seen" in *$'\n'"$blob"$'\n'*) continue ;; esac
+    seen="$seen$blob"$'\n'
+    branch=$(git -C "$root" cat-file blob "${blob%% *}" 2>/dev/null | entry - | awk -F ' [|] ' '{ print $2 }')
+    case "$seen" in *$'\n'"= $branch $file"$'\n'*) continue ;; esac
+    seen="$seen= $branch $file"$'\n'
+    from=$ref
+    if [ -n "$branch" ] && own=$(git -C "$root" rev-parse -q --verify "refs/heads/$branch:$file" 2>/dev/null); then
+      from=refs/heads/$branch
+      # The checkout may hold that very text, and the branch read here an older one.
+      case "$seen" in *$'\n'"$own ${file##*/}"$'\n'*) [ "$own" = "${blob%% *}" ] || continue ;; esac
+    fi
+    git -C "$root" show "$from:$file" 2>/dev/null | entry "${from#refs/heads/}:$file"
+    n=$((n + 1))
+    [ "$n" -lt 20 ] || break 2
   done <<EOF
-$(git -C "$root" -c core.quotePath=false ls-tree --name-only "$ref" .claude/issues/ 2>/dev/null)
+$(git -C "$root" -c core.quotePath=false ls-tree "$ref" .claude/issues/ 2>/dev/null)
 EOF
-done | sed -n '1,20p'
+done
 exit 0

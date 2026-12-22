@@ -132,9 +132,10 @@ agent for everything else, including a `rouge` CI.
 **Order.** Rows for `toi` first, then `bloqué`, then `en cours`, then
 `à faire`. Within a group, the active epic first.
 
-**What is a row.** Every task `waiting`, `in_progress` or blocked; `pending`
-tasks of the active epic. A non-active epic whose only open tasks are
-`pending` collapses into one row: Tâche `<k> à faire`. Running subagents
+**What is a row.** Every task `waiting` or `in_progress`; `pending` tasks of
+the active epic, and those of any epic that also has another kind of open task.
+A non-active epic whose only open tasks are `pending` collapses into one row:
+Tâche `<k> à faire`, with `, dont <n> bloquées` when the epic carries `blocked`. Running subagents
 holding no task: one row per type, Qui `agent · <type> ×<n>`, Tâche `—`.
 Completed tasks never. Past 15 rows, the last one says `+<n> autres`; a row for
 `toi` is never among the hidden ones.
@@ -233,7 +234,7 @@ Print `Boucle arrêtée.` or `Aucune boucle active.`, nothing else.
 | Prose under the table, or more than one line above it | FORBIDDEN |
 | Colour markup inside a table cell | FORBIDDEN |
 | A cell that changes with the clock alone | FORBIDDEN |
-| A scheduler, a sleep loop or a background shell other than `recap.sh watch` | FORBIDDEN |
+| A sleep loop, or a scheduler or background shell other than `recap.sh watch` and, without Monitor, the one `--tick` job | FORBIDDEN |
 | More than one loop in a session, watch or `--tick` job | FORBIDDEN |
 | Changing a task, a PR, or a monitor or job other than the recap's | FORBIDDEN |
 | Printing the table on a tick `seen` answered `same` | FORBIDDEN |

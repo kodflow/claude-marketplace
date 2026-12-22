@@ -13,7 +13,7 @@ metadata:
   generated-from: plugins/*/skills/flow
   argument-hint: '[<skill>] [--path|--artifacts|--hooks|--agents|--all] [--ascii] [--check]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /flow — The Workflow, Drawn
@@ -55,7 +55,7 @@ commit body. `--check` runs alone.
 ## Routing
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb"/skills/flow/scripts/flow-view.sh <argument> [--ascii]
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/flow/scripts/flow-view.sh <argument> [--ascii]
 ```
 
 Print what it printed, byte for byte, in a fenced code block (a card needs no
@@ -89,7 +89,7 @@ Hand-laid-out means they can fall behind the plugins. This is the other half of
 that bargain.
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb"/skills/flow/scripts/flow-inventory.sh --names-only
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/flow/scripts/flow-inventory.sh --names-only
 ```
 
 Compare that list against the `## /<name>` headings of `reference.md` (`goal` is

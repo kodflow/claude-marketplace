@@ -21,7 +21,7 @@ model and effort of this table on the call: no specialist's Command scope covers
 | Codex | 1 call per issue | outside the Claude family | one review | read-only sandbox | nothing; its answer is relayed |
 
 A role is relaunched **only when idle**: no open `claim`, no `tip-before`
-without its `tip-after`. At every pass boundary root relaunches each role with a
+without a later `tip-after` of its repository. At every pass boundary root relaunches each role with a
 fresh context rebuilt from the ledger — the same path as `--resume`
 (`resume.md`), so the two never drift apart.
 
@@ -78,9 +78,13 @@ Plays matrix cells against a **frozen SHA**, never against a moving tip.
    event carrying that hash and that `commit`. **Then carry on** — the
    hunter never waits for confirmation.
 4. Before filing a finding, read the imported issues and the open
-   `hunt:<slug>` issues: a cell already covered by an open issue gets the verdict
-   `finding` with that `issue`, not a new finding; `waived` with that `issue` when
-   the issue waits for a decision or is off-topic. Never `clean` for a red cell.
+   `hunt:<slug>` issues: a red witness already covered by an open issue is no new
+   finding; the cell's verdict is `finding` with that `issue`. When the ledger says
+   that this issue waits for a decision or is off-topic (its last `decision`,
+   `label` or `closed` event), judge the cell on what remains without its witness:
+   `finding` while something else fails, `clean` when the rest passes, `waived`
+   with that `issue` only when nothing remains to judge. `hunt-push` reads the
+   ledger, never the forge: a label seen only there waives nothing.
 5. At the end of the pass: `hunt-git … worktree-remove sha-<k>`, `pass-end`
    event, and only then return — after every background job it started has
    finished. A hunter that returns with jobs in the queue leaves orphans.

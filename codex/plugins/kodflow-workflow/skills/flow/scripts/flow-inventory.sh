@@ -38,7 +38,7 @@ if [ ${#roots[@]} -eq 0 ]; then
     # CLAUDE_PLUGIN_ROOT points at ONE plugin; its siblings live two or three
     # levels up. Walking up and globbing covers clone and cache without
     # encoding either layout.
-    seed="${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb"
+    seed="${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"
     [ -n "$seed" ] || seed="$(cd "$self_dir/../../.." && pwd)"
     d="$seed"
     for _ in 1 2 3 4; do
@@ -64,6 +64,7 @@ fi
 # marks a retired one with `.orphaned_at`, and the newest of the others wins. The
 # mark comes first, since writing it makes the retired folder the newer one.
 scan=()
+retired=0
 for r in "${roots[@]}"; do
     [ -d "$r" ] || continue
     if [ -d "$r/skills" ] || [ -d "$r/agents" ] || [ -d "$r/hooks" ]; then
@@ -72,7 +73,7 @@ for r in "${roots[@]}"; do
     fi
     newest=""
     for rev in "$r"/*/; do
-        [ -e "${rev}.orphaned_at" ] && continue
+        [ -e "${rev}.orphaned_at" ] && { retired=1; continue; }
         [ -d "${rev}skills" ] || [ -d "${rev}agents" ] || [ -d "${rev}hooks" ] || continue
         if [ -z "$newest" ] || [ "$rev" -nt "$newest" ]; then
             newest="$rev"
@@ -80,13 +81,15 @@ for r in "${roots[@]}"; do
     done
     [ -n "$newest" ] && scan+=("${newest%/}")
 done
-[ ${#scan[@]} -eq 0 ] && scan=("${roots[@]}")
+# Nothing but retired revisions: no skill is installed, and scanning the roots
+# whole would list the retired ones.
+[ ${#scan[@]} -eq 0 ] && [ "$retired" = 0 ] && scan=("${roots[@]}")
 
 # --- Skills ----------------------------------------------------------------
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
-for r in "${scan[@]}"; do
+for r in ${scan[@]+"${scan[@]}"}; do
     find "$r" -maxdepth 4 -type f -name SKILL.md 2>/dev/null
 done | while read -r f; do
     skill="$(basename "$(dirname "$f")")"
@@ -110,7 +113,7 @@ n_skills=$(cut -f1 "$tmp" | sort -u | wc -l | tr -d ' ')
 # the largest single root undercounts whenever more than one root carries some.
 count_unique() {
     local pattern="$1" r
-    for r in "${scan[@]}"; do
+    for r in ${scan[@]+"${scan[@]}"}; do
         find "$r" -maxdepth 4 -type f -path "$pattern" 2>/dev/null
     done | xargs -r -n1 basename | sort -u | wc -l | tr -d ' '
 }

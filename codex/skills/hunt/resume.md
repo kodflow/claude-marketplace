@@ -24,10 +24,12 @@ this module works, a `/clear` in the middle of a hunt costs a few minutes.
 
 ## 2. Repositories back to a known state
 
-First: if `hunt/<slug>` does not exist and there is no bundle, or the last `pause`
-came from Phase 2 (`auth <repo>`, or an `integ-init` or `sync-base` failure before
-the first `pass-start`), the start was never finished. Run Phase 2 of `SKILL.md`
-again from step 2, every step may be repeated, and leave the rest of this module.
+First: if the ledger has no `pass-start` and one `owned` repository has no
+`tip-after`, the start was never finished, whatever stopped it. Run
+`hunt-git <slug> <repo> abort integ` for each integration worktree that exists,
+then Phase 2 of `SKILL.md` again from step 2 (every step may be repeated; the
+`label` events of step 1 too, when they are missing), and leave the rest of this
+module.
 
 Otherwise, per `owned` repository, in the integration worktree and every hunt
 worktree:
@@ -41,7 +43,8 @@ worktree:
    ancestor of the tip); a `tip-before` with no `tip-after` is an integration
    that never happened. Exception: a `tip-before` written for `sync-base` (`issues`
    empty) with no `tip-after` — do not reset. Run `sync-base` again (it changes nothing when the
-   base is already in), then go on from step 4 of `convergence.md` §1. The old tip is no longer an ancestor, so `reset-tip` and
+   base is already in). Exit 0: go on from step 4 of `convergence.md` §1. Any other
+   exit: append `pause` as its step 3 says, no `tip-after`, and stop here. The old tip is no longer an ancestor, so `reset-tip` and
    `bundle-restore` both refuse it;
 3. if the branch is missing, `hunt-git <slug> <repo> bundle-restore`
    recreates it at the head of the verified bundle (`tip.bundle`, or

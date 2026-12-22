@@ -26,7 +26,7 @@
     "repos.*.depends_on": "Keys of owned repositories this one depends on: pushed first, then this one is re-pinned.",
     "repos.*.repin": "How hunt-push re-pins this repository on a dependency: {cmd: [argv...], env: {...}}, run in the integration worktree with this repository's env plus repin.env, then committed. Placeholders in cmd: {sha} (the dependency's pushed or merge SHA), {dep} (its key), {dep.<field>.<field>} (a field of its scope entry). null when depends_on is empty.",
     "repos.*.go": "Go adapter fields: module path (for re-pins) and race_denylist (packages or tests never run with -race).",
-    "imported_issues": "Open issues on the topic that existed before the hunt: never refiled; they count toward the cap only when labelled hunt:<slug>.",
+    "imported_issues": "Open issues on the topic that existed before the hunt: never refiled; they count toward the cap only when labelled hunt:<slug>. Root writes the ones that already wait for a decision in the ledger at the start.",
     "matrix": "Coverage matrix: one cell per behaviour x condition. A pass is complete when every cell has a verdict at the frozen SHA; hunt-push needs the latest verdict of every cell in the last pass to be clean, or waived on an issue that waits for a decision or is off-topic.",
     "matrix.*.id": "The cell's identifier: the `cell` field of verdict and finding events.",
     "matrix.*.witness": "How the cell is played: package, test (name, or a template the hunter fills), tags, race, n (runs per play).",

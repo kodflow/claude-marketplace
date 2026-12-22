@@ -10,7 +10,7 @@
 # pass; its `sha` is a SHA, or a map REPO -> SHA):
 #   - every scope.matrix cell has, in that pass, a latest `verdict` `clean`, or
 #     `waived` on an issue that waits for a decision or is off-topic (its last
-#     `decision` or `label` event says so);
+#     `decision`, `label` or `closed` event says so);
 #   - each frozen SHA is the current tip of hunt/SLUG (or was already pushed
 #     from it: a re-run is idempotent);
 #   - counter.open is 0 (status rebuilt from the ledger);
@@ -22,7 +22,7 @@
 # re-pin on the dependencies pushed in this run (.repos[REPO].repin, below),
 # push to hunt/SLUG on .remote (default origin) with --force-with-lease, move
 # hunt/SLUG to what was pushed, open the MR/PR to .mr_target with one
-# `Closes #N` per issue labelled fixed-local (work in progress while a
+# `Closes #N` per issue whose last such event is the label fixed-local (work in progress while a
 # dependency is unmerged) and the waived issues under "Not fixed", move those labels to hunt:fixed with a comment.
 # Ledger: `converged`, then per repository `push` and `mr-opened`, `label`.
 #
@@ -185,7 +185,7 @@ missing=$(jq -r --slurpfile evs <(printf '%s\n' "$events") --argjson n "${pass_n
   | if $v == null then "case \($c): aucun verdict"
     elif $v.result == "waived" then
       ($v.repo // $cell.repo) as $r
-      | ([$ev[] | select((.kind == "decision" or .kind == "label") and .repo == $r
+      | ([$ev[] | select((.kind == "decision" or .kind == "label" or .kind == "closed") and .repo == $r
                          and .issue != null and (.issue | tostring) == ($v.issue | tostring))] | last) as $e
       | if $e != null and ($e.kind == "decision"
              or (($e.label // "" | ltrimstr("hunt:")) | . == "needs-decision" or . == "off-topic"))
@@ -280,8 +280,11 @@ for k in "${order[@]}"; do
   if ev --arg k "$k" --arg f "$fsha" -e 'any(.[]; .kind == "mr-opened" and .repo == $k and .frozen == $f)' >/dev/null; then
     continue
   fi
-  mapfile -t closes < <(ev -r --arg k "$k" '[.[] | select(.kind == "label" and .repo == $k and .issue != null)]
-    | group_by(.issue) | map(last | select((.label | ltrimstr("hunt:")) == "fixed-local") | .issue) | .[] | tostring')
+  # A decision asked after the fix keeps the issue open.
+  mapfile -t closes < <(ev -r --arg k "$k" '[.[] | select((.kind == "label" or .kind == "decision" or .kind == "closed")
+                                                         and .repo == $k and .issue != null)]
+    | group_by(.issue | tostring) | map(last | select(.kind == "label" and (.label // "" | ltrimstr("hunt:")) == "fixed-local") | .issue)
+    | .[] | tostring')
   mapfile -t waived < <(jq -r --slurpfile evs <(printf '%s\n' "$events") --argjson after "$pass_seq" --arg k "$k" '
     [ (.matrix // [])[] | (if type == "object" then . else {id: .} end) as $cell
       | ([$evs[0][] | select(.kind == "verdict" and .seq > $after and (.cell | tostring) == ($cell.id | tostring))] | last)

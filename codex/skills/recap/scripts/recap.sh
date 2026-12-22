@@ -199,14 +199,15 @@ EOF
 
 # The state as the skill reads it. An epic that is not active and whose open
 # tasks are all `pending`, none of them the user's, is one row of the table: a
-# count on the epic replaces its tasks. A task leaves out what is null, false or
+# count on the epic replaces its tasks, with how many of them wait on another
+# task (`blocked`, absent when none). A task leaves out what is null, false or
 # empty, `worker_alive` aside: false there means a stopped worker.
 compact() {
     jq -c '([.epics[] | select(.active | not) | .id]) as $idle
         | (.tasks | group_by(.epic) | map(select(any(.[]; .status != "pending" or .who == "user") | not)
-           | {epic: .[0].epic, n: length} | select(.epic as $e | any($idle[]; . == $e)))) as $flat
+           | {epic: .[0].epic, n: length, b: (map(select(.blocked)) | length)} | select(.epic as $e | any($idle[]; . == $e)))) as $flat
         | .epics |= map(.id as $i | (first($flat[] | select(.epic == $i)) // null) as $f
-                        | if $f then . + {pending: $f.n} else . end)
+                        | if $f then . + {pending: $f.n} + (if $f.b > 0 then {blocked: $f.b} else {} end) else . end)
         | .tasks |= map(select(.epic as $e | any($flat[]; .epic == $e) | not)
                         | with_entries(select(.key == "worker_alive" and .value == false
                                               or (.value | IN(null, false, []) | not))))'
@@ -312,7 +313,8 @@ gitlab_view() { # host project number
     printf '%s' "$out" | jq -r "$ci_def"' line(.iid; .draft; gitlab_ci)' 2>/dev/null
 }
 
-# The requests a state names, one line each: key<TAB>text. The text is `?`
+# The requests a state names, one line each: key<TAB>text, the key with its host:
+# two forges can hold the same project and number. The text is `?`
 # when the forge did not answer, `none` when the branch has no open request.
 # A host whose call times out (124 from timeout(1), 143 from the kill) gets no
 # other call in this round. A call that only fails does not count: a wrong
@@ -326,7 +328,7 @@ requests() {
     { down=" "
     while IFS="$(printf '\037')" read -r forge host project kind ref; do
         got="" n="$ref" rc=0
-        case "$down" in *" $host "*) printf '%s %s %s\t?\n' "$project" "$kind" "$ref"; continue ;; esac
+        case "$down" in *" $host "*) printf '%s/%s %s %s\t?\n' "$host" "$project" "$kind" "$ref"; continue ;; esac
         if [ "$kind" = branch ]; then
             case "$forge" in
                 github) list="$(limited gh pr list -R "$project" --head "$ref" --state open --json number)" ;;
@@ -346,12 +348,13 @@ requests() {
         esac
         [ -n "$got" ] || got="?"
         case "$rc" in 124|143) down="$down$host " ;; esac
-        printf '%s %s %s\t%s\n' "$project" "$kind" "$ref" "$got"
+        printf '%s/%s %s %s\t%s\n' "$host" "$project" "$kind" "$ref" "$got"
     done; }
 }
 
 # Compare with the last reading. A request the forge did not give keeps its
-# last known text: an outage is not a change.
+# last known text: an outage is not a change. One that had none is said when the
+# forge first answers.
 requests_changes() { # new text; the old one is in recap-requests, else in $old_req
     local file="$dir/recap-requests" old="$old_req"
     [ -f "$file" ] && old="$(cat "$file")"
@@ -363,7 +366,7 @@ requests_changes() { # new text; the old one is in recap-requests, else in $old_
         printf '%s\n%s\n%s\n' "$old" "--" "$old_req" | awk -F'\t' '
             $0 == "--" { new = 1; next } $1 == "" { next }
             !new { text[$1] = $2; next }
-            ($1 in text) && text[$1] != "?" && text[$1] != $2 { print "RECAP request " substr($1, 1, 120) ": " text[$1] " -> " $2; next }
+            ($1 in text) && text[$1] != $2 { print "RECAP request " substr($1, 1, 120) ": " text[$1] " -> " $2; next }
             !($1 in text) && $2 != "?" && $2 != "none" { print "RECAP request " substr($1, 1, 120) ": " $2 }'
     fi
     [ -d "$dir" ] && printf '%s\n' "$old_req" > "$file" 2>/dev/null

@@ -11,7 +11,7 @@ Root freezes when **all** hold, read from `status.json` and the ledger:
 
 - every fixer idle (no open `claim`, no `fix-ready` waiting);
 - counter at 0 (`fixed-local`, `needs-decision`, `off-topic` do not count);
-- no `tip-before` without its `tip-after`;
+- no `tip-before` without a later `tip-after` of its repository;
 - no Codex review `pending` (a `skipped` one is retried once now; past the
   scope's `thresholds.codex_defer_s` it becomes `abandoned`).
 
@@ -52,7 +52,8 @@ polarity:
 Every cell must end with a `verdict` `clean` or `waived` in this pass:
 `hunt-push` takes the latest verdict of each cell after the last `pass-start`,
 and anything else refuses the push. It accepts `waived` only while the ledger
-says that the issue waits for a decision or is off-topic.
+says that the issue waits for a decision or is off-topic; a `closed` issue is
+neither.
 
 - A new finding sends the hunt back to hunting (`state` → `hunting`); the pass
   counter moves on.
@@ -93,7 +94,8 @@ dependencies (`depends_on`) first:
    the MR target, `main` or `master`; `push` event (`state` →
    `awaiting-merge`);
 4. open the MR/PR to `mr_target` (else `base`) through `hunt-forge`, with one
-   `Closes #N` per issue whose last `label` is `fixed-local` and the waived
+   `Closes #N` per issue whose last `label`, `decision` or `closed` event is the label
+   `fixed-local`, and the waived
    issues listed under "Not fixed" — once per repository and frozen SHA;
    `mr-opened` event;
 5. move those labels to `hunt:fixed` with a comment carrying the pushed SHA;

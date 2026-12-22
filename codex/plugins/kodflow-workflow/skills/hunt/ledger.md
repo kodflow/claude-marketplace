@@ -85,17 +85,17 @@ Pass only the fields listed; `hunt-ledger` adds `seq`, `ts`, `kind`. A short
 | `state` | `to` (`hunting`, `paused`, `frozen`, `final-pass`, `pushing`, `awaiting-merge`, `done`) | `hunt-ledger owner --set-state` only |
 | `pass-start` | `n`, `sha`, `cells_total` — `sha` is the frozen SHA, or a map `{repo: sha}` (required when several repositories are `owned`) | hunter |
 | `pass-end` | `n`, `cells_done`, `findings` | hunter |
-| `verdict` | `pass`, `cell` (the matrix `id`), `repo`, `result` (`clean`, `finding`, `waived`, `no-verdict`), `witness`, `issue?` (required with `waived`: an issue that waits for a decision or is off-topic), `k?`, `n?` | hunter, final pass |
+| `verdict` | `pass`, `cell` (the matrix `id`), `repo`, `result` (`clean`, `finding`, `waived`, `no-verdict`), `witness`, `issue?` (required with `waived`: nothing else is left to judge in the cell, and the last `decision`, `label` or `closed` event of the issue is a `decision`, or a `label` `needs-decision` or `off-topic`), `k?`, `n?` | hunter, final pass |
 | `finding` | `cell`, `repo`, `witness`, `commit` (the witness commit), `summary` | hunter |
 | `confirmed` / `rejected` | `finding` (its seq), `k`, `n`, `p_hat`, `image?`, `queue_concurrency` | verifier |
 | `duplicate` | `finding`, `repo`, `issue` | verifier |
 | `slot` / `slot-wait` | `finding`, `repo` | verifier |
 | `forge-intent` / `forge-done` | `op`, `repo`, `nonce`, `issue` (on done) | verifier, integrator |
-| `label` | `repo`, `issue`, `label` (`fixed-local`, `needs-decision`, `off-topic`, `fixed`, `open`, `reopened`; a `hunt:` prefix is accepted) | verifier, fixer, integrator, `hunt-push` (`fixed`) |
+| `label` | `repo`, `issue`, `label` (`fixed-local`, `needs-decision`, `off-topic`, `fixed`, `open`, `reopened`; a `hunt:` prefix is accepted) | root (imported issues, at the start), verifier, fixer, integrator, `hunt-push` (`fixed`) |
 | `decision` | `repo`, `issue`, `title`, `question` | fixer, integrator |
 | `claim` / `release` | `repo`, `issue`, `fixer`, `worktree`, `branch` | fixer |
 | `fix-ready` | `repo`, `issue`, `branch`, `commit` | fixer |
-| `tip-before` / `tip-after` | `repo`, `sha`, `issues`, `files` (after; empty for a `sync-base`) | integrator |
+| `tip-before` / `tip-after` | `repo`, `sha`, `issues` (empty for a `sync-base`), `files` (after; empty for a `sync-base`); a `tip-after` closes every earlier `tip-before` of its `repo` | integrator, root (the `sync-base` of the start) |
 | `integrate-fail` | `repo`, `issue`, `witness`, `reason` | integrator, root (`out-of-scope`) |
 | `witness-run` | `witness`, `n`, `k`, `provisional?`, `duration_ms` | integrator |
 | `bundle` | `repo`, `sha` | integrator |

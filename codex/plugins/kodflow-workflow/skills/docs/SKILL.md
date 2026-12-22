@@ -13,7 +13,7 @@ metadata:
   generated-from: plugins/*/skills/docs
   argument-hint: '[<id>[,<id>…]] [--mode ask|context|both] [--refresh [<id>…]] [--help]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /docs — the project's missing documents
@@ -84,7 +84,7 @@ ignored.
 ## Phase 0 — State
 
 ```!
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb"/skills/docs/scripts/docs.sh open <<'KF_ARGS_END'
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/docs/scripts/docs.sh open <<'KF_ARGS_END'
 the arguments
 KF_ARGS_END
 true
@@ -93,7 +93,7 @@ true
 One line per document: `id state path`, then `state` is `ok`, `missing` or
 `ignored` (its reason in parentheses). When the request names up to four ids
 first, their templates follow. For another document run
-`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb"/skills/docs/scripts/docs.sh template <id>[,<id>…]`,
+`bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/docs/scripts/docs.sh template <id>[,<id>…]`,
 all targets in one call. Never Read `templates.md` whole.
 
 | First line | Meaning | Do |
@@ -249,7 +249,7 @@ no remote or no forge, it commits on its branch, stops and says so.
 ## Phase 5 — Verify and hand off
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb"/skills/docs/scripts/docs.sh compute
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/docs/scripts/docs.sh compute
 ```
 
 Each written target must read `ok`, each ignored one `ignored`. In delegated
@@ -257,14 +257,14 @@ mode, use the output the subagent returned. Then check the citations of each
 written target:
 
 ```bash
-bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-r8b202c2ad4fb"/skills/docs/scripts/docs.sh verify <id>
+bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-workflow/0.0.0-rd34cdbc1d4b9"/skills/docs/scripts/docs.sh verify <id>
 ```
 
 Exit 7 means a link points at no file or at one git ignores, a line number is past the end
 of its file, or the header's `À confirmer` count differs from the lines: fix the
 citation from the source and run it again. It also exits 7, with the reason
-`no source`, on a document with no link, no `(déduit)` and no `À confirmer` line:
-cite what was read. A citation that cannot be repaired
+`no source`, on a document with no link, no `(déduit)` and no `À confirmer` line
+(`no_source` names each such file): cite what was read. A citation that cannot be repaired
 becomes `À confirmer`. This proves each citation exists, not that it supports
 the sentence beside it.
 

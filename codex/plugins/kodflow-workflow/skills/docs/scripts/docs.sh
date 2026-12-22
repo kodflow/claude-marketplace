@@ -183,6 +183,10 @@ open_request() { # the request on stdin: the states, then the templates of the i
     fi
 }
 
+url_path() { # the path of a link, its %XX decoded
+    printf '%b' "$(printf '%s' "$1" | sed -E -e 's/\\/\\\\/g' -e 's/%([0-9A-Fa-f]{2})/\\x\1/g')"
+}
+
 verify() { # id -> JSON on the Sources links and the À confirmer count of the document
     p="$(compute | jq -r --arg id "$1" '.docs[] | select(.id == $id) | .path')"
     present "$p" || { printf '{"id":"%s","error":"document not written"}\n' "$1"; exit 8; }
@@ -191,13 +195,14 @@ verify() { # id -> JSON on the Sources links and the À confirmer count of the d
         *)  files="$p" ;;
     esac
     links=0; confirm=0; header=0; has_header=0; deduced=0
-    broken=""; mismatch=""
+    broken=""; mismatch=""; unsourced=""
     while IFS= read -r f; do
         [ -s "$root/$f" ] || continue
         dir="$(dirname "$root/$f")"
         n="$(grep -cE '^([-*] +)?À confirmer' "$root/$f")"
         confirm=$((confirm + n))
-        deduced=$((deduced + $(grep -c '(déduit)' "$root/$f")))
+        d="$(grep -c '(déduit)' "$root/$f")"
+        deduced=$((deduced + d))
         h="$(grep -m1 -E '^> .*À confirmer : [0-9]+' "$root/$f" | sed -E 's/.*À confirmer : ([0-9]+).*/\1/')"
         if [ -n "$h" ] && [ "$1" != adr ]; then
             has_header=1; header=$((header + h))
@@ -205,14 +210,14 @@ verify() { # id -> JSON on the Sources links and the À confirmer count of the d
 "
         fi
         targets="$(awk '/^## Sources[[:space:]]*$/ { s = 1; next } /^## / { s = 0 } s' "$root/$f" \
-            | grep -oE '\]\((<[^>]+>|[^)]+)\)' | sed -E -e 's/^\]\((.*)\)$/\1/' \
-                -e 's/%20/ /g' -e 's/%28/(/g' -e 's/%29/)/g' -e 's/%5[Bb]/[/g' -e 's/%5[Dd]/]/g')"
+            | grep -oE '\]\((<[^>]+>|[^)]+)\)' | sed -E 's/^\]\((.*)\)$/\1/')"
+        here_links=0
         while IFS= read -r t; do
             [ -n "$t" ] || continue
             case "$t" in '<'*'>') t="${t#?}"; t="${t%?}" ;; esac
             case "$t" in *://*|mailto:*|\#*) continue ;; esac
-            links=$((links + 1))
-            file="${t%%#*}"
+            here_links=$((here_links + 1))
+            file="$(url_path "${t%%#*}")"   # split first: an encoded # is part of the name
             frag=""; case "$t" in *'#'*) frag="${t#*#}" ;; esac
             # Tracked or new: a document may cite one written in the same run.
             if [ ! -e "$dir/$file" ] || [ -z "$(cd "$dir" && git --literal-pathspecs ls-files \
@@ -233,20 +238,26 @@ verify() { # id -> JSON on the Sources links and the À confirmer count of the d
         done <<KF_LINKS_END
 $targets
 KF_LINKS_END
+        links=$((links + here_links))
+        # One sourced file says nothing for the others. ADRs are the exception:
+        # the folder also holds decisions this skill did not write.
+        [ "$1" = adr ] || [ $((here_links + n + d)) -gt 0 ] || unsourced="$unsourced$f
+"
     done <<KF_FILES_END
 $files
 KF_FILES_END
     reason=""
-    [ $((links + deduced + confirm)) -gt 0 ] || reason="no source"
+    [ $((links + deduced + confirm)) -gt 0 ] && [ -z "$unsourced" ] || reason="no source"
     jq -n --arg id "$1" --argjson links "$links" --argjson confirm "$confirm" \
         --arg header "$header" --argjson has "$has_header" --arg broken "$broken" --arg mismatch "$mismatch" \
-        --arg reason "$reason" '
+        --arg reason "$reason" --arg unsourced "$unsourced" '
         {id: $id, links: $links,
          broken: ($broken | split("\n") | map(select(. != ""))),
          confirm: $confirm,
          header_confirm: (if $has == 1 then ($header | tonumber) else null end),
          count_mismatch: ($mismatch | split("\n") | map(select(. != ""))),
-         reason: (if $reason == "" then null else $reason end)}'
+         reason: (if $reason == "" then null else $reason end),
+         no_source: ($unsourced | split("\n") | map(select(. != "")))}'
     [ -z "$broken" ] && [ -z "$mismatch" ] && [ -z "$reason" ]
 }
 
@@ -255,7 +266,7 @@ drift() { # [id...] -> JSON array of the written documents whose subject has com
     [ -n "$ids" ] || ids="data threat rgpd ops"
     for id in $ids; do known_id "$id" || { echo "unknown document: $id" >&2; exit 5; }; done
     states="$(compute)"
-    out="[]"
+    out=""
     for id in $ids; do
         [ "$(printf '%s' "$states" | jq -r --arg id "$id" '.docs[] | select(.id == $id) | .state')" = ok ] || continue
         p="$(printf '%s' "$states" | jq -r --arg id "$id" '.docs[] | select(.id == $id) | .path')"
@@ -271,12 +282,15 @@ KF_TOUCH_END
         n="$(git -C "$root" log --format=%h "$base"..HEAD -- "$@" ":(exclude)$p" | grep -c .)"
         [ "$n" -gt 0 ] || continue
         since="$(git -C "$root" log -1 --format=%cd --date=short "$base")"
-        files="$(git -C "$root" diff --name-only "$base" HEAD -- "$@" ":(exclude)$p" | head -10)"
-        out="$(printf '%s' "$out" | jq -c --arg id "$id" --arg path "$p" --arg since "$since" --argjson n "$n" --arg files "$files" \
-            '. + [{id: $id, path: $path, since: $since, commits: $n, files: ($files | split("\n") | map(select(. != "")))}]')"
+        # Every file, on stdin: the refresh edits for listed files only, and one
+        # argument holds 128 KiB at most.
+        out="$out$(git -C "$root" -c core.quotePath=false diff --name-only "$base" HEAD -- "$@" ":(exclude)$p" \
+            | jq -R -s -c --arg id "$id" --arg path "$p" --arg since "$since" --argjson n "$n" \
+                '{id: $id, path: $path, since: $since, commits: $n, files: (split("\n") | map(select(. != "")))}')
+"
     done
-    printf '%s\n' "$out" | jq .
-    [ "$out" = "[]" ] || echo "A commit count is a reason to re-read the document, not proof that it is wrong." >&2
+    printf '%s' "$out" | jq -s .
+    [ -z "$out" ] || echo "A commit count is a reason to re-read the document, not proof that it is wrong." >&2
 }
 
 case "$cmd" in
