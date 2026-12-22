@@ -71,7 +71,8 @@ rm -rf "$stage"
 On `INSTALL FAILED` or a refusal, stop: give the message as it is and heal nothing else.
 
 When it says that the folder is not on PATH, tell the user to add it to their
-shell's profile; edit no profile yourself.
+shell's profile (edit none yourself) and to restart the session, then stop: this
+session cannot see the new binary.
 
-Then run `ktn-check.sh` again: `hooks.client_build` reports a client of another
+Otherwise run `ktn-check.sh` again: `hooks.client_build` reports a client of another
 build. When only `project-linter` was found, it is left in place and reported.

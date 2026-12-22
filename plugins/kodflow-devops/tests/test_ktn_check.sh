@@ -32,10 +32,18 @@ BIN="$BOX/bin"; mkdir -p "$BIN"
 cat > "$BIN/ktn-linter" <<'STUB'
 #!/bin/sh
 case "$1 $2" in
-    "version "*) echo "${STUB_VERSION:-ktn-linter version 1.54.0}" ;;
+    "version "*) [ "${STUB_VERSION:-}" = hang ] && sleep 30
+        [ "${STUB_VERSION:-}" = crash ] && { echo "panic: boom"; exit 2; }
+        echo "${STUB_VERSION:-ktn-linter version 1.54.0}" ;;
     "upgrade --check") echo "Checking for updates..."; [ "${STUB_UPGRADE:-}" = hang ] && sleep 30
         echo "${STUB_UPGRADE:-Already up to date: 1.54.0}"; exit "${STUB_UPGRADE_RC:-0}" ;;
     "license status")
+        case "${STUB_LICENSE:-}" in
+            hang) sleep 30 ;;
+            crash) echo "panic: boom"; exit 2 ;;
+            late) echo "Status:  valid (verified today)"; sleep 30 ;;
+            unenrolled) echo "No licence on this machine (/x)."; echo 'Run `ktn-linter license create` to enrol.'; exit 0 ;;
+        esac
         if [ "${STUB_LICENSE:-valid}" = valid ]; then echo "Status:  valid (verified today)"
         else echo "Status:  absent"; echo "Reason:  no licence on this machine"; echo 'Run `ktn-linter license create` to enrol.'; fi
         exit 0 ;;
@@ -52,6 +60,8 @@ case "$1 $2" in
         case "${STUB_DAEMON:-0}" in
             0) echo '{"code":0,"level":"healthy","degraded":[],"detail":"ok"}'; exit 0 ;;
             hang) sleep 30; exit 0 ;;
+            crash) echo "panic: boom"; exit 2 ;;
+            mute) exit 0 ;;
             *) echo '{"code":1,"level":"lease-free","degraded":[],"detail":"no user daemon runs"}'; exit 1 ;;
         esac ;;
 esac
@@ -62,12 +72,16 @@ if [ "$1 $2" = "mcp get" ]; then
     [ "${STUB_MCP:-1}" = 1 ] && { printf 'ktn-linter:\n  Status: %s\n' "${STUB_STATUS:-✔ Connected}"; exit 0; }
     # like a probe that starts the server it tests
     [ "$STUB_MCP" = child ] && { sleep 31.7 & echo $! > "$STUB_PIDS"; sleep 31.7; }
+    [ "$STUB_MCP" = crash ] && { echo "Segmentation fault"; exit 139; }
+    [ "$STUB_MCP" = error ] && { echo "Error: cannot read the configuration"; exit 1; }
     echo 'No MCP server named "ktn-linter".'; exit 1
 fi
 STUB
 mkdir -p "$BOX/ktnbin"; mv "$BIN/ktn-linter" "$BOX/ktnbin/ktn-linter"; printf '#!/bin/sh\n' > "$BOX/ktnbin/ktn-hook"
 chmod +x "$BIN"/* "$BOX/ktnbin"/*
-BASEPATH="/usr/bin:/bin"
+# jq may live elsewhere (Homebrew): it alone is added, not its folder
+mkdir -p "$BOX/tools"; printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v jq)" > "$BOX/tools/jq"; chmod +x "$BOX/tools/jq"
+BASEPATH="$BOX/tools:/usr/bin:/bin"
 
 # run <path-dirs> <project> [env...] -> JSON in $BOX/out.json, exit in $RC
 run() {
@@ -125,6 +139,12 @@ is "offline: a warning with the text" "$(q '.warnings[0]|test("upgrade check fai
 run "$BOX/ktnbin:$BIN" "$PROJ" STUB_UPGRADE=hang
 is "a silent check: no upgrade" "$(ids) $(q .binary.outdated)" " false"
 
+echo "a version that cannot be read may be a dev build"
+for state in hang crash; do
+    run "$BOX/ktnbin:$BIN" "$PROJ" STUB_VERSION="$state" "STUB_UPGRADE=Update available: 1.60.0" STUB_DOCTOR=40
+    is "version, $state: told, no upgrade" "$(q '.actions[]|.id+" "+.run') $(q .binary.version) $RC" "binary tell null 1"
+done
+
 echo "a server that is declared and not usable"
 run "$BOX/ktnbin:$BIN" "$PROJ" "STUB_STATUS=⏸ Pending approval"
 is "pending: told, exit 1" "$(q '.actions[]|.id+" "+.run+" "+.why') $RC" "mcp tell ⏸ Pending approval 1"
@@ -138,6 +158,23 @@ is "the probe is told, never taken for an absent server" "$(q '.actions[]|.id+" 
 sleep 0.3
 is "its child is gone" "$(kill -0 "$(cat "$BOX/pids")" 2>/dev/null && echo alive || echo gone)" "gone"
 is "nothing is printed on the side" "$(cat "$BOX/err.txt")" ""
+
+echo "a probe of the MCP server that fails says nothing of its registration"
+for state in crash error; do
+    run "$BOX/ktnbin:$BIN" "$PROJ" STUB_MCP="$state"
+    is "mcp get, $state: told, no server is offered" "$(q '.actions[]|.id+" "+.run') $(q .mcp.registered) $(q .mcp.waiting_for_licence)" "mcp tell null false"
+done
+
+echo "a licence that cannot be read is not an absent one"
+for state in hang crash late; do
+    run "$BOX/ktnbin:$BIN" "$PROJ" STUB_LICENSE="$state" STUB_MCP=0
+    is "license status, $state: told as not read, no server is offered" \
+        "$(q '[.actions[]|.id+" "+.run+" "+.command+" "+(.why|test("could not be read")|tostring)]|join(",")') $(q .license.status)" \
+        "license tell ktn-linter license status true null"
+done
+run "$BOX/ktnbin:$BIN" "$PROJ" STUB_LICENSE=unenrolled
+# shellcheck disable=SC2016
+is "no licence, in the words of the current release: enrolment is told" "$(q '.actions[]|.command+" "+(.why|test("not valid")|tostring)')" 'Run `ktn-linter license create` to enrol. true'
 
 echo "no licence"
 run "$BOX/ktnbin:$BIN" "$PROJ" STUB_LICENSE=none STUB_MCP=0
@@ -162,11 +199,16 @@ START=$(date +%s)
 run "$BOX/ktnbin:$BIN" "$PROJ" STUB_DAEMON=hang
 END=$(date +%s)
 is "the probe is bounded" "$([ $((END - START)) -lt 10 ] && echo bounded)" "bounded"
-is "daemon ensure is the action" "$(ids)" "daemon"
+is "it is told, nothing is started" "$(q '.actions[]|.id+" "+.run+" "+.command')" "daemon tell ktn-linter daemon status"
+for state in crash mute; do
+    run "$BOX/ktnbin:$BIN" "$PROJ" STUB_DAEMON="$state"
+    is "daemon status, $state: told, nothing is started" "$(q '.actions[]|.id+" "+.run') $RC" "daemon tell 1"
+done
 
 echo "a daemon that is unhealthy"
 run "$BOX/ktnbin:$BIN" "$PROJ" STUB_DAEMON=1
 is "its own words are the reason" "$(q '.actions[0].why')" "no user daemon runs"
+is "daemon ensure is the action" "$(q '.actions[]|.id+" "+.run+" "+.command')" "daemon auto ktn-linter daemon ensure"
 
 echo "the phase file"
 printf 'version: 1\nphases:\n  enabled: [1, structural, 3]\nreview_scope: full\n' > "$PROJ/.ktn-linter.yaml"
@@ -187,6 +229,10 @@ is "an unknown alias and a number out of range are named" "$(q '.phases.problems
 printf 'phases:\n  disabled: [10]\n' > "$PROJ/.ktn-linter.yaml"
 run "$BOX/ktnbin:$BIN" "$PROJ" STUB_DAEMON=0
 is "under disabled too" "$(q '.phases.problems|join(",")') $RC" "out-of-range 1"
+printf 'phases:\n  enabled: ["*"]\n' > "$PROJ/.ktn-linter.yaml"
+mkdir -p "$BOX/three"; : > "$BOX/three/3"
+(cd "$BOX/three" && env PATH="$BOX/ktnbin:$BIN:$BASEPATH" bash "$CHECK" --root "$PROJ") > "$BOX/out.json"
+is "a star is an unknown alias, not a file of the folder" "$(q '.phases.problems|join(",")') $(q '.phases.active|length')" "invalid-alias 0"
 rm -f "$PROJ/.ktn-linter.yaml"
 mkdir -p "$PROJ/sub/deep"
 run "$BOX/ktnbin:$BIN" "$PROJ/sub/deep" STUB_DAEMON=0
