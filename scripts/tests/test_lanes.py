@@ -69,7 +69,9 @@ class Lanes(unittest.TestCase):
             "README.md": ["guard"],
             "plugins/kodflow-review/skills/lint/SKILL.md": ["review"],
             "plugins/kodflow-hooks/hooks/scripts/on-tool.sh": ["hooks", "mod"],
-            "plugins/kodflow-workflow/skills/plan/SKILL.md": ["hooks", "workflow"],
+            "plugins/kodflow-workflow/skills/plan/SKILL.md": ["guard", "hooks"],
+            "plugins/kodflow-workflow/skills/hunt/SKILL.md": ["guard", "hooks", "workflow"],
+            "plugins/kodflow-review/skills/review/dispatch.md": ["hooks", "review"],
             "plugins/kodflow-shell/bin/super-claude": ["shell"],
         }.items():
             self.assertIn(path, TRACKED)

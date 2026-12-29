@@ -11,7 +11,7 @@
 # Always. The rest of the line is what no other job reads.
 guard       *  /codex/**  /docs/**  /catalog/**  /schemas/**  /runtime/**  /mcp/**  /README.md  /LICENSE  /.gitignore
 guard       /.agents/**  /.claude-plugin/**  /.claude/**  /.githooks/**  /.coderabbit.yaml  /.coderabbit.local.yaml
-guard       /plugins/kodflow-specialists/**  /plugins/kodflow-gamedev/**
+guard       /plugins/kodflow-specialists/**  /plugins/kodflow-gamedev/**  /plugins/kodflow-workflow/**
 guard       /scripts/*.sh  /scripts/build-*.py  /scripts/check-*.py  /scripts/ci-gates-check.py  /scripts/plugin*.py
 guard       /scripts/sanitize.py  /scripts/stamp-versions.py  /scripts/sync_plan_review_mode.py  /scripts/validate-*.py
 guard       /scripts/install-exclude.txt  /scripts/pluginlib/**  /scripts/tests/**
@@ -21,15 +21,19 @@ guard       /.github/workflows/plugin-smoke.yml  /.github/workflows/plugins-late
 
 hooks       /plugins/kodflow-hooks/**  /scripts/tests/test_hooks.sh
 # What the hooks print, inject or judge comes from these skills and agents.
-hooks       /plugins/kodflow-workflow/skills/*/SKILL.md  /plugins/kodflow-workflow/skills/challenge/debate.md
-hooks       /plugins/kodflow-workflow/skills/flow/**  /plugins/kodflow-workflow/skills/project/github.md
+hooks       /plugins/kodflow-workflow/skills/**  /plugins/kodflow-specialists/agents/**
+hooks       /plugins/kodflow-devops/skills/infra/agents.md  /plugins/kodflow-review/skills/debug/SKILL.md
+hooks       /plugins/kodflow-review/skills/ktn-issues/SKILL.md  /plugins/kodflow-review/skills/review/dispatch.md
 
 review      /plugins/kodflow-review/**
 
-workflow    /plugins/kodflow-workflow/**  /scripts/tests/test_recap.sh
+# /hunt and /recap: the other suites of the plugin are in guard.
+workflow    /plugins/kodflow-workflow/bin/**  /plugins/kodflow-workflow/skills/hunt/**  /plugins/kodflow-workflow/skills/recap/**
+workflow    /scripts/tests/test_recap.sh
 
 devops      /plugins/kodflow-devops/**  /scripts/tests/test_audit_hooks.py  /scripts/tests/test_usage_report.py
 devops      /scripts/tests/test_update_script.sh  /scripts/tests/test_infra_plan_summary.sh
+devops      /codex/skills/audit/**  /plugins/kodflow-workflow/skills/_shared/scripts/**
 
 shell       /plugins/kodflow-shell/**
 
