@@ -296,6 +296,7 @@ print(d["schema_version"], len(f), d["markers"]["impact"], "gone" in f[0]["landm
     [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'no clip nope' && ok "an unknown clip is refused by name" || bad "unknown clip" "$out"
 else
     echo "  skip node not found: sample-threejs.mjs not exercised"
+    [ -z "${CI:-}" ] || bad "node" "not found in CI"
 fi
 
 echo

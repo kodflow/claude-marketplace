@@ -367,6 +367,7 @@ if [ "$(id -u)" -ne 0 ]; then
     done
 else
     echo "skip (c): root ignores file modes"
+    [ -z "${CI:-}" ] || exit 1
 fi
 
 # --- (d) plugins: only what is known is said ---------------------------------

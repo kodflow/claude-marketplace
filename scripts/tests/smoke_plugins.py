@@ -49,6 +49,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from pluginlib.model import PluginPackage  # noqa: E402
+from pluginlib.sources import UNVERSIONED_PARTS  # noqa: E402
 
 MARKET_URL = "https://github.com/kodflow/claude-marketplace.git"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -146,8 +147,10 @@ def served_files(source: Path) -> set[str] | None:
     return {name for name in listed.split("\0") if name}
 
 
-def same_tree(installed: Path, source: Path, label: str) -> None:
-    got, want = files_of(installed), files_of(source, served_files(source))
+def same_tree(installed: Path, source: Path, label: str, leave_out: set[str] = frozenset()) -> None:
+    """``leave_out``: names of files or folders not compared, at any depth."""
+    got, want = ({path: entry for path, entry in files.items() if leave_out.isdisjoint(path.split("/"))}
+                 for files in (files_of(installed), files_of(source, served_files(source))))
     missing, extra = sorted(set(want) - set(got)), sorted(set(got) - set(want))
     differ = sorted(p for p in set(want) & set(got) if want[p] != got[p])
     problems = [f"missing {p}" for p in missing[:10]] + [f"extra {p}" for p in extra[:10]] + \
@@ -397,6 +400,7 @@ def smoke_migration(tree: Path, start: str, work: Path) -> None:
     records = installed_records(config)
     check(sorted(records) == names, f"installed at {old}: {sorted(records)}, expected {names}")
     check(all(r.get("gitCommitSha") == old for r in records.values()), f"the start install is not at {old}")
+    started = records
 
     git("push", "--quiet", "--force", str(bare), f"{new}:refs/heads/main", cwd=tree)
     must(["claude", "plugin", "marketplace", "update", "kodflow"], env=env, timeout=600)
@@ -416,9 +420,16 @@ def smoke_migration(tree: Path, start: str, work: Path) -> None:
         version = json.loads((source_dir / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
         record = records.get(name, {})
         check(record.get("version") == version, f"{name}: {record.get('version')} after update, expected {version}")
-        check(record.get("gitCommitSha") == new, f"{name}: updated from {record.get('gitCommitSha')}, not {new}")
-        same_tree(Path(record["installPath"]), source_dir, f"{name} after update")
-        print(f"migration: {name} {version} == candidate")
+        # An unchanged version has nothing to install: the record keeps its commit,
+        # and the bytes are the candidate's all the same, but for what the version
+        # leaves out on purpose. The rest it leaves out is generated and loaded by a
+        # session: a difference there is an update no machine gets.
+        kept = started.get(name, {}).get("version") == version
+        check(record.get("gitCommitSha") in ((old, new) if kept else (new,)),
+              f"{name}: updated from {record.get('gitCommitSha')}, not {new}")
+        same_tree(Path(record["installPath"]), source_dir, f"{name} after update",
+                  UNVERSIONED_PARTS if kept else frozenset())
+        print(f"migration: {name} {version} == candidate{' (unchanged)' if kept else ''}")
 
 
 def smoke_external(tree: Path, name: str, work: Path) -> None:

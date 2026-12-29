@@ -185,14 +185,15 @@ PY
   elif grep -qF "$want" <<<"$out"; then ok "ci-gates-check refuses $name"
   else ko "ci-gates-check refused $name for another reason: $out"; fi
 }
-plant "setup-node pinned by a tag" .github/workflows/ci.yml "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" "actions/setup-node@v7" "pin it by a 40-character sha"
+plant "setup-node pinned by a tag" .github/workflows/checks.yml "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" "actions/setup-node@v7" "pin it by a 40-character sha"
 plant "an advisory workflow on pull_request" .github/workflows/mod-latest.yml "  workflow_dispatch:" "  workflow_dispatch:
   pull_request:" "advisory workflow mod-latest.yml runs on pull_request"
-plant "a gate ci.yml does not run" .github/workflows/ci.yml "run: make mod-check" "run: make mod-pure" "gate mod-check is not run"
-plant "a make target the Makefile lacks" .github/workflows/ci.yml "run: make mod-check" "run: make mod-check && make nowhere" "runs \`make nowhere\`"
-plant "a second goal the Makefile lacks" .github/workflows/ci.yml "run: make mod-check" "run: make -C . V=1 mod-check nowhere2" "runs \`make nowhere2\`"
-plant "a gate run by a step allowed to fail" .github/workflows/ci.yml "        run: make mod-check" "        continue-on-error: true
+plant "a gate ci.yml does not run" .github/workflows/checks.yml "run: make mod-check" "run: make mod-pure" "gate mod-check is not run"
+plant "a make target the Makefile lacks" .github/workflows/checks.yml "run: make mod-check" "run: make mod-check && make nowhere" "runs \`make nowhere\`"
+plant "a second goal the Makefile lacks" .github/workflows/checks.yml "run: make mod-check" "run: make -C . V=1 mod-check nowhere2" "runs \`make nowhere2\`"
+plant "a gate run by a step allowed to fail" .github/workflows/checks.yml "        run: make mod-check" "        continue-on-error: true
         run: make mod-check" "gate mod-check is not run"
+plant "a gate in a workflow ci.yml does not call" .github/workflows/ci.yml "uses: ./.github/workflows/checks.yml" "uses: ./.github/workflows/plugin-smoke.yml" "gate mod-check is not run"
 plant "a job that needs the advisory lane" .github/workflows/kodflow-ktn-release.yml "needs: gate" "needs: [gate, mod-ktn-latest]" "needs mod-ktn-latest of the advisory"
 
 for bad in --chek --Check; do

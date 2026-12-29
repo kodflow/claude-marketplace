@@ -1,10 +1,20 @@
 name: ci
-# Pushes to main and pull requests; workflow_dispatch so another workflow
-# (external-bump.yml) can run the checks on a branch it opened, without a PAT.
+# PROMOTIONS: everything, on Linux, macOS and Windows, on the promoted commit. A
+# pull request to develop runs quick.yml; a promotion (a `promote/` branch the
+# kodflow-ci App opens) runs this file, once, and selects nothing. `promotion`, the
+# first job, fails for any other pull request, and every job waits for it. The rule:
+# https://github.com/kodflow/post-commit/blob/main/flow/README.md
+#
+# main only moves by a promotion, a merge commit whose tree is the one tested here:
+# nothing runs again on the push.
+#
+# By hand, on any branch: `gh workflow run ci.yml --ref <branch>`, for a change of
+# the hooks or the installer that Windows or macOS may break. external-bump.yml
+# starts it so on the branch it pushes.
 on:
-  push:
-    branches: [main]
   pull_request:
+    branches: [main]
+    types: [opened, reopened]
   workflow_dispatch:
 
 concurrency:
@@ -15,509 +25,32 @@ permissions:
   contents: read
 
 jobs:
-  guard:
+  promotion:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with: { python-version: '3.13' }
-
-      # The repository is public. This is the gate, and it runs before anything
-      # else has a chance to make the tree look fine.
-      # The scanner is tested before it is trusted. It once passed 10 of 11
-      # planted credentials, and nothing said so.
-      - name: The secret scanner actually catches secrets
-        run: python3 scripts/tests/test_sanitize.py
-
-      - name: No credential may reach a public tree
-        run: python3 scripts/sanitize.py .
-
-      # Claude Code substitutes only the exact token ${CLAUDE_PLUGIN_ROOT}; a
-      # ":-default" form is left verbatim in skills and in allowed-tools.
-      # Hooks are exempt: they run in a shell that expands the variable itself.
-      - name: Skills use the exact plugin-root token
+      - name: only a promotion
+        if: >-
+          github.event_name == 'pull_request'
+          && !(startsWith(github.head_ref, 'promote/')
+          && github.event.pull_request.head.repo.full_name == github.repository)
         run: |
-          if grep -rnE 'CLAUDE_PLUGIN_ROOT:-' plugins/*/skills; then
-            echo "::error::use the exact token \${CLAUDE_PLUGIN_ROOT} in skills"; exit 1
-          fi
+          echo "::error::this pull request is not a promotion: it goes to develop"
+          exit 1
 
-      - name: No machine- or org-specific detail
-        run: |
-          set -e
-          fail=0
-          # Shapes, not values: a CI rule naming an internal host publishes it.
-          for pat in '/home/[a-z][a-z0-9_-]*/' '/Users/[a-z][a-z0-9_-]*/' \
-                     '\b192\.168\.[0-9]\+\.[0-9]\+\b' '\b10\.[0-9]\+\.[0-9]\+\.[0-9]\+\b'; do
-            if grep -rIn --exclude-dir=.git --exclude=ci.yml -e "$pat" . ; then
-              echo "::error::private detail present: $pat"; fail=1
-            fi
-          done
-          exit $fail
-
-      - name: Manifests parse and reference real paths
-        run: |
-          python3 - <<'PY'
-          import json, pathlib, re, sys
-          root = pathlib.Path(".")
-          mk = json.loads((root/".claude-plugin/marketplace.json").read_text())
-          bad = []
-          for p in mk["plugins"]:
-              source = p["source"]
-              if isinstance(source, dict) and source.get("source") == "url":
-                  # A pinned external entry (catalog externals[]): opt-in only.
-                  if (not source.get("url", "").startswith("https://")
-                          or not re.fullmatch(r"[0-9a-f]{40}", source.get("sha", ""))
-                          or p.get("installByDefault") is not False):
-                      bad.append(f"{p['name']}: external source must be https, pinned by sha, installByDefault false")
-                  continue
-              if not isinstance(source, str) or not source.startswith("./"):
-                  bad.append(f"{p['name']}: source must resolve inside the marketplace checkout")
-                  continue
-              sub = (root / source).resolve()
-              if not sub.is_relative_to(root.resolve()):
-                  bad.append(f"{p['name']}: source is outside the marketplace checkout")
-                  continue
-              if not (sub/".claude-plugin"/"plugin.json").exists():
-                  bad.append(f"{p['name']}: no plugin.json at {sub}")
-              else:
-                  json.loads((sub/".claude-plugin"/"plugin.json").read_text())
-          print(f"{len(mk['plugins'])} plugins declared")
-          if bad: [print("  " + b) for b in bad]; sys.exit(1)
-          PY
-
-      - name: Skill and agent frontmatter is valid
-        run: |
-          pip install --quiet pyyaml
-          python3 scripts/validate-frontmatter.py .
-
-      - name: The portable marketplace contracts hold
-        run: |
-          pip install --quiet uv==0.13.9
-          uv lock --project scripts --check
-          uv sync --project scripts --frozen
-          uv run --project scripts python scripts/tests/run_plugin_tests.py
-          uv run --project scripts python scripts/pluginctl.py validate --all --mode publisher-strict
-          uv run --project scripts python scripts/pluginctl.py build --targets all --check
-          uv run --project scripts python scripts/pluginctl.py compat --targets all --fail-required-loss >/dev/null
-          uv run --project scripts python scripts/pluginctl.py roles --check
-          uv run --project scripts python scripts/pluginctl.py workflows --check
-          python3 scripts/plugin-inventory.py --check docs/marketplace/inventory.json
-          python3 scripts/stamp-versions.py --check
-          bash scripts/tests/test_install.sh
-
-      - name: The multi-provider runtime works offline
-        run: |
-          uv lock --project runtime --check
-          uv run --project runtime --locked pytest runtime/tests
-          uv run --project runtime --locked kodflow-agents doctor --offline
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with: { node-version: '24' }
-
-      # The mod lanes' wiring (kodflow/ktn-linter#788), read from the
-      # workflows as YAML: every GATES target run by a blocking job here,
-      # every `make` target a workflow runs declared, the ADVISORY latest lane
-      # off push and pull_request and in no `needs`, setup-node by sha.
-      - name: The mod lanes are wired as the Makefile declares
-        run: make ci-gates-check
-
-      # The lane scripts against a fake engine and a fake gh: neutral on
-      # "turned off" (and red without the precondition), one issue for two
-      # latest runs on the same gap, each ci-gates-check refusal planted.
-      - name: The mod lane scripts behave
-        run: make mod-lane-check
-
-      # The orchestrator's model comes from detect-models.sh: no guess when the
-      # cache is unreadable, never a gated model, a missing list failing closed.
-      - name: The model detector neither guesses nor reports a gated model
-        run: bash scripts/tests/test_detect_models.sh
-
-      # The project detector reads monorepos: nested manifests, every Makefile
-      # target, nothing from a parent folder, a relative path ending at once.
-      - name: The project detector reads monorepos
-        run: bash scripts/tests/test_detect_project.sh
-
-      # Tested before trusted: an effort typo, an agent on a gated model and a
-      # missing gated list are each planted and must be refused.
-      - name: The frontmatter validator refuses what the model policy forbids
-        run: python3 scripts/tests/test_validate_frontmatter.py
-
-      # The gated models are read by the skills (_shared, the canonical copy)
-      # and by kodflow-hooks, installed alone, which ships its own copy.
-      - name: The gated-model list is the same in the skills and the hooks
-        run: |
-          diff plugins/kodflow-workflow/skills/_shared/gated-models.txt plugins/kodflow-hooks/hooks/gated-models.txt \
-            || { echo "::error::gated-models.txt differs between _shared and kodflow-hooks"; exit 1; }
-
-      # /docs computes the documents state itself when kodflow-hooks is not
-      # installed, from a copy of the hooks' catalogue. One source, two places.
-      - name: The documents catalogue is the same in /docs and the hooks
-        run: |
-          diff plugins/kodflow-hooks/hooks/docs-catalog.json plugins/kodflow-workflow/skills/docs/catalogue.json \
-            || { echo "::error::catalogue.json differs from kodflow-hooks' docs-catalog.json"; exit 1; }
-
-      # host.ts: what differs between macOS, Linux, WSL and Windows, copied
-      # into kodflow-hud (installed alone) from kodflow-hooks; and the test
-      # hosts' path folding, one copy per plugin.
-      - name: The mods' host module is the same in kodflow-hooks and kodflow-hud
-        run: |
-          diff plugins/kodflow-hooks/hooks/mod/host.ts plugins/kodflow-hud/hooks/mod/host.ts \
-            || { echo "::error::host.ts differs between kodflow-hooks and kodflow-hud"; exit 1; }
-          for p in plugins/kodflow-hud/tests plugins/kodflow-ktn/tests; do
-            diff plugins/kodflow-hooks/tests/mod/fspath.ts "$p/fspath.ts" \
-              || { echo "::error::$p/fspath.ts differs from kodflow-hooks'"; exit 1; }
-          done
-
-      # route-agent.sh carries agents.sh, the hooks' reader of agent
-      # definitions (project, user, installed plugin), because a plugin is
-      # installed alone and cannot source a sibling's file. One source, two
-      # places: the copies must not drift.
-      - name: The router's agent reader is the hooks' agents.sh
-        run: |
-          diff plugins/kodflow-hooks/hooks/scripts/lib/agents.sh plugins/kodflow-workflow/skills/_shared/scripts/agents.sh \
-            || { echo "::error::agents.sh differs between kodflow-hooks and _shared/scripts"; exit 1; }
-
-      # One case per exit code of the router, against a fixture plugin cache,
-      # and the shipped routing table against the shipped agents.
-      - name: The router resolves, namespaces and refuses as documented
-        run: bash scripts/tests/test_route_agent.sh
-
-      # /hunt's scripts: concurrent ledger writers, the heavy-job queue, slot
-      # reservation at the cap, all-or-nothing integration, hunt-push refusing
-      # without convergence — the status.json contract kodflow-hud reads, its
-      # copies of the fixtures byte for byte kodflow-workflow's, and one whole
-      # cycle played by the scripts alone (e2e dry run).
-      - name: The /hunt scripts behave
-        run: |
-          shellcheck plugins/kodflow-workflow/bin/hunt-* plugins/kodflow-workflow/skills/hunt/tests/*.sh
-          bash plugins/kodflow-workflow/skills/hunt/tests/run.sh
-          bash plugins/kodflow-workflow/skills/hunt/tests/e2e-dryrun.sh
-          bash plugins/kodflow-workflow/skills/hunt/tests/status-contract.sh
-          shellcheck scripts/check-hunt-fixtures.sh
-          bash scripts/check-hunt-fixtures.sh
-
-      # The tier judges' shared vectors (frontmatter fields, mode, Workflow
-      # scripts): tests/mod/tier-vectors.ts is the fixture byte for byte, so
-      # the engine's tests read the same cases as the shell and Python.
-      - name: The tier vectors module is the fixture
-        run: |
-          shellcheck scripts/check-tier-vectors.sh
-          bash scripts/check-tier-vectors.sh
-
-      # The epic predicates (closed, idle, orphan): one fixture, read by the
-      # jq test and run-node.ts as a file, and by kodflow-hooks' and
-      # kodflow-hud's engine tests through generated string constants.
-      - name: The epic predicates modules are the fixture
-        run: |
-          shellcheck scripts/check-epic-predicates.sh
-          bash scripts/check-epic-predicates.sh --check
-
-      # What the catalogue costs (pinned model/effort, description and SKILL.md
-      # budgets, copied memory blocks, bare cross-plugin references) and how its
-      # skills hand over to each other (Skill() calls, names the user types,
-      # chains, files that exist). Every finding is a warning until a check is
-      # named in COST_CHECKS_STRICT — a gate that starts red is a gate people
-      # learn to skip. The ones named below are at zero and stay there;
-      # skill_size, missing_file and plugin_prefix are not there yet. Tested
-      # before trusted, like the secret scanner: a budget nobody measured
-      # measures nothing.
-      - name: The cost guardrails hold
-        run: python3 scripts/tests/test_context_cost.py
-
-      - name: What the catalogue costs every session
-        env:
-          COST_CHECKS_STRICT: model_effort,description_budget,skill_call,typed_name,placeholder,chain_order,dead_include
-        run: python3 scripts/check-context-cost.py .
-
-      - name: The review triage maps CodeRabbit NDJSON as documented
-        run: python3 scripts/tests/test_coderabbit_ndjson.py
-
-      - name: The audit names the hooks that are missing, and only those
-        run: python3 scripts/tests/test_audit_hooks.py
-
-      - name: The usage report prices and counts what the transcripts say
-        run: python3 scripts/tests/test_usage_report.py
-
-      # The routing gate of kodflow-hooks reads routing-index.tsv, compiled
-      # from the Keywords column of _shared/specialists.md. A keyword edited
-      # by hand on either side would route on a table nobody reviews.
-      - name: The routing index matches specialists.md
-        run: |
-          python3 scripts/tests/test_routing_index.py
-          python3 scripts/build-routing-index.py
-          git diff --exit-code -- plugins/kodflow-hooks/hooks/routing-index.tsv \
-            || { echo "::error::routing-index.tsv is stale — run scripts/build-routing-index.py"; exit 1; }
-
-      # The hooks inject tier-table.tsv into the orchestrator and into the
-      # sub-agents that can delegate; it is compiled from model-policy.md
-      # section 2 and mirrored with _shared. A hand edit would teach a tier
-      # nobody reviewed.
-      # A dispatch to a built-in agent has no frontmatter of ours: the call must
-      # carry model and effort (model-policy section 2), or point to the tier
-      # table, or say [tier-exempt: reason] (capped). Tested before trusted.
-      - name: Every dispatch site states its model and effort
-        run: |
-          python3 scripts/tests/test_check_dispatch_tier.py
-          python3 scripts/check-dispatch-tier.py
-
-      - name: The tier table matches model-policy.md
-        run: |
-          python3 scripts/tests/test_tier_table.py
-          python3 scripts/build-tier-table.py --check
-
-      # Agents do not receive the shared files, so the plan review contract is
-      # copied into each routed agent; a missing or drifted copy fails here.
-      - name: Every routed agent carries the plan review mode
-        run: python3 scripts/tests/test_plan_review_mode.py
-
-      # The copies are written by sync_plan_review_mode.py, tested on a
-      # fixture (a section in the middle and at the end of a file) first.
-      - name: The plan review mode copies are what the sync script writes
-        run: |
-          python3 scripts/tests/test_sync_plan_review_mode.py
-          python3 scripts/sync_plan_review_mode.py --check
-
-      # The git commands Plan review mode prescribes, against a repository
-      # whose external diff, textconv, pager and filter drivers are a witness.
-      - name: The prescribed git commands never run a program of the repository
-        run: bash scripts/tests/test_git_readonly.sh
-
-      # The dispatch gates enforce what model-policy.md says; the file must keep
-      # saying that every dispatch passes model and effort, the fork rule and
-      # the exemptions.
-      - name: The model policy states the explicit dispatch rule
-        run: python3 scripts/tests/test_model_policy.py
-
-      # The systemd specialist exists for its evidence rules (#106): raw man
-      # pages fetched by a scoped curl, never a WebFetch summary, a version
-      # cited, writes in the brief's scratch directory only. Asserted in the
-      # agent and its Codex copy, with the routing split it depends on.
-      - name: The systemd specialist keeps its evidence contract
-        run: python3 scripts/tests/test_systemd_specialist.py
-
-      - name: Shell scripts parse
-        run: find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 -n1 bash -n
-
-      # _shared is copied into every plugin that references it, because a
-      # plugin is installed alone and a link into a sibling plugin is broken
-      # for every consumer. The copies must be identical: `make sync-shared`
-      # writes them, tested on a throwaway tree first.
-      - name: Shared modules are identical across plugins
-        run: |
-          set -e
-          bash scripts/tests/test_sync_shared.sh
-          for p in plugins/kodflow-review plugins/kodflow-devops; do
-            diff -r plugins/kodflow-workflow/skills/_shared "$p/skills/_shared" \
-              || { echo "::error::$p/skills/_shared differs from plugins/kodflow-workflow/skills/_shared — edit that one, then run: make sync-shared"; exit 1; }
-          done
-          echo "_shared mirrors in sync"
-
-      # The hooks block and log on behalf of every consumer. Each of those
-      # behaviours is asserted against the JSON Claude Code actually sends,
-      # and the shell guards against the bash-guard corpus
-      # (plugins/kodflow-hooks/tests/fixtures/bash-guard.jsonl): rc and motif
-      # of every line, known gaps reported, not counted.
-      - name: Hook scripts behave, bash-guard corpus included
-        run: bash scripts/tests/test_hooks.sh
-
-      # The commit identity a forge expects (lib/identity.sh): real
-      # repositories, example rules, git's own answer on an empty address.
-      - name: Commit identity check
-        run: bash plugins/kodflow-hooks/tests/test_identity.sh
-
-      # on-session.sh warns when an installed guard differs from the
-      # fingerprint shipped with it. The file is generated; a change to a
-      # guard that did not regenerate it would make every session warn.
-      - name: Guard fingerprints match the scripts
-        run: bash scripts/hooks-fingerprints.sh --check
-
-      # hooks/patterns is kodflow/post-commit's patterns.txt and
-      # patterns-strict.txt at the commit hooks/patterns/SOURCE pins. The
-      # plugin reads only that copy, so a hand edit or a half-done sync would
-      # ship rules the gate does not hold. Network here, never at run time.
-      - name: Vendored patterns match kodflow/post-commit at the pinned commit
-        run: bash scripts/sync-post-commit-patterns.sh --check
-
-      # The zsh suites need zsh. Installing it is a network call that has failed
-      # on a resolver outage (security.ubuntu.com, which the runner's apt mirror
-      # list routes every pocket through), so it gets its own step, short bounded
-      # attempts, and a fallback to the plain Ubuntu archives, bypassing the
-      # runner's mirror list. If zsh is still missing the step fails: a suite is
-      # never skipped for want of its shell.
-      - name: zsh is available for the zsh suites
-        timeout-minutes: 12
-        run: |
-          if ! command -v zsh >/dev/null 2>&1; then
-            opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15"
-            codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
-            # The fallback list: the main archive, no mirror indirection.
-            alt=$(mktemp -d)
-            printf 'deb http://archive.ubuntu.com/ubuntu %s main universe\ndeb http://archive.ubuntu.com/ubuntu %s-updates main universe\n' \
-              "$codename" "$codename" > "$alt/alt.list"
-            install_zsh() {
-              # shellcheck disable=SC2086
-              sudo timeout 90 apt-get update -qq $opts "$@" \
-                || echo "::warning::apt-get update failed, installing from the index at hand"
-              # shellcheck disable=SC2086
-              sudo timeout 120 apt-get install -y -qq $opts "$@" zsh
-            }
-            for attempt in 1 2 3; do
-              if [ "$attempt" -eq 1 ]; then
-                install_zsh && break
-              else
-                echo "::warning::falling back to archive.ubuntu.com (attempt $attempt)"
-                getent hosts archive.ubuntu.com security.ubuntu.com || true
-                install_zsh -o Dir::Etc::sourcelist="$alt/alt.list" -o Dir::Etc::sourceparts=/dev/null && break
-              fi
-              echo "::warning::zsh install failed (attempt $attempt)"
-              sleep $((attempt * 15))
-            done
-          fi
-          command -v zsh >/dev/null 2>&1 || { echo "::error::zsh could not be installed, the zsh suites cannot run"; exit 1; }
-          zsh --version
-
-      # A plugin that ships a suite gets it run. Discovered, not listed: a
-      # hand-kept list is how kodflow-shell's 31 assertions sat in the tree
-      # for a day without anything running them.
-      - name: Plugins test themselves
-        run: |
-          set -e
-          ran=0
-          for suite in plugins/*/tests/run.zsh plugins/*/tests/run-tests.sh; do
-            [ -x "$suite" ] || continue
-            echo "--- $suite"
-            case "$suite" in
-              *.zsh) zsh "$suite" ;;
-              *)     bash "$suite" ;;
-            esac
-            ran=$((ran + 1))
-          done
-          echo "$ran plugin suite(s) ran"
-
-      # /flow --check trusts this inventory to tell it which skills are live.
-      # Its search roots come from the script's own location, so the layouts
-      # are the thing that can break: a clone, a cache holding an obsolete
-      # revision, a flat Codex home, and any of them under a path with a space.
-      - name: The flow inventory reads every shipped layout
-        run: bash scripts/tests/test_flow_inventory.sh
-
-      # The map and its cards are laid out by hand: a skill without a card, an
-      # option the skill dropped or a character --ascii cannot print fails here.
-      - name: The /flow map matches the skills of the tree
-        run: python3 scripts/tests/test_flow_cards.py
-
-      # /recap prints what recap.sh reads: who acts, what is blocked, which
-      # subagents run on which branch, and whether a loop iteration changed.
-      - name: The recap reads the session as the table needs it
-        run: bash scripts/tests/test_recap.sh
-
-      # /warmup runs brief.sh before Claude reads the skill, in any folder: it
-      # must answer without a repository or a commit, run and write nothing,
-      # and print no credential.
-      - name: The warmup brief states a repository's facts and nothing else
-        run: bash scripts/tests/test_warmup_brief.sh
-
-      # /search runs base-state.sh before Claude reads the skill, in any
-      # folder: it must answer without a base, a repository or jq, and date
-      # the documents today, not on the day their index was built.
-      - name: The search base is listed with today's freshness
-        run: bash scripts/tests/test_search_base.sh
-
-      # /plan, /challenge and /refine find a subject's plan, research, contract
-      # and issue with artifacts.sh: the same files from a subfolder, a linked
-      # work tree and a folder without git.
-      - name: The files of a subject are found from any folder
-        run: bash scripts/tests/test_artifacts.sh
-
-      # /docs writes what docs.sh says is missing, and the documents panel
-      # reads the manifest it rewrites: the state per document, unknown keys
-      # kept, the catalogue's order, and its refusals.
-      - name: The documents state and manifest are what /docs relies on
-        run: bash scripts/tests/test_docs.sh
-
-      # The gate of the /goal contract refuses what makes one unusable and
-      # nothing else: each rule and each false refusal has its case.
-      - name: The /goal contract gate accepts correct commands
-        run: bash scripts/tests/test_goal_validator.sh
-
-      # One debate round of /challenge runs as a workflow script: who is asked
-      # what, on which model, and the numbering, with the agents faked.
-      - name: The debate round briefs and numbers as /challenge needs
-        run: node --test scripts/tests/test_panel.mjs
-
-      # The reviewers of /review run as a workflow script: their briefs, the
-      # merge, and what a dead reviewer or a verdict does to a finding.
-      - name: The reviewers' workflow briefs, merges and judges
-        run: node --test scripts/tests/test_review_fanout.mjs
-
-      # /ktn-issues judges its reports in a workflow script: the second agent is
-      # not told the verdict, and nothing closes without its proofs.
-      - name: The verdicts of /ktn-issues are challenged blind
-        run: node --test scripts/tests/test_issue_verdicts.mjs
-
-      # The comparison cases of /plan and /refine are run by hand; their graders
-      # are held here to the fixtures they read, without a model.
-      - name: The graders of the comparison cases fit their fixtures
-        run: node --test scripts/tests/test_eval_graders.mjs
-
-      # /project creates every new checkout under the CODE_HOME this prints.
-      # A wrong pick scatters code into a folder macOS may lock the shell out
-      # of, so the ranking is asserted against fake homes on both platforms.
-      - name: The code-home locator picks the right folder
-        run: bash scripts/tests/test_locate_code_home.sh
-
-      # /warmup update proposes and refreshes the CLAUDE.md files these scripts
-      # list: gitignored ones, folders without one, files older than their code.
-      - name: The CLAUDE.md files are listed and dated as /warmup update needs
-        run: bash scripts/tests/test_warmup_update.sh
-
-      # The tracker detector is mirrored in three plugins and prints the
-      # remote: it must strip a token and report it, in every copy.
-      - name: The tracker detector never prints a credential
-        run: bash scripts/tests/test_detect_tracker.sh
-
-      # /kodflow-devops:update writes in a project and in the user's
-      # configuration, so it runs here against throwaway ones: what must be
-      # kept, and what must be reported when a download or a write fails.
-      - name: The update script keeps the user's files and reports failures
-        run: |
-          shellcheck plugins/kodflow-devops/skills/update/scripts/update.sh \
-            plugins/kodflow-workflow/skills/_shared/scripts/update-*.sh
-          bash scripts/tests/test_update_script.sh
-
-      # /infra reads a plan through a script that must never print a value.
-      - name: The infra plan summary prints names, never values
-        run: bash scripts/tests/test_infra_plan_summary.sh
-
-      # A plugin a project enables for itself (scripts/install-exclude.txt)
-      # is never installed for the user, and the rest of the manifest is.
-      - name: The installer skips the per-project plugins, and only them
-        run: bash scripts/tests/test_install.sh
-
-      # Pruning is invisible to the freshness check below: a generator that
-      # stopped deleting produces no diff, it just leaves a dropped skill
-      # installed for ever. So it is exercised against a seeded fixture.
-      - name: The generator retires output whose source is gone
-        run: python3 scripts/tests/test_build_codex.py
-
-      # codex/ is generated from plugins/. A hand-edit there, or a source edit
-      # that nobody regenerated, ships two versions of the same skill.
-      - name: The codex tree matches its sources
-        run: |
-          uv run --project scripts --locked python scripts/build-codex.py
-          git diff --exit-code -- codex/ \
-            || { echo "::error::codex/ is stale — run scripts/build-codex.py"; exit 1; }
+  checks:
+    needs: [promotion]
+    uses: ./.github/workflows/checks.yml
 
   # macOS runs hooks with /bin/bash 3.2: no associative arrays, no ;&, and
-  # global substitutions that are quadratic. The same suites, that shell.
+  # global substitutions that are quadratic. The same suites, that shell; the hook
+  # suite and the bash-guard corpus are parity's macOS leg's, under it too.
   hooks-bash32:
+    needs: [promotion]
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: bash-guard corpus and hook suite under /bin/bash 3.2
-        run: |
-          /bin/bash --version | head -1
-          HOOK_SHELL=/bin/bash /bin/bash scripts/tests/test_hooks.sh
       - name: Delegation gate under /bin/bash 3.2
         run: /bin/bash plugins/kodflow-hooks/tests/test_root_gate.sh
       - name: Routing gate, gated-model fallback and agent feedback under /bin/bash 3.2
@@ -542,6 +75,9 @@ jobs:
         run: BASE_BASH=/bin/bash /bin/bash scripts/tests/test_search_base.sh
       - name: Files of a subject under /bin/bash 3.2
         run: ARTIFACTS_BASH=/bin/bash /bin/bash scripts/tests/test_artifacts.sh
+      # Its case for a file system that ignores case runs here only.
+      - name: Code-home locator under /bin/bash 3.2
+        run: /bin/bash scripts/tests/test_locate_code_home.sh
       - name: Documents state under /bin/bash 3.2
         run: DOCS_BASH=/bin/bash /bin/bash scripts/tests/test_docs.sh
       - name: Goal contract gate under /bin/bash 3.2
@@ -559,7 +95,9 @@ jobs:
   # ln, and the hook scripts against the payloads Claude Code sends, on each
   # host. A Windows-only path rule (C:\ is absolute, HOME may be missing,
   # jq.exe writes CRLF, a checkout must stay LF) is held here, not claimed.
+  # On Linux checks.yml already runs all but the engine at this version.
   parity:
+    needs: [promotion]
     strategy:
       fail-fast: false
       matrix:
@@ -607,6 +145,7 @@ jobs:
           claude --version
 
       - name: kodflow-ktn's pure modules (node --test)
+        if: runner.os != 'Linux'
         run: node --test plugins/kodflow-ktn/tests/pure/*.spec.ts
 
       - name: The mods' tests, in the engine (claude plugin test)
@@ -617,167 +156,69 @@ jobs:
           done
 
       - name: The mod's store, probe and journal on a real disk (node)
+        if: runner.os != 'Linux'
         run: node plugins/kodflow-hooks/tests/mod/run-node.ts
 
       - name: Hook libraries (host, lock, Go project rule)
+        if: runner.os != 'Linux'
         run: |
           bash plugins/kodflow-hooks/tests/test_host.sh
           bash plugins/kodflow-hooks/tests/test_lock.sh
           bash plugins/kodflow-hooks/tests/test_gomod.sh
 
+      # On macOS /bin/bash, the 3.2 Claude Code runs hooks with, whatever bash the
+      # image puts first.
       - name: Hook scripts, bash-guard corpus included
-        run: bash scripts/tests/test_hooks.sh
+        if: runner.os != 'Linux'
+        env:
+          HOOK_SHELL: ${{ runner.os == 'macOS' && '/bin/bash' || 'bash' }}
+        run: |
+          "$HOOK_SHELL" --version | head -1
+          "$HOOK_SHELL" scripts/tests/test_hooks.sh
 
       - name: The installer
+        if: runner.os != 'Linux'
         run: bash scripts/tests/test_install.sh
+
   # The marketplace installed from Git in throwaway homes, Claude and Codex,
   # at the versions .github/versions.env pins (plugin-smoke.yml).
   plugin-smoke:
+    needs: [promotion]
     permissions:
       contents: read
     uses: ./.github/workflows/plugin-smoke.yml
 
-  # kodflow-hooks' mod (hooks/mod/): function hooks the engine loads, so they
-  # are checked by the engine itself, at the oldest version the mods support:
-  # targets.claude.minimumVersion of plugins/kodflow-hud (kodflow-hooks' mod
-  # has the same floor). Raising the floor there moves this job with it.
-  mod:
+  # The merge into main is the release: a machine pulls main and compares each
+  # plugin's version. A user on today's main updates to this checkout, which on a
+  # pull request is the merge commit a promotion leaves.
+  delivery:
+    needs: [promotion]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with: { python-version: '3.13' }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: '24' }
-
-      - name: Claude Code, at the mods' floor
+      - name: Claude Code, at the version .github/versions.env pins
         run: |
-          floor=$(jq -er '.extensions["io.github.kodflow"].targets.claude.minimumVersion' plugins/kodflow-hud/plugin.json)
-          npm install -g "@anthropic-ai/claude-code@${floor}"
+          . ./.github/versions.env
+          npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
           claude --version
+      - name: A user on main updates to the promoted plugins
+        run: bash scripts/tests/smoke-plugins.sh --migrate-from "$(git rev-parse origin/main)" --work "$RUNNER_TEMP/smoke"
 
-      # Every warning and every error fails the job, the missing-version one
-      # included. Each plugin.json carries a version derived from the plugin's
-      # content (scripts/stamp-versions.py): it changes whenever a file does,
-      # so `claude plugin update` still sees every change. A version that is
-      # only bumped by hand would freeze users on their cached copy.
-      - name: Plugin versions follow the plugin's content
-        run: python3 scripts/stamp-versions.py --check
-
-      - name: Plain strict validation of every plugin
-        run: |
-          for p in plugins/*/; do
-            echo "== $p"
-            claude plugin validate --strict "$p"
-          done
-
-      - name: The engine reads the plugin as meant
-        run: |
-          set +e
-          claude plugin validate --strict --json plugins/kodflow-hooks > validate.json
-          set -e
-          cat validate.json
-          python3 - <<'PY'
-          import json, sys
-          r = json.load(open("validate.json"))
-          parts = [r["manifest"]] + r.get("contents", [])
-          errors = [e for p in parts for e in p.get("errors", [])]
-          warnings = [w for p in parts for w in p.get("warnings", [])]
-          notes = " ".join(n for p in parts for n in p.get("notes", []))
-          bad = errors + warnings
-          for item in bad:
-              print("::error::%s" % item)
-          if "./mod/register.ts hooks:" not in notes:
-              print("::error::the hooks module was not read"); sys.exit(1)
-          sys.exit(1 if bad else 0)
-          PY
-
-      - name: The mod's tests, in the engine (claude plugin test)
-        run: claude plugin test plugins/kodflow-hooks
-
-      # kodflow-hud: an optional mod of its own (two panes, toasts), held to
-      # the same two checks.
-      - name: The engine reads kodflow-hud as meant
-        run: |
-          set +e
-          claude plugin validate --strict --json plugins/kodflow-hud > validate-hud.json
-          set -e
-          cat validate-hud.json
-          python3 - <<'PY'
-          import json, sys
-          r = json.load(open("validate-hud.json"))
-          parts = [r["manifest"]] + r.get("contents", [])
-          errors = [e for p in parts for e in p.get("errors", [])]
-          warnings = [w for p in parts for w in p.get("warnings", [])]
-          notes = " ".join(n for p in parts for n in p.get("notes", []))
-          bad = errors + warnings
-          for item in bad:
-              print("::error::%s" % item)
-          if "./mod/register.tsx hooks:" not in notes:
-              print("::error::the hooks module was not read"); sys.exit(1)
-          sys.exit(1 if bad else 0)
-          PY
-
-      - name: kodflow-hud's tests, in the engine (claude plugin test)
-        run: claude plugin test plugins/kodflow-hud
-
-      # kodflow-gamedev: agents, skills and one command hook, no mod. Held to
-      # the same validator.
-      - name: The engine reads kodflow-gamedev as meant
-        run: |
-          set +e
-          claude plugin validate --strict --json plugins/kodflow-gamedev > validate-gamedev.json
-          set -e
-          cat validate-gamedev.json
-          python3 - <<'PY'
-          import json, sys
-          r = json.load(open("validate-gamedev.json"))
-          parts = [r["manifest"]] + r.get("contents", [])
-          errors = [e for p in parts for e in p.get("errors", [])]
-          warnings = [w for p in parts for w in p.get("warnings", [])]
-          bad = errors + warnings
-          for item in bad:
-              print("::error::%s" % item)
-          sys.exit(1 if bad else 0)
-          PY
-
-      # Also the bash-guard corpus against the mod's guards (the same rows the
-      # shell job plays against on-tool.sh) and the module's invariants.
-      - name: The conformance corpus, a real disk, several processes (node)
-        run: node plugins/kodflow-hooks/tests/mod/run-node.ts
-
-  # kodflow-ktn: ktn-linter's mod. Its floor is the oldest version
-  # kodflow/ktn-linter#774 measured, above the job above's: it gets an engine
-  # of its own, read from targets.claude.minimumVersion of plugins/kodflow-ktn.
-  # Nothing here can redden ktn-linter's release: this repository publishes
-  # the plugin, by marketplace commit and by its own kodflow-ktn/v* tags
-  # (kodflow-ktn-release.yml), and ktn-linter does not depend on it. The
-  # latest engine is mod-latest.yml's, scheduled and advisory (#788).
-  mod-ktn:
+  ci-main:
+    if: always()
+    needs: [promotion, checks, hooks-bash32, parity, plugin-smoke, delivery]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with: { node-version: '24' }
-
-      # The pure modules — the activation predicate replayed on ktn-linter's
-      # golden table, the reducer, the renderer — under node alone: no engine,
-      # no npm dependency, the TypeScript run as it is. Before the engine is
-      # installed, so its verdict stands whatever happens to the engine.
-      - name: kodflow-ktn's pure modules (node --test)
-        run: make mod-pure
-
-      - name: Claude Code, at kodflow-ktn's floor
-        run: |
-          floor=$(jq -er '.extensions["io.github.kodflow"].targets.claude.minimumVersion' plugins/kodflow-ktn/plugin.json)
-          npm install -g "@anthropic-ai/claude-code@${floor}"
-          claude --version
-
-      # make mod-check (the gate GATES names): the pure modules again, the
-      # fixtures' pin, the validator — exactly one session.start, no tool
-      # hook, the surface tests/fixtures/surface.json commits — and
-      # `claude plugin test` behind its precondition: a probe mod
-      # (scripts/mod-lane/probe) asked first, so hooks modules turned off on
-      # the runner end the engine lane neutral with an annotation, never red.
-      - name: kodflow-ktn's lanes (make mod-check)
-        run: make mod-check
+      - name: every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"

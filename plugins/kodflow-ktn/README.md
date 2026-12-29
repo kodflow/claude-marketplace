@@ -266,7 +266,7 @@ The lanes (kodflow/ktn-linter#788), none of which can redden ktn-linter's
 release — the plugin is published here, by commit or by its own
 `kodflow-ktn/v*` tags (`kodflow-ktn-release.yml`, gated on `make mod-check`):
 
-- **`mod-ktn` in `ci.yml`, blocking.** The pure modules first, before the
+- **`mod-ktn` in `checks.yml`, blocking.** The pure modules first, before the
   engine is installed, so their verdict stands whatever happens to it; then
   `make mod-check` on Claude Code at the plugin's floor, read from
   `targets.claude.minimumVersion` of its `plugin.json`: the validator (one `session.start`, no tool hook, and the surface —
@@ -283,8 +283,8 @@ release — the plugin is published here, by commit or by its own
   one rolling issue labelled `mod-latest` (two runs on the same gap write
   nothing; a run with no gap closes it).
 - **`make ci-gates-check`** reads the workflows as YAML: `mod-check` is run by
-  a blocking job of `ci.yml`, every `make` target a workflow runs exists, the
-  advisory workflow stays off push and pull requests and out of every `needs`,
+  a blocking job of `ci.yml` or of the workflow it calls, every `make` target a
+  workflow runs exists, the advisory workflow stays off push and pull requests and out of every `needs`,
   `actions/setup-node` is pinned by a 40-character sha.
   `make mod-lane-check` tests all of the above against a fake engine and a
   fake `gh`.

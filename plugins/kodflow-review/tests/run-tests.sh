@@ -590,6 +590,9 @@ RUN=$KEEP; . "$RUN"; TABLE=$DET/_table.tsv
 printf '#!/bin/sh\n[ "$1" != vet ] || sleep 20\n' > "$R/bin/go"
 if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then
     REVIEW_TOOL_TIMEOUT=1 tiers; check "the time limit holds" "$(cell 'go vet ./... [m]')" "failed:124"
+else
+    echo "  skip no timeout: the time limit is not exercised"
+    [ -z "${CI:-}" ] || bad "timeout" "not found in CI"
 fi
 printf '#!/bin/sh\nexit 0\n' > "$R/bin/go"
 printf '#!/bin/sh\necho "$@"\n' | tee "$R/bin/semgrep" "$R/bin/gitleaks" > "$R/bin/trufflehog"; chmod +x "$R/bin/semgrep" "$R/bin/gitleaks" "$R/bin/trufflehog"

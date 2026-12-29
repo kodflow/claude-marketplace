@@ -8,7 +8,7 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 LIB=$HERE/../hooks/scripts/lib
 FX=$HERE/fixtures/tier-vectors.jsonl
-command -v jq >/dev/null 2>&1 || { echo "jq not found, tier vectors skipped"; exit 0; }
+command -v jq >/dev/null 2>&1 || { echo "jq not found, tier vectors skipped"; [ -z "${CI:-}" ]; exit; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 # shellcheck source=/dev/null
 . "$LIB/agents.sh"

@@ -22,7 +22,7 @@ check() { # name expected actual
     fi
 }
 
-command -v jq >/dev/null 2>&1 || { echo "SKIP: jq missing"; exit 0; }
+command -v jq >/dev/null 2>&1 || { echo "SKIP: jq missing"; [ -z "${CI:-}" ]; exit; }
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
