@@ -75,6 +75,9 @@ jobs:
         run: BASE_BASH=/bin/bash /bin/bash scripts/tests/test_search_base.sh
       - name: Files of a subject under /bin/bash 3.2
         run: ARTIFACTS_BASH=/bin/bash /bin/bash scripts/tests/test_artifacts.sh
+      # Its case for a file system that ignores case runs here only.
+      - name: Code-home locator under /bin/bash 3.2
+        run: /bin/bash scripts/tests/test_locate_code_home.sh
       - name: Documents state under /bin/bash 3.2
         run: DOCS_BASH=/bin/bash /bin/bash scripts/tests/test_docs.sh
       - name: Goal contract gate under /bin/bash 3.2

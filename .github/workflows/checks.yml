@@ -514,6 +514,10 @@ jobs:
           command -v zsh >/dev/null 2>&1 || { echo "::error::zsh could not be installed, the zsh suites cannot run"; exit 1; }
           zsh --version
 
+      # A test of the CodeRabbit reader compares it with PyYAML.
+      - name: PyYAML for the hooks' suite
+        run: pip install --quiet pyyaml
+
       - &reads-start
         name: Mark every file unread
         run: python3 -I scripts/lanes.py start

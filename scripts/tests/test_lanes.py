@@ -94,6 +94,38 @@ class Lanes(unittest.TestCase):
         self.assertEqual([p for p in suites if p not in text], [])
 
 
+# Where a test leaves something out, and why CI does not lose it. "red in CI": the
+# script fails when CI is set and the tool is missing.
+SKIPS = {
+    "plugins/kodflow-gamedev/tests/run-tests.sh": "red in CI",
+    "plugins/kodflow-hooks/tests/coderabbit/test_covered.py": "red in CI",
+    "plugins/kodflow-hooks/tests/run-tests.sh": "no node fails the suite anywhere",
+    "plugins/kodflow-hooks/tests/test_host.sh": "red in CI",
+    "plugins/kodflow-hooks/tests/test_tier_vectors.sh": "red in CI",
+    "plugins/kodflow-hooks/tests/test_zsh_safe.sh": "red in CI",
+    "plugins/kodflow-ktn/tests/pure/winpipe.spec.ts": "Windows only: parity runs it there",
+    "plugins/kodflow-review/tests/run-tests.sh": "red in CI",
+    "scripts/tests/smoke-hosts.sh": "plugin-smoke.yml passes --require-both",
+    "scripts/tests/test_detect_project.sh": "red in CI",
+    "scripts/tests/test_locate_code_home.sh": "a file system that ignores case: hooks-bash32 runs it on macOS",
+    "scripts/tests/test_update_script.sh": "red in CI",
+}
+SKIP = re.compile(
+    r"unittest\.skip|skipTest|importorskip|mark\.(skip|xfail)|\bskip: (?!true)|\b(test|it|describe|t)\.(skip|todo)\b"
+    r"|(echo|printf|print)\W(?!\"==)[^|;\n]*\b(skip|SKIP|skipped)\b|^\s*if (! )?command -v ", re.M)
+
+
+class Skips(unittest.TestCase):
+    def test_a_test_that_can_be_left_out_is_listed(self):
+        tests = [p for p in TRACKED if re.search(r"(^|/)tests/", p) and "/fixtures/" not in p
+                 and p.endswith((".sh", ".zsh", ".py", ".ts", ".tsx", ".mjs")) and p != "scripts/tests/test_lanes.py"]
+        found = {p for p in tests if SKIP.search((ROOT / p).read_text(encoding="utf-8"))}
+        self.assertEqual(sorted(found), sorted(SKIPS))
+        for path, why in SKIPS.items():
+            if why == "red in CI":
+                self.assertRegex((ROOT / path).read_text(encoding="utf-8"), r"\$\{CI:-\}|environ\.get\(\"CI\"\)", path)
+
+
 class Patterns(unittest.TestCase):
     def test_as_select_reads_them(self):
         for pattern, path, match in (

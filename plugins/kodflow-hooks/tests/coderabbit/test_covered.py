@@ -140,7 +140,7 @@ class Yaml(unittest.TestCase):
         self.assertEqual(len(d["reviews"]["path_filters"]), 25)
         self.assertTrue(d["tone_instructions"].startswith("Evidence-based") and d["tone_instructions"].endswith("findings."))
 
-    @unittest.skipUnless(__import__("importlib").util.find_spec("yaml"), "PyYAML not installed")
+    @unittest.skipUnless(__import__("importlib").util.find_spec("yaml") or os.environ.get("CI"), "PyYAML not installed")
     def test_agrees_with_pyyaml_on_what_is_read(self):
         import yaml
         for path in (os.path.join(FIX, "kodflow_ktn-linter_816.coderabbit.yaml"), os.path.join(POLICY, "settings.yaml"),
