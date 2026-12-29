@@ -397,6 +397,7 @@ def smoke_migration(tree: Path, start: str, work: Path) -> None:
     records = installed_records(config)
     check(sorted(records) == names, f"installed at {old}: {sorted(records)}, expected {names}")
     check(all(r.get("gitCommitSha") == old for r in records.values()), f"the start install is not at {old}")
+    started = records
 
     git("push", "--quiet", "--force", str(bare), f"{new}:refs/heads/main", cwd=tree)
     must(["claude", "plugin", "marketplace", "update", "kodflow"], env=env, timeout=600)
@@ -416,9 +417,13 @@ def smoke_migration(tree: Path, start: str, work: Path) -> None:
         version = json.loads((source_dir / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
         record = records.get(name, {})
         check(record.get("version") == version, f"{name}: {record.get('version')} after update, expected {version}")
-        check(record.get("gitCommitSha") == new, f"{name}: updated from {record.get('gitCommitSha')}, not {new}")
+        # An unchanged version has nothing to install: the record keeps its commit,
+        # and the bytes compared below are the candidate's all the same.
+        kept = started.get(name, {}).get("version") == version
+        check(record.get("gitCommitSha") in ((old, new) if kept else (new,)),
+              f"{name}: updated from {record.get('gitCommitSha')}, not {new}")
         same_tree(Path(record["installPath"]), source_dir, f"{name} after update")
-        print(f"migration: {name} {version} == candidate")
+        print(f"migration: {name} {version} == candidate{' (unchanged)' if kept else ''}")
 
 
 def smoke_external(tree: Path, name: str, work: Path) -> None:
