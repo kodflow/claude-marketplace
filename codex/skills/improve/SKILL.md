@@ -226,7 +226,8 @@ the Phase 5 question to run `claude plugin eval <plugin path> --case
    attribution, no workflow path.
 4. Push the branch, open one pull request against `<base>`: one
    section per file — need, why it is general, the change — and the counts.
-   Watch its checks to green; a red check is read and fixed on the branch.
+   Watch its checks to green; a red check is read and fixed on the branch. A push
+   starts no check: `gh pr ready --undo N && gh pr ready N` does.
 5. Never merge it: the main thread and the user review it.
 
 Then record every key the run judged, one verdict each:

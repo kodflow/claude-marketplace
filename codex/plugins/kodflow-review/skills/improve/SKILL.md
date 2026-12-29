@@ -15,7 +15,7 @@ metadata:
   argument-hint: '[<need in words>] [--session <id>] [--since <days>] [--agent <type>] [--target
     <prefix>] [--check]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-re2930ee2b220`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r09c589af321b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /improve — what the subagents said, turned into a reviewed change
@@ -60,7 +60,7 @@ Two things decide the run, and both outrank speed:
 The script and the ledger:
 
 ```bash
-COLLECT="${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-re2930ee2b220/skills/improve/scripts/collect.py"
+COLLECT="${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r09c589af321b/skills/improve/scripts/collect.py"
 LEDGER="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/kodflow/improve/handled.tsv"
 ```
 
@@ -228,7 +228,8 @@ the Phase 5 question to run `claude plugin eval <plugin path> --case
    attribution, no workflow path.
 4. Push the branch, open one pull request against `<base>`: one
    section per file — need, why it is general, the change — and the counts.
-   Watch its checks to green; a red check is read and fixed on the branch.
+   Watch its checks to green; a red check is read and fixed on the branch. A push
+   starts no check: `gh pr ready --undo N && gh pr ready N` does.
 5. Never merge it: the main thread and the user review it.
 
 Then record every key the run judged, one verdict each:
