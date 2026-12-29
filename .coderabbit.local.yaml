@@ -1,0 +1,9 @@
+# This repository's own part of its CodeRabbit configuration. CodeRabbit does not
+# read this file: .coderabbit.yaml is rendered from it, with the central part laid
+# on top. Edit this file, never .coderabbit.yaml.
+# https://github.com/kodflow/post-commit#coderabbit
+inheritance: true
+reviews:
+  auto_review:
+    enabled: true
+    base_branches: ["^develop$"]

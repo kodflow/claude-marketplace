@@ -1,9 +1,10 @@
 # The mod lanes of kodflow-ktn (kodflow/ktn-linter#788). Every other check of
-# this repository is a step of .github/workflows/ci.yml; these are targets so a
+# this repository is a step of .github/workflows/checks.yml or ci.yml; these are targets so a
 # person runs locally exactly what CI runs. sync-shared is the exception: it
 # writes files, and CI only compares them.
 #
-# GATES: the targets a blocking job of ci.yml must run as `make <target>`.
+# GATES: the targets a blocking job of ci.yml, or of a workflow it calls, must run
+# as `make <target>`.
 # ADVISORY: the workflows that block nothing — never on a push or a pull
 # request, never in another workflow's `needs`. `make ci-gates-check` holds
 # both, reading the workflows as YAML.

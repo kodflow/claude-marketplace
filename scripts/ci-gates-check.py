@@ -5,7 +5,7 @@
 
 Fails when:
   - a gate (GATES of the Makefile) is not run as `make <gate>` by a job of
-    ci.yml — a gate nothing runs gates nothing;
+    ci.yml, or of a workflow of this repository it calls — a gate nothing runs gates nothing;
   - a workflow runs `make <target>` and the Makefile has no such target;
   - an advisory workflow (ADVISORY) runs on a push or a pull request, or one
     of its jobs is named in any other workflow's `needs`: an advisory lane
@@ -88,9 +88,15 @@ def main():
     bad = []
 
     ci_made = set()
-    for job in (flows.get("ci.yml", {}).get("jobs") or {}).values():
+    pending = list((flows.get("ci.yml", {}).get("jobs") or {}).values())
+    called = set()
+    for job in pending:
         if job.get("continue-on-error"):
             continue
+        path = str(job.get("uses", ""))
+        if path.startswith("./.github/workflows/") and path not in called:
+            called.add(path)
+            pending.extend((flows.get(pathlib.PurePath(path).name, {}).get("jobs") or {}).values())
         for text in runs(job, blocking=True):
             ci_made.update(goals(text))
     for gate in gates:

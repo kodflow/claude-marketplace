@@ -1826,12 +1826,12 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-ktn/.claude-plugin/plugin.json",
-          "sha256": "a3e7366b108affe0d7d46e9b11bcfd923ceac85fe94ada1fb2020acd3be99ad0"
+          "sha256": "4c490cb1bca11b9e5123954ac5796d30f964539c4bbc23966e344e74c0404272"
         },
         {
           "class": "support",
           "path": "plugins/kodflow-ktn/README.md",
-          "sha256": "341aeb2321f29bff6a65cad1a5686af6456fa0c65d875a0018d9bed6da6968dd"
+          "sha256": "a86938f9ec2e0e321476a99eac0c991fc5e093d9026d956a9d14ca815361ae31"
         },
         {
           "class": "host-extension",
@@ -1891,7 +1891,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-ktn/plugin.json",
-          "sha256": "d13724fcdd42d9d316c829fe69ba636e6ed5a5fc3f99df62d8d132cb424df9e9"
+          "sha256": "001fee914fe37f4671c5451614066d82fd1dc4f468b918f514f4d388ea4b9ba1"
         },
         {
           "class": "verification",
@@ -2046,7 +2046,7 @@
         {
           "class": "host-extension",
           "path": "plugins/kodflow-review/.claude-plugin/plugin.json",
-          "sha256": "67b21f84f4609ca38284c4ad167d440bcd902c49dc219cf15558d2d4337a87bc"
+          "sha256": "295ef95897fede3bab11d483c6bbbd665ffa2936245d561ebf0285705703d59a"
         },
         {
           "class": "host-extension",
@@ -2081,7 +2081,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/plugin.json",
-          "sha256": "47b19c9028d289d895eda11e0a4896d40218776806cf7978e943e4bd8a02d31e"
+          "sha256": "13590cf552d74ba62f808c63632a62b81180d45c96ce71949b00c5bb03755573"
         },
         {
           "class": "portable",
@@ -2221,7 +2221,7 @@
         {
           "class": "portable",
           "path": "plugins/kodflow-review/skills/improve/SKILL.md",
-          "sha256": "df13e7fb582c14ace4c8576ea2f3224ed6d97e9547f8fe4755a4049e3ac7a588"
+          "sha256": "3f2d3a0bec4ea2bbca815b885a473949f5627bba5c482c9d38a0a51bdc723f7b"
         },
         {
           "class": "portable",

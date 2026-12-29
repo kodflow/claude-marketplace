@@ -1,0 +1,38 @@
+# Which jobs of .github/workflows/checks.yml a pull request to develop reaches.
+# Format and rules: https://github.com/kodflow/post-commit/blob/main/select/README.md
+#
+# A path no line names runs everything. That is meant for a new plugin, the
+# Makefile, .gitattributes, scripts/lanes.py, the uv project of scripts/, quick.yml
+# and checks.yml: do not claim them with a wider pattern. scripts/tests/test_lanes.py
+# pins what follows, and a job is red when it read a file that does not start it.
+
+# job       paths
+
+# Always. The rest of the line is what no other job reads.
+guard       *  /codex/**  /docs/**  /catalog/**  /schemas/**  /runtime/**  /mcp/**  /README.md  /LICENSE  /.gitignore
+guard       /.agents/**  /.claude-plugin/**  /.claude/**  /.githooks/**  /.coderabbit.yaml  /.coderabbit.local.yaml
+guard       /plugins/kodflow-specialists/**  /plugins/kodflow-gamedev/**
+guard       /scripts/*.sh  /scripts/build-*.py  /scripts/check-*.py  /scripts/ci-gates-check.py  /scripts/plugin*.py
+guard       /scripts/sanitize.py  /scripts/stamp-versions.py  /scripts/sync_plan_review_mode.py  /scripts/validate-*.py
+guard       /scripts/install-exclude.txt  /scripts/pluginlib/**  /scripts/tests/**
+guard       /.github/flow-policy.json  /.github/versions.env  /.github/workflows/ci.yml  /.github/workflows/external-bump.yml
+guard       /.github/workflows/kodflow-ktn-release.yml  /.github/workflows/marketplace-canary.yml  /.github/workflows/mod-latest.yml
+guard       /.github/workflows/plugin-smoke.yml  /.github/workflows/plugins-latest.yml  /.github/workflows/post-commit.yml
+
+hooks       /plugins/kodflow-hooks/**  /scripts/tests/test_hooks.sh
+# What the hooks print, inject or judge comes from these skills and agents.
+hooks       /plugins/kodflow-workflow/skills/*/SKILL.md  /plugins/kodflow-workflow/skills/challenge/debate.md
+hooks       /plugins/kodflow-workflow/skills/flow/**  /plugins/kodflow-workflow/skills/project/github.md
+
+review      /plugins/kodflow-review/**
+
+workflow    /plugins/kodflow-workflow/**  /scripts/tests/test_recap.sh
+
+devops      /plugins/kodflow-devops/**  /scripts/tests/test_audit_hooks.py  /scripts/tests/test_usage_report.py
+devops      /scripts/tests/test_update_script.sh  /scripts/tests/test_infra_plan_summary.sh
+
+shell       /plugins/kodflow-shell/**
+
+mod         /plugins/kodflow-hooks/**  /plugins/kodflow-hud/**
+
+mod-ktn     /plugins/kodflow-ktn/**  /scripts/mod-lane/**  /scripts/mod-lane.sh  /scripts/mod-surface.py  /scripts/sync-ktn-fixtures.sh

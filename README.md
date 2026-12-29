@@ -163,6 +163,23 @@ Stage the results, then check them before pushing: `stamp-versions.py`,
 `--check docs/marketplace/inventory.json`, and `build-codex.py` has no check
 mode: run it again and expect `git diff --exit-code -- codex/` to pass.
 
+## From a branch to the machines
+
+| Step | What runs | Where |
+|---|---|---|
+| A pull request to `develop`, when it is marked ready | `quick.yml`: the jobs of `checks.yml` that `.github/select` gives the changed paths, all of them in doubt | Linux |
+| A promotion of `develop` to `main`, ordered by the owner | `ci.yml`: every job of `checks.yml`, the hooks and the mods on macOS and Windows, a fresh install, an update from today's `main` | Linux, macOS, Windows |
+| The merge of the promotion | nothing: it is the release, `claude plugin marketplace update` reads `main` | |
+
+A push to a ready pull request starts nothing: `gh pr ready --undo N && gh pr ready N`
+does. Before a promotion, a change of the hooks or of `install.sh` can be tried on
+the three systems with `gh workflow run ci.yml --ref <branch>`.
+
+A new suite needs a job in `checks.yml`, and what it reads needs a line of
+`.github/select`: `scripts/tests/test_lanes.py` refuses a suite nothing runs, and
+`scripts/lanes.py` a job that read a file which does not start it. The full rule:
+[kodflow/post-commit](https://github.com/kodflow/post-commit/blob/main/flow/README.md).
+
 ## What a session pays to have this installed
 
 `scripts/check-context-cost.py` prints what all descriptions weigh, then reports
