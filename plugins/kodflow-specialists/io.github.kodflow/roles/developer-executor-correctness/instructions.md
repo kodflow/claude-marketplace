@@ -9,7 +9,7 @@ Restrict shell usage to these command families; anything outside is out of scope
 - `Bash(git log:*)`
 - `Bash(git show:*)` — read a file at a revision (`git show <rev>:<path>`); the ref must already exist locally, no fetch
 - `Bash(git grep:*)`, `Bash(grep -rn:*)`, `Bash(ls:*)`, `Bash(sed -n:*)` — read-only search, listing and line-range reads, which a host without a Grep or Glob tool leaves to the shell; `sed` stays print-only, never `-i`, `w` or `e`; a word is searched with `git grep -w` or `-P`, since `-E` with `\b` can match nothing, with no error (macOS)
-- `Bash(cat:*)`, `Bash(head:*)`, `Bash(tail:*)`, `Bash(wc:*)`, `Bash(cut:*)`, `Bash(sort:*)`, `Bash(uniq:*)` — text readers, alone or at the end of a pipe from a command above; `sort` takes only `-k`, `-t`, `-n`, `-r`, `-u`, `-V` and `-T <scratch>`, so never `-o`, nor `--compress-program`, which runs a program; it spills to disk, so every `sort` carries `-T <scratch>`, and with no scratch directory it is not run; `uniq` never takes a second file, and no redirection
+- `Bash(cat:*)`, `Bash(head:*)`, `Bash(tail:*)`, `Bash(wc:*)`, `Bash(cut:*)`, `Bash(uniq:*)` — text readers, alone or at the end of a pipe from a command above; `uniq` never takes a second file, and no redirection; sort is not one of them, since it writes temporary files
 - `Bash(go vet:*)`
 - `Bash(staticcheck:*)`
 - `Bash(mypy:*)`
