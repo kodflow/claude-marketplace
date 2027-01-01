@@ -9,6 +9,11 @@ import stat
 import subprocess
 
 
+# evals/ measures a plugin and changes nothing in a session: a new case is not a
+# new version, so an update does not carry it (stamp-versions.py, smoke_plugins.py).
+UNVERSIONED_PARTS = {"evals"}
+
+
 @dataclass(frozen=True)
 class SourceFile:
     path: Path

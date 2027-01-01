@@ -1,9 +1,9 @@
 # plugin-smoke — the marketplace installed the way a user installs it, in
 # throwaway homes, and compared with the tree (scripts/tests/smoke_plugins.py).
 #
-# Reusable: ci.yml calls it on every push to main and every pull request (it
-# blocks), marketplace-canary.yml on a release artifact, plugins-latest.yml with
-# the latest CLIs (advisory). workflow_dispatch runs it on a fresh runner.
+# Reusable: ci.yml calls it on every promotion (it blocks), marketplace-canary.yml
+# on a release artifact, plugins-latest.yml with the latest CLIs (advisory).
+# workflow_dispatch runs it on a fresh runner.
 # The CLI versions default to .github/versions.env, their only pin.
 name: plugin-smoke
 
@@ -72,7 +72,7 @@ jobs:
           codex --version
 
       # Errors fail, warnings are shown. The strict reading (warnings as
-      # errors) belongs to the mod and mod-ktn jobs of ci.yml, at the floor the
+      # errors) belongs to the guard, mod and mod-ktn jobs of checks.yml, at the floor the
       # mods declare: on a newer engine its bundled types report the mods'
       # TypeScript differently (TS5097, TS2345...), which is plugins-latest's
       # to report, not a reason to block here.

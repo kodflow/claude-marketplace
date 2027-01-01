@@ -6,6 +6,8 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 LIB=$ROOT/plugins/kodflow-hooks/hooks/scripts/lib
+# Two parts need jq: without it they are left out, and CI must not leave them out.
+command -v jq >/dev/null 2>&1 || { echo "host: jq not found, two parts skipped"; [ -z "${CI:-}" ] || exit 1; }
 
 pass=0; fail=0
 ok()  { pass=$((pass+1)); printf '  ok   %s\n' "$1"; }

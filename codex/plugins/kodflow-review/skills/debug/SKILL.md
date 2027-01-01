@@ -10,7 +10,7 @@ metadata:
   generated-from: plugins/*/skills/debug
   argument-hint: '[<symptom>|#<issue>] [--fix] [--resume <slug>]'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-red2d1503edb9`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r09c589af321b`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /debug - Systematic Root-Cause Debugging
@@ -79,7 +79,7 @@ propose the diff. Without kodflow-hooks, the main thread may fix in place.
   branch: `/fix` does not switch to the one it creates. The ticket
   of a branch is the number in its name, or the `.claude/issues/*.md` whose
   `branch:` is that branch. When it is not the checked-out one,
-  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-red2d1503edb9"/skills/_shared/scripts/tracker-state.sh --branch <branch>`
+  `bash "${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r09c589af321b"/skills/_shared/scripts/tracker-state.sh --branch <branch>`
   prints it as `LEDGER <ref>:<path> | …`: read it with `git show <ref>:<path>`, the
   checkout may hold an earlier text. Take the
   reproduction, the expected behaviour, the scope and the ruled-out hypotheses.

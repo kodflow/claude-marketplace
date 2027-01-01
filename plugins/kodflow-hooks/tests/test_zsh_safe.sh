@@ -6,7 +6,7 @@ set -u
 cd "$(dirname "$0")/.."
 if ! command -v zsh >/dev/null 2>&1; then
     echo "zsh-safe: zsh not found, skipped"
-    exit 0
+    [ -z "${CI:-}" ]; exit
 fi
 OURS=$PWD/hooks/zsh
 T=$(mktemp -d)

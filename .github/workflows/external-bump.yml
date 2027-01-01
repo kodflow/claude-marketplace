@@ -10,7 +10,8 @@
 # then the PR is opened as a draft with GITHUB_TOKEN. Pull requests opened with
 # that token start no workflow, so ci.yml is dispatched on the branch. No PAT.
 # When Actions may not open pull requests in this repository, an issue carries
-# the same body instead.
+# the same body instead. All of it on develop, where the pull request goes: the
+# schedule reads this file on main, and the pin reaches main with a promotion.
 name: external-bump
 
 on:
@@ -41,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: main
+          ref: develop
           fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with: { python-version: '3.13' }
@@ -189,7 +190,7 @@ jobs:
             echo '```'
           } > "$RUNNER_TEMP/body.md"
           git push --quiet origin "$BRANCH"
-          if gh pr create --draft --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
+          if gh pr create --draft --base develop --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
             gh workflow run ci.yml --ref "$BRANCH"
           else
             echo "::warning::Actions may not open pull requests here: an issue carries the bump instead"

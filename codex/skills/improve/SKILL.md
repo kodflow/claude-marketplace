@@ -64,20 +64,20 @@ LEDGER="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/kodflow/improve/handled.tsv"
 
 ---
 
-## Phase 1 — A checkout of the marketplace at its default branch
+## Phase 1 — A checkout of the marketplace at the branch changes enter
 
 The verdicts need the current tree, never the installed plugin cache (it lags
 behind) and never a stale local `main`.
 
 1. If the current directory is a clone whose `origin` is
-   `kodflow/claude-marketplace`, use it: `git fetch origin`, then read the
-   default branch from `git symbolic-ref refs/remotes/origin/HEAD`.
+   `kodflow/claude-marketplace`, use it: `git fetch origin`. `<base>` below is
+   `develop`, where pull requests go; `main` only receives promotions.
 2. Otherwise find a clone in the user's code home, where
    `project` keeps checkouts; with none, `git clone` it into
    the scratch directory.
-3. To judge, extract the default branch with
-   `mkdir -p <scratch>/tree && git archive origin/<default> | tar -x -C <scratch>/tree` and use that as
-   `TREE`. Read history in the clone with `git log origin/<default> -- <target>`:
+3. To judge, extract that branch with
+   `mkdir -p <scratch>/tree && git archive origin/<base> | tar -x -C <scratch>/tree` and use that as
+   `TREE`. Read history in the clone with `git log origin/<base> -- <target>`:
    an archive has none. The worktree is created only in Phase 6, by the
    worker; the clone's own checkout is never touched.
 
@@ -135,7 +135,7 @@ targets, distinct needs, entries. With more than about thirty needs, propose
 
 Read the target file in `TREE` (all of it: a need is often met two sections
 away from where the subagent looked), and `git -C <clone> log
---since=<first ts> origin/<default> -- <target>` for what changed since the reports. Each need gets exactly one
+--since=<first ts> origin/<base> -- <target>` for what changed since the reports. Each need gets exactly one
 verdict:
 
 | Verdict | When | Evidence to show |
@@ -148,7 +148,7 @@ A need that contradicts a rule is out of scope even when several agents asked
 for it: name the rule, and it becomes the user's question, not a change.
 
 **Where the change goes.** Only at the file's canonical source, never in a
-copy. `.github/workflows/ci.yml` names every file that is copied or generated
+copy. `.github/workflows/checks.yml` names every file that is copied or generated
 and the script that writes it — the `_shared` mirrors, the plan review mode
 copies (`_shared/specialists.md`, « Plan review mode »), the routing index,
 the tier table, `codex/` — read it rather than guessing. An agent's body is rendered from its role:
@@ -165,7 +165,7 @@ pasted into each: a duplicated rule drifts.
 ledger. One delivery worker, chosen by `_shared/specialists.md`,
 « Who delivers a change », with the model and effort of the tier table
 (`_shared/model-policy.md` section 2): the worktree and Phase 6 steps 1 to 4.
-Its brief carries the approved patch file, the generic needs, the `ci.yml`
+Its brief carries the approved patch file, the generic needs, the `checks.yml`
 steps to run and the « What never leaves the machine » list verbatim. It
 returns the PR URL, the checks and the files a generator rewrote. The main
 thread rereads the PR body against the privacy list, then writes the ledger.
@@ -208,25 +208,26 @@ edits in their answer is shown again as a diff before it is written.
 
 ## Phase 6 — Deliver, never merge
 
-The worker creates a worktree on a new branch cut from `origin/<default>`
+The worker creates a worktree on a new branch cut from `origin/<base>`
 beside the clone, as the standing rules of the session say, and works there.
 When the plugin already has an evaluation case for a touched skill, offer in
 the Phase 5 question to run `claude plugin eval <plugin path> --case
 '<skill>*' --ablation none` before and after, and put both scores in the PR.
 
 1. Apply the changes; run every generator whose output a touched file feeds
-   (each named in `ci.yml`), the plugin version stamp included, after staging that plugin (`stamp-versions.py`
+   (each named in `checks.yml`), the plugin version stamp included, after staging that plugin (`stamp-versions.py`
    hashes the git index). A test that pins a text word for word is updated with
    the change, never left red.
-2. Run the `ci.yml` steps that the touched paths concern, and the privacy
+2. Run the `checks.yml` steps that the touched paths concern, and the privacy
    steps always (below). A red step is fixed before the commit, or the change
    that reddens it is dropped and the user told why.
 3. One conventional commit per plugin touched (`feat(specialists): …`,
    `fix(hooks): …`), its body listing the needs in general terms; no AI
    attribution, no workflow path.
-4. Push the branch, open one pull request against the default branch: one
+4. Push the branch, open one pull request against `<base>`: one
    section per file — need, why it is general, the change — and the counts.
-   Watch its checks to green; a red check is read and fixed on the branch.
+   Watch its checks to green; a red check is read and fixed on the branch. A push
+   starts no check: `gh pr ready --undo N && gh pr ready N` does.
 5. Never merge it: the main thread and the user review it.
 
 Then record every key the run judged, one verdict each:
@@ -254,7 +255,7 @@ A need is written as what any user of the file would hit (« the agent's scope
 omits read-only `git show`, which a review of a past revision needs »), and an
 example in it uses `~/` and placeholder names. Before pushing, run
 `scripts/sanitize.py` and the « No machine- or org-specific detail » step of
-`ci.yml` on the worktree, and read the pull request body once more for names
+`checks.yml` on the worktree, and read the pull request body once more for names
 from the sessions. When a need cannot be stated without private detail, it is
 out of scope.
 
@@ -273,7 +274,7 @@ out of scope.
 | Action | Status |
 |--------|--------|
 | Open or push before the user's answer, or record a verdict other than the state of an already delivered pull request (Phase 2) | FORBIDDEN |
-| Merge the pull request, or push to the default branch | FORBIDDEN |
+| Merge the pull request, or push to `develop` or `main` | FORBIDDEN |
 | Quote a subagent's feedback, or any session detail, in the repository | FORBIDDEN |
 | Edit a generated file or a mirror instead of its source | FORBIDDEN |
 | Paste one rule into several agents instead of a shared file | FORBIDDEN |

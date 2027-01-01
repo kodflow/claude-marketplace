@@ -1,0 +1,55 @@
+# Pull requests to develop. It starts when one is marked ready, never on a push:
+# https://github.com/kodflow/post-commit/blob/main/flow/README.md
+#
+# .github/select says which jobs of checks.yml a change reaches; in doubt, all of
+# them. macOS, Windows and the installation are ci.yml's, once, at the promotion.
+name: quick
+
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  select:
+    # On a draft only the summary runs, and it is red.
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.select.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        uses: kodflow/post-commit/select@bf1002773f229234bf6e63c816f8c1106b1b2356 # 2026-12-29
+        with:
+          table: .github/select
+
+  checks:
+    needs: [select]
+    uses: ./.github/workflows/checks.yml
+    with:
+      jobs: ${{ needs.select.outputs.jobs }}
+
+  ci-develop:
+    if: always()
+    needs: [select, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # A job that was not selected is skipped inside checks, which stays a
+      # success: no job may be skipped here.
+      - name: every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"
