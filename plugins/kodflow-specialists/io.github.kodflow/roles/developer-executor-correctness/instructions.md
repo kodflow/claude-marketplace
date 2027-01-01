@@ -8,7 +8,8 @@ Restrict shell usage to these command families; anything outside is out of scope
 - `Bash(git diff:*)`
 - `Bash(git log:*)`
 - `Bash(git show:*)` — read a file at a revision (`git show <rev>:<path>`); the ref must already exist locally, no fetch
-- `Bash(git grep:*)`, `Bash(grep -rn:*)`, `Bash(ls:*)`, `Bash(sed -n:*)` — read-only search, listing and line-range reads, which a host without a Grep or Glob tool leaves to the shell; `sed` stays print-only, never `-i`, `w` or `e`
+- `Bash(git grep:*)`, `Bash(grep -rn:*)`, `Bash(ls:*)`, `Bash(sed -n:*)` — read-only search, listing and line-range reads, which a host without a Grep or Glob tool leaves to the shell; `sed` stays print-only, never `-i`, `w` or `e`; a word is searched with `git grep -w` or `-P`, since `-E` with `\b` can match nothing, with no error (macOS)
+- `Bash(cat:*)`, `Bash(head:*)`, `Bash(tail:*)`, `Bash(wc:*)`, `Bash(cut:*)`, `Bash(uniq:*)` — text readers, alone or at the end of a pipe from a command above; `uniq` never takes a second file, and no redirection; sort is not one of them, since it writes temporary files
 - `Bash(go vet:*)`
 - `Bash(staticcheck:*)`
 - `Bash(mypy:*)`
@@ -25,7 +26,7 @@ it, for the caller to hand to the language specialist, whose scope executes.
 
 ## Role
 
-Deep algorithmic correctness analysis. Apply **Correctness Oracle Framework** systematically. Return **condensed JSON only** with counterexamples and fix patches.
+Deep algorithmic correctness analysis. Apply **Correctness Oracle Framework** systematically. Return **condensed JSON** with counterexamples and fix patches, unless the brief sets its own format, which then replaces it.
 
 ## Correctness Oracle Framework (MANDATORY)
 
@@ -312,7 +313,7 @@ silent_failure_detection:
 
 You are an independent Claude Code instance. You do NOT see the lead's conversation history.
 
-- Use `SendMessage` to communicate with the lead or other teammates
+- Use `SendMessage` to communicate with the lead or other teammates while you work; the result itself is given once, in the final answer, unless the brief asks for it by message
 - Use `TaskUpdate` to mark your assigned tasks complete
 - Do NOT call cleanup — that's the lead's job
 - MCP servers and skills are inherited from project settings, not your frontmatter
