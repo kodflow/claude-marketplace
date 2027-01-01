@@ -12,7 +12,7 @@ metadata:
   argument-hint: '[<decision>] [--status <s>] [--supersede <NNNN>] [--amend <NNNN>] | --list
     [--status|--area|--need] | --find <topic>'
 ---
-> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-r4ebb3932366c`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
+> Paths below are rooted at `${CODEX_HOME:-$HOME/.codex}/plugins/cache/kodflow/kodflow-review/0.0.0-rbe9ad5228c3e`, where Codex installs this plugin. If that directory is missing, the plugin root is the directory two levels above this SKILL.md.
 
 
 # /adr - Architecture Decision Records

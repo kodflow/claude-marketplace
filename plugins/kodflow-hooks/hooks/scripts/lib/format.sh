@@ -5,20 +5,22 @@
 # Makefile first: a project that declares `fmt` or `format` owns its
 # formatting. Otherwise one direct formatter per extension, and nothing when
 # that formatter is not on PATH — the hook must stay silent where the tool is
-# absent, not install anything.
+# absent, not install anything. Nothing outside a git repository; prettier only
+# where the project configures it.
 
 # Walk up to the nearest build marker; fall back to the git root, then to the
 # starting directory. The git root matters: a file with no Makefile above it
 # would otherwise be formatted from its own directory, where a repo-level
 # .prettierrc or ruff.toml is out of reach.
 hook_project_root() {
-    local d=$1 top
+    local d=$1 top up
     while [ "$d" != "/" ] && [ -n "$d" ]; do
         [ -f "$d/Makefile" ] || [ -f "$d/package.json" ] || [ -f "$d/pyproject.toml" ] || \
         [ -f "$d/go.mod" ] || [ -f "$d/Cargo.toml" ] || [ -f "$d/build.zig" ] || \
         [ -f "$d/pom.xml" ] || [ -f "$d/build.gradle" ] || [ -f "$d/build.gradle.kts" ] || \
         [ -f "$d/composer.json" ] || [ -f "$d/Gemfile" ] || [ -f "$d/mix.exs" ] && { printf '%s' "$d"; return; }
-        d=${d%/*}
+        # a drive ("C:") has no slash left to cut: stop there
+        up=${d%/*}; [ "$up" != "$d" ] || break; d=$up
     done
     top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) && { printf '%s' "$top"; return; }
     printf '%s' "$1"
@@ -28,9 +30,25 @@ hook_project_root() {
 # not `# target:`, not `other-target:`.
 hook_make_target() { grep -Eq "^$1([[:space:]]+[[:alnum:]_.-]+)*:[^=]*$" "$2/Makefile" 2>/dev/null; }
 
+# The directory prettier runs from: it reads .prettierignore in its working
+# directory only, so the nearest one above the file, else the project root.
+# The climb ends at the repository's top, told by its .git rather than by the
+# path git prints, which is spelled differently through a symlink.
+hook_prettier_dir() {   # FILE ROOT
+    local d=${1%/*} up
+    while [ -n "$d" ]; do
+        [ -f "$d/.prettierignore" ] && { printf '%s' "$d"; return; }
+        [ -e "$d/.git" ] && break
+        up=${d%/*}; [ "$up" != "$d" ] || break; d=$up
+    done
+    printf '%s' "$2"
+}
+
 hook_format() {
     local f=$1 ext=${1##*.} root
     FMT_TOOL=""
+    # A file outside any repository (a scratch fragment) is nobody's style
+    git -C "${f%/*}" rev-parse --show-toplevel >/dev/null 2>&1 || return 0
     root=$(hook_project_root "${f%/*}")
 
     if [ -f "$root/Makefile" ]; then
@@ -76,6 +94,14 @@ hook_format() {
         *)      return 0 ;;
     esac
     command -v "$tool" >/dev/null 2>&1 || return 0
+    if [ "$tool" = prettier ]; then
+        # No configuration: prettier's defaults are not this project's style.
+        # An HTML file with {{ is a template prettier breaks.
+        (cd "$root" && prettier --find-config-path "$f") >/dev/null 2>&1 || return 0
+        case "$ext" in html|htm) grep -q '{{' "$f" 2>/dev/null && return 0 ;; esac
+        root=$(hook_prettier_dir "$f" "$root")
+        run='(cd "$root" && prettier --write "$f")'
+    fi
     FMT_TOOL=$tool
     eval "$run" >/dev/null 2>&1
     return 0

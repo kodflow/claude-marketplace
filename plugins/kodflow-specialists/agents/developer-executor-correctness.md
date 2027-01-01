@@ -21,7 +21,7 @@ Restrict shell usage to these command families; anything outside is out of scope
 - `Bash(git log:*)`
 - `Bash(git show:*)` — read a file at a revision (`git show <rev>:<path>`); the ref must already exist locally, no fetch
 - `Bash(git grep:*)`, `Bash(grep -rn:*)`, `Bash(ls:*)`, `Bash(sed -n:*)` — read-only search, listing and line-range reads, which a host without a Grep or Glob tool leaves to the shell; `sed` stays print-only, never `-i`, `w` or `e`; a word is searched with `git grep -w` or `-P`, since `-E` with `\b` can match nothing, with no error (macOS)
-- `Bash(cat:*)`, `Bash(head:*)`, `Bash(tail:*)`, `Bash(wc:*)`, `Bash(cut:*)`, `Bash(sort:*)`, `Bash(uniq:*)` — text readers, alone or at the end of a pipe from a command above; `sort` never takes `-o`, nor `uniq` a second file, and no redirection
+- `Bash(cat:*)`, `Bash(head:*)`, `Bash(tail:*)`, `Bash(wc:*)`, `Bash(cut:*)`, `Bash(sort:*)`, `Bash(uniq:*)` — text readers, alone or at the end of a pipe from a command above; `sort` takes only `-k`, `-t`, `-n`, `-r`, `-u` and `-V`, so never `-o`, nor `--compress-program`, which runs a program, and only on input small enough to sort in memory; `uniq` never takes a second file, and no redirection
 - `Bash(go vet:*)`
 - `Bash(staticcheck:*)`
 - `Bash(mypy:*)`
