@@ -98,6 +98,8 @@ hook_format() {
         # No configuration: prettier's defaults are not this project's style.
         # An HTML file with {{ is a template prettier breaks.
         (cd "$root" && prettier --find-config-path "$f") >/dev/null 2>&1 || return 0
+        # It reads .gitignore in its working directory only: ask git instead
+        git -C "${f%/*}" check-ignore -q --no-index -- "${f##*/}" 2>/dev/null && return 0
         case "$ext" in html|htm) grep -q '{{' "$f" 2>/dev/null && return 0 ;; esac
         root=$(hook_prettier_dir "$f" "$root")
         run='(cd "$root" && prettier --write "$f")'

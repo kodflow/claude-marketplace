@@ -486,7 +486,7 @@ grep -c '"root_guard":"deny"' "$L"; grep -c '"root_guard":"dispatch"' "$L"
 Nothing is formatted outside a git repository. prettier runs only when
 `prettier --find-config-path` finds a configuration for the file, from the
 directory of the nearest `.prettierignore` (else the project root), and never
-on an `.html` or `.htm` file holding `{{`, a template it would break.
+on a file git ignores, nor on an `.html` or `.htm` file holding `{{`, a template it would break.
 `lib/event.jq` is the one sanitization policy behind every log line.
 `lib/epics.jq` is the hooks' read side of `tasks.json` (v1 or v2, malformed
 read as empty), shared by `on-user.sh`, `on-agent.sh` and `on-stop.sh`.

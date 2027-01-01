@@ -17,7 +17,7 @@ cat > "$T/bin/prettier" <<'STUB'
 #!/bin/bash
 if [ "$1" = --find-config-path ]; then
     d=${2%/*}
-    while [ -n "$d" ]; do
+    while [ -n "$d" ] && [ "$d" != "$KF_FIXTURES" ]; do
         [ -f "$d/.prettierrc" ] && exit 0
         d=${d%/*}
     done
@@ -32,10 +32,11 @@ echo formatted >> "$2"
 STUB
 printf '#!/bin/bash\necho formatted >> "$2"\n' > "$T/bin/goimports"
 chmod +x "$T/bin/prettier" "$T/bin/goimports"
-export PATH="$T/bin:$PATH" GIT_CEILING_DIRECTORIES=$T
+export PATH="$T/bin:$PATH" GIT_CEILING_DIRECTORIES=$T KF_FIXTURES=$T
 
 for r in bare cfg mono; do git init -q "$T/$r"; done
-mkdir -p "$T/cfg/sub" "$T/mono/web" "$T/out"
+mkdir -p "$T/cfg/sub" "$T/cfg/web/cache" "$T/mono/web" "$T/out"
+echo 'cache/' > "$T/cfg/.gitignore"; echo '{}' > "$T/cfg/web/package.json"
 echo '{}' > "$T/cfg/.prettierrc"; echo 'sub/ignore.js' > "$T/cfg/.prettierignore"
 echo '{}' > "$T/mono/web/.prettierrc"; echo '{}' > "$T/mono/web/package.json"
 
@@ -51,6 +52,7 @@ check() {
 echo "-- what the formatter hook touches"
 check intact    bare/a.js         'const a   = 1' "a repository with no prettier configuration is left as it is"
 check intact    cfg/sub/ignore.js 'const a   = 1' "a file .prettierignore names is left as it is"
+check intact    cfg/web/cache/a.js 'const a   = 1' "a file git ignores, under a nested package, is left as it is"
 check intact    cfg/t.html        '<div>{{if .A}}x{{end}}</div>' "an HTML template is left as it is"
 check intact    cfg/t.htm         '<div>{{ a }}</div>' "an .htm template is left as it is"
 check intact    out/a.go          'package a' "a file outside any repository is left as it is"
